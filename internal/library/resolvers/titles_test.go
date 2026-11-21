@@ -79,9 +79,28 @@ func (f libraryTitlesFake) LibraryTitleByProviderID(_ context.Context, kind, nam
 
 var testLibraryTitles = libraryTitlesFake{
 	{ID: "lib-film", Kind: "movie", Name: "Film", IDs: []librarystore.LibraryID{{Namespace: "tmdb", Value: "90000001"}},
-		Rating: "PG", Genres: []string{"Drama"}, SizeBytes: 4_000},
+		Rating: "PG", Genres: []string{"Drama"}, Studios: []string{"Tallow Pictures"}, SizeBytes: 4_000},
 	{ID: "lib-show", Kind: "series", Name: "Show", IDs: []librarystore.LibraryID{
-		{Namespace: "tmdb", Value: "90000003"}, {Namespace: "tvdb", Value: "90000002"}}, Rating: "TV-Y"},
+		{Namespace: "tmdb", Value: "90000003"}, {Namespace: "tvdb", Value: "90000002"}}, Rating: "TV-Y",
+		Studios: []string{"Nine Lanterns"}},
+}
+
+// A series' networks come from the Library's title, by either provider's id; a movie's studios are
+// not networks, and a series the Library lacks has none (#4432).
+func TestNetworksReadTheLibrary(t *testing.T) {
+	ctx := context.Background()
+	networks := NewNetworks(testLibraryTitles)
+	for key, want := range map[provision.Key][]string{
+		"series:tvdb:90000002": {"Nine Lanterns"},
+		"series:tmdb:90000003": {"Nine Lanterns"},
+		"movie:tmdb:90000001":  nil,
+		"series:tvdb:90000009": nil,
+	} {
+		got, err := networks.Networks(ctx, key)
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s = %v, %v; want %v", key, got, err, want)
+		}
+	}
 }
 
 // The availability scan reads the Library's titles, so a title confirms with its library item id

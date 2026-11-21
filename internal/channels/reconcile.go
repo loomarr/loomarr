@@ -626,11 +626,12 @@ func (e *Engine) attachFillerList(ctx context.Context, ch channelstore.Channel, 
 //     collection, -1 a resolved standalone (never re-fetched); series are skipped.
 //   - stamp the household collections each title is in, for scope.collections (§2.2),
 //     re-stamped every pass so a collection edit reaches the channel.
+//   - fill a SERIES' empty Networks, which the channel's own network is read from (#4432).
 //
-// Bounded + best-effort by design (§9 resilience): ratings and franchise ids are looked up only
-// while empty or unresolved, a not-yet-present result leaves the field to retry next pass, and a
-// lookup error never fails the reconcile — it just leaves the field as it was. A nil source
-// (ratings, franchises or collections not wired) skips that part.
+// Bounded + best-effort by design (§9 resilience): ratings, networks and franchise ids are looked
+// up only while empty or unresolved, a not-yet-present result leaves the field to retry next pass,
+// and a lookup error never fails the reconcile — it just leaves the field as it was. A nil source
+// (one not wired) skips that part.
 func (e *Engine) healEntry(ctx context.Context) func(*schedule.LineupEntry) {
 	// Set by the first failed collections lookup. The resolver fails only when it cannot read its
 	// index, which holds for every key, so the rest of the pass does not ask again.
@@ -659,6 +660,17 @@ func (e *Engine) healEntry(ctx context.Context) func(*schedule.LineupEntry) {
 			} else if ok {
 				en.BoxSetIDs = ids
 				en.BoxSetsResolved = true
+			}
+		}
+		// A series' networks, looked up while it has none, so the channel's network is derived with
+		// no library I/O (#4432).
+		if e.networks != nil && len(en.Networks) == 0 && en.Key.IsSeries() {
+			if names, err := e.networks.Networks(ctx, en.Key); err != nil {
+				if e.log != nil {
+					e.log.Warn("heal networks (entry has none this pass)", "key", en.Key, "err", err)
+				}
+			} else {
+				en.Networks = names
 			}
 		}
 		if e.franchises != nil && en.CollectionID == 0 && !en.Key.IsSeries() {

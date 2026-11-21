@@ -299,6 +299,9 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 			// I/O on the scheduling path (programming-design §2.2). The resolver reads the
 			// collections into a reverse index cached behind a TTL.
 			BoxSets: resolvers.NewBoxSets(st.collections, 15*time.Minute),
+			// Stamp a series' broadcast networks: a channel airs only its own network's branded
+			// filler (#4432), and its network is read from these.
+			Networks: resolvers.NewNetworks(st.library),
 			// Emit a `channel` SSE frame after each reconcile so the UI updates live — the
 			// "no manual rebuild" model (§9). The emitter already fans to the event bus.
 			Notifier: emitter,

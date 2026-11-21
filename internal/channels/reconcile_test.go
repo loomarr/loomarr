@@ -1360,6 +1360,55 @@ func (failingBoxSets) BoxSets(context.Context, provision.Key) ([]string, bool, e
 	return nil, false, errors.New("collections unreadable")
 }
 
+type countingNetworks struct {
+	networks map[provision.Key][]string
+	calls    int
+}
+
+func (c *countingNetworks) Networks(_ context.Context, k provision.Key) ([]string, error) {
+	c.calls++
+	return c.networks[k], nil
+}
+
+// A series' networks are stamped at reconcile and persisted, so a channel's network is read with no
+// library I/O. One whose details arrive after its files is asked again until it has some, a stamped
+// one never is, and a movie never is (#4432).
+func TestReconcile_StampsASeriesNetworks(t *testing.T) {
+	const show, late, film = "series:tvdb:90000011", "series:tvdb:90000012", "movie:tmdb:90000001"
+	st := newStore(t)
+	res := &countingNetworks{networks: map[provision.Key][]string{show: {"Nine Lanterns"}, film: {"Tallow Pictures"}}}
+	e := newEngineWith(st, tunarrtest.NewTunarr(), mapAvail{film: "lib-1"}, nil, channels.Config{Networks: res})
+
+	seedChannel(t, st, "networks", 8, entry(show, "A"), entry(late, "B"), entry(film, "C"))
+	networks := func() [][]string {
+		t.Helper()
+		if err := e.Reconcile(context.Background(), "networks"); err != nil {
+			t.Fatal(err)
+		}
+		got, err := st.GetChannel(context.Background(), "networks")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out [][]string
+		for _, en := range got.Lineup {
+			out = append(out, en.Networks)
+		}
+		return out
+	}
+
+	if got := networks(); !slices.Equal(got[0], []string{"Nine Lanterns"}) || len(got[1]) != 0 || len(got[2]) != 0 {
+		t.Fatalf("first pass = %v, want only the first series stamped", got)
+	}
+	res.networks[late] = []string{"Harbour Eight"}
+	if got := networks(); !slices.Equal(got[1], []string{"Harbour Eight"}) {
+		t.Errorf("second pass = %v, want the late series stamped once its details arrive", got)
+	}
+	networks()
+	if res.calls != 3 {
+		t.Errorf("resolver called %d times over 3 passes, want 3: once for the first series, twice for the late one", res.calls)
+	}
+}
+
 // Backfill: a pending slot is pod-filled, then the title lands and an availability
 // event places the real program IN PLACE, re-pushing the lineup.
 func TestReconcile_BackfillOnAvailabilityEvent(t *testing.T) {

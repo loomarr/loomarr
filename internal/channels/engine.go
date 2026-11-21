@@ -96,6 +96,9 @@ type Engine struct {
 	// enforces with no library I/O. Optional (nil ⇒ membership never resolves and the filter
 	// admits everything, rather than emptying a lineup).
 	boxSets BoxSetResolver
+	// networks stamps a series' broadcast networks, which a channel's network is derived from
+	// (#4432). Optional (nil ⇒ no network is known, and the channel airs no network's own pieces).
+	networks NetworkResolver
 	// notify publishes a UI-facing `channel` SSE frame after a reconcile changes a
 	// channel, so the Channels/detail pages update live without a manual refresh
 	// (§9 self-maintaining; the "no rebuild button" model). Optional: nil ⇒ no emit
@@ -187,6 +190,9 @@ type Config struct {
 	// BoxSets stamps a title's household collection membership (§2.2). Nil: membership never
 	// resolves, so scope.collections admits everything (boxSetOK's fail-open rule).
 	BoxSets BoxSetResolver
+	// Networks stamps a series' broadcast networks (#4432). Nil: the channel has no network, so it
+	// airs no network's own pieces.
+	Networks NetworkResolver
 	// Notifier emits the `channel` SSE frame after a reconcile changes a channel (§9). Nil: no emit.
 	Notifier ChannelNotifier
 	// Activity is the durable operator feed (§9 V54). Nil: the log line is the only record.
@@ -246,6 +252,7 @@ func New(st EngineStore, prog tunarr.Programmer, avail Availability, guide Guide
 		ratings:           cfg.Ratings,
 		franchises:        cfg.Franchises,
 		boxSets:           cfg.BoxSets,
+		networks:          cfg.Networks,
 		notify:            cfg.Notifier,
 		acts:              cfg.Activity,
 		metrics:           cfg.Metrics,
@@ -281,6 +288,12 @@ type FranchiseResolver interface {
 // Same word, different namespaces (programming-design §2.2).
 type BoxSetResolver interface {
 	BoxSets(ctx context.Context, key provision.Key) (boxSetIDs []string, ok bool, err error)
+}
+
+// NetworkResolver returns a series' broadcast networks, the one it premiered on first. None means
+// the Library names none yet: its details can arrive after its files do, so it is asked again.
+type NetworkResolver interface {
+	Networks(ctx context.Context, key provision.Key) ([]string, error)
 }
 
 // ChannelNotifier publishes a UI-facing "channel changed" signal (an SSE `channel`
