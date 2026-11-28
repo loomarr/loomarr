@@ -53,8 +53,30 @@ const nameTails = (paths: readonly string[]) => {
   });
 };
 
-// Rows that read alike, by quality and size, are told apart by the end of their file names.
-const collisionTails = (files: readonly LibraryTitleFile[]) => {
+// The picture class a file's name claims, if it claims one.
+const statedClass = (path: string) => {
+  const stated = /(?<![a-z0-9])(2160p|4k|uhd|1080p|720p|576p|480p)(?![a-z0-9])/i
+    .exec(baseName(path))?.[1]
+    ?.toLowerCase();
+  if (!stated) return undefined;
+  return stated === "1080p" || stated === "720p"
+    ? stated
+    : stated === "576p" || stated === "480p"
+      ? "SD"
+      : "4K";
+};
+
+// A row whose words don't settle which file it is: the name claims a quality the picture doesn't
+// have, or it has no picture to read and there are other rows.
+const needsTail = (file: LibraryTitleFile, files: readonly LibraryTitleFile[]) => {
+  if (!file.picture) return files.length > 1 && isBrokenFile(file);
+  const stated = statedClass(file.path);
+  return stated !== undefined && stated !== pictureClass(file.picture);
+};
+
+// Rows that read alike, by quality and size, and rows `needsTail` picks, show the end of their
+// file names.
+const fileTails = (files: readonly LibraryTitleFile[]) => {
   const alike = new Map<string, string[]>();
   for (const file of files) {
     if (!file.picture) continue;
@@ -68,15 +90,21 @@ const collisionTails = (files: readonly LibraryTitleFile[]) => {
       tails.set(paths[i] ?? "", tail);
     });
   }
+  const paths = files.map((file) => file.path);
+  const everyTail = nameTails(paths);
+  files.forEach((file, i) => {
+    if (!tails.has(file.path) && needsTail(file, files)) tails.set(file.path, everyTail[i] ?? "");
+  });
   return tails;
 };
 
-// Each extra's Remove names one file: its words and its file name's end where two rows read alike.
+// Each extra's Remove names one file: its words, and its file name's end where the row shows one,
+// without the ellipsis a screen reader would say aloud.
 // Otherwise its words, then its size where the words repeat, then its place among the copies that
 // still match.
 const removeNames = (extras: readonly LibraryTitleFile[], tails: ReadonlyMap<string, string>) => {
   const words = extras.map((file) => {
-    const tail = tails.get(file.path);
+    const tail = tails.get(file.path)?.replaceAll("…", "").trim();
     return tail ? `${removeWords(file)} ${tail}` : removeWords(file);
   });
   const sized = extras.map((file, i) =>
@@ -228,7 +256,7 @@ const Copies = ({
 }) => {
   const extras = files.filter((file) => file.state === "extra");
   const attention = extras.length > 0 || files.some(isBrokenFile);
-  const tails = collisionTails(files);
+  const tails = fileTails(files);
   const names = removeNames(extras, tails);
   return (
     <Surface borderColor={attention ? "stateWarning" : undefined} gap="control" padding="section">

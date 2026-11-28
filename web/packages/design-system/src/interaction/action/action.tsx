@@ -278,6 +278,18 @@ const Action: ForwardRefExoticComponent<ActionProps & RefAttributes<ActionRef>> 
       </TamaguiText>
     );
 
+    // The focus ring's room is always held, so focusing never shifts the layout: the border and
+    // the padding beside it add up to `ringWidth` in every state. A ghost and a disc draw no line
+    // at rest, so their border is the ring itself, transparent (or the disc's own fill).
+    const ringWidth = tv ? 3 : 2;
+    const borderWidth =
+      variant === "ghost" || variant === "disc" || (focused && !filled)
+        ? ringWidth
+        : variant === "outline" || (tv && !pressed)
+          ? 1
+          : 2;
+    const reserved = ringWidth - borderWidth;
+
     const boxStyle = {
       alignItems: "center" as const,
       ...(alignSelf !== undefined && { alignSelf }),
@@ -285,27 +297,15 @@ const Action: ForwardRefExoticComponent<ActionProps & RefAttributes<ActionRef>> 
       borderColor,
       borderRadius: tv ? 8 : semanticRadius.control,
       borderStyle: "solid" as const,
-      borderWidth: look
-        ? borderColor === "transparent"
-          ? 0
-          : focused
-            ? 2
-            : 1
-        : focused && !filled
-          ? tv
-            ? 3
-            : 4
-          : tv && !pressed
-            ? 1
-            : 2,
+      borderWidth,
       ...quietOutline,
       ...focusRing,
       justifyContent: "center" as const,
       minHeight: tv && !iconOnly ? 0 : semanticTargets[density],
       opacity: isDisabled ? 0.55 : 1,
       // A stacked tile shares its row with three others on a phone, so its label gets the width.
-      paddingHorizontal: iconOnly ? 0 : tv ? 24 : stacked ? 4 : semanticSpace.control,
-      paddingVertical: tv && !iconOnly ? 8 : 0,
+      paddingHorizontal: (iconOnly ? 0 : tv ? 24 : stacked ? 4 : semanticSpace.control) + reserved,
+      paddingVertical: (tv && !iconOnly ? 8 : 0) + reserved,
       ...(iconOnly ? { width: semanticTargets[density] } : {}),
       ...(compactIcon
         ? {

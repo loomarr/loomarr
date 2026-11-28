@@ -497,13 +497,21 @@ describe("LibraryShelf", () => {
       // Each select is under the words that name it.
       const [order, genre] = inSheet("select");
       for (const [select, words] of [
-        [order, "Sort"],
+        [order, "Order"],
         [genre, "Genre"],
       ] as const) {
         expect(select?.getAttribute("aria-label")).toBe(words);
         const label = (select as unknown as { previousElementSibling: El | null }).previousElementSibling;
         expect(label?.textContent).toBe(words);
       }
+      // The desktop sentence's own words, from the one list both widths read.
+      const options = (select: unknown) =>
+        Array.from(
+          (select as { querySelectorAll(s: string): ArrayLike<El> }).querySelectorAll("option"),
+          (n) => n.textContent,
+        );
+      expect(options(order)).toEqual(["A to Z", "Recently added"]);
+      expect(options(genre)[0]).toBe("Every genre");
       choose(order as El, "recent");
       expect(props.onSortChange).toHaveBeenCalledWith("recent");
 
@@ -757,7 +765,7 @@ describe("LibraryShelf", () => {
     });
     expect(host.textContent).toContain("No shows in Western");
     expect(button("Western, genre").textContent).toBe("Western");
-    act(() => button("Show all genres").click());
+    act(() => button("Show every genre").click());
     expect(props.onGenreChange).toHaveBeenCalledWith(undefined);
     cleanup();
   });

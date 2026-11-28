@@ -108,7 +108,7 @@ describe("a movie's Copies card", () => {
     );
     expect(rows()[0]).toContain("…- 720p.mkv");
     expect(rows()[1]).toContain("…(2022).mkv");
-    expect(removes().map((n) => n.getAttribute("aria-label"))).toEqual(["Remove the 4K copy …(2022).mkv"]);
+    expect(removes().map((n) => n.getAttribute("aria-label"))).toEqual(["Remove the 4K copy (2022).mkv"]);
     cleanup();
   });
 
@@ -136,13 +136,13 @@ describe("a movie's Copies card", () => {
     cleanup();
   });
 
-  it("numbers two broken extras of one size by their place", () => {
+  it("names two broken extras of one size by their file names", () => {
     const { removes, cleanup } = render(
       movie([file("a", "plays", { picture: UHD }), file("b", "extra"), file("c", "extra")]),
     );
     expect(removes().map((n) => n.getAttribute("aria-label"))).toEqual([
-      "Remove the broken copy, 3.7 GB, copy 1 of 2",
-      "Remove the broken copy, 3.7 GB, copy 2 of 2",
+      "Remove the broken copy b.mkv",
+      "Remove the broken copy c.mkv",
     ]);
     cleanup();
   });

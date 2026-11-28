@@ -162,12 +162,46 @@ describe("Action selected vs focused (#1887)", () => {
       act(() => button().focus());
       expect(button().style.backgroundColor).toBe(focusFill);
       expect(button().style.borderTopColor).toBe(amber);
-      expect(button().style.borderTopWidth).toBe(density === "tv" ? "3px" : "4px");
+      expect(button().style.borderTopWidth).toBe(density === "tv" ? "3px" : "2px");
 
       act(() => button().blur());
       expect(button().style.borderTopColor).toBe(foreground);
     },
   );
+
+  it.each(
+    (["pointer", "touch", "tv"] as const).flatMap((density) =>
+      (["primary", "secondary", "outline", "ghost", "disc"] as const).map((look) => [density, look] as const),
+    ),
+  )("keeps a %s %s action's box the same size focused and at rest", (density, look) => {
+    act(() => {
+      root.render(
+        <LoomarrProvider>
+          {look === "primary" || look === "secondary" ? (
+            <Action density={density} tone={look}>
+              Play
+            </Action>
+          ) : (
+            <Action density={density} variant={look}>
+              Play
+            </Action>
+          )}
+        </LoomarrProvider>,
+      );
+    });
+    // What the border and padding add around the label, on each side.
+    const box = () =>
+      (["Top", "Right", "Bottom", "Left"] as const).map(
+        (side) =>
+          Number.parseFloat(button().style[`border${side}Width`] || "0") +
+          Number.parseFloat(button().style[`padding${side}`] || "0"),
+      );
+    const rest = box();
+    expect(rest[0]).toBeGreaterThan(0);
+
+    act(() => button().focus());
+    expect(box()).toEqual(rest);
+  });
 
   // The light focus fill was a pale amber cream, so selection read amber (#1953).
   it("marks a selected light action with a neutral grey fill, and amber only once it has focus", () => {

@@ -148,7 +148,8 @@ const Field = ({
               backgroundColor: disabled ? theme.surfaceRaised.val : theme.surfaceCanvas.val,
               borderColor,
               borderRadius: semanticRadius.control,
-              borderWidth: focused ? 3 : 2,
+              // One width at rest and focused, so the amber ring never shifts the text.
+              borderWidth: density === "tv" ? 3 : 2,
               color: theme.contentPrimary.val,
               // A raw TextInput: Tamagui's per-weight face swap doesn't reach it, so name the file.
               // The body face: what someone types, and a placeholder, are words, and mono is for

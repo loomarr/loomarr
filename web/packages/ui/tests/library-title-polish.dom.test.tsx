@@ -153,6 +153,56 @@ describe("focus after removing a copy", () => {
   });
 });
 
+describe("copies told apart on screen", () => {
+  const removeButtons = (host: HTMLElement) =>
+    Array.from(host.querySelectorAll('[role="button"], button'), (n) => ({
+      name: n.getAttribute("aria-label") ?? n.textContent ?? "",
+      words: n.textContent ?? "",
+    })).filter((n) => n.words.startsWith("Remove"));
+
+  it("shows the file name where it claims another quality than the file has", () => {
+    const { container, unmount } = renderUi(
+      <LibraryTitle
+        fix={fix(() => Promise.resolve())}
+        onBack={() => {}}
+        title={movie({
+          files: [
+            file("Paper Kites - 720p", "plays", { picture: UHD }),
+            file("Paper Kites sound mix", "extra", { picture: HD }),
+          ],
+        })}
+      />,
+    );
+    const rows = Array.from(container.querySelectorAll('[role="listitem"]'), (n) => n.textContent ?? "");
+    expect(rows[0]).toMatch(/^4K copy.*- 720p\.mkv/);
+    // The other row's words already settle which file it is.
+    expect(rows[1]).not.toContain(".mkv");
+    unmount();
+  });
+
+  it("names each Remove without an ellipsis", () => {
+    const { container, unmount } = renderUi(
+      <LibraryTitle
+        fix={fix(() => Promise.resolve())}
+        onBack={() => {}}
+        title={movie({
+          files: [
+            file("Paper Kites first pressing", "plays", { picture: UHD }),
+            file("Paper Kites second pressing", "extra", { picture: UHD }),
+          ],
+        })}
+      />,
+    );
+    // The row shortens the name on screen; the button's name says it without the mark.
+    expect(container.textContent).toContain("…");
+    const names = removeButtons(container).map((button) => button.name);
+    expect(names).toHaveLength(1);
+    expect(names[0]).toMatch(/^Remove the 4K copy .*pressing\.mkv$/);
+    expect(names[0]).not.toContain("…");
+    unmount();
+  });
+});
+
 describe("technical details", () => {
   it("labels each file in the Copies card's words", async () => {
     const files = [KEPT, file("broken", "extra"), file("bad", "unplayable"), file("new", "reading")];
