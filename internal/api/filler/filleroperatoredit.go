@@ -13,8 +13,8 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
 )
 
-// The halves an operator's clip edit shares between the single-clip PATCH and the bulk bar, so the
-// two surfaces cannot disagree about what grounding a tag or recording an edit means (§10 V45a).
+// Grounding an operator's clip edit before it is written. The single-clip PATCH and the bulk bar
+// ground tags here and both write through records.ApplyOperatorClipEdit (§10 V45a).
 
 // groundOperatorTags grounds an operator's tag set against the LIVE taxonomy. An unknown slug 422s
 // before the edit writes anything — never silently persisted, never silently dropped.
@@ -79,40 +79,4 @@ func (s *Handlers) resolveOperatorGeography(ctx context.Context, g ClipGeography
 	return enrichment.Geography{
 		Scope: string(scope), Country: geo.Country, Network: strings.TrimSpace(g.Network), Station: station, AirDate: airDate,
 	}, nil
-}
-
-// operatorEvidence records one clip's operator edit as enrichment evidence, axis by axis.
-type operatorEvidence struct {
-	s         *Handlers
-	clipHash  string
-	reference string
-	at        time.Time
-}
-
-func (e operatorEvidence) record(ctx context.Context, axis enrichment.Axis, value enrichment.Value) error {
-	return e.apply(ctx, axis, value, "")
-}
-
-// recordTags records the grounded tag set on every taxonomy axis, so an axis the edit cleared reads
-// as observed-empty rather than keeping an older machine guess.
-func (e operatorEvidence) recordTags(ctx context.Context, forest *taxonomy.Forest, leaves []string) error {
-	byAxis := make(map[enrichment.Axis][]string)
-	for _, leaf := range leaves {
-		if taxon, ok := forest.Get(leaf); ok {
-			axis := enrichment.Axis(taxon.Axis)
-			byAxis[axis] = append(byAxis[axis], leaf)
-		}
-	}
-	for _, axis := range enrichment.TaxonomyAxes() {
-		if err := e.apply(ctx, axis, enrichment.Value{Tags: byAxis[axis]}, enrichment.OperatorTaxonomyVersion); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (e operatorEvidence) apply(ctx context.Context, axis enrichment.Axis, value enrichment.Value, taxonomyVersion string) error {
-	state := enrichment.Operator(e.clipHash, axis, value, e.reference, taxonomyVersion, e.at)
-	_, _, err := e.s.store.ApplyFillerEnrichment(ctx, state, e.at)
-	return err
 }
