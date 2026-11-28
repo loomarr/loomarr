@@ -35,14 +35,14 @@ const (
 )
 
 var (
-	ErrUnsupportedDelivery = errors.New("playout: unsupported delivery")
+	ErrUnsupportedDelivery = errors.New("hls: unsupported delivery")
 	// ErrUnavailable is returned while a Postgres replica cannot prove it has observed every
 	// committed lifecycle transition. The composition root closes this gate before tearing down
 	// local sessions and reopens it only after a durable catch-up.
-	ErrUnavailable = errors.New("playout: lifecycle state unavailable")
+	ErrUnavailable = errors.New("hls: lifecycle state unavailable")
 	// ErrIneligible is the clean lifecycle miss for a channel outside the transport-published
 	// internal catalog (paused, detached, empty, or effectively Tunarr-backed).
-	ErrIneligible = errors.New("playout: channel is not eligible for internal transport")
+	ErrIneligible = errors.New("hls: channel is not eligible for internal transport")
 )
 
 // TuneRequest is everything a transport adapter must prove to tune a Channel. It deliberately

@@ -21,13 +21,8 @@ import (
 	"github.com/loomarr/loomarr/internal/proposals/quality"
 )
 
-// A builder takes a struct of the roles it hands on, not the aggregate store.Store: the struct
-// says what the builder can reach. Each is filled from the one store Build holds; a nil store
-// leaves every role nil, and the builder skips what needs persistence.
-
-// A builder that hands the store to many consumers takes one interface naming their roles.
-
-// playoutStore is what playout, its backend transition and its lifecycle reach.
+// playoutStore is what playout, its backend transition and its lifecycle reach. A builder that
+// hands the store to many consumers takes one interface naming their roles, as this one does.
 type playoutStore interface {
 	store.SettingStore
 	store.ChannelStore
@@ -147,6 +142,10 @@ func invalidationsOf(st store.Store) invalidationHandle {
 	return st
 }
 
+// approvalStores is what approval reaches. A builder takes a struct of the roles it hands on, not
+// the aggregate store.Store: the struct says what the builder can reach. Each such struct is filled
+// from the one store Build holds; a nil store leaves every role nil, and the builder skips what
+// needs persistence.
 type approvalStores struct {
 	binder       approval.Store
 	approver     accept.ApproveStore
