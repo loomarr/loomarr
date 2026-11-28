@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { LIMIT, lineCount, shrink, violations } from "./check-route-size.mjs";
+import { isRouteFile, LIMIT, lineCount, shrink, violations } from "./check-route-size.mjs";
 
 describe("route-size ratchet", () => {
+  it("counts `-` files, which the router ignores, but not tests or stories", () => {
+    assert.equal(isRouteFile("-channel-programming.tsx"), true);
+    assert.equal(isRouteFile("-channel-advanced.test.tsx"), false);
+    assert.equal(isRouteFile("-channel.stories.tsx"), false);
+  });
+
   it("counts lines without the trailing newline", () => {
     assert.equal(lineCount("a\nb\n"), 2);
   });
