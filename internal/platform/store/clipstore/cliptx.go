@@ -101,6 +101,13 @@ func (c ClipTx) Rename(ctx context.Context, hash, name string, source clips.Name
 		name, string(source), epoch(at), hash)
 }
 
+// Classification reads the clip's era and audience, for a write that changes only one of them. It
+// takes no lock; EnrichmentRevision holds the row.
+func (c ClipTx) Classification(ctx context.Context, hash string) (era int, audience string, err error) {
+	err = c.tx.QueryRowContext(ctx, c.s.h.Rebind(`SELECT era, audience FROM clips WHERE hash = ?`), hash).Scan(&era, &audience)
+	return era, audience, err
+}
+
 // SetClassification overwrites the clip's era and audience.
 func (c ClipTx) SetClassification(ctx context.Context, hash string, era int, audience string, at time.Time) error {
 	return c.updateExisting(ctx, `UPDATE clips SET era = ?, audience = ?, updated_at = ? WHERE hash = ?`,
