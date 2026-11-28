@@ -57,6 +57,20 @@ describe("the Library toolbar from a tablet up", () => {
     expect(props.onFilterChange).toHaveBeenCalledWith("series");
   });
 
+  it("reaches the Movies tab from the current one with an arrow key and chooses it", () => {
+    const props = shelf();
+    renderUi(<LibraryShelf {...props} />);
+    const [all, movies] = [...document.querySelectorAll<HTMLElement>("[role=tab]")];
+    // The current tab is the list's one stop in the tab order.
+    expect([all?.tabIndex, movies?.tabIndex]).toEqual([0, -1]);
+    act(() => all?.focus());
+    act(() => {
+      all?.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" }));
+    });
+    expect(document.activeElement).toBe(movies);
+    expect(props.onFilterChange).toHaveBeenCalledWith("movie");
+  });
+
   it("reads count, order and genre in order, after the tabs and the search", () => {
     renderUi(<LibraryShelf {...shelf()} />);
     expect(document.body.textContent).toMatch(/1,284 titles·A to Z.*·Every genre/);
