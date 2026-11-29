@@ -148,13 +148,12 @@ func failingEncoder(t *testing.T, stderr string) (ffmpeg string, runs func() []s
 // It returns the fallbacks the packager reported to its metrics observer.
 func openItem(t *testing.T, ffmpeg string, host encode.HostProfile, it PackagerItem, n int) []string {
 	t.Helper()
-	m, err := NewPackagerHLS(stuckSlateSource{}, ffmpeg, t.TempDir(), time.Second, nil)
+	obs := &countingObserver{}
+	m, err := NewPackagerHLS(stuckSlateSource{}, ffmpeg, t.TempDir(), time.Second, nil, WithObserver(obs))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(m.Stop)
-	obs := &countingObserver{}
-	m.WithObserver(obs)
 	m.source = fixedItemSource{item: it}
 	out := playout.OutputProfile{Width: 1920, Height: 1080, FPS: 25, Quality: 23, TargetKbps: 6000, MaxKbps: 9000, GOPSeconds: 1, AudioKbps: 128}
 	sched := m.schedule(packagedKey{channel: "ch", format: playout.FormatBaseline}, host, out, nil, nil, slog.New(slog.DiscardHandler))
@@ -575,11 +574,10 @@ func TestPackagerHLSIsAdmittedByTheResourceBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	budget := admission.NewResourceBudget(func() admission.BudgetFacts { return softwareHDRFacts(3.5) })
-	m, err := NewPackagerHLS(hdrItemSource{}, ffmpeg, t.TempDir(), time.Hour, nil)
+	m, err := NewPackagerHLS(hdrItemSource{}, ffmpeg, t.TempDir(), time.Hour, nil, WithBudget(budget))
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.WithBudget(budget)
 	t.Cleanup(m.Stop)
 
 	lease, err := m.acquirePlaylist("ch1", false, "")
@@ -638,11 +636,10 @@ func TestPackagerHLSAdmitsForTheFirstItemBeforeAnyEncoder(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := &countingHDRSource{}
-	m, err := NewPackagerHLS(source, ffmpeg, t.TempDir(), time.Hour, nil)
+	m, err := NewPackagerHLS(source, ffmpeg, t.TempDir(), time.Hour, nil, WithBudget(budget))
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.WithBudget(budget)
 	t.Cleanup(m.Stop)
 
 	if _, err := m.acquirePlaylist("ch", false, ""); !errors.Is(err, admission.ErrAtCapacity) {
@@ -828,12 +825,11 @@ func sleepingFFmpeg(t *testing.T) string {
 // never starts the premium encode.
 func TestPackagerHLSMasterListsThePremiumWithoutStartingIt(t *testing.T) {
 	source := &premiumSource{premium: playout.Format4KHDR}
-	m, err := NewPackagerHLS(source, sleepingFFmpeg(t), t.TempDir(), time.Hour, nil)
+	budget := admission.NewResourceBudget(func() admission.BudgetFacts { return premiumFacts(true) })
+	m, err := NewPackagerHLS(source, sleepingFFmpeg(t), t.TempDir(), time.Hour, nil, WithBudget(budget))
 	if err != nil {
 		t.Fatal(err)
 	}
-	budget := admission.NewResourceBudget(func() admission.BudgetFacts { return premiumFacts(true) })
-	m.WithBudget(budget)
 	t.Cleanup(m.Stop)
 
 	lease, err := m.acquirePlaylist("ch", false, "")
@@ -912,12 +908,11 @@ func TestPackagerHLSMasterDoesNotWaitPastThePremiumLookupBound(t *testing.T) {
 // channel does not air is not served and starts nothing.
 func TestPackagerHLSPremiumPlaylistStartsThePremiumPackager(t *testing.T) {
 	source := &premiumSource{premium: playout.Format4KHDR}
-	m, err := NewPackagerHLS(source, sleepingFFmpeg(t), t.TempDir(), time.Hour, nil)
+	budget := admission.NewResourceBudget(func() admission.BudgetFacts { return premiumFacts(true) })
+	m, err := NewPackagerHLS(source, sleepingFFmpeg(t), t.TempDir(), time.Hour, nil, WithBudget(budget))
 	if err != nil {
 		t.Fatal(err)
 	}
-	budget := admission.NewResourceBudget(func() admission.BudgetFacts { return premiumFacts(true) })
-	m.WithBudget(budget)
 	t.Cleanup(m.Stop)
 
 	if _, ok, err := m.MediaPlaylist(t.Context(), "ch", "4k-hevc-sdr.m3u8", false); ok || err != nil {
@@ -969,11 +964,11 @@ func TestPackagerHLSDropsPremiumThatDoesNotFit(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			m, err := NewPackagerHLS(&premiumSource{premium: playout.Format4KHDR}, ffmpeg, t.TempDir(), time.Hour, nil)
+			m, err := NewPackagerHLS(&premiumSource{premium: playout.Format4KHDR}, ffmpeg, t.TempDir(), time.Hour, nil,
+				WithBudget(budget))
 			if err != nil {
 				t.Fatal(err)
 			}
-			m.WithBudget(budget)
 			t.Cleanup(m.Stop)
 
 			if _, _, err := m.MediaPlaylist(t.Context(), "ch", "4k-hevc-hdr.m3u8", false); !errors.Is(err, admission.ErrAtCapacity) {

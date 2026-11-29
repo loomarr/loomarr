@@ -177,9 +177,6 @@ func buildFillerSubsystem(
 
 	result.preview = operator.NewPodPreview(st, pods)
 	adapter.pool = result.preview.Pool
-	if playoutResolver != nil {
-		playoutResolver.SetPods(result.preview)
-	}
 
 	registry.Add(fillerSyncJob(syncer))
 	log.Info("filler catalog sync registered", "dir", layout.ClipDir(),

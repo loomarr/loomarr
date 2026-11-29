@@ -95,6 +95,8 @@ type channelsInput struct {
 	// persistence. tmdb backs franchise healing.
 	pods *pod.Adapter
 	tmdb *tmdb.Client
+	// podPreview is what internal playout airs a break from; nil without persistence.
+	podPreview resolve.PodPreviewer
 }
 
 func buildChannels(in channelsInput) (channelBuild, error) {
@@ -179,9 +181,8 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 	// source for "what airs when", so the guide cannot advertise something the encoder does
 	// not play.
 	var playoutGuideSvc playoutapi.PlayoutGuide
-	// Declared out here so the pod assembler can be attached further down: the resolver is
-	// built alongside the channel engine, while the pod adapter needs the filler catalog that
-	// is wired later. Both halves are required before a break can play a real commercial.
+	// Declared out here because it is built with internal playout and returned to the composition
+	// root, which hands it to approval and the filler subsystem.
 	var playoutRes *resolve.Resolver
 	var playoutHost *hostcapability.Host
 	var setResidentVRAM func(func(context.Context) (float64, string))
@@ -248,10 +249,10 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 		// Tunarr push, and an episode resolver so a series entry expands into the Library's
 		// episodes (§9, #2151 step 16).
 		meta := playoutguide.ItemMetadata{Facts: st.playout.itemFacts}
-		avail := channels.NewStoreAvailability(rootCtx, st.availability, meta.ItemDurationMs, channels.LibraryEpisodeResolver(st.episodes))
-		// Bulk duration resolution, so a cycle layout costs ONE Library read instead of one per
+		// Bulk duration resolution makes a cycle layout cost ONE Library read instead of one per
 		// movie (§9 N+1).
-		avail = channels.WithBulkDurations(avail, bulkDurations(meta))
+		avail := channels.NewStoreAvailability(rootCtx, st.availability, meta.ItemDurationMs,
+			channels.LibraryEpisodeResolver(st.episodes), channels.WithBulkDurations(bulkDurations(meta)))
 		// Tests inject an in-process Tunarr double here; production uses the real
 		// URL-built programmer (prog). Either way the engine is a *channels.Engine.
 		pusher := tunarr.Programmer(prog)
@@ -348,6 +349,7 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 			startup:              ov.Startup,
 			watermarks:           watermarks,
 			subtitleDecoder:      subtitleDecoder,
+			pods:                 in.podPreview,
 		})
 		if err != nil {
 			return channelBuild{}, err

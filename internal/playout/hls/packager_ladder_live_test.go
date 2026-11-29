@@ -91,19 +91,19 @@ func TestLive_PackagerLadderStepsDownWithoutAnAudioGap(t *testing.T) {
 	src := ladderSource{epoch: time.Now(), path: path, facts: facts,
 		host: encode.HostFor(encode.EncoderSoftware, playout.TonemapperFor(bin)(), encode.GPUFilters{}),
 		out:  playout.ChannelOutput(playout.Profile{Width: 1920, Height: 1080, Framerate: 25, Encoder: encode.EncoderSoftware, AudioBitrate: 160})}
-	m, err := NewPackagerHLS(src, bin, filepath.Join(dir, "hls"), time.Second, slog.New(steps))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(m.Stop)
 	// The ledger believes full quality fits (an optimistic measurement), so only the live ladder can
 	// bring the item down to what this CPU sustains.
-	m.WithBudget(admission.NewResourceBudget(func() admission.BudgetFacts {
+	budget := admission.NewResourceBudget(func() admission.BudgetFacts {
 		return admission.BudgetFacts{CPUAllowance: 8, Rungs: []int{1080}, Costs: map[admission.CostKey]admission.ClassCost{
 			{Class: media.ClassSDR, Height: 1080}:   {Speed: 3, CPUCores: 1.4},
 			{Class: media.ClassHDR4K, Height: 1080}: {Speed: 0.5, CPUCores: 3.6},
 		}}
-	}))
+	})
+	m, err := NewPackagerHLS(src, bin, filepath.Join(dir, "hls"), time.Second, slog.New(steps), WithBudget(budget))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Stop)
 	o := NewOrigin(OriginDependencies{Packager: m})
 	ctx, cancel := context.WithTimeout(context.Background(), wall)
 	defer cancel()

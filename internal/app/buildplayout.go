@@ -88,6 +88,8 @@ type playoutDeps struct {
 	// subtitleDecoder decodes the image subtitle tracks a channel burns in (#2088 step 8); nil
 	// decodes nothing.
 	subtitleDecoder playout.SubtitleStillDecoder
+	// pods previews the break the resolver airs; nil airs the offline card.
+	pods resolve.PodPreviewer
 }
 
 func buildPlayout(deps playoutDeps) (playoutBuild, error) {
@@ -280,9 +282,10 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 		LibraryFile:  st.files,
 		LibraryVideo: st.video,
 		// FillerDir belongs to the immutable generation layout. Changing storage roots
-		// is applied only after the generation drains and rebuilds (§10); the pod assembler
-		// is attached (SetPods) once the filler subsystem has built it over this resolver.
+		// is applied only after the generation drains and rebuilds (§10).
 		FillerDir: fillerLayout.ClipDir(),
+		// Breaks air from the same pod assembler the engine fills them with.
+		Pods: deps.pods,
 		// Preferred audio language (§9.1), read live so a Settings change applies to the
 		// next programme rather than the next restart. The prober derives ffprobe from the
 		// ffmpeg path — the two ship together, so an operator who moved one moved both.
@@ -315,7 +318,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	// writes the measured majority every time — so there is no "already backfilled" marker,
 	// and every boot repeats the (bounded) lineup probes.
 	if st.channels != nil {
-		// After Build: it reads the channel engine, whose pods the filler subsystem sets later.
+		// After Build: it reads the channel engine.
 		owner.goBootPass(func(ctx context.Context) {
 			chans, lerr := st.channels.ListChannels(ctx)
 			if lerr != nil {
@@ -374,6 +377,12 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	// `ffmpeg -filters` probes, ~0.2 s of the first tune after a restart): idle channels start no
 	// FFmpeg, and those probes are FFmpeg runs.
 	tonemap, gpuFilters := playout.TonemapperFor(settings.PlayoutFFmpegPath.Get(set)), playout.GPUFiltersFor(settings.PlayoutFFmpegPath.Get(set))
+	// A packager starting or stopping is a structural change the dashboard sees at once over
+	// the SSE bus (§8); GET /v1/playout/sessions stays the truth. The payload is the count. The hook
+	// reads packagedHLS, which is assigned before anything can tune.
+	onChange := func() {
+		eventBus.Publish(events.Event{Type: "playout", Payload: opsapi.PlayoutEvent{Active: packagedHLS.ActiveCount()}})
+	}
 	if pk, perr := hls.NewPackagerHLS(resolve.PackagerSource{
 		Res:     playoutRes,
 		Tonemap: tonemap,
@@ -382,20 +391,16 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 		TargetLUFS: func() string { return settings.FillerTargetLufs.Get(set) },
 		Watermark:  deps.watermarks.For,
 		Log:        log,
-	}, settings.PlayoutFFmpegPath.Get(set), settings.PlayoutHLSDir.Get(set), hls.DefaultGrace, log); perr != nil {
+	}, settings.PlayoutFFmpegPath.Get(set), settings.PlayoutHLSDir.Get(set), hls.DefaultGrace, log,
+		// One lease per running channel packager in the ResourceBudget ledger (#1520).
+		hls.WithBudget(resourceBudget), hls.WithObserver(deps.metrics), hls.WithOnChange(onChange)); perr != nil {
 		log.Warn("internal playout: channel packager unavailable — live playout disabled", "err", perr)
 	} else {
-		// One lease per running channel packager in the ResourceBudget ledger (#1520).
-		packagedHLS = pk.WithBudget(resourceBudget).WithObserver(deps.metrics)
+		packagedHLS = pk
 		// A committed internal Desired-cycle change retires the packager reading the previous
 		// cycle; the next tune starts from the new wall-clock position. Peer Postgres replicas
 		// receive the same cutover through durable invalidations.
 		engineHooks.Invalidator = packagedHLS
-		// A packager starting or stopping is a structural change the dashboard sees at once over
-		// the SSE bus (§8); GET /v1/playout/sessions stays the truth. The payload is the count.
-		packagedHLS.OnChange(func() {
-			eventBus.Publish(events.Event{Type: "playout", Payload: opsapi.PlayoutEvent{Active: packagedHLS.ActiveCount()}})
-		})
 		playoutObserver = packagedHLS
 		watched = packagedHLS.Watched
 		owner.addStop(func(context.Context) error {

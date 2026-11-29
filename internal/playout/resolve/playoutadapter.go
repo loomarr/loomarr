@@ -20,7 +20,6 @@ import (
 	"log/slog"
 
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
@@ -81,9 +80,8 @@ type Resolver struct {
 
 	// pods assembles the channel's commercial break (§10). The SAME assembler the API and
 	// the reconciler use, so the ad that plays is the one the channel page previewed — §10's
-	// one-assembler rule. Unset ⇒ breaks fall back to the offline card. Atomic because it is the
-	// one dependency attached after New (SetPods), while the resolver may already be reading.
-	pods atomic.Pointer[PodPreviewer]
+	// one-assembler rule. Unset ⇒ breaks fall back to the offline card.
+	pods PodPreviewer
 	// fillerDir resolves a clip's relative id to a file on disk. It is immutable for the
 	// generation: catalog paths, scan and playout must never interpret one row under different
 	// roots while a saved layout change is waiting on restart.
@@ -189,6 +187,8 @@ type Config struct {
 	// LibraryVideo is a Library item's video format as the scanner read it.
 	LibraryVideo LibraryVideoReader
 
+	// Pods assembles the commercial break a channel airs (§10). Nil airs the offline card.
+	Pods PodPreviewer
 	// FillerDir is the clip root, immutable for the generation.
 	FillerDir string
 	// AudioLanguage is the operator's preferred audio track language, read live.
@@ -217,7 +217,7 @@ type Config struct {
 	SubtitleBurns *SubtitleBurns
 }
 
-// New returns a Resolver wired from cfg. The pod assembler alone is attached afterwards (SetPods).
+// New returns a Resolver wired from cfg.
 func New(cfg Config) *Resolver {
 	r := &Resolver{
 		librarySubtitles: cfg.Subtitles,
@@ -233,6 +233,7 @@ func New(cfg Config) *Resolver {
 		libraryAudio:  cfg.LibraryAudio,
 		libraryFile:   cfg.LibraryFile,
 		libraryVideo:  cfg.LibraryVideo,
+		pods:          cfg.Pods,
 		fillerDir:     cfg.FillerDir,
 		audioLanguage: cfg.AudioLanguage,
 		inventory:     cfg.Inventory,
@@ -255,21 +256,6 @@ func (r *Resolver) RunMeasurer(ctx context.Context) {
 	if r.measureJob != nil {
 		r.measureJob.Run(ctx)
 	}
-}
-
-// SetPods attaches the assembler a break airs its commercials from. Until it is set, breaks fall
-// back to the offline card.
-//
-// It is the one late attachment, because the two need each other: the filler subsystem that builds
-// the assembler is itself built over this resolver.
-func (r *Resolver) SetPods(pods PodPreviewer) { r.pods.Store(&pods) }
-
-// podPreviewer is the attached assembler, or nil.
-func (r *Resolver) podPreviewer() PodPreviewer {
-	if p := r.pods.Load(); p != nil {
-		return *p
-	}
-	return nil
 }
 
 // FillerDir is the clip root this resolver reads, fixed for the generation.
@@ -486,7 +472,7 @@ func (r *Resolver) acceptedCycle(ctx context.Context, channelID string, at time.
 func (r *Resolver) airingFiller(
 	ctx context.Context, channelID string, gap timeline.Airing, now time.Time,
 ) (timeline.Airing, string, error) {
-	pods := r.podPreviewer()
+	pods := r.pods
 	if pods == nil || r.fillerDir == "" {
 		// Filler unconfigured: the break becomes a bounded break card rather than an error. Keep
 		// the gap itself so the handler knows this is scheduled airtime and where it ends.

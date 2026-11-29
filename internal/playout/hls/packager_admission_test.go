@@ -24,8 +24,7 @@ func TestPackagerAdmissionHoldsAndReturnsTheLedger(t *testing.T) {
 	facts := nvencFacts()
 	facts.OperatorCap = 2
 	budget := admission.NewResourceBudget(func() admission.BudgetFacts { return facts })
-	m := newTestPackagerHLS(t, slowItemSource{}, time.Hour)
-	m.WithBudget(budget)
+	m := newTestPackagerHLS(t, slowItemSource{}, time.Hour, WithBudget(budget))
 
 	for _, ch := range []string{"a", "b"} {
 		c, release, err := m.acquire(ch, playout.FormatBaseline, false)
@@ -65,8 +64,7 @@ func TestPackagerHLS_AViewerTuneEvictsAnIdleWarmBeforeItIsRefused(t *testing.T) 
 	facts := nvencFacts()
 	facts.OperatorCap = 2
 	budget := admission.NewResourceBudget(func() admission.BudgetFacts { return facts })
-	m := newTestPackagerHLS(t, slowItemSource{}, time.Hour)
-	m.WithBudget(budget)
+	m := newTestPackagerHLS(t, slowItemSource{}, time.Hour, WithBudget(budget))
 
 	watched, err := m.acquirePlaylist("watched", false, "")
 	if err != nil {
@@ -247,11 +245,11 @@ func warmNeighbour(t *testing.T, m *PackagerHLS, viewer, channelID string) (stri
 // baseline's grace while a warm holds it; a viewer that has not taken a premium warms the baseline
 // alone.
 func TestPackagerHLS_APremiumViewersWarmAlsoWarmsTheNeighboursPremium(t *testing.T) {
-	m, err := NewPackagerHLS(&premiumSource{premium: playout.Format4KHDR}, sleepingFFmpeg(t), t.TempDir(), DefaultGrace, nil)
+	m, err := NewPackagerHLS(&premiumSource{premium: playout.Format4KHDR}, sleepingFFmpeg(t), t.TempDir(), DefaultGrace, nil,
+		WithBudget(admission.NewResourceBudget(func() admission.BudgetFacts { return warmFacts(0) })))
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.WithBudget(admission.NewResourceBudget(func() admission.BudgetFacts { return warmFacts(0) }))
 	t.Cleanup(m.Stop)
 
 	takePremium(t, m, "tv", "watched")
@@ -288,11 +286,11 @@ func TestPackagerHLS_APremiumViewersWarmAlsoWarmsTheNeighboursPremium(t *testing
 }
 
 func TestPackagerHLS_WarmVariantReadNeverPromotesOrStarts(t *testing.T) {
-	m, err := NewPackagerHLS(&premiumSource{premium: playout.Format4KHDR}, sleepingFFmpeg(t), t.TempDir(), DefaultGrace, nil)
+	m, err := NewPackagerHLS(&premiumSource{premium: playout.Format4KHDR}, sleepingFFmpeg(t), t.TempDir(), DefaultGrace, nil,
+		WithBudget(admission.NewResourceBudget(func() admission.BudgetFacts { return warmFacts(2) })))
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.WithBudget(admission.NewResourceBudget(func() admission.BudgetFacts { return warmFacts(2) }))
 	t.Cleanup(m.Stop)
 	m.notePremiumTaker("tv")
 	for _, class := range []playout.FormatClass{playout.FormatBaseline, playout.Format4KHDR} {
@@ -351,11 +349,11 @@ func TestPackagerHLS_WarmVariantReadNeverPromotesOrStarts(t *testing.T) {
 func TestPackagerHLS_APremiumWarmOnlyUsesSpareRoom(t *testing.T) {
 	var logs lockedBuffer
 	m, err := NewPackagerHLS(&premiumSource{premium: playout.Format4KHDR}, sleepingFFmpeg(t), t.TempDir(), DefaultGrace,
-		slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo})))
+		slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo})),
+		WithBudget(admission.NewResourceBudget(func() admission.BudgetFacts { return warmFacts(3) })))
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.WithBudget(admission.NewResourceBudget(func() admission.BudgetFacts { return warmFacts(3) }))
 	t.Cleanup(m.Stop)
 
 	takePremium(t, m, "tv", "watched")

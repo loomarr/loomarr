@@ -300,6 +300,32 @@ func TestCycleCache_EntryExpiresAfterTTL(t *testing.T) {
 	}
 }
 
+// The cycle cache ages its entries on the guide's own clock (Config.Now), not the wall clock.
+func TestCycleCache_ExpiresOnTheGuidesClock(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2020, 1, 1, 12, 0, 0, 0, time.UTC)
+	eng := &countingCycle{slots: []schedule.Slot{{Kind: schedule.SlotProgram}}}
+	g := New(Config{
+		Engine: eng, Channels: &stubChannels{ch: testChannel()},
+		Now: func() time.Time { return now },
+	})
+	at := now
+	arrange := func(want int) {
+		t.Helper()
+		if _, _, err := g.cycleAt(context.Background(), "ch1", at); err != nil {
+			t.Fatalf("cycleAt: %v", err)
+		}
+		if got := eng.count(); got != want {
+			t.Fatalf("arrangements computed = %d, want %d", got, want)
+		}
+	}
+
+	arrange(1)
+	arrange(1)
+	now = now.Add(cycleCacheTTL + time.Second)
+	arrange(2)
+}
+
 // With no store wired the guide must still answer, computing live. Tests and any install that
 // skips the wiring get correct (merely slower) listings rather than an empty grid.
 func TestCycleCache_NoStoreFallsBackToLiveComputation(t *testing.T) {

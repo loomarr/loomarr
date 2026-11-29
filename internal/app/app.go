@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler/operator"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/people/notifications"
@@ -184,11 +185,14 @@ func buildHandler(
 	buildProvisioning(newProvisioningStores(st), set, libraryClient, emitter, jobReg, activityRec,
 		foundation.processDiagnostics, log, foundation.metrics)
 
-	// One filler pod assembler: the channel engine fills breaks with it and the filler subsystem
-	// previews pods through it. It reads nothing at construction.
+	// One filler pod assembler: the channel engine fills breaks with it, internal playout airs
+	// them from its preview and the filler subsystem previews pods through it. It reads nothing at
+	// construction.
 	var pods *pod.Adapter
+	var podPreview resolve.PodPreviewer
 	if st != nil {
 		pods = buildPodAdapter(newPodStores(st), set, calendar, log).WithMetrics(foundation.metrics)
+		podPreview = operator.NewPodPreview(st, pods)
 	}
 
 	core := buildCore{
@@ -201,7 +205,7 @@ func buildHandler(
 		capturePlayoutResolver: capturePlayoutResolver, activity: activityRec,
 		fillerLayout: fillerLayout, processDiagnostics: foundation.processDiagnostics,
 		storageGovernor: foundation.storageGovernor, watermarks: watermarks, calendar: calendar,
-		subtitleDecoder: subtitleDecoder, pods: pods, tmdb: tmdbClient,
+		subtitleDecoder: subtitleDecoder, pods: pods, tmdb: tmdbClient, podPreview: podPreview,
 	})
 	if err != nil {
 		return nil, nil, nil, err
