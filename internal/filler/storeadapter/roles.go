@@ -101,7 +101,7 @@ type fingerprintRows interface {
 }
 
 type defectRecordLister interface {
-	ListClipDefects(ctx context.Context) (map[string]clipstore.ClipDefectRecord, error)
+	ListClipDefects(ctx context.Context) (map[string]defects.Record, error)
 }
 
 // DefectStore is what NewDefects reaches.
@@ -112,8 +112,8 @@ type DefectStore interface {
 	defectRecordLister
 	ListClipPipelines(ctx context.Context, f pipelinestate.PipelineFilter) ([]pipelinestate.ClipPipeline, error)
 	RetireDefectiveCopy(ctx context.Context, hash string, at time.Time) error
-	GetClipDefects(ctx context.Context, clipHash string) (clipstore.ClipDefectRecord, bool, error)
-	UpsertClipDefects(ctx context.Context, r clipstore.ClipDefectRecord) error
+	GetClipDefects(ctx context.Context, clipHash string) (defects.Record, bool, error)
+	UpsertClipDefects(ctx context.Context, r defects.Record) error
 	ListClipDefectLabels(ctx context.Context) (map[string]clipstore.ClipDefectLabel, error)
 	SetClipDefectLabel(ctx context.Context, clipHash string, label defects.Label, at time.Time) error
 }

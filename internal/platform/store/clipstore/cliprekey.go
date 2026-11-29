@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
+	"github.com/loomarr/loomarr/internal/media/defects"
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 )
 
@@ -59,14 +60,14 @@ func (s *Store) ReplaceClipIdentity(ctx context.Context, oldHash string, c Clip)
 }
 
 // ReplaceAiringClip is ReplaceClipIdentity for a clip that stays on air through its re-encode
-// (#2121). The re-key drops the defect record measured on the old bytes; defects, measured on the
+// (#2121). The re-key drops the defect record measured on the old bytes; record, measured on the
 // new bytes before the switch, takes its place in the same transaction, so the clip never airs
 // with no verdict, nor with one for bytes it no longer has.
-func (s *Store) ReplaceAiringClip(ctx context.Context, oldHash string, c Clip, defects ClipDefectRecord) error {
+func (s *Store) ReplaceAiringClip(ctx context.Context, oldHash string, c Clip, record defects.Record) error {
 	if oldHash == "" || c.Hash == "" || c.Path == "" || oldHash == c.Hash {
 		return fmt.Errorf("replace airing clip: old hash, a different new hash and path are required")
 	}
-	defects.ClipHash = c.Hash
+	record.ClipHash = c.Hash
 	tx, err := s.h.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("replace airing clip %s: %w", oldHash, err)
@@ -76,7 +77,7 @@ func (s *Store) ReplaceAiringClip(ctx context.Context, oldHash string, c Clip, d
 	if err := s.replaceClipIdentityTx(ctx, tx, oldHash, c); err != nil {
 		return err
 	}
-	if err := s.upsertClipDefects(ctx, tx, defects); err != nil {
+	if err := s.upsertClipDefects(ctx, tx, record); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

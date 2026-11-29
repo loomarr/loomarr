@@ -21,7 +21,7 @@ import (
 
 // DefectVerdicts reads one clip's defect record.
 type DefectVerdicts interface {
-	GetClipDefects(ctx context.Context, clipHash string) (DefectRecord, bool, error)
+	GetClipDefects(ctx context.Context, clipHash string) (defects.Record, bool, error)
 }
 
 // DefectsStage holds a clip until the floor has ruled on it and refuses one that fails.
@@ -84,7 +84,7 @@ func (s *DefectsStage) Run(ctx context.Context, c clipstore.Clip) (filler.StageR
 // borderline clip failed only because no judge could rule (none configured, or it abstained) is
 // not a definitive fail: with no judge it waits for one, and after an abstention a clip Loomarr
 // found is rejected as undecided while an operator's clip waits for the operator.
-func definitiveFail(rec DefectRecord) bool {
+func definitiveFail(rec defects.Record) bool {
 	if rec.Verdict != defects.VerdictFail {
 		return false
 	}
@@ -93,7 +93,7 @@ func definitiveFail(rec DefectRecord) bool {
 
 // defectDetail is the measured fact behind a refusal: each failing check against its bar, or the
 // judge's reason when the detectors left it borderline.
-func defectDetail(rec DefectRecord) string {
+func defectDetail(rec defects.Record) string {
 	var parts []string
 	for _, f := range rec.Assessment.Findings {
 		if f.Outcome == defects.Fail {

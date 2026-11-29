@@ -19,6 +19,7 @@ import (
 	"github.com/loomarr/loomarr/internal/library/titlesearch"
 	"github.com/loomarr/loomarr/internal/platform/llm"
 	"github.com/loomarr/loomarr/internal/platform/openroutercatalog"
+	"github.com/loomarr/loomarr/internal/platform/openroutermedia"
 	"github.com/loomarr/loomarr/internal/platform/rating"
 	"github.com/loomarr/loomarr/internal/proposals"
 	"github.com/loomarr/loomarr/internal/proposals/suggest"
@@ -318,7 +319,7 @@ func loadQueryMoodReviewAuthority(corpus QueryPilotCorpus) (*MoodReviewAuthority
 			if snapshotBlob == nil {
 				return nil, fmt.Errorf("query mood submission lacks its bound provider snapshot")
 			}
-			var snapshot openroutercatalog.OpenRouterSnapshot
+			var snapshot openroutermedia.CapabilitySnapshot
 			if err := decodeMoodReviewJSON(snapshotBlob, &snapshot); err != nil {
 				return nil, fmt.Errorf("decode query mood provider snapshot: %w", err)
 			}

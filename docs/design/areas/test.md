@@ -6,13 +6,13 @@ Code that exists for tests and never ships in the server: the shared test double
 
 One area of the [package map](../package-map.md#start-here).
 
-**Imports from other areas:** any, by design — library (15), platform (13), proposals (8), channels (6), media (5), playout (4), filler (2), people (2)
+**Imports from other areas:** any, by design — library (15), platform (14), proposals (8), channels (6), media (5), playout (4), filler (2), people (2)
 
 ## Packages
 
 - **`demolibrary`** · 1 importer
   Loomarr's demo library: an invented catalogue, the artwork and video generated for it, and an Emby-compatible stand-in media server that serves both (#1587).
-- **`eval`** · → `channels`, `channels/schedule`, `library/inventory`, `library/mediaserver`, `library/provision`, `library/titlesearch`, `library/tmdb`, `platform/buildinfo`, `platform/llm`, `platform/openroutercatalog`, `platform/rating`, `platform/store`, `platform/store/librarystore`, `proposals`, `proposals/quality`, `proposals/suggest`, `proposals/webreference`, `testkit`
+- **`eval`** · → `channels`, `channels/schedule`, `library/inventory`, `library/mediaserver`, `library/provision`, `library/titlesearch`, `library/tmdb`, `platform/buildinfo`, `platform/llm`, `platform/openroutercatalog`, `platform/openroutermedia`, `platform/rating`, `platform/store`, `platform/store/librarystore`, `proposals`, `proposals/quality`, `proposals/suggest`, `proposals/webreference`, `testkit`
   Loomarr's semantic-evaluation harness (a §14 Go test binary, NOT a service).
 - **`library/tmdb/tmdbstandin`** · 1 importer · → `library/provision`
   One TMDB v3 stand-in: an in-memory catalogue served over the endpoints internal/library/tmdb calls.

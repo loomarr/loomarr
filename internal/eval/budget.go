@@ -12,6 +12,7 @@ import (
 
 	"github.com/loomarr/loomarr/internal/platform/llm"
 	"github.com/loomarr/loomarr/internal/platform/openroutercatalog"
+	"github.com/loomarr/loomarr/internal/platform/openroutermedia"
 	"github.com/loomarr/loomarr/internal/proposals/suggest"
 )
 
@@ -51,7 +52,7 @@ type InferenceReservation struct {
 // OpenRouterReservationConfig binds a resource reservation to one immutable
 // capability snapshot and the exact request limits enforced by the caller.
 type OpenRouterReservationConfig struct {
-	Snapshot            openroutercatalog.OpenRouterSnapshot
+	Snapshot            openroutermedia.CapabilitySnapshot
 	SnapshotSHA256      string
 	At                  time.Time
 	Model               string
@@ -84,7 +85,7 @@ func DeriveOpenRouterReservation(config OpenRouterReservationConfig) (InferenceR
 	if !ok {
 		return InferenceReservation{}, fmt.Errorf("OpenRouter reservation token limit overflows")
 	}
-	var model *openroutercatalog.OpenRouterModelSnapshot
+	var model *openroutermedia.CapabilityModelSnapshot
 	for index := range config.Snapshot.Models {
 		if config.Snapshot.Models[index].ID == config.Model {
 			model = &config.Snapshot.Models[index]

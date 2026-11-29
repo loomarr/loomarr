@@ -48,14 +48,14 @@ func borderlineCatalog(t *testing.T, n int) ([]DefectClip, *defectMemStore) {
 	dir := t.TempDir()
 	t0 := time.Unix(1_800_000_000, 0).UTC()
 	soft := defects.Readings{Version: defects.MeasurementVersion, Width: 640, Height: 480, Frames: 40, BlurMean: 8.5}
-	st := &defectMemStore{records: map[string]DefectRecord{}}
+	st := &defectMemStore{records: map[string]defects.Record{}}
 	var pool []DefectClip
 	for i := range n {
 		hash := writeContentAddressedClip(t, dir, []byte{byte('a' + i)}, ".mp4")
 		c := DefectClip{CreatedAt: t0.Add(time.Duration(i) * time.Minute)}
 		c.Hash, c.Path, c.Era, c.Role, c.Placement, c.DurationMs = hash, cliplibrary.ClipRelPath(hash, ".mp4"), 1988, clips.Commercial, clips.PlacementBreakBody, 30_000
 		pool = append(pool, c)
-		st.records[hash] = DefectRecord{ClipHash: hash, Readings: soft, Era: 1988, Assessment: defects.Assess(soft, 1988)}
+		st.records[hash] = defects.Record{ClipHash: hash, Readings: soft, Era: 1988, Assessment: defects.Assess(soft, 1988)}
 	}
 	st.clips = pool
 	return pool, st

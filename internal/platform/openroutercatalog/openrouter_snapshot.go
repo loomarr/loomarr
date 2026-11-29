@@ -29,13 +29,6 @@ const (
 	maxFieldBytes                   = 512
 )
 
-// OpenRouterSnapshot is the immutable capability, endpoint-price, and ZDR
-// evidence used to bind one paid certification run.
-type OpenRouterSnapshot = openroutermedia.CapabilitySnapshot
-type OpenRouterModelSnapshot = openroutermedia.CapabilityModelSnapshot
-type OpenRouterEndpointSnapshot = openroutermedia.CapabilityEndpointSnapshot
-type OpenRouterPricingOverride = openroutermedia.PricingOverride
-
 type OpenRouterSnapshotConfig struct {
 	BaseURL              string
 	APIKey               string
@@ -90,32 +83,32 @@ type openRouterEndpointWire struct {
 // FetchOpenRouterSnapshot performs one bounded model-catalog request, one
 // bounded ZDR-list request, and one bounded endpoint request per requested
 // model. It performs no inference.
-func FetchOpenRouterSnapshot(ctx context.Context, config OpenRouterSnapshotConfig) (OpenRouterSnapshot, error) {
+func FetchOpenRouterSnapshot(ctx context.Context, config OpenRouterSnapshotConfig) (openroutermedia.CapabilitySnapshot, error) {
 	baseURL, client, err := openRouterMetadataTransport(config)
 	if err != nil {
-		return OpenRouterSnapshot{}, err
+		return openroutermedia.CapabilitySnapshot{}, err
 	}
 	models, err := validateSnapshotModels(config.Models)
 	if err != nil {
-		return OpenRouterSnapshot{}, err
+		return openroutermedia.CapabilitySnapshot{}, err
 	}
 	if config.RetrievedAt.IsZero() {
-		return OpenRouterSnapshot{}, fmt.Errorf("OpenRouter snapshot requires an explicit retrieval time")
+		return openroutermedia.CapabilitySnapshot{}, fmt.Errorf("OpenRouter snapshot requires an explicit retrieval time")
 	}
-	snapshot := OpenRouterSnapshot{SchemaVersion: OpenRouterSnapshotSchemaVersion, SourceBaseURL: baseURL, RetrievedAt: config.RetrievedAt.UTC()}
+	snapshot := openroutermedia.CapabilitySnapshot{SchemaVersion: OpenRouterSnapshotSchemaVersion, SourceBaseURL: baseURL, RetrievedAt: config.RetrievedAt.UTC()}
 	var totalBytes int64
 	var catalog openRouterModelsResponse
 	catalogURL := baseURL + "/models"
 	if config.OutputModality != "" {
 		if !validOpenRouterCatalogModality(config.OutputModality) {
-			return OpenRouterSnapshot{}, fmt.Errorf("OpenRouter snapshot output modality %q is invalid", config.OutputModality)
+			return openroutermedia.CapabilitySnapshot{}, fmt.Errorf("OpenRouter snapshot output modality %q is invalid", config.OutputModality)
 		}
 		query := url.Values{"output_modalities": []string{config.OutputModality}}
 		catalogURL += "?" + query.Encode()
 	}
 	read, err := getOpenRouterJSON(ctx, client, catalogURL, config.APIKey, &catalog)
 	if err != nil {
-		return OpenRouterSnapshot{}, fmt.Errorf("fetch OpenRouter model catalog: %w", err)
+		return openroutermedia.CapabilitySnapshot{}, fmt.Errorf("fetch OpenRouter model catalog: %w", err)
 	}
 	snapshot.Requests++
 	totalBytes += read
@@ -126,7 +119,7 @@ func FetchOpenRouterSnapshot(ctx context.Context, config OpenRouterSnapshotConfi
 	}, len(catalog.Data))
 	for _, model := range catalog.Data {
 		if _, duplicate := catalogModels[model.ID]; duplicate {
-			return OpenRouterSnapshot{}, fmt.Errorf("OpenRouter model catalog repeats %q", model.ID)
+			return openroutermedia.CapabilitySnapshot{}, fmt.Errorf("OpenRouter model catalog repeats %q", model.ID)
 		}
 		catalogModels[model.ID] = struct {
 			canonicalSlug string
@@ -137,7 +130,7 @@ func FetchOpenRouterSnapshot(ctx context.Context, config OpenRouterSnapshotConfi
 	var zdr openRouterZDRResponse
 	read, err = getOpenRouterJSON(ctx, client, baseURL+"/endpoints/zdr", config.APIKey, &zdr)
 	if err != nil {
-		return OpenRouterSnapshot{}, fmt.Errorf("fetch OpenRouter ZDR endpoints: %w", err)
+		return openroutermedia.CapabilitySnapshot{}, fmt.Errorf("fetch OpenRouter ZDR endpoints: %w", err)
 	}
 	snapshot.Requests++
 	totalBytes += read
@@ -148,37 +141,37 @@ func FetchOpenRouterSnapshot(ctx context.Context, config OpenRouterSnapshotConfi
 	for _, modelID := range models {
 		catalogModel, ok := catalogModels[modelID]
 		if !ok || catalogModel.canonicalSlug == "" {
-			return OpenRouterSnapshot{}, fmt.Errorf("OpenRouter model catalog omitted canonical identity for %q", modelID)
+			return openroutermedia.CapabilitySnapshot{}, fmt.Errorf("OpenRouter model catalog omitted canonical identity for %q", modelID)
 		}
 		var response openRouterEndpointsResponse
 		modelPath := strings.Join([]string{url.PathEscape(strings.Split(modelID, "/")[0]), url.PathEscape(strings.Split(modelID, "/")[1])}, "/")
 		read, err := getOpenRouterJSON(ctx, client, baseURL+"/models/"+modelPath+"/endpoints", config.APIKey, &response)
 		if err != nil {
-			return OpenRouterSnapshot{}, fmt.Errorf("fetch OpenRouter model %q endpoints: %w", modelID, err)
+			return openroutermedia.CapabilitySnapshot{}, fmt.Errorf("fetch OpenRouter model %q endpoints: %w", modelID, err)
 		}
 		snapshot.Requests++
 		if totalBytes > maxSnapshotTotalBytes-read {
-			return OpenRouterSnapshot{}, fmt.Errorf("OpenRouter snapshot responses exceed %d-byte total ceiling", maxSnapshotTotalBytes)
+			return openroutermedia.CapabilitySnapshot{}, fmt.Errorf("OpenRouter snapshot responses exceed %d-byte total ceiling", maxSnapshotTotalBytes)
 		}
 		totalBytes += read
 		if response.Data.ID != modelID || response.Data.Name != catalogModel.name || response.Data.Created != catalogModel.created {
-			return OpenRouterSnapshot{}, fmt.Errorf("OpenRouter endpoint response for %q returned model %q", modelID, response.Data.ID)
+			return openroutermedia.CapabilitySnapshot{}, fmt.Errorf("OpenRouter endpoint response for %q returned model %q", modelID, response.Data.ID)
 		}
-		model := OpenRouterModelSnapshot{
+		model := openroutermedia.CapabilityModelSnapshot{
 			ID: modelID, CanonicalSlug: catalogModel.canonicalSlug, Name: response.Data.Name, Created: response.Data.Created,
 			InputModalities:  sortedUnique(response.Data.Architecture.InputModalities),
 			OutputModalities: sortedUnique(response.Data.Architecture.OutputModalities),
 		}
 		if len(response.Data.Endpoints) == 0 || len(response.Data.Endpoints) > maxSnapshotEndpoints {
-			return OpenRouterSnapshot{}, fmt.Errorf("OpenRouter model %q returned an invalid endpoint count", modelID)
+			return openroutermedia.CapabilitySnapshot{}, fmt.Errorf("OpenRouter model %q returned an invalid endpoint count", modelID)
 		}
 		for _, wire := range response.Data.Endpoints {
 			pricing, pricingOverrides, err := normalizeOpenRouterEndpointPricing(wire.Pricing)
 			if err != nil {
-				return OpenRouterSnapshot{}, fmt.Errorf("OpenRouter model %q endpoint %q pricing: %w", modelID, wire.Tag, err)
+				return openroutermedia.CapabilitySnapshot{}, fmt.Errorf("OpenRouter model %q endpoint %q pricing: %w", modelID, wire.Tag, err)
 			}
 			_, isZDR := zdrKeys[openRouterEndpointKey(wire)]
-			model.Endpoints = append(model.Endpoints, OpenRouterEndpointSnapshot{
+			model.Endpoints = append(model.Endpoints, openroutermedia.CapabilityEndpointSnapshot{
 				Name: wire.Name, ModelID: wire.ModelID, ProviderName: wire.ProviderName, ProviderSlug: wire.Tag,
 				Quantization: wire.Quantization, ContextLength: wire.ContextLength,
 				MaxCompletionTokens: wire.MaxCompletionTokens, MaxPromptTokens: wire.MaxPromptTokens,
@@ -186,7 +179,7 @@ func FetchOpenRouterSnapshot(ctx context.Context, config OpenRouterSnapshotConfi
 				Status: wire.Status, ZDR: isZDR, SupportsImplicitCache: wire.SupportsImplicitCaching,
 			})
 		}
-		slices.SortFunc(model.Endpoints, func(a, b OpenRouterEndpointSnapshot) int {
+		slices.SortFunc(model.Endpoints, func(a, b openroutermedia.CapabilityEndpointSnapshot) int {
 			if n := strings.Compare(a.ProviderSlug, b.ProviderSlug); n != 0 {
 				return n
 			}
@@ -196,7 +189,7 @@ func FetchOpenRouterSnapshot(ctx context.Context, config OpenRouterSnapshotConfi
 	}
 	snapshot.ResponseBytes = totalBytes
 	if err := ValidateOpenRouterSnapshot(snapshot); err != nil {
-		return OpenRouterSnapshot{}, err
+		return openroutermedia.CapabilitySnapshot{}, err
 	}
 	return snapshot, nil
 }
@@ -317,7 +310,7 @@ func normalizeOpenRouterPricing(raw map[string]json.RawMessage) (map[string]stri
 	return pricing, nil
 }
 
-func normalizeOpenRouterEndpointPricing(raw map[string]json.RawMessage) (map[string]string, []OpenRouterPricingOverride, error) {
+func normalizeOpenRouterEndpointPricing(raw map[string]json.RawMessage) (map[string]string, []openroutermedia.PricingOverride, error) {
 	pricing, err := normalizeOpenRouterPricing(raw)
 	if err != nil {
 		return nil, nil, err
@@ -333,7 +326,7 @@ func normalizeOpenRouterEndpointPricing(raw map[string]json.RawMessage) (map[str
 	if len(wireOverrides) == 0 || len(wireOverrides) > maxSnapshotPricingOverrides {
 		return nil, nil, fmt.Errorf("price overrides require between one and %d tiers", maxSnapshotPricingOverrides)
 	}
-	overrides := make([]OpenRouterPricingOverride, 0, len(wireOverrides))
+	overrides := make([]openroutermedia.PricingOverride, 0, len(wireOverrides))
 	for _, wire := range wireOverrides {
 		rawThreshold, ok := wire["min_prompt_tokens"]
 		if !ok {
@@ -357,9 +350,9 @@ func normalizeOpenRouterEndpointPricing(raw map[string]json.RawMessage) (map[str
 		if len(tierPricing) == 0 {
 			return nil, nil, fmt.Errorf("price override at %d prompt tokens is empty", minimumPromptTokens)
 		}
-		overrides = append(overrides, OpenRouterPricingOverride{MinimumPromptTokens: minimumPromptTokens, Pricing: tierPricing})
+		overrides = append(overrides, openroutermedia.PricingOverride{MinimumPromptTokens: minimumPromptTokens, Pricing: tierPricing})
 	}
-	slices.SortFunc(overrides, func(left, right OpenRouterPricingOverride) int {
+	slices.SortFunc(overrides, func(left, right openroutermedia.PricingOverride) int {
 		switch {
 		case left.MinimumPromptTokens < right.MinimumPromptTokens:
 			return -1
@@ -383,7 +376,7 @@ func sortedUnique(values []string) []string {
 	return slices.Compact(result)
 }
 
-func OpenRouterSnapshotSHA256(snapshot OpenRouterSnapshot) string {
+func OpenRouterSnapshotSHA256(snapshot openroutermedia.CapabilitySnapshot) string {
 	data, err := json.Marshal(snapshot)
 	if err != nil {
 		panic(err)
@@ -392,24 +385,24 @@ func OpenRouterSnapshotSHA256(snapshot OpenRouterSnapshot) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func ValidateOpenRouterSnapshot(snapshot OpenRouterSnapshot) error {
+func ValidateOpenRouterSnapshot(snapshot openroutermedia.CapabilitySnapshot) error {
 	return openroutermedia.ValidateCapabilitySnapshot(snapshot)
 }
 
-func snapshotModel(snapshot OpenRouterSnapshot, id string) (OpenRouterModelSnapshot, bool) {
+func snapshotModel(snapshot openroutermedia.CapabilitySnapshot, id string) (openroutermedia.CapabilityModelSnapshot, bool) {
 	for _, model := range snapshot.Models {
 		if model.ID == id {
 			return model, true
 		}
 	}
-	return OpenRouterModelSnapshot{}, false
+	return openroutermedia.CapabilityModelSnapshot{}, false
 }
 
-func snapshotEndpoint(model OpenRouterModelSnapshot, slug, provider string) (OpenRouterEndpointSnapshot, bool) {
+func snapshotEndpoint(model openroutermedia.CapabilityModelSnapshot, slug, provider string) (openroutermedia.CapabilityEndpointSnapshot, bool) {
 	for _, endpoint := range model.Endpoints {
 		if endpoint.ProviderSlug == slug && endpoint.ProviderName == provider {
 			return endpoint, true
 		}
 	}
-	return OpenRouterEndpointSnapshot{}, false
+	return openroutermedia.CapabilityEndpointSnapshot{}, false
 }

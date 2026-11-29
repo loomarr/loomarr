@@ -12,16 +12,13 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 )
 
-// ClipDefectRecord is one clip's latest defect measurement and the verdict it earned (#2034).
-type ClipDefectRecord = defects.Record
-
 // UpsertClipDefects records a clip's measurement and verdict, replacing any earlier one.
-func (s *Store) UpsertClipDefects(ctx context.Context, r ClipDefectRecord) error {
+func (s *Store) UpsertClipDefects(ctx context.Context, r defects.Record) error {
 	return s.upsertClipDefects(ctx, s.h, r)
 }
 
 // upsertClipDefects writes through q, the pool or a transaction.
-func (s *Store) upsertClipDefects(ctx context.Context, q storedb.Querier, r ClipDefectRecord) error {
+func (s *Store) upsertClipDefects(ctx context.Context, q storedb.Querier, r defects.Record) error {
 	if r.ClipHash == "" || r.Readings.Version == "" || r.Assessment.Version == "" || r.Verdict == "" {
 		return fmt.Errorf("upsert clip defects: clip hash, measurement and floor versions, and a verdict are required")
 	}
@@ -65,13 +62,13 @@ var ErrCorruptClipDefects = errors.New("corrupt clip defect records")
 
 // ListClipDefects reads every record in one query. A corrupt row is omitted and reported under
 // ErrCorruptClipDefects, so it is measured again rather than read as a verdict.
-func (s *Store) ListClipDefects(ctx context.Context) (map[string]ClipDefectRecord, error) {
+func (s *Store) ListClipDefects(ctx context.Context) (map[string]defects.Record, error) {
 	rows, err := s.h.QueryContext(ctx, `SELECT `+clipDefectColumns+` FROM filler_clip_defects`)
 	if err != nil {
 		return nil, fmt.Errorf("list clip defects: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	out := map[string]ClipDefectRecord{}
+	out := map[string]defects.Record{}
 	var invalid []error
 	for rows.Next() {
 		r, err := scanClipDefects(rows)
@@ -156,15 +153,15 @@ func (s *Store) ListClipDefectLabels(ctx context.Context) (map[string]ClipDefect
 
 // GetClipDefects reads one clip's record. A corrupt row reads as no record, so the clip is
 // measured again rather than admitted on a verdict nobody can read.
-func (s *Store) GetClipDefects(ctx context.Context, clipHash string) (ClipDefectRecord, bool, error) {
+func (s *Store) GetClipDefects(ctx context.Context, clipHash string) (defects.Record, bool, error) {
 	r, err := scanClipDefects(s.h.QueryRowContext(ctx, s.h.Rebind(
 		`SELECT `+clipDefectColumns+` FROM filler_clip_defects WHERE clip_hash = ?`), clipHash))
 	var corrupt *corruptClipDefects
 	switch {
 	case errors.Is(err, sql.ErrNoRows), errors.As(err, &corrupt):
-		return ClipDefectRecord{}, false, nil
+		return defects.Record{}, false, nil
 	case err != nil:
-		return ClipDefectRecord{}, false, fmt.Errorf("get clip defects %s: %w", clipHash, err)
+		return defects.Record{}, false, fmt.Errorf("get clip defects %s: %w", clipHash, err)
 	}
 	return r, true, nil
 }
@@ -178,8 +175,8 @@ type corruptClipDefects struct{ err error }
 func (e *corruptClipDefects) Error() string { return e.err.Error() }
 func (e *corruptClipDefects) Unwrap() error { return e.err }
 
-func scanClipDefects(row interface{ Scan(...any) error }) (ClipDefectRecord, error) {
-	var r ClipDefectRecord
+func scanClipDefects(row interface{ Scan(...any) error }) (defects.Record, error) {
+	var r defects.Record
 	var readings, assessment, judgement, verdict string
 	var measuredAt int64
 	if err := row.Scan(&r.ClipHash, &r.Era, &readings, &assessment, (*storedb.OptionalJSON)(&judgement), &r.JudgeFailures, &verdict,

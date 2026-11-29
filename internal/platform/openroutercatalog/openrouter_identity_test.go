@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/loomarr/loomarr/internal/platform/openroutermedia"
 )
 
 func TestOpenRouterAssessorIdentityIsStableAcrossCaptureFacts(t *testing.T) {
@@ -14,8 +16,8 @@ func TestOpenRouterAssessorIdentityIsStableAcrossCaptureFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	changed := snapshot
-	changed.Models = append([]OpenRouterModelSnapshot(nil), snapshot.Models...)
-	changed.Models[0].Endpoints = append([]OpenRouterEndpointSnapshot(nil), snapshot.Models[0].Endpoints...)
+	changed.Models = append([]openroutermedia.CapabilityModelSnapshot(nil), snapshot.Models...)
+	changed.Models[0].Endpoints = append([]openroutermedia.CapabilityEndpointSnapshot(nil), snapshot.Models[0].Endpoints...)
 	changed.RetrievedAt = changed.RetrievedAt.Add(12 * time.Hour)
 	changed.ResponseBytes++
 	changed.Models[0].Name = "Renamed display label"
@@ -38,23 +40,27 @@ func TestOpenRouterAssessorIdentityChangesWithModelOrRouteCapability(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, mutate := range map[string]func(*OpenRouterSnapshot){
-		"canonical revision": func(value *OpenRouterSnapshot) { value.Models[0].CanonicalSlug += "-new" },
-		"model creation":     func(value *OpenRouterSnapshot) { value.Models[0].Created++ },
-		"modality":           func(value *OpenRouterSnapshot) { value.Models[0].InputModalities = []string{"text", "video"} },
-		"quantization":       func(value *OpenRouterSnapshot) { value.Models[0].Endpoints[0].Quantization = "int8" },
-		"context":            func(value *OpenRouterSnapshot) { value.Models[0].Endpoints[0].ContextLength++ },
-		"parameters": func(value *OpenRouterSnapshot) {
+	for name, mutate := range map[string]func(*openroutermedia.CapabilitySnapshot){
+		"canonical revision": func(value *openroutermedia.CapabilitySnapshot) { value.Models[0].CanonicalSlug += "-new" },
+		"model creation":     func(value *openroutermedia.CapabilitySnapshot) { value.Models[0].Created++ },
+		"modality": func(value *openroutermedia.CapabilitySnapshot) {
+			value.Models[0].InputModalities = []string{"text", "video"}
+		},
+		"quantization": func(value *openroutermedia.CapabilitySnapshot) { value.Models[0].Endpoints[0].Quantization = "int8" },
+		"context":      func(value *openroutermedia.CapabilitySnapshot) { value.Models[0].Endpoints[0].ContextLength++ },
+		"parameters": func(value *openroutermedia.CapabilitySnapshot) {
 			value.Models[0].Endpoints[0].SupportedParameters = []string{"response_format"}
 		},
-		"privacy":        func(value *OpenRouterSnapshot) { value.Models[0].Endpoints[0].ZDR = false },
-		"implicit cache": func(value *OpenRouterSnapshot) { value.Models[0].Endpoints[0].SupportsImplicitCache = true },
+		"privacy": func(value *openroutermedia.CapabilitySnapshot) { value.Models[0].Endpoints[0].ZDR = false },
+		"implicit cache": func(value *openroutermedia.CapabilitySnapshot) {
+			value.Models[0].Endpoints[0].SupportsImplicitCache = true
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			changed := snapshot
-			changed.Models = append([]OpenRouterModelSnapshot(nil), snapshot.Models...)
+			changed.Models = append([]openroutermedia.CapabilityModelSnapshot(nil), snapshot.Models...)
 			changed.Models[0].InputModalities = append([]string(nil), snapshot.Models[0].InputModalities...)
-			changed.Models[0].Endpoints = append([]OpenRouterEndpointSnapshot(nil), snapshot.Models[0].Endpoints...)
+			changed.Models[0].Endpoints = append([]openroutermedia.CapabilityEndpointSnapshot(nil), snapshot.Models[0].Endpoints...)
 			changed.Models[0].Endpoints[0].SupportedParameters = append([]string(nil), snapshot.Models[0].Endpoints[0].SupportedParameters...)
 			mutate(&changed)
 			gotModel, gotCapability, err := OpenRouterAssessorIdentity(changed, "vendor/model-1", "Pinned Provider", "pinned-provider/variant", "disabled")

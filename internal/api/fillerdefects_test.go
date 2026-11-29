@@ -15,7 +15,7 @@ import (
 
 type defectReportStore struct {
 	clips   []defectfloor.DefectClip
-	records map[string]defectfloor.DefectRecord
+	records map[string]defects.Record
 	labels  map[string]defectfloor.DefectLabel
 }
 
@@ -23,7 +23,7 @@ func (s *defectReportStore) ListDefectClips(context.Context) ([]defectfloor.Defe
 	return s.clips, nil
 }
 
-func (s *defectReportStore) ListClipDefects(context.Context) (map[string]defectfloor.DefectRecord, error) {
+func (s *defectReportStore) ListClipDefects(context.Context) (map[string]defects.Record, error) {
 	return s.records, nil
 }
 
@@ -79,7 +79,7 @@ func TestFillerDefectReport_AdminReadsAndLabelsMeasuredClips(t *testing.T) {
 	a := defects.Assess(soft, 1988)
 	verdict, reason := defects.Decide(a, nil)
 	st := &defectReportStore{
-		records: map[string]defectfloor.DefectRecord{"c1": {ClipHash: "c1", Readings: soft, Era: 1988, Assessment: a,
+		records: map[string]defects.Record{"c1": {ClipHash: "c1", Readings: soft, Era: 1988, Assessment: a,
 			Verdict: verdict, VerdictReason: reason, MeasuredAt: time.Unix(1_800_000_000, 0)}},
 		labels: map[string]defectfloor.DefectLabel{},
 	}

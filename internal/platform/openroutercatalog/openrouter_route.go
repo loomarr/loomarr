@@ -6,28 +6,30 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/loomarr/loomarr/internal/platform/openroutermedia"
 )
 
 // ValidateOpenRouterVideoRoute proves that one fresh exact route can accept the strict direct-video
 // contract. The returned values are copies from the immutable snapshot.
-func ValidateOpenRouterVideoRoute(snapshot OpenRouterSnapshot, modelID, upstreamProvider, upstreamProviderSlug string, at time.Time, maximumCompletionTokens int64) (OpenRouterModelSnapshot, OpenRouterEndpointSnapshot, error) {
+func ValidateOpenRouterVideoRoute(snapshot openroutermedia.CapabilitySnapshot, modelID, upstreamProvider, upstreamProviderSlug string, at time.Time, maximumCompletionTokens int64) (openroutermedia.CapabilityModelSnapshot, openroutermedia.CapabilityEndpointSnapshot, error) {
 	return validateOpenRouterMediaRoute(snapshot, modelID, upstreamProvider, upstreamProviderSlug, "video", at, maximumCompletionTokens)
 }
 
-func validateOpenRouterMediaRoute(snapshot OpenRouterSnapshot, modelID, upstreamProvider, upstreamProviderSlug, modality string, at time.Time, maximumCompletionTokens int64) (OpenRouterModelSnapshot, OpenRouterEndpointSnapshot, error) {
+func validateOpenRouterMediaRoute(snapshot openroutermedia.CapabilitySnapshot, modelID, upstreamProvider, upstreamProviderSlug, modality string, at time.Time, maximumCompletionTokens int64) (openroutermedia.CapabilityModelSnapshot, openroutermedia.CapabilityEndpointSnapshot, error) {
 	if err := ValidateOpenRouterSnapshot(snapshot); err != nil {
-		return OpenRouterModelSnapshot{}, OpenRouterEndpointSnapshot{}, err
+		return openroutermedia.CapabilityModelSnapshot{}, openroutermedia.CapabilityEndpointSnapshot{}, err
 	}
 	if snapshot.SourceBaseURL != OpenRouterBaseURL || at.IsZero() || at != at.UTC() {
-		return OpenRouterModelSnapshot{}, OpenRouterEndpointSnapshot{}, fmt.Errorf("OpenRouter media route requires canonical metadata source and UTC validation time")
+		return openroutermedia.CapabilityModelSnapshot{}, openroutermedia.CapabilityEndpointSnapshot{}, fmt.Errorf("OpenRouter media route requires canonical metadata source and UTC validation time")
 	}
 	age := at.Sub(snapshot.RetrievedAt)
 	if age < 0 || age > maxSnapshotAge {
-		return OpenRouterModelSnapshot{}, OpenRouterEndpointSnapshot{}, fmt.Errorf("OpenRouter media route is outside the snapshot's 24-hour window")
+		return openroutermedia.CapabilityModelSnapshot{}, openroutermedia.CapabilityEndpointSnapshot{}, fmt.Errorf("OpenRouter media route is outside the snapshot's 24-hour window")
 	}
 	model, ok := snapshotModel(snapshot, modelID)
 	if !ok || !slices.Contains(model.InputModalities, "text") || !slices.Contains(model.InputModalities, modality) {
-		return OpenRouterModelSnapshot{}, OpenRouterEndpointSnapshot{}, fmt.Errorf("OpenRouter media model is absent or lacks text/%s input", modality)
+		return openroutermedia.CapabilityModelSnapshot{}, openroutermedia.CapabilityEndpointSnapshot{}, fmt.Errorf("OpenRouter media model is absent or lacks text/%s input", modality)
 	}
 	endpoint, ok := snapshotEndpoint(model, upstreamProviderSlug, upstreamProvider)
 	if !ok || !endpoint.ZDR || endpoint.Status != 0 || maximumCompletionTokens <= 0 ||
@@ -35,7 +37,7 @@ func validateOpenRouterMediaRoute(snapshot OpenRouterSnapshot, modelID, upstream
 		!slices.Contains(endpoint.SupportedParameters, "response_format") ||
 		!slices.Contains(endpoint.SupportedParameters, "structured_outputs") ||
 		!slices.Contains(endpoint.SupportedParameters, "reasoning") {
-		return OpenRouterModelSnapshot{}, OpenRouterEndpointSnapshot{}, fmt.Errorf("OpenRouter media route is absent, non-ZDR, inactive, or lacks strict output and reasoning control")
+		return openroutermedia.CapabilityModelSnapshot{}, openroutermedia.CapabilityEndpointSnapshot{}, fmt.Errorf("OpenRouter media route is absent, non-ZDR, inactive, or lacks strict output and reasoning control")
 	}
 	return model, endpoint, nil
 }
@@ -43,7 +45,7 @@ func validateOpenRouterMediaRoute(snapshot OpenRouterSnapshot, modelID, upstream
 // EstimateOpenRouterTokenChargeNanoUSD returns the greatest possible charge up
 // to the supplied token ceilings, using exact decimal snapshot prices across
 // every applicable prompt-token pricing tier.
-func EstimateOpenRouterTokenChargeNanoUSD(endpoint OpenRouterEndpointSnapshot, maximumInputTokens, maximumCompletionTokens int64) (int64, error) {
+func EstimateOpenRouterTokenChargeNanoUSD(endpoint openroutermedia.CapabilityEndpointSnapshot, maximumInputTokens, maximumCompletionTokens int64) (int64, error) {
 	if maximumInputTokens <= 0 || maximumCompletionTokens <= 0 || endpoint.ContextLength <= 0 ||
 		maximumInputTokens > endpoint.ContextLength-maximumCompletionTokens {
 		return 0, fmt.Errorf("OpenRouter maximum input-token allowance is invalid for the route context")

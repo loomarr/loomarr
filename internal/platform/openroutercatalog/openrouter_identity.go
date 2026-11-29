@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+
+	"github.com/loomarr/loomarr/internal/platform/openroutermedia"
 )
 
 const openRouterAssessorIdentityVersion = 1
@@ -37,7 +39,7 @@ type openRouterCapabilityIdentity struct {
 // OpenRouterAssessorIdentity returns stable model and selected-route capability digests. It
 // deliberately excludes capture time, liveness, prices, and response accounting; callers retain
 // the complete snapshot digest separately and must still apply live freshness and route checks.
-func OpenRouterAssessorIdentity(snapshot OpenRouterSnapshot, modelID, upstreamProvider, upstreamProviderSlug, inferenceMode string) (string, string, error) {
+func OpenRouterAssessorIdentity(snapshot openroutermedia.CapabilitySnapshot, modelID, upstreamProvider, upstreamProviderSlug, inferenceMode string) (string, string, error) {
 	if err := ValidateOpenRouterSnapshot(snapshot); err != nil {
 		return "", "", err
 	}

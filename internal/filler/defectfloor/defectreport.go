@@ -26,7 +26,7 @@ type DefectLabel struct {
 // DefectReportStore reads the floor's records and the labels on them.
 type DefectReportStore interface {
 	ListDefectClips(ctx context.Context) ([]DefectClip, error)
-	ListClipDefects(ctx context.Context) (map[string]DefectRecord, error)
+	ListClipDefects(ctx context.Context) (map[string]defects.Record, error)
 	ListClipDefectLabels(ctx context.Context) (map[string]DefectLabel, error)
 	// SetClipDefectLabel labels a record for the era it was judged against; an empty label clears
 	// it. ErrDefectNotMeasured for a clip with no record.
@@ -61,7 +61,7 @@ type DefectReport struct {
 // DefectReportRow is one measured clip.
 type DefectReportRow struct {
 	Clip   clipstore.Clip
-	Record DefectRecord
+	Record defects.Record
 	Label  *DefectLabel
 	// LabelCurrent is false when the clip's era was corrected into another band after labelling:
 	// the label answers a question the floor no longer asks, and is not scored.

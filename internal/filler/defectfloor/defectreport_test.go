@@ -17,7 +17,7 @@ type defectReportMemStore struct {
 	set     []string
 }
 
-func (m *defectReportMemStore) ListClipDefects(ctx context.Context) (map[string]DefectRecord, error) {
+func (m *defectReportMemStore) ListClipDefects(ctx context.Context) (map[string]defects.Record, error) {
 	out, _ := m.defectMemStore.ListClipDefects(ctx)
 	if m.corrupt {
 		return out, ErrDefectRecordsCorrupt
@@ -34,11 +34,11 @@ func (m *defectReportMemStore) SetClipDefectLabel(_ context.Context, hash string
 	return nil
 }
 
-func reportRecord(hash string, era int, blur float64, j *defects.Judgement) DefectRecord {
+func reportRecord(hash string, era int, blur float64, j *defects.Judgement) defects.Record {
 	r := defects.Readings{Version: defects.MeasurementVersion, Width: 640, Height: 480, Frames: 40, BlurMean: blur}
 	a := defects.Assess(r, era)
 	verdict, reason := defects.Decide(a, j)
-	return DefectRecord{ClipHash: hash, Readings: r, Era: era, Assessment: a, Judgement: j, Verdict: verdict, VerdictReason: reason}
+	return defects.Record{ClipHash: hash, Readings: r, Era: era, Assessment: a, Judgement: j, Verdict: verdict, VerdictReason: reason}
 }
 
 // The report counts every record, scores only labels given for the band a clip is judged in now,
@@ -48,7 +48,7 @@ func TestDefectReport_CountsScoresAndPagesWorstFirst(t *testing.T) {
 	pending := reportRecord("pending", 1988, 8.5, nil)
 	pending.Verdict = defects.VerdictPending
 	st := &defectReportMemStore{
-		defectMemStore: defectMemStore{records: map[string]DefectRecord{
+		defectMemStore: defectMemStore{records: map[string]defects.Record{
 			"soft-tape":  reportRecord("soft-tape", 1988, 9.5, nil),    // fail, labelled fail
 			"clean-hd":   reportRecord("clean-hd", 2015, 5, nil),       // pass, labelled pass
 			"judged":     reportRecord("judged", 1988, 8.5, ruledPass), // borderline, judge passed a fail
