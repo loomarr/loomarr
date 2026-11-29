@@ -82,7 +82,10 @@ func TestShutdownStopsGetALiveBudgetWhateverTheCallersContext(t *testing.T) {
 				l.stopBudget = time.Second
 				release := make(chan struct{})
 				if tc.worker {
-					l.goRun(func(context.Context) { <-release })
+					l.goRun(func(ctx context.Context) {
+						<-ctx.Done()
+						<-release
+					})
 				}
 				probe := addStopProbe(l)
 				ctx := tc.ctx(t)
@@ -271,7 +274,8 @@ func TestShutdownReturnsOnlyAfterItsStopsHaveFinishedAndNoneStartedBesideAWorker
 				releaseWorker, releaseStops := make(chan struct{}), make(chan struct{})
 				if tc.worker {
 					workerRunning.Store(1)
-					l.goRun(func(context.Context) {
+					l.goRun(func(ctx context.Context) {
+						<-ctx.Done()
 						<-releaseWorker
 						workerRunning.Store(0)
 					})
