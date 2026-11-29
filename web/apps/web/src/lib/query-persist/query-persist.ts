@@ -1,3 +1,22 @@
+import { getMeQueryKey } from "@loomarr/api/endpoints/auth";
+import {
+  getChannelGuideQueryKey,
+  getListChannelsQueryKey,
+  getMyChannelsQueryKey,
+} from "@loomarr/api/endpoints/channels";
+import { getHouseholdViewingQueryKey } from "@loomarr/api/endpoints/dashboard";
+import { getGetCurrentHealthQueryKey } from "@loomarr/api/endpoints/diagnostics";
+import { getJobsListQueryKey } from "@loomarr/api/endpoints/jobs";
+import {
+  getLibraryStatusQueryKey,
+  getListLibraryItemsQueryKey,
+  getListLibraryNeedsQueryKey,
+} from "@loomarr/api/endpoints/library";
+import { getListProposalJobsQueryKey } from "@loomarr/api/endpoints/proposal-jobs";
+import { getListProposalsQueryKey } from "@loomarr/api/endpoints/proposals";
+import { getSetupStateQueryKey } from "@loomarr/api/endpoints/setup";
+import { getListActivityQueryKey } from "@loomarr/api/endpoints/system";
+import { getListTitlesQueryKey } from "@loomarr/api/endpoints/titles";
 import { listAndDetail } from "@loomarr/core/events";
 import type { Query, QueryClient } from "@tanstack/react-query";
 import {
@@ -20,29 +39,36 @@ import { GC_MS } from "../query-client";
 const PERSIST_MAX_AGE_MS = GC_MS;
 const CACHE_KEY = "loomarr.query-cache";
 const LAST_USER_KEY = "loomarr.query-cache.user";
-const ME_URL = "/v1/auth/me";
+const ME_URL: string = getMeQueryKey()[0];
 
 // How long a cold open waits for IndexedDB before painting without it.
 const RESTORE_WAIT_MS = 750;
 const WRITE_THROTTLE_MS = 1_000;
 
-// The reads that paint a main page. `listAndDetail` is a collection and its one-segment detail
-// (so "/v1/channels/{id}/play-url" is not on it), and the rest are exact URLs.
+// A generated key's first element is its URL, so a renamed route fails the type check here rather
+// than silently dropping out of the allowlist.
+type UrlKey = () => readonly [string, ...unknown[]];
+
+const collection = (key: UrlKey) => listAndDetail(key()[0]);
+const exactly = (key: UrlKey) => new RegExp(`^${key()[0]}$`);
+
+// The reads that paint a main page. `collection` is a collection and its one-segment detail
+// (so "/v1/channels/{id}/play-url" is not on it), and `exactly` is that URL alone.
 const PERSISTED_READS: readonly RegExp[] = [
-  listAndDetail("/v1/channels"),
-  /^\/v1\/guide$/,
-  listAndDetail("/v1/titles"),
-  listAndDetail("/v1/proposals"),
-  listAndDetail("/v1/proposal-jobs"),
-  listAndDetail("/v1/library/items"),
-  /^\/v1\/library\/needs$/,
-  /^\/v1\/library\/status$/,
-  listAndDetail("/v1/activity"),
-  /^\/v1\/household\/viewing$/,
-  /^\/v1\/me\/channels$/,
-  /^\/v1\/diagnostics\/health$/,
-  /^\/v1\/setup\/state$/,
-  listAndDetail("/v1/jobs"),
+  collection(getListChannelsQueryKey),
+  exactly(getChannelGuideQueryKey),
+  collection(getListTitlesQueryKey),
+  collection(getListProposalsQueryKey),
+  collection(getListProposalJobsQueryKey),
+  collection(getListLibraryItemsQueryKey),
+  exactly(getListLibraryNeedsQueryKey),
+  exactly(getLibraryStatusQueryKey),
+  collection(getListActivityQueryKey),
+  exactly(getHouseholdViewingQueryKey),
+  exactly(getMyChannelsQueryKey),
+  exactly(getGetCurrentHealthQueryKey),
+  exactly(getSetupStateQueryKey),
+  collection(getJobsListQueryKey),
 ];
 
 /** Is this query one whose data may be written to disk? A successful read of an allowlisted URL. */

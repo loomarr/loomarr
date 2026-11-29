@@ -53,6 +53,12 @@ describe("which reads are persisted", () => {
     ["/v1/activity"],
     ["/v1/proposals"],
     ["/v1/jobs"],
+    ["/v1/proposal-jobs"],
+    ["/v1/library/status"],
+    ["/v1/household/viewing"],
+    ["/v1/me/channels"],
+    ["/v1/diagnostics/health"],
+    ["/v1/setup/state"],
   ])("persists %s", (url) => {
     const query = successOf([url, { page: 1 }], { ok: true });
     expect(query && shouldPersistQuery(query)).toBe(true);
