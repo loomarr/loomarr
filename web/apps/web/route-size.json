@@ -3,7 +3,6 @@
   "files": {
     "src/routes/_authed.tsx": 147,
     "src/routes/_authed/channels/$id/-channel-advanced.tsx": 137,
-    "src/routes/_authed/channels/$id/-channel-programming.tsx": 288,
     "src/routes/_authed/channels/$id/info.tsx": 157,
     "src/routes/_authed/library/index.tsx": 88,
     "src/routes/_authed/requests/_tabs.tsx": 125,
