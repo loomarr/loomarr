@@ -32,7 +32,8 @@ type UnderlineTabOption<Value extends string> = TabOption<Value> & {
 interface TabsBaseProps<Value extends string> {
   density?: Density;
   label: string;
-  onValueChange: (value: Value) => void;
+  /** `fromKeys` is set when an underline tab was reached with the arrow, Home or End keys. */
+  onValueChange: (value: Value, fromKeys?: boolean) => void;
   value: Value;
 }
 
@@ -53,6 +54,8 @@ type TabsProps<Value extends string> = TabsBaseProps<Value> &
         options: readonly UnderlineTabOption<Value>[];
         /** `section` draws the words at section size (20/600), as a page's top shelf. */
         size?: "section";
+        /** Focus the selected tab when the list mounts. */
+        focusOnMount?: boolean;
       }
   );
 
@@ -67,21 +70,50 @@ type TabPlace = { width: number; x: number };
 // their spacing.
 const tabAir = (density: Density) => (density === "tv" ? 3 : 2) + 2;
 
+type Focusable = { focus?: (options?: { preventScroll?: boolean }) => void };
+type TabKeyEvent = {
+  altKey?: boolean;
+  ctrlKey?: boolean;
+  key: string;
+  metaKey?: boolean;
+  preventDefault: () => void;
+  shiftKey?: boolean;
+};
+
+// Where a key starts from and which way it walks, from the tab at `from` among all `count` tabs.
+const TAB_KEYS: Record<string, (from: number, count: number) => [start: number, step: 1 | -1]> = {
+  ArrowLeft: (from) => [from - 1, -1],
+  ArrowRight: (from) => [from + 1, 1],
+  End: (_from, count) => [count - 1, -1],
+  Home: () => [0, 1],
+};
+
+// The browser's own scroll on focus would jump past the list's animated reveal.
+const focusTab = (node: Focusable | undefined) => node?.focus?.({ preventScroll: true });
+
 const UnderlineTab = <Value extends string>({
   density,
+  onKeyDown,
   onLayout,
   onPress,
   option,
   selected,
   size,
+  tabRef,
+  tabStop,
 }: {
+  /** Whether Tab lands on this one. */
+  tabStop: boolean;
   density: Density;
   size?: "section";
+  onKeyDown: (event: TabKeyEvent) => void;
   /** Where the tab sits in the list, so the list can bring it into view. */
   onLayout: (layout: TabPlace) => void;
   onPress: () => void;
   option: UnderlineTabOption<Value>;
   selected: boolean;
+  /** The tab's host node, so the list can move focus to it. */
+  tabRef: (node: unknown) => void;
 }) => {
   const { focused, ...focusHandlers } = useFocusLook();
   const [hovered, setHovered] = useState(false);
@@ -103,8 +135,11 @@ const UnderlineTab = <Value extends string>({
       {...focusHandlers}
       onLayout={(event) => onLayout({ width: event.nativeEvent.layout.width, x: event.nativeEvent.layout.x })}
       onPress={onPress}
+      ref={tabRef}
       style={{ marginBottom: -1, opacity: disabled ? 0.55 : 1, outlineStyle: "solid", outlineWidth: 0 }}
-      tabIndex={disabled ? -1 : selected ? 0 : -1}
+      tabIndex={tabStop ? 0 : -1}
+      // react-native-web forwards keyboard events to the host element; native has no arrow keys.
+      {...(Platform.OS === "web" ? ({ onKeyDown } as object) : {})}
     >
       <View
         paddingHorizontal={tabAir(density)}
@@ -145,6 +180,12 @@ const UnderlineTab = <Value extends string>({
 // sideways and shows its scroll bar. The shared rule runs the list's full width. The selected tab
 // is brought into view once when the list mounts and once each time the selection changes, and
 // never otherwise: a count, a font or the window changing size leaves the reader's scroll alone.
+//
+// The list is one tab stop, at the selected tab, or at the first enabled one when the selected tab
+// is disabled. Left and Right move along it, wrapping, and Home and End jump to its ends; the tab
+// reached is selected, and focus follows the selection, so a parent that ignores the change keeps
+// focus where it was. Disabled tabs are stepped over, and a key held with Alt, Ctrl, Meta or Shift
+// stays the browser's.
 const UnderlineTabs = <Value extends string>({
   density = "pointer",
   label,
@@ -152,12 +193,18 @@ const UnderlineTabs = <Value extends string>({
   options,
   size,
   value,
-}: TabsBaseProps<Value> & { options: readonly UnderlineTabOption<Value>[]; size?: "section" }) => {
+  focusOnMount,
+}: TabsBaseProps<Value> & {
+  focusOnMount?: boolean;
+  options: readonly UnderlineTabOption<Value>[];
+  size?: "section";
+}) => {
   const reducedMotion = useReducedMotionPreference();
   const animated = useRef(false);
   animated.current = reducedMotion === false;
   const scroller = useRef<ScrollViewInstance>(null);
   const tabs = useRef(new Map<Value, TabPlace>());
+  const nodes = useRef(new Map<Value, Focusable>());
   const viewport = useRef(0);
   const offset = useRef(0);
   // The selection still to bring into view: it waits until both it and the list have been measured.
@@ -189,6 +236,40 @@ const UnderlineTabs = <Value extends string>({
     reveal();
   }, [reveal, value]);
 
+  // Focus inside the list moves to the selected tab; focus elsewhere on the page is left alone.
+  useEffect(() => {
+    const active = (globalThis as { document?: { activeElement?: unknown } }).document?.activeElement;
+    if ([...nodes.current.values()].some((node) => node === active)) focusTab(nodes.current.get(value));
+  }, [value]);
+  const focusFirst = useRef(focusOnMount);
+  useEffect(() => {
+    if (focusFirst.current) focusTab(nodes.current.get(value));
+    focusFirst.current = false;
+  }, [value]);
+
+  const move = (from: Value, event: TabKeyEvent) => {
+    const key = TAB_KEYS[event.key];
+    if (!key || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    // The list and the page would otherwise scroll on the same key.
+    event.preventDefault();
+    const count = options.length;
+    const [start, step] = key(
+      options.findIndex((option) => option.value === from),
+      count,
+    );
+    const next = Array.from(
+      { length: count },
+      (_, i) => options[(start + i * step + 2 * count) % count],
+    ).find((option) => option && !option.disabled)?.value;
+    if (next === undefined || next === from) return;
+    if (next === value) focusTab(nodes.current.get(next));
+    else onValueChange(next, true);
+  };
+  const stop = (
+    options.find((option) => option.value === value && !option.disabled) ??
+    options.find((option) => !option.disabled)
+  )?.value;
+
   return (
     <ScrollView
       contentContainerStyle={{ flexGrow: 1 }}
@@ -219,6 +300,7 @@ const UnderlineTabs = <Value extends string>({
           <UnderlineTab
             density={density}
             key={option.value}
+            onKeyDown={(event) => move(option.value, event)}
             onLayout={(place) => {
               tabs.current.set(option.value, place);
               reveal();
@@ -227,6 +309,11 @@ const UnderlineTabs = <Value extends string>({
             option={option}
             selected={option.value === value}
             size={size}
+            tabStop={option.value === stop}
+            tabRef={(node) => {
+              if (node) nodes.current.set(option.value, node as Focusable);
+              else nodes.current.delete(option.value);
+            }}
           />
         ))}
       </View>
