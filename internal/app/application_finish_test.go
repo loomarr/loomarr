@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -53,48 +54,61 @@ func waitDone(t *testing.T, l *generationLifecycle) {
 func TestShutdownStopsGetALiveBudgetWhateverTheCallersContext(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		// ctx builds the shutdown context; unwind is how long the worker takes after cancel.
+		// ctx builds the shutdown context.
 		ctx    func(t *testing.T) context.Context
-		unwind time.Duration
+		worker bool // a worker is still unwinding when the shutdown context has had its say
 	}{
 		{"deadline passes while a worker is still unwinding", func(t *testing.T) context.Context {
 			ctx, cancel := context.WithTimeout(t.Context(), 40*time.Millisecond)
 			t.Cleanup(cancel)
 			return ctx
-		}, 150 * time.Millisecond},
+		}, true},
 		{"context already cancelled", func(t *testing.T) context.Context {
 			ctx, cancel := context.WithCancel(t.Context())
 			cancel()
 			return ctx
-		}, 80 * time.Millisecond},
+		}, true},
 		{"context already past its deadline", func(t *testing.T) context.Context {
 			ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 			t.Cleanup(cancel)
 			return ctx
-		}, 0},
-		{"context live and the worker returns in time", func(t *testing.T) context.Context { return t.Context() }, 20 * time.Millisecond},
-		{"context live and no worker", func(t *testing.T) context.Context { return t.Context() }, -1},
+		}, true},
+		{"context live and the worker returns in time", func(t *testing.T) context.Context { return t.Context() }, true},
+		{"context live and no worker", func(t *testing.T) context.Context { return t.Context() }, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			l := newGenerationLifecycle(t.Context())
-			l.stopBudget = time.Second
-			if tc.unwind >= 0 {
-				l.goRun(func(ctx context.Context) {
-					<-ctx.Done()
-					time.Sleep(tc.unwind)
-				})
-			}
-			probe := addStopProbe(l)
-			go func() { _ = l.shutdown(tc.ctx(t)) }()
-			waitStop(t, probe)
-			if probe.err != nil {
-				t.Errorf("stop ran on a dead context: %v", probe.err)
-			}
-			if !probe.deadline || probe.remain <= 0 || probe.remain > time.Second {
-				t.Errorf("stop's own budget = deadline %v, %v remaining; want a live deadline within %v", probe.deadline, probe.remain, time.Second)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				l := newGenerationLifecycle(t.Context())
+				l.stopBudget = time.Second
+				release := make(chan struct{})
+				if tc.worker {
+					l.goRun(func(context.Context) { <-release })
+				}
+				probe := addStopProbe(l)
+				ctx := tc.ctx(t)
+				go func() { _ = l.shutdown(ctx) }()
+				awaitExpiry(ctx)
+				close(release)
+				waitStop(t, probe)
+				if probe.err != nil {
+					t.Errorf("stop ran on a dead context: %v", probe.err)
+				}
+				if !probe.deadline || probe.remain <= 0 || probe.remain > time.Second {
+					t.Errorf("stop's own budget = deadline %v, %v remaining; want a live deadline within %v", probe.deadline, probe.remain, time.Second)
+				}
+				waitDone(t, l)
+			})
 		})
 	}
+}
+
+// awaitExpiry, inside a synctest bubble, returns once shutdown(ctx) has gone as far as it can with
+// its workers still running: past ctx's deadline when it has one, and blocked.
+func awaitExpiry(ctx context.Context) {
+	if _, dated := ctx.Deadline(); dated || ctx.Err() != nil {
+		<-ctx.Done()
+	}
+	synctest.Wait()
 }
 
 // The first stop to run gets the whole shared budget live, however long the workers' join took.
@@ -237,54 +251,73 @@ func TestShutdownReturnsOnlyAfterItsStopsHaveFinishedAndNoneStartedBesideAWorker
 	for _, tc := range []struct {
 		name   string
 		ctx    func(t *testing.T) context.Context
-		unwind time.Duration // how long the worker takes after cancel; negative = no worker
+		worker bool // a worker is still unwinding when the shutdown context has had its say
 		stops  int
 	}{
-		{"deadline passes while a worker unwinds, one stop", short, 150 * time.Millisecond, 1},
-		{"deadline passes while a worker unwinds, three stops", short, 150 * time.Millisecond, 3},
-		{"context already cancelled", cancelled, 100 * time.Millisecond, 2},
-		{"context already past its deadline", expired, 100 * time.Millisecond, 2},
-		{"live context, worker returns in time", func(t *testing.T) context.Context { return t.Context() }, 20 * time.Millisecond, 2},
-		{"live context, no worker", func(t *testing.T) context.Context { return t.Context() }, -1, 2},
-		{"dead context, no worker", expired, -1, 2},
+		{"deadline passes while a worker unwinds, one stop", short, true, 1},
+		{"deadline passes while a worker unwinds, three stops", short, true, 3},
+		{"context already cancelled", cancelled, true, 2},
+		{"context already past its deadline", expired, true, 2},
+		{"live context, worker returns in time", func(t *testing.T) context.Context { return t.Context() }, true, 2},
+		{"live context, no worker", func(t *testing.T) context.Context { return t.Context() }, false, 2},
+		{"dead context, no worker", expired, false, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			l := newGenerationLifecycle(t.Context())
-			l.stopBudget = 2 * time.Second
-			var workerRunning, stopsRunning, stopsFinished atomic.Int64
-			var overlap atomic.Bool
-			if tc.unwind >= 0 {
-				workerRunning.Store(1)
-				l.goRun(func(ctx context.Context) {
-					<-ctx.Done()
-					time.Sleep(tc.unwind)
-					workerRunning.Store(0)
-				})
-			}
-			for range tc.stops {
-				l.addStop(func(context.Context) error {
-					stopsRunning.Add(1)
-					if workerRunning.Load() != 0 {
-						overlap.Store(true)
+			synctest.Test(t, func(t *testing.T) {
+				l := newGenerationLifecycle(t.Context())
+				l.stopBudget = 2 * time.Second
+				var workerRunning, stopsStarted, stopsFinished atomic.Int64
+				var overlap atomic.Bool
+				releaseWorker, releaseStops := make(chan struct{}), make(chan struct{})
+				if tc.worker {
+					workerRunning.Store(1)
+					l.goRun(func(context.Context) {
+						<-releaseWorker
+						workerRunning.Store(0)
+					})
+				}
+				for range tc.stops {
+					l.addStop(func(context.Context) error {
+						stopsStarted.Add(1)
+						if workerRunning.Load() != 0 {
+							overlap.Store(true)
+						}
+						<-releaseStops
+						stopsFinished.Add(1)
+						return nil
+					})
+				}
+				ctx := tc.ctx(t)
+				returned := make(chan struct{})
+				go func() {
+					_ = l.shutdown(ctx)
+					close(returned)
+				}()
+
+				if tc.worker {
+					awaitExpiry(ctx)
+					if got := stopsStarted.Load(); got != 0 {
+						t.Errorf("%d stops started while a worker still ran", got)
 					}
-					time.Sleep(60 * time.Millisecond)
-					stopsRunning.Add(-1)
-					stopsFinished.Add(1)
-					return nil
-				})
-			}
-			_ = l.shutdown(tc.ctx(t))
-			if got := stopsFinished.Load(); got != int64(tc.stops) {
-				t.Errorf("%d of %d stops had finished when shutdown returned", got, tc.stops)
-			}
-			if stopsRunning.Load() != 0 {
-				t.Error("a stop was still running when shutdown returned")
-			}
-			if overlap.Load() {
-				t.Error("a stop started while a worker still ran")
-			}
-			// Every later caller is held to the same barrier, not handed the outcome early.
-			_ = l.shutdown(expired(t))
+					close(releaseWorker)
+				}
+				synctest.Wait()
+				select {
+				case <-returned:
+					t.Error("shutdown returned while a stop was still running")
+				default:
+				}
+				close(releaseStops)
+				<-returned
+				if got := stopsFinished.Load(); got != int64(tc.stops) {
+					t.Errorf("%d of %d stops had finished when shutdown returned", got, tc.stops)
+				}
+				if overlap.Load() {
+					t.Error("a stop started while a worker still ran")
+				}
+				// Every later caller is held to the same barrier, not handed the outcome early.
+				_ = l.shutdown(expired(t))
+			})
 		})
 	}
 }
@@ -324,6 +357,10 @@ func TestShutdownStopsShareOneBudget(t *testing.T) {
 // A caller that sized its deadline as (unwind + tail) gets the workers the unwind and the whole of
 // Shutdown, stops included, ends by that deadline: the tail is carved off the end, not added after.
 func TestShutdownTailIsCarvedFromTheCallersDeadline(t *testing.T) {
+	synctest.Test(t, testShutdownTailIsCarvedFromTheCallersDeadline)
+}
+
+func testShutdownTailIsCarvedFromTheCallersDeadline(t *testing.T) {
 	const unwind = 200 * time.Millisecond
 	newLifecycle := func(t *testing.T) *generationLifecycle {
 		l := newGenerationLifecycle(t.Context())
@@ -382,20 +419,37 @@ func TestShutdownNamesAStopThatIgnoresItsBudget(t *testing.T) {
 	}
 
 	// Honouring the deadline slowly (cleanup after ctx.Done) is still finished before the return.
-	slow := newGenerationLifecycle(t.Context())
-	slow.stopBudget = 30 * time.Millisecond
-	slow.stopGrace = 500 * time.Millisecond
-	var finished atomic.Bool
-	slow.addStop(func(ctx context.Context) error {
-		<-ctx.Done()
-		time.Sleep(60 * time.Millisecond)
-		finished.Store(true)
-		return ctx.Err()
+	synctest.Test(t, func(t *testing.T) {
+		slow := newGenerationLifecycle(t.Context())
+		slow.stopBudget = 30 * time.Millisecond
+		slow.stopGrace = 500 * time.Millisecond
+		expired, cleanup := make(chan struct{}), make(chan struct{})
+		var finished atomic.Bool
+		slow.addStop(func(ctx context.Context) error {
+			<-ctx.Done()
+			close(expired)
+			<-cleanup
+			finished.Store(true)
+			return ctx.Err()
+		})
+		returned := make(chan struct{})
+		go func() {
+			_ = slow.shutdown(t.Context())
+			close(returned)
+		}()
+		<-expired
+		synctest.Wait()
+		select {
+		case <-returned:
+			t.Error("shutdown returned while a stop that honoured its deadline was still unwinding")
+		default:
+		}
+		close(cleanup)
+		<-returned
+		if !finished.Load() {
+			t.Error("a stop that honoured its deadline was still unwinding when shutdown returned")
+		}
 	})
-	_ = slow.shutdown(t.Context())
-	if !finished.Load() {
-		t.Error("a stop that honoured its deadline was still unwinding when shutdown returned")
-	}
 }
 
 // With a quiesced generation and no worker running, a dead context must not read as a running one.
