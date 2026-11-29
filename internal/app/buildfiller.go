@@ -477,7 +477,7 @@ func hostedSpeechClient(set resolved, recorder *metrics.Recorder) tools.AudioTra
 // back-patches (the resolver is built with the channel engine, the adapter needs the filler
 // catalog), and pulling them in here would mean handing a builder the two services it exists to
 // stay independent of.
-func buildPodAdapter(st podStore, set resolved, calendar func() schedule.Calendar, log *slog.Logger) *pod.Adapter {
+func buildPodAdapter(st podStores, set resolved, calendar func() schedule.Calendar, log *slog.Logger) *pod.Adapter {
 	// ⚠ **A CLOSURE, not a struct literal — the whole filler policy is resolved per pod.**
 	// A value built here at boot would be a snapshot: writing `filler.pod_max`,
 	// `filler.min_quality`, `filler.min_clip_duration` or `filler.max_clip_duration` would
@@ -490,10 +490,10 @@ func buildPodAdapter(st podStore, set resolved, calendar func() schedule.Calenda
 	// call too. This is that contract, honoured by the pod path.
 	// The radius is read per call like the rest of the policy; the resolver memoises per radius.
 	// A closure, not the method value: the store is read only when a place is set.
-	list := func(ctx context.Context) ([]station.Station, error) { return st.ListBroadcastStations(ctx) }
+	list := func(ctx context.Context) ([]station.Station, error) { return st.clips.ListBroadcastStations(ctx) }
 	local := &station.LocalResolver{Stations: station.NewLazy(list),
 		RadiusKM: func() int { return settings.FillerLocalRadiusKm.Get(set) }, Log: log}
-	podAdapter := pod.NewAdapter(storeadapter.NewCatalog(st), clipExposureAdapter{st}, func() pod.Policy {
+	podAdapter := pod.NewAdapter(storeadapter.NewCatalog(st.clips), clipExposureAdapter{st.airings}, func() pod.Policy {
 		return pod.Policy{
 			Geography:       set.homeGeography(),
 			Language:        settings.FillerLanguage.Get(set),
@@ -513,7 +513,7 @@ func buildPodAdapter(st podStore, set resolved, calendar func() schedule.Calenda
 			// in its season.
 			Calendar: calendar(),
 		}
-	}, log).WithBreaks(fillerBreakAdapter{st})
+	}, log).WithBreaks(fillerBreakAdapter{st.breaks})
 	return podAdapter
 }
 

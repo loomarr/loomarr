@@ -163,7 +163,7 @@ func buildHTTP(deps httpBuild) http.Handler {
 			BackupSQLite: backup,
 			Backups:      backupsSvc,
 			Database:     databaseSvc,
-			Encryption:   buildEncryptionService(st, deps.foundation.protection),
+			Encryption:   buildEncryptionService(st, st, deps.foundation.protection),
 			LLM:          systemLLM,
 			Restart:      restartSvc,
 			// The baseline for "has a restart-scoped setting changed?" is what THIS

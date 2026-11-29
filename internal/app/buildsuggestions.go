@@ -98,7 +98,7 @@ func buildSuggestions(
 	overrides.Startup.Complete(diagnostics.StartupCheckImageWorker, diagnostics.StartupPassed,
 		"required worker certified", "", "")
 	result.imageFetcher = registerImageJobs(
-		rootCtx, registry, result.images, st, fillerLayout, set, activityRecorder, log,
+		rootCtx, registry, result.images, newArtworkStores(st), fillerLayout, set, activityRecorder, log,
 	)
 	result.timelineThumbs = resolve.NewTimelineThumbs(rootCtx, tmdbClient, result.images, result.imageFetcher, log)
 
@@ -129,7 +129,7 @@ func buildSuggestions(
 		store: st, tmdb: tmdbClient, images: result.images, fetch: result.imageFetcher, log: log,
 	}
 
-	provider, systemLLM := buildLLM(rootCtx, set, st, eventBus, log, metricRecorder, owner)
+	provider, systemLLM := buildLLM(rootCtx, set, newFoundationStores(st), eventBus, log, metricRecorder, owner)
 	if overrides.LLM != nil {
 		provider = overrides.LLM
 	}

@@ -57,7 +57,7 @@ type lifecycleCheckpoint interface {
 // publication state. Notifications are the commit latency path; fail-closed StopAll plus full
 // reconciliation on every subscription is the notification-loss recovery path.
 type postgresPlayoutLifecycle struct {
-	store      playoutStore
+	store      store.ChannelStore
 	handle     invalidationHandle // what listen subscribes through
 	checkpoint lifecycleCheckpoint
 	origin     lifecycleOrigin

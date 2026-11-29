@@ -88,7 +88,7 @@ type operationsBuild struct {
 
 type operationsInput struct {
 	buildCore
-	stores                operationsStore // nil without persistence
+	stores                operationsStores // zero without persistence
 	database              databaseHandle
 	desiredSettings       resolved
 	refreshSecretRedactor func()
@@ -112,14 +112,14 @@ func buildOperations(in operationsInput) (operationsBuild, error) {
 	authResult := buildAuth(st, in.database, set, secrets, readGeneratedSecret, libraryClient, log)
 	invitationService, _ := authResult.invitations.(*access.Service)
 	recoveryService := authResult.passwordRecovery
-	destinationRepository := notifications.NewProtectedRepository(st, protection).
+	destinationRepository := notifications.NewProtectedRepository(st.notifications, protection).
 		WithCredentialRedactor(secretRedactor)
 	if destinationRepository != nil {
 		if err := destinationRepository.SeedCredentialRedaction(rootCtx); err != nil {
 			return operationsBuild{}, fmt.Errorf("register notification provider credentials for redaction: %w", err)
 		}
 	}
-	if err := migrateLegacySMTPProvider(rootCtx, st, destinationRepository, set); err != nil {
+	if err := migrateLegacySMTPProvider(rootCtx, st.settings, destinationRepository, set); err != nil {
 		return operationsBuild{}, fmt.Errorf("migrate SMTP notification provider: %w", err)
 	}
 	providerHTTP := overrides.NotificationHTTP
@@ -141,16 +141,16 @@ func buildOperations(in operationsInput) (operationsBuild, error) {
 		providerValidators = append(providerValidators, webPushAdapter)
 	}
 	var accountDelivery accountdelivery.Delivery
-	if st != nil && set.svc != nil {
+	if st.users != nil && set.svc != nil {
 		accountDelivery = accountdelivery.Build(accountdelivery.Config{
-			Store: st, Repository: destinationRepository, ProviderAdapters: providerAdapters,
+			Store: st.users, Repository: destinationRepository, ProviderAdapters: providerAdapters,
 			PublicURL:   func() string { return settings.AccessPublicURL.Get(set) },
 			Invitations: invitationService, Recovery: recoveryService,
 			Registry: registry, Log: log, NewID: newID, Delivered: emitter.AccessChanged,
 		})
 	}
 	providerValidators = append(accountDelivery.Validators, providerValidators...)
-	scheduler, err := buildScheduler(rootCtx, st, in.database, set, registry, emitter, owner, log, metricRecorder)
+	scheduler, err := buildScheduler(rootCtx, st.jobs, in.database, set, registry, emitter, owner, log, metricRecorder)
 	if err != nil {
 		return operationsBuild{}, err
 	}
@@ -169,15 +169,15 @@ func buildOperations(in operationsInput) (operationsBuild, error) {
 	result := operationsBuild{
 		backups: backups, restart: restart, bootConfig: bootConfig,
 		auth:  authResult,
-		guide: buildGuide(st, set, playoutGuide, appliedBackend, metricRecorder),
+		guide: buildGuide(st.channels, set, playoutGuide, appliedBackend, metricRecorder),
 		settings: buildSettings(
-			st, set, desiredSet, secrets, libraryClient, tmdbClient,
+			st.settings, set, desiredSet, secrets, libraryClient, tmdbClient,
 			refreshSecretRedactor, readGeneratedSecret, triggerHealth, emitter.SettingsChanged, log,
 		),
 		notificationDestinations: buildNotificationDestinations(
 			destinationRepository, providerValidators, accountDelivery.Service,
 		),
-		productNotifications: &productNotificationCoordinator{publisher: accountDelivery.Product, source: st, log: log},
+		productNotifications: &productNotificationCoordinator{publisher: accountDelivery.Product, source: productSource{NotificationStore: st.notifications, ChannelStore: st.channels}, log: log},
 		invitationDelivery:   accountDelivery.Invitations,
 		passwordRecovery:     accountDelivery.Recovery,
 		jobs:                 jobService,
@@ -188,7 +188,7 @@ func buildOperations(in operationsInput) (operationsBuild, error) {
 	if secrets != nil {
 		result.webPushPublicKey = secrets.WebPushIdentity().PublicKey
 	}
-	if st != nil {
+	if st.settings != nil {
 		result.liveSettings = set
 		result.libraryConfigured = set.libraryConfigured
 	}
@@ -197,7 +197,7 @@ func buildOperations(in operationsInput) (operationsBuild, error) {
 
 func migrateLegacySMTPProvider(
 	ctx context.Context,
-	st operationsStore,
+	st store.SettingStore,
 	repository notifications.Repository,
 	set resolved,
 ) error {
@@ -315,7 +315,7 @@ type authBuild struct {
 }
 
 func buildAuth(
-	st operationsStore,
+	st operationsStores,
 	db databaseHandle,
 	set resolved,
 	secrets *settings.Secrets,
@@ -333,14 +333,14 @@ func buildAuth(
 		}
 	}
 	result.authorizer = httpcore.NewTokenAuthorizer(apiToken)
-	if st == nil {
+	if st.users == nil {
 		return result
 	}
 
-	manager := auth.NewManager(st, settings.SessionTTL.Get(set), time.Now)
-	result.login = auth.NewLoginService(libraryClient, st, manager, auth.NewLoginLimiter(), time.Now)
-	result.userSync = auth.NewUserSync(libraryClient, st, time.Now)
-	result.provision = auth.NewProvisioner(st, libraryClient, newID, time.Now)
+	manager := auth.NewManager(st.users, settings.SessionTTL.Get(set), time.Now)
+	result.login = auth.NewLoginService(libraryClient, st.users, manager, auth.NewLoginLimiter(), time.Now)
+	result.userSync = auth.NewUserSync(libraryClient, st.users, time.Now)
+	result.provision = auth.NewProvisioner(st.users, libraryClient, newID, time.Now)
 	result.sso = auth.NewSSOService(func() auth.SSOConfig {
 		base := strings.TrimRight(settings.ServerPublicURL.Get(set), "/")
 		redirect := ""
@@ -352,19 +352,19 @@ func buildAuth(
 			ClientID: settings.AuthSSOClientID.Get(set), ClientSecret: settings.AuthSSOClientSecret.Get(set),
 			RedirectURL: redirect,
 		}
-	}, st, manager, time.Now, log)
-	result.password = auth.NewPasswordService(st, newID, time.Now)
+	}, st.users, manager, time.Now, log)
+	result.password = auth.NewPasswordService(st.users, newID, time.Now)
 	var invitationLibrary access.LibraryAccountResolver
 	if libraryClient != nil {
 		invitationLibrary = invitationLibraryResolver{client: libraryClient}
 	}
-	result.invitations = access.NewService(st, invitationLibrary, newID, nil, time.Now)
+	result.invitations = access.NewService(st.invitations, invitationLibrary, newID, nil, time.Now)
 	result.invitationRedemption = auth.NewInvitationRedemptionService(
-		st, libraryClient, manager, newID, time.Now,
+		st.invitations, libraryClient, manager, newID, time.Now,
 	)
-	result.passwordRecovery = auth.NewPasswordRecoveryService(st, newID, nil, time.Now)
+	result.passwordRecovery = auth.NewPasswordRecoveryService(recoverySource{PasswordRecoveryStore: st.recovery, recoveryAccounts: st.users}, newID, nil, time.Now)
 	result.sessions = manager
-	result.deviceManager = auth.NewDeviceManager(st, time.Now)
+	result.deviceManager = auth.NewDeviceManager(st.users, time.Now)
 	result.deviceLimiter = auth.NewRateLimiter(0.05, 5)
 	result.authorizer = api.NewSessionAuthorizerCurrent(
 		manager, result.deviceManager,
@@ -379,7 +379,7 @@ func buildAuth(
 }
 
 func buildGuide(
-	st operationsStore,
+	st store.ChannelStore,
 	set resolved,
 	internalGuide nownext.BroadcastReader,
 	appliedBackend func(context.Context) (string, error),
@@ -397,7 +397,7 @@ func buildGuide(
 }
 
 func buildSettings(
-	st operationsStore,
+	st store.SettingStore,
 	set resolved,
 	desiredSet resolved,
 	secrets *settings.Secrets,
@@ -421,7 +421,7 @@ func buildSettings(
 
 func buildScheduler(
 	rootCtx context.Context,
-	st operationsStore,
+	st store.ScheduledJobStore,
 	db databaseHandle,
 	set resolved,
 	registry *jobs.Registry,

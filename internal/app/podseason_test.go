@@ -35,7 +35,7 @@ func TestPodAdapter_DatesHolidaysOnTheHouseholdCalendar(t *testing.T) {
 			GeographicScope: pod.GeographicNational, Country: tc.country}
 		set := visionSet(t, map[string]string{"filler.home_country": tc.country})
 		log := slog.New(slog.DiscardHandler)
-		pods := buildPodAdapter(nil, set, householdCalendar(set, holidays, log), log)
+		pods := buildPodAdapter(podStores{}, set, householdCalendar(set, holidays, log), log)
 		if got := pods.FitForChannel("ch", pod.Selection{}, ad).Reason; got != tc.want {
 			t.Errorf("%s household: fit reason = %q, want %q", tc.country, got, tc.want)
 		}
@@ -54,7 +54,7 @@ func TestPodAdapter_TheHouseholdLanguageIsEveryChannelsDefault(t *testing.T) {
 		ad := clips.Clip{Hash: "ad", Path: "ad.mp4", Role: clips.Commercial, Era: 1992, Audience: clips.General,
 			DurationMs: 15_000, Language: "es"}
 		set := visionSet(t, map[string]string{"filler.language": tc.household})
-		pods := buildPodAdapter(nil, set, householdCalendar(set, holidays, log), log)
+		pods := buildPodAdapter(podStores{}, set, householdCalendar(set, holidays, log), log)
 		if got := pods.FitForChannel("ch", pod.Selection{}, ad).Reason; got != tc.want {
 			t.Errorf("%s household: fit reason = %q, want %q", tc.household, got, tc.want)
 		}

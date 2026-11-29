@@ -65,7 +65,7 @@ type foundationBuild struct {
 // value is immutable composition output, not a builder carried and mutated across phases.
 func buildFoundation(
 	rootCtx context.Context,
-	st foundationStore,
+	st foundationStores,
 	db databaseHandle,
 	log *slog.Logger,
 	overrides Overrides,
@@ -81,9 +81,14 @@ func buildFoundation(
 	if pool := db.pool; pool != nil {
 		databaseStats = pool.Stats
 	}
+	// A struct holding nil roles is a non-nil interface, so the source stays unset without a store.
+	var counts metrics.StoreCounts
+	if st.counts != nil {
+		counts = metricsSource{CountStore: st.counts, TableRowStore: st.rows}
+	}
 	result.metrics = metrics.New(metrics.Options{
 		Version: info.Version, Revision: info.Commit, Database: database,
-		Store: st, Now: time.Now, DatabaseStats: databaseStats,
+		Store: counts, Now: time.Now, DatabaseStats: databaseStats,
 	})
 	instanceID := ""
 	fallbackLog := log
@@ -94,9 +99,9 @@ func buildFoundation(
 			{Key: "database", Label: "Database", Required: true,
 				Mode: diagnostics.HealthCheckContinuous, FreshFor: 3 * time.Minute},
 		}, time.Now)
-		if st == nil {
+		if st.settings == nil {
 			result.startup.Complete("database", diagnostics.StartupFailed, "no store configured", "/settings/system/database", "")
-		} else if _, err := st.GetSetting(context.Background(), "healthcheck_probe"); err != nil && !errors.Is(err, store.ErrNotFound) {
+		} else if _, err := st.settings.GetSetting(context.Background(), "healthcheck_probe"); err != nil && !errors.Is(err, store.ErrNotFound) {
 			result.startup.Complete("database", diagnostics.StartupFailed, "store unreachable", "/settings/system/database", "")
 		} else {
 			result.startup.Complete("database", diagnostics.StartupPassed, "ready", "", "")
@@ -108,38 +113,38 @@ func buildFoundation(
 	result.eventBus = events.NewBus()
 	result.emitter = &eventEmitter{bus: result.eventBus}
 	diagnosticEventsChanged, diagnosticProcessesChanged := diagnosticFramesFor(result.emitter)
-	if st != nil {
+	if st.settings != nil {
 		// Startup retention is available as soon as the migrated store is available. Building it
 		// before settings means a later settings/generated-secret failure is still retained.
-		instanceID = instanceDeviceID(rootCtx, st)
+		instanceID = instanceDeviceID(rootCtx, st.settings)
 		result.instanceID = instanceID
-		result.diagnostics = diagnostics.New(st, diagnostics.Options{
+		result.diagnostics = diagnostics.New(st.diagnostics, diagnostics.Options{
 			OnChange: diagnosticEventsChanged,
 			OnFailure: func(err error, count int) {
 				fallbackLog.Error("diagnostics: persistence failed", "err", err, "records", count)
 			},
 		})
 		owner.addStop(result.diagnostics.Close)
-		result.diagnosticEvents = diagnostics.NewEventLog(st, time.Now).WithDropped(result.diagnostics.Dropped)
+		result.diagnosticEvents = diagnostics.NewEventLog(st.diagnostics, time.Now).WithDropped(result.diagnostics.Dropped)
 		result.clientDiagnostics = diagnostics.NewClientIngestor(result.diagnostics, time.Now)
-		result.clientCrashes = diagnostics.NewClientCrashes(st, time.Now)
+		result.clientCrashes = diagnostics.NewClientCrashes(st.clientCrashes, time.Now)
 		result.startup.AttachPersistence(result.diagnostics, instanceID)
-		result.startupReports = diagnostics.NewStartupReports(result.startup, st, time.Now)
+		result.startupReports = diagnostics.NewStartupReports(result.startup, st.diagnostics, time.Now)
 
-		holidays := holidayvocab.NewSnapshot(st, log)
+		holidays := holidayvocab.NewSnapshot(st.holidays, log)
 		holidays.Reload(rootCtx)
 		owner.goRunAfterBuild(holidays.Run)
 		result.holidays, result.reloadHolidays = holidays.Current, holidays.Reload
 	}
-	if st != nil {
-		protection, err := buildSecretProtection(rootCtx, st, db, overrides.DataDir, log)
+	if st.settings != nil {
+		protection, err := buildSecretProtection(rootCtx, st.dataKeys, db, overrides.DataDir, log)
 		if err != nil {
 			result.startup.Complete(diagnostics.StartupCheckGeneratedSecrets, diagnostics.StartupFailed,
 				"database secret protection could not be initialized", "/settings/system/security", "")
 			return foundationBuild{}, err
 		}
 		result.protection = protection
-		set, secrets, redactor, redactedLog, err := bootSettings(context.Background(), st, protection, log, overrides.DataDir)
+		set, secrets, redactor, redactedLog, err := bootSettings(context.Background(), st.settings, protection, log, overrides.DataDir)
 		if err != nil {
 			result.startup.Complete(diagnostics.StartupCheckGeneratedSecrets, diagnostics.StartupFailed,
 				"settings and generated secrets could not be initialized", "/settings/system/diagnostics", "")
@@ -216,28 +221,28 @@ func buildFoundation(
 	}
 	result.startup.SetHealthNotifier(result.emitter.HealthChanged)
 	result.jobs = jobs.NewRegistry()
-	if st != nil {
+	if st.settings != nil {
 		// Dynamic secret redaction wraps the fan-out rather than only stdout. Both durable events
 		// and JSON output therefore receive the same scrubbed record, while the recorder failure
 		// hook above retains its permanently stdout-only logger.
 		result.log = slog.New(secretRedactor.Handler(diagnostics.NewSlogHandler(log.Handler(), result.diagnostics)))
 		slog.SetDefault(result.log)
-		result.activity = activity.New(st, result.log).WithNotifier(result.emitter)
+		result.activity = activity.New(st.activity, result.log).WithNotifier(result.emitter)
 		// Before this process records any run: whatever the previous process left "running" is
 		// orphaned (#1401). Best-effort, like the recorder itself.
-		if n, err := st.FinalizeStaleDiagnosticProcessRuns(rootCtx, instanceID, time.Now()); err != nil {
+		if n, err := st.diagnostics.FinalizeStaleDiagnosticProcessRuns(rootCtx, instanceID, time.Now()); err != nil {
 			fallbackLog.Error("diagnostics: could not finalize stale process runs", "err", err)
 		} else if n > 0 {
 			fallbackLog.Info("diagnostics: finalized process runs left running by a previous process", "count", n)
 		}
 		diagnosticsDir := func() string { return settings.DiagnosticsDir.Get(result.set) }
-		result.processDiagnostics = diagnostics.NewProcessManager(st, result.diagnostics, diagnostics.ProcessOptions{
+		result.processDiagnostics = diagnostics.NewProcessManager(st.diagnostics, result.diagnostics, diagnostics.ProcessOptions{
 			OutputDirFunc: diagnosticsDir, InstanceID: instanceID,
 			Storage:   result.storageGovernor,
 			OnChange:  diagnosticProcessesChanged,
 			OnFailure: func(err error) { fallbackLog.Error("diagnostics: process recorder failed", "err", err) },
 		})
-		result.diagnosticProcesses = diagnostics.NewProcessLog(st, diagnostics.ProcessReadOptions{
+		result.diagnosticProcesses = diagnostics.NewProcessLog(st.diagnostics, diagnostics.ProcessReadOptions{
 			OutputDirFunc: diagnosticsDir, Now: time.Now,
 		})
 		owner.addStop(result.processDiagnostics.Close)
