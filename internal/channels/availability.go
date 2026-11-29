@@ -126,30 +126,30 @@ type EpisodeResolver func(ctx context.Context, showItemID string) ([]schedule.Re
 // previews); a reconcile reads through its own view, under its own context. dur/eps may
 // be nil (e.g. tests): a nil dur ⇒ movies resolve with duration 0 (caller falls
 // back to the entry's); a nil eps ⇒ series resolve to a pending slot.
-func NewStoreAvailability(ctx context.Context, st AvailabilityStore, dur DurationResolver, eps EpisodeResolver) Availability {
-	return &storeAvailability{
+func NewStoreAvailability(
+	ctx context.Context, st AvailabilityStore, dur DurationResolver, eps EpisodeResolver, opts ...AvailabilityOption,
+) Availability {
+	a := &storeAvailability{
 		store: st, ctx: ctx, duration: dur, episodes: eps,
 		titleMemo: map[provision.Key]titleLookup{},
 		durMemo:   map[string]memoEntry[int64]{},
 		epsMemo:   map[string]memoEntry[episodeLookup]{},
 		now:       time.Now,
 	}
-}
-
-// WithBulkDurations attaches the bulk duration resolver used to prewarm the duration memo
-// (see DurationsResolver / PrewarmDurations), and returns the same Availability for chaining.
-//
-// A SETTER rather than a NewStoreAvailability parameter on purpose: callers that do not use the
-// capability need not pass a `nil`, and an install that never calls this simply skips the prewarm.
-//
-// Takes an Availability (not the unexported concrete type) so the composition root can call it
-// without reaching inside this package; a non-storeAvailability implementation is returned
-// untouched, which is the correct no-op for the test doubles that substitute plain maps.
-func WithBulkDurations(a Availability, d DurationsResolver) Availability {
-	if sa, ok := a.(*storeAvailability); ok {
-		sa.durations = d
+	for _, opt := range opts {
+		opt(a)
 	}
 	return a
+}
+
+// AvailabilityOption is an optional input of NewStoreAvailability.
+type AvailabilityOption func(*storeAvailability)
+
+// WithBulkDurations is the bulk duration resolver that prewarms the duration memo (see
+// DurationsResolver / PrewarmDurations). Without it there is no prewarm and every key takes the
+// per-item path.
+func WithBulkDurations(d DurationsResolver) AvailabilityOption {
+	return func(a *storeAvailability) { a.durations = d }
 }
 
 // clock reads the injected time source. A field rather than a direct time.Now call so the memo's

@@ -56,13 +56,13 @@ func (o *countingObserver) Active() int {
 
 // newTestPackagerHLS runs channel packagers whose item encoders never produce output: the channels
 // are on air (running, counted, stoppable) without an ffmpeg.
-func newTestPackagerHLS(t *testing.T, source PackagerSource, grace time.Duration) *PackagerHLS {
+func newTestPackagerHLS(t *testing.T, source PackagerSource, grace time.Duration, opts ...Option) *PackagerHLS {
 	t.Helper()
 	stuck := filepath.Join(t.TempDir(), "ffmpeg")
 	if err := os.WriteFile(stuck, []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	m, err := NewPackagerHLS(source, stuck, t.TempDir(), grace, nil)
+	m, err := NewPackagerHLS(source, stuck, t.TempDir(), grace, nil, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,9 +118,8 @@ func TestPackagerStatsSnapshotsEachRunningPackager(t *testing.T) {
 // OnChange is the dashboard's SSE frame: it fires when a packager starts and when one stops, and
 // not when a viewer joins a packager that is already running.
 func TestPackagerOnChangeFiresOnStartAndStopOnly(t *testing.T) {
-	m := newTestPackagerHLS(t, slowItemSource{}, 50*time.Millisecond)
 	changes := make(chan struct{}, 8)
-	m.OnChange(func() { changes <- struct{}{} })
+	m := newTestPackagerHLS(t, slowItemSource{}, 50*time.Millisecond, WithOnChange(func() { changes <- struct{}{} }))
 	expect := func(what string, want int) {
 		t.Helper()
 		got := 0
@@ -154,11 +153,10 @@ func TestPackagerOnChangeFiresOnStartAndStopOnly(t *testing.T) {
 // its packager stops at once, even with a viewer on it, so the next tune starts a fresh packager
 // that reads the new schedule at the right offset. Other channels keep airing.
 func TestPackagerStopChannelInvalidatesOnlyThatChannel(t *testing.T) {
-	m := newTestPackagerHLS(t, slowItemSource{}, time.Minute)
 	obs := &countingObserver{}
-	m.WithObserver(obs)
 	changes := make(chan struct{}, 8)
-	m.OnChange(func() { changes <- struct{}{} })
+	m := newTestPackagerHLS(t, slowItemSource{}, time.Minute,
+		WithObserver(obs), WithOnChange(func() { changes <- struct{}{} }))
 
 	defer tune(t, m, "edited")()
 	defer tune(t, m, "other")()

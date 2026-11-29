@@ -248,7 +248,7 @@ func TestPrewarmDurations_CollapsesTheNPlusOneToOneCall(t *testing.T) {
 		return out, nil
 	}
 
-	av := WithBulkDurations(NewStoreAvailability(context.Background(), st, dur, nil), bulk)
+	av := NewStoreAvailability(context.Background(), st, dur, nil, WithBulkDurations(bulk))
 	av.(interface{ PrewarmDurations([]string) }).PrewarmDurations(ids)
 
 	for _, k := range keys {
@@ -279,7 +279,7 @@ func TestPrewarmDurations_BulkFailureFallsBackToPerItem(t *testing.T) {
 		return nil, errors.New("media server unreachable")
 	}
 
-	av := WithBulkDurations(NewStoreAvailability(context.Background(), st, dur, nil), bulk)
+	av := NewStoreAvailability(context.Background(), st, dur, nil, WithBulkDurations(bulk))
 	av.(interface{ PrewarmDurations([]string) }).PrewarmDurations([]string{"lib-90000603"})
 
 	id, ms, ok := av.Resolve(key)
@@ -306,7 +306,7 @@ func TestPrewarmDurations_UnansweredIDsDoNotFallBackPerOccurrence(t *testing.T) 
 		return map[string]int64{}, nil
 	}
 
-	av := WithBulkDurations(NewStoreAvailability(context.Background(), st, dur, nil), bulk)
+	av := NewStoreAvailability(context.Background(), st, dur, nil, WithBulkDurations(bulk))
 	av.(interface{ PrewarmDurations([]string) }).PrewarmDurations([]string{"lib-90000777"})
 
 	for i := 0; i < 10; i++ {

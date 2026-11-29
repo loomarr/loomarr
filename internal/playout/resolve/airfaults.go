@@ -22,6 +22,8 @@ type AirFaults struct {
 
 // SetReporter names where a failing clip goes: the filler pipeline's RejectAirFault. The reporter
 // owns logging its own errors.
+//
+// It binds late because the filler subsystem builds the pipeline after the resolver.
 func (a *AirFaults) SetReporter(report func(ctx context.Context, hash, detail string) error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

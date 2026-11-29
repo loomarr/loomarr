@@ -120,6 +120,6 @@ func New(cfg Config) *Guide {
 		itemFacts: cfg.ItemFacts,
 		log:       cfg.Log,
 		channels:  cfg.Channels,
-		cycles:    newCycleCache(time.Now),
+		cycles:    newCycleCache(cfg.Now),
 	}
 }

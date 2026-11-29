@@ -54,16 +54,6 @@ type SessionStat struct {
 	TranscodeCost int `json:"transcodeCost"`
 }
 
-// WithObserver reports packagers starting, running and failing to the metrics.
-func (m *PackagerHLS) WithObserver(observer SessionObserver) *PackagerHLS {
-	m.observer = observer
-	return m
-}
-
-// OnChange registers a hook fired whenever a packager starts or stops (the dashboard's SSE frame).
-// It runs on its own goroutine, never under the packager lock.
-func (m *PackagerHLS) OnChange(fn func()) { m.onChange = fn }
-
 func (m *PackagerHLS) observe(f func(SessionObserver)) {
 	if m.observer != nil {
 		f(m.observer)

@@ -132,7 +132,7 @@ type PackagerHLS struct {
 	// bits, keyed by packagedKey), for SessionStat.Speed; removeLocked drops a stopped packager's.
 	speeds sync.Map
 
-	// observer and onChange see packagers start and stop. Both are set before the first tune.
+	// observer and onChange see packagers start and stop. Both are fixed at construction.
 	observer SessionObserver
 	onChange func()
 }
@@ -165,7 +165,9 @@ type packagedChannel struct {
 // abandoned channel stops burning an encoder promptly.
 const DefaultGrace = 30 * time.Second
 
-func NewPackagerHLS(source PackagerSource, ffmpeg, root string, grace time.Duration, log *slog.Logger) (*PackagerHLS, error) {
+func NewPackagerHLS(
+	source PackagerSource, ffmpeg, root string, grace time.Duration, log *slog.Logger, opts ...Option,
+) (*PackagerHLS, error) {
 	// The scratch rule (playout.hls_dir): a private, locked per-process root, removed by Stop
 	// (scratch.go).
 	if log == nil {
@@ -176,16 +178,33 @@ func NewPackagerHLS(source PackagerSource, ffmpeg, root string, grace time.Durat
 		return nil, fmt.Errorf("packager hls: scratch root: %w", err)
 	}
 	life, endLife := context.WithCancel(context.Background())
-	return &PackagerHLS{ffmpeg: ffmpeg, root: root, unlock: unlock, grace: grace, source: source, log: log,
+	m := &PackagerHLS{ffmpeg: ffmpeg, root: root, unlock: unlock, grace: grace, source: source, log: log,
 		life: life, endLife: endLife,
-		slates: map[string]*slateEncode{}, channels: map[packagedKey]*packagedChannel{}}, nil
+		slates: map[string]*slateEncode{}, channels: map[packagedKey]*packagedChannel{}}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m, nil
 }
 
-// WithBudget admits every channel packager through the ResourceBudget. Call before the packager
-// serves.
-func (m *PackagerHLS) WithBudget(budget *admission.ResourceBudget) *PackagerHLS {
-	m.budget = budget
-	return m
+// Option is an optional input of NewPackagerHLS.
+type Option func(*PackagerHLS)
+
+// WithBudget admits every channel packager through the ResourceBudget. Without it every packager
+// starts unadmitted.
+func WithBudget(budget *admission.ResourceBudget) Option {
+	return func(m *PackagerHLS) { m.budget = budget }
+}
+
+// WithObserver reports packagers starting, running and failing to the metrics.
+func WithObserver(observer SessionObserver) Option {
+	return func(m *PackagerHLS) { m.observer = observer }
+}
+
+// WithOnChange is a hook fired whenever a packager starts or stops (the dashboard's SSE frame).
+// It runs on its own goroutine, never under the packager lock.
+func WithOnChange(fn func()) Option {
+	return func(m *PackagerHLS) { m.onChange = fn }
 }
 
 // acquirePlaylist serves the channel's master playlist. Every client gets the baseline variant: a

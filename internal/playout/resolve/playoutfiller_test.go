@@ -118,28 +118,29 @@ func fillerResolver(t *testing.T, dir string, brk pod.Pod) *Resolver {
 		channels:  accepted,
 		now:       func() time.Time { return testPlayoutAnchor() },
 		fillerDir: dir,
+		pods:      stubPods{pod: brk},
 	}
-	r.SetPods(stubPods{pod: brk})
 	return r
 }
 
-// A break read while the assembler is being attached sees it or the offline card, without a race.
-func TestSetPodsWhileResolvingBreaks(t *testing.T) {
+// A break is assembled by Config.Pods.
+func TestNew_AirsBreaksFromTheConfiguredPods(t *testing.T) {
 	t.Parallel()
-	r := &Resolver{fillerDir: t.TempDir()}
-	gap := timeline.Airing{}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for range 100 {
-			if _, _, err := r.airingFiller(context.Background(), "ch1", gap, testPlayoutAnchor()); err != nil {
-				t.Error(err)
-				return
-			}
-		}
-	}()
-	r.SetPods(stubPods{})
-	<-done
+	var asked []pod.BreakSlot
+	slots := []schedule.Slot{{Kind: schedule.SlotFiller, DurationMs: 30_000}}
+	accepted := &stubChannels{}
+	accepted.ch.Desired, accepted.ch.PlayoutAnchor = slots, testPlayoutAnchor()
+	r := New(Config{
+		Engine: stubCycle{slots: slots}, Channels: accepted, Now: testPlayoutAnchor,
+		FillerDir: t.TempDir(), Pods: stubPods{asked: &asked},
+	})
+
+	if _, _, err := r.AiringNow(context.Background(), "ch1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 1 || asked[0].Length != 30*time.Second {
+		t.Fatalf("pods asked for %+v, want the one 30s break", asked)
+	}
 }
 
 func testPlayoutAnchor() time.Time { return time.Unix(1_700_000_000, 0).UTC() }
@@ -333,9 +334,9 @@ func TestAiringNow_BreakIsAssembledToItsSlot(t *testing.T) {
 	t.Parallel()
 	var asked []pod.BreakSlot
 	r := fillerResolver(t, t.TempDir(), pod.Pod{})
-	r.SetPods(stubPods{pod: pod.Pod{Entries: []pod.Entry{
+	r.pods = stubPods{pod: pod.Pod{Entries: []pod.Entry{
 		{Path: clipAt("ad.mp4"), Name: "ad", DurationMs: 30_000},
-	}}, asked: &asked})
+	}}, asked: &asked}
 	r.channels.(*stubChannels).ch.Desired = []schedule.Slot{
 		{Kind: schedule.SlotFiller, DurationMs: 113_366},
 		{Kind: schedule.SlotProgram, LibraryItemID: "x", DurationMs: 60000},
@@ -359,9 +360,9 @@ func TestAiringNow_PlaceholderIsNotABreakSlot(t *testing.T) {
 	t.Parallel()
 	var asked []pod.BreakSlot
 	r := fillerResolver(t, t.TempDir(), pod.Pod{})
-	r.SetPods(stubPods{pod: pod.Pod{Entries: []pod.Entry{
+	r.pods = stubPods{pod: pod.Pod{Entries: []pod.Entry{
 		{Path: clipAt("ad.mp4"), Name: "ad", DurationMs: 30_000},
-	}}, asked: &asked})
+	}}, asked: &asked}
 	r.channels.(*stubChannels).ch.Desired = []schedule.Slot{
 		{Kind: schedule.SlotFiller, Key: "movie:tmdb:90000009", DurationMs: (90 * time.Minute).Milliseconds()},
 		{Kind: schedule.SlotProgram, LibraryItemID: "x", DurationMs: 60000},
