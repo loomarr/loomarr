@@ -12,6 +12,7 @@ import (
 
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
+	"github.com/loomarr/loomarr/internal/filler/mediaassets"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/research"
 	"github.com/loomarr/loomarr/internal/filler/split"
@@ -149,7 +150,7 @@ func (sp *Splitter) planSplitConfirmation(ctx context.Context, proposalID string
 	}
 	// V66 freezes the exact evidence location and full digest in the proposal. Pre-V66 proposals
 	// resolve once through the catalog row and are upgraded to the same bound source shape.
-	source, src, err := resolveSplitSource(ctx, sp.dropDir, clip, p.Source)
+	source, src, err := mediaassets.ResolveSplitSource(ctx, sp.dropDir, clip, p.Source)
 	if err != nil {
 		return nil, fmt.Errorf("split confirm: %w", err)
 	}

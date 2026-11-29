@@ -7,6 +7,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/media/tools"
+	"github.com/loomarr/loomarr/internal/testkit/mediaassetfixture"
 )
 
 func screeningSubjectManifest(t *testing.T) asset.Manifest {
@@ -43,7 +44,7 @@ func screeningSubjectManifest(t *testing.T) asset.Manifest {
 				ClipHash: strings.Repeat("4", 64), Path: ".loomarr-media/evidence/11/11/recipe/evidence.mp4",
 			},
 			InputSHA256: source.SHA256, Recipe: evidenceRecipe, RecipeSHA256: evidenceRecipeSHA,
-			Tool: tool, DurationMs: 30_000, QC: fixtureDerivativeQC(30_000, evidenceRecipe.KeyframeSeconds, true, 0),
+			Tool: tool, DurationMs: 30_000, QC: mediaassetfixture.DerivativeQC(30_000, evidenceRecipe.KeyframeSeconds, true, 0),
 			InputProbe: input, OutputProbe: output, Quality: quality,
 		},
 		Playback: &asset.DerivativeLineage{
@@ -52,7 +53,7 @@ func screeningSubjectManifest(t *testing.T) asset.Manifest {
 				ClipHash: strings.Repeat("6", 64), Path: "66/66/playback.mp4",
 			},
 			InputSHA256: source.SHA256, Recipe: playbackRecipe, RecipeSHA256: playbackRecipeSHA,
-			Tool: tool, DurationMs: 30_000, QC: fixtureDerivativeQC(30_000, playbackRecipe.KeyframeSeconds, true, 0),
+			Tool: tool, DurationMs: 30_000, QC: mediaassetfixture.DerivativeQC(30_000, playbackRecipe.KeyframeSeconds, true, 0),
 			InputProbe: input, OutputProbe: output, Quality: quality,
 		},
 	}

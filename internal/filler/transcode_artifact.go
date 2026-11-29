@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/loomarr/loomarr/internal/filler/asset"
+	"github.com/loomarr/loomarr/internal/filler/mediaassets"
 	"github.com/loomarr/loomarr/internal/media/tools"
 )
 
@@ -137,5 +138,5 @@ func publishTranscodeReplacement(staged, published, original string, tags asset.
 	if alreadyPublished {
 		return nil
 	}
-	return publishHiddenMediaPair(staged, published)
+	return mediaassets.PublishHiddenMediaPair(staged, published)
 }

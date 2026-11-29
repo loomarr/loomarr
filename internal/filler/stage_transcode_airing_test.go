@@ -18,6 +18,7 @@ import (
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
+	"github.com/loomarr/loomarr/internal/testkit/mediaassetfixture"
 )
 
 // airingStore records the switch ReplaceAiring commits.
@@ -52,7 +53,7 @@ func derivativeStage(t *testing.T, dir string, host *encode.HostProfile, body st
 		return tools.MediaToolIdentity{Name: "ffmpeg", Version: "fixture", ExecutableSHA256: strings.Repeat("a", 64)}, nil
 	}
 	stage.verifyDerivative = func(_ context.Context, _, _ string, durationMs int64, keyframeSeconds int, hadAudio bool, targetLUFS float64) (tools.DerivativeQC, error) {
-		return fixtureDerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
+		return mediaassetfixture.DerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
 	}
 	stage.evidenceTranscode = func(_ context.Context, request tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
 		return tools.MediaQuality{DurationMs: 30_000}, os.WriteFile(request.Out, []byte(body), 0o600)

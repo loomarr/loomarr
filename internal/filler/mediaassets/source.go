@@ -1,4 +1,4 @@
-package filler
+package mediaassets
 
 import (
 	"context"
@@ -12,7 +12,10 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
-func resolveSplitSource(ctx context.Context, clipDir string, clip clipstore.Clip, bound split.SourceAsset) (split.SourceAsset, string, error) {
+// ResolveSplitSource returns the retained source a split proposal is bound to and its path. An
+// unbound proposal binds the clip's evidence derivative when the sidecar names one, else the
+// playable file itself. The bytes on disk must still match the binding.
+func ResolveSplitSource(ctx context.Context, clipDir string, clip clipstore.Clip, bound split.SourceAsset) (split.SourceAsset, string, error) {
 	if bound == (split.SourceAsset{}) {
 		playable := filepath.Join(clipDir, filepath.FromSlash(clip.Path))
 		if tags, ok := asset.ReadSidecarTags(playable); ok && tags.MediaAssets != nil && tags.MediaAssets.Evidence != nil {

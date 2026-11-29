@@ -6,11 +6,12 @@ import (
 	"testing"
 
 	"github.com/loomarr/loomarr/internal/filler/asset"
+	"github.com/loomarr/loomarr/internal/testkit/mediaassetfixture"
 )
 
 func TestPlaybackLoudness_ReadsTheIngestMeasurementFromTheSidecar(t *testing.T) {
 	manifest := screeningSubjectManifest(t)
-	manifest.Playback.QC = fixtureDerivativeQC(30_000, manifest.Playback.Recipe.KeyframeSeconds, true, -23.4)
+	manifest.Playback.QC = mediaassetfixture.DerivativeQC(30_000, manifest.Playback.Recipe.KeyframeSeconds, true, -23.4)
 	media := filepath.Join(t.TempDir(), "playback.mp4")
 	if err := os.WriteFile(media, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
@@ -39,7 +40,7 @@ func TestPlaybackLoudness_UnmeasuredClipsReportNothing(t *testing.T) {
 	}
 
 	manifest := screeningSubjectManifest(t)
-	manifest.Playback.QC = fixtureDerivativeQC(30_000, manifest.Playback.Recipe.KeyframeSeconds, false, 0)
+	manifest.Playback.QC = mediaassetfixture.DerivativeQC(30_000, manifest.Playback.Recipe.KeyframeSeconds, false, 0)
 	silent := filepath.Join(dir, "silent.mp4")
 	if err := asset.WriteSidecarTags(silent, asset.SidecarTags{MediaAssets: &manifest}, false); err != nil {
 		t.Fatal(err)

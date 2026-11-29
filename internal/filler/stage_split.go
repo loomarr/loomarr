@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler/mediaassets"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
@@ -176,7 +177,7 @@ func (s *SplitStage) groundFromSource(ctx context.Context, c clipstore.Clip, sou
 	if s.vision == nil {
 		return s.groundAt(ctx, c, "", source, segs)
 	}
-	_, file, err := resolveSplitSource(ctx, s.vision.ClipDir, c, source)
+	_, file, err := mediaassets.ResolveSplitSource(ctx, s.vision.ClipDir, c, source)
 	if err != nil {
 		s.groundSkipped(ctx, c, "the proposal's evidence derivative is unavailable", "err", err)
 		return groundPass{Pending: countPendingGrounding(segs)}

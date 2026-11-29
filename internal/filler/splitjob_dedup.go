@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler/mediaassets"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/media/creative"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -140,7 +141,7 @@ func (sp *Splitter) RecheckDedup(ctx context.Context, p *SplitProposal) (int, er
 	}
 	var file string
 	if err == nil {
-		_, file, err = resolveSplitSource(ctx, sp.dropDir, clip, p.Source)
+		_, file, err = mediaassets.ResolveSplitSource(ctx, sp.dropDir, clip, p.Source)
 	}
 	if err != nil {
 		if sp.log != nil {

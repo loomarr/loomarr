@@ -14,11 +14,13 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/clips"
+	"github.com/loomarr/loomarr/internal/filler/mediaassets"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
+	"github.com/loomarr/loomarr/internal/testkit/mediaassetfixture"
 )
 
 func TestTranscodeStage_ConditionsEvidenceBoundChildAgainstExactEvidenceAsset(t *testing.T) {
@@ -81,14 +83,14 @@ func runEvidenceBoundConditioning(t *testing.T, probedMs int64) (StageResult, in
 		ExecutableSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 	}
 	evidenceBytes := []byte("the exact evidence rendition used to detect and cut")
-	evidence, err := buildMediaDerivative(context.Background(), mediaDerivativeRequest{
+	evidence, err := mediaassets.BuildDerivative(context.Background(), mediaassets.DerivativeRequest{
 		ClipDir: dir, Source: master, Input: tools.Probed{DurationMs: 61_000, Height: 480},
 		Recipe: tools.EvidenceDerivativeRecipe(tools.DefaultMezzanine()), Tool: tool,
 		Probe: func(context.Context, string) (tools.Probed, error) {
 			return tools.Probed{DurationMs: 61_000, Height: 480}, nil
 		},
 		Verify: func(_ context.Context, _, _ string, durationMs int64, keyframeSeconds int, hadAudio bool, targetLUFS float64) (tools.DerivativeQC, error) {
-			return fixtureDerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
+			return mediaassetfixture.DerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
 		},
 		Transcode: func(_ context.Context, request tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
 			return tools.MediaQuality{DurationMs: 61_000}, os.WriteFile(request.Out, evidenceBytes, 0o600)
@@ -168,7 +170,7 @@ func TestTranscodeStage_OneEncodeFromMasterServesEvidenceAndPlayback(t *testing.
 	tool := tools.MediaToolIdentity{Name: "ffmpeg", Version: "ffmpeg version fixture", ExecutableSHA256: strings.Repeat("a", 64)}
 	stage.identifyFFmpeg = func(context.Context, string) (tools.MediaToolIdentity, error) { return tool, nil }
 	stage.verifyDerivative = func(_ context.Context, _, _ string, durationMs int64, keyframeSeconds int, hadAudio bool, targetLUFS float64) (tools.DerivativeQC, error) {
-		return fixtureDerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
+		return mediaassetfixture.DerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
 	}
 	var evidenceInput string
 	stage.evidenceTranscode = func(_ context.Context, request tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
@@ -232,7 +234,7 @@ func TestTranscodeStage_EncodesBothDerivativesOnTheHostFamily(t *testing.T) {
 	tool := tools.MediaToolIdentity{Name: "ffmpeg", Version: "ffmpeg version fixture", ExecutableSHA256: strings.Repeat("a", 64)}
 	stage.identifyFFmpeg = func(context.Context, string) (tools.MediaToolIdentity, error) { return tool, nil }
 	stage.verifyDerivative = func(_ context.Context, _, _ string, durationMs int64, keyframeSeconds int, hadAudio bool, targetLUFS float64) (tools.DerivativeQC, error) {
-		return fixtureDerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
+		return mediaassetfixture.DerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
 	}
 	onHost := func(role string) func(context.Context, tools.TranscodeRequest, func(int)) (tools.MediaQuality, error) {
 		return func(_ context.Context, request tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
@@ -290,7 +292,7 @@ func TestTranscodeStage_RefusesAClipTooQuietToCorrect(t *testing.T) {
 				return tools.MediaToolIdentity{Name: "ffmpeg", Version: "fixture", ExecutableSHA256: strings.Repeat("d", 64)}, nil
 			}
 			stage.verifyDerivative = func(_ context.Context, _, _ string, durationMs int64, keyframeSeconds int, hadAudio bool, _ float64) (tools.DerivativeQC, error) {
-				return fixtureDerivativeQC(durationMs, keyframeSeconds, hadAudio, tc.measured), nil
+				return mediaassetfixture.DerivativeQC(durationMs, keyframeSeconds, hadAudio, tc.measured), nil
 			}
 			stage.evidenceTranscode = func(_ context.Context, request tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
 				return tools.MediaQuality{DurationMs: 30_000}, os.WriteFile(request.Out, []byte("evidence"), 0o600)
@@ -345,7 +347,7 @@ func TestTranscodeStage_PlaybackQCFailurePreservesSourceAndCatalogIdentity(t *te
 		if verified == 2 {
 			return tools.DerivativeQC{}, errors.New("midpoint seek failed")
 		}
-		return fixtureDerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
+		return mediaassetfixture.DerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
 	}
 
 	if _, err := stage.Run(context.Background(), clipstore.Clip{Clip: clips.Clip{
@@ -381,7 +383,7 @@ func TestTranscodeStage_BackfillsEvidenceWithoutReencodingExistingPlayback(t *te
 		return tools.MediaToolIdentity{Name: "ffmpeg", Version: "fixture", ExecutableSHA256: strings.Repeat("b", 64)}, nil
 	}
 	stage.verifyDerivative = func(_ context.Context, _, _ string, durationMs int64, keyframeSeconds int, hadAudio bool, targetLUFS float64) (tools.DerivativeQC, error) {
-		return fixtureDerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
+		return mediaassetfixture.DerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
 	}
 	stage.evidenceTranscode = func(_ context.Context, request tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
 		return quality, os.WriteFile(request.Out, []byte("evidence from legacy playback"), 0o600)
@@ -624,7 +626,7 @@ func derivativeReuseFixture(t *testing.T, dir string) (*TranscodeStage, *derivat
 		return tools.MediaToolIdentity{Name: "ffmpeg", Version: "fixture", ExecutableSHA256: strings.Repeat("a", 64)}, nil
 	}
 	stage.verifyDerivative = func(_ context.Context, _, _ string, durationMs int64, keyframeSeconds int, hadAudio bool, targetLUFS float64) (tools.DerivativeQC, error) {
-		return fixtureDerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
+		return mediaassetfixture.DerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
 	}
 	stage.evidenceTranscode = func(_ context.Context, request tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
 		counts.evidence++

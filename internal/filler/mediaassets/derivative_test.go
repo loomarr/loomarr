@@ -1,4 +1,4 @@
-package filler
+package mediaassets
 
 import (
 	"context"
@@ -11,25 +11,11 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
+	"github.com/loomarr/loomarr/internal/testkit/mediaassetfixture"
 )
 
-func fixtureDerivativeQC(durationMs int64, keyframeSeconds int, hadAudio bool, targetLUFS float64) tools.DerivativeQC {
-	loudness := tools.ConditioningLoudness{TruePeak: tools.ConditioningTruePeak{State: tools.TruePeakUnavailable}}
-	if hadAudio {
-		integrated := -21.0
-		if targetLUFS != 0 {
-			integrated = targetLUFS
-		}
-		loudness = tools.ConditioningLoudness{
-			IntegratedLUFS: integrated, Available: true,
-			TruePeak: tools.ConditioningTruePeak{State: tools.TruePeakFinite, DBTP: -2},
-		}
-	}
-	gap := int64(keyframeSeconds) * 1000
-	return tools.DerivativeQC{
-		Version: tools.DerivativeQCVersion, FastStart: true, CompleteDecode: true, Seekable: true,
-		MaxVideoKeyframeGapMs: gap, TerminalKeyframeGapMs: min(gap, durationMs), Loudness: loudness,
-	}
+func preserveSourceMaster(ctx context.Context, clipDir, sourcePath, clipHash string, tags asset.SidecarTags) (asset.Identity, error) {
+	return asset.PreserveSourceMasterWithStorage(ctx, clipDir, sourcePath, clipHash, tags, nil)
 }
 
 func TestBuildEvidenceDerivativeUsesMasterAndPublishesHiddenLineage(t *testing.T) {
@@ -48,14 +34,14 @@ func TestBuildEvidenceDerivativeUsesMasterAndPublishesHiddenLineage(t *testing.T
 	}
 	tool := tools.MediaToolIdentity{Name: "ffmpeg", Version: "ffmpeg version fixture", ExecutableSHA256: string(make([]byte, 64))}
 	tool.ExecutableSHA256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	lineage, err := buildMediaDerivative(context.Background(), mediaDerivativeRequest{
+	lineage, err := BuildDerivative(context.Background(), DerivativeRequest{
 		ClipDir: root, Source: master, Input: tools.Probed{DurationMs: 30_000, Height: 480},
 		Recipe: tools.EvidenceDerivativeRecipe(tools.DefaultMezzanine()), Tool: tool,
 		Probe: func(context.Context, string) (tools.Probed, error) {
 			return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 		},
 		Verify: func(_ context.Context, _, _ string, durationMs int64, keyframeSeconds int, hadAudio bool, targetLUFS float64) (tools.DerivativeQC, error) {
-			return fixtureDerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
+			return mediaassetfixture.DerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
 		},
 		Transcode: func(_ context.Context, request tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
 			if request.In != filepath.Join(root, filepath.FromSlash(master.Path)) || request.TargetLUFS != 0 || request.Profile.KeyframeSeconds != 1 {
@@ -89,7 +75,7 @@ func TestBuildEvidenceDerivativeStopsOutputThatExceedsItsLease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	governor := storagegovernor.New(intakeCapacityMeter{measurement: storagegovernor.Measurement{
+	governor := storagegovernor.New(mediaassetfixture.CapacityMeter{Measurement: storagegovernor.Measurement{
 		ID: "clips", TotalBytes: 64 * storagegovernor.GiB, FreeBytes: 60 * storagegovernor.GiB,
 	}}, func(storagegovernor.Domain) storagegovernor.Policy {
 		return storagegovernor.Policy{SoftBudgetBytes: storagegovernor.GiB}
@@ -105,14 +91,14 @@ func TestBuildEvidenceDerivativeStopsOutputThatExceedsItsLease(t *testing.T) {
 		Name: "ffmpeg", Version: "ffmpeg version fixture",
 		ExecutableSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 	}
-	_, err = buildMediaDerivative(context.Background(), mediaDerivativeRequest{
+	_, err = BuildDerivative(context.Background(), DerivativeRequest{
 		ClipDir: root, Source: master, Input: tools.Probed{DurationMs: 30_000, Height: 480},
 		Recipe: tools.EvidenceDerivativeRecipe(tools.DefaultMezzanine()), Tool: tool,
 		Probe: func(context.Context, string) (tools.Probed, error) {
 			return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 		},
 		Verify: func(_ context.Context, _, _ string, durationMs int64, keyframeSeconds int, hadAudio bool, targetLUFS float64) (tools.DerivativeQC, error) {
-			return fixtureDerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
+			return mediaassetfixture.DerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
 		},
 		Transcode: func(_ context.Context, request tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
 			return tools.MediaQuality{DurationMs: 30_000}, os.WriteFile(request.Out, make([]byte, 11), 0o600)
@@ -120,7 +106,7 @@ func TestBuildEvidenceDerivativeStopsOutputThatExceedsItsLease(t *testing.T) {
 		Storage: storagegovernor.NewWriteTracker(lease),
 	})
 	if err == nil || !strings.Contains(err.Error(), string(storagegovernor.ReasonEstimateUnknown)) {
-		t.Fatalf("buildMediaDerivative error = %v, want estimate ceiling", err)
+		t.Fatalf("BuildDerivative error = %v, want estimate ceiling", err)
 	}
 	evidenceRoot := filepath.Join(root, split.MediaAssetRootName, split.MediaEvidenceDirName)
 	if _, err := os.Stat(evidenceRoot); !os.IsNotExist(err) {
