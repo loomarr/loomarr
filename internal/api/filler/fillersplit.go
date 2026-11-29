@@ -32,14 +32,14 @@ type splitFillerOutput struct {
 // a full-decode detection pass takes minutes, so the job id's progress rides
 // the SSE bus and the proposal is read back when the terminal frame lands.
 func (s *Handlers) splitFiller(ctx context.Context, in *splitFillerInput) (*splitFillerOutput, error) {
-	if s.filler == nil {
+	if s.roles.Splits == nil {
 		return nil, httpcore.NotImplemented("Filler isn't set up",
 			"Enable filler in Settings before splitting a compilation.")
 	}
 	if in.Body.Hash == "" {
 		return nil, httpcore.Unprocessable("Missing clip", "A split must name the compilation clip by its hash.")
 	}
-	jobID, err := s.filler.Split(ctx, in.Body.Hash)
+	jobID, err := s.roles.Splits.Split(ctx, in.Body.Hash)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, httpcore.NotFound("Clip not found", "That filler clip doesn't exist — it may have been removed by a catalog sync.")
 	}
@@ -162,7 +162,7 @@ type confirmFillerSplitOutput struct {
 // cuts seek rather than decode, so even twenty segments are seconds — the
 // minutes belong to detection, which already ran.
 func (s *Handlers) confirmFillerSplit(ctx context.Context, in *confirmFillerSplitInput) (*confirmFillerSplitOutput, error) {
-	if s.filler == nil {
+	if s.roles.Splits == nil {
 		return nil, httpcore.NotImplemented("Filler isn't set up",
 			"Enable filler in Settings before confirming a split.")
 	}
@@ -170,7 +170,7 @@ func (s *Handlers) confirmFillerSplit(ctx context.Context, in *confirmFillerSpli
 	for i, segment := range in.Body.Segments {
 		segments[i] = split.Segment(segment)
 	}
-	if err := s.filler.ConfirmSplit(ctx, in.ProposalID, segments); err != nil {
+	if err := s.roles.Splits.ConfirmSplit(ctx, in.ProposalID, segments); err != nil {
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			return nil, httpcore.NotFound("Split proposal not found",

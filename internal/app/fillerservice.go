@@ -94,7 +94,12 @@ func (a fillerServiceAdapter) op() *operator.Operator {
 	})
 }
 
-var _ fillerapi.Rewinder = fillerServiceAdapter{}
+// roles fills every filler route role from this one adapter.
+func (a fillerServiceAdapter) roles() fillerapi.Roles {
+	return fillerapi.Roles{
+		Readiness: a, Catalog: a, Sources: a, Discovery: a, Pulls: a, Splits: a, Rewinder: a, FetchStatus: a,
+	}
+}
 
 func (a fillerServiceAdapter) SuggestSources(ctx context.Context, provider, query string, limit int) ([]source.Suggestion, error) {
 	return a.op().SuggestSources(ctx, provider, query, limit)
@@ -136,29 +141,8 @@ func (a fillerServiceAdapter) Sync(ctx context.Context) (int, int, int, int, err
 	return a.op().Sync(ctx)
 }
 
-func (a fillerServiceAdapter) Ingest(ctx context.Context, urls []string) (string, error) {
-	return a.op().Ingest(ctx, urls)
-}
-
-func (a fillerServiceAdapter) IngestSource(ctx context.Context, sourceID, sourceKind string, urls []string) (string, error) {
-	return a.op().IngestSource(ctx, sourceID, sourceKind, urls)
-}
-
-func (a fillerServiceAdapter) IngestSourceItems(ctx context.Context, sourceID, sourceKind string, items []source.Item) (string, error) {
-	return a.op().IngestSourceItems(ctx, sourceID, sourceKind, items)
-}
-
-func (a fillerServiceAdapter) IngestAsked(ctx context.Context, urls []string) (string, error) {
-	return a.op().IngestAsked(ctx, urls)
-}
-
-func (a fillerServiceAdapter) IngestPull(
-	ctx context.Context,
-	pullID string,
-	targets []acquisition.AcquisitionTarget,
-	commit func(context.Context, acquisition.AcquisitionRun) error,
-) (string, error) {
-	return a.op().IngestPull(ctx, pullID, targets, commit)
+func (a fillerServiceAdapter) Ingest(ctx context.Context, req acquisition.IngestRequest) (string, error) {
+	return a.op().Ingest(ctx, req)
 }
 
 func (a fillerServiceAdapter) Split(ctx context.Context, clipID string) (string, error) {

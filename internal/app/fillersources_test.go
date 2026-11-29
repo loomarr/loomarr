@@ -171,8 +171,8 @@ func TestDiscoveredStats_OmitsAnItemItLearnedNothingAbout(t *testing.T) {
 // every downloaded clip registered itself, and one fetch turned 5 source rows into 35. The
 // Sources tab became a second, worse clip list.
 //
-// The two entry points are what keep them apart: `Ingest` downloads, `IngestAsked` downloads and
-// remembers. Only the caller knows which it holds.
+// The request's origin is what keeps them apart: `OriginManual` downloads, `OriginAsked` downloads
+// and remembers. Only the caller knows which it holds.
 func TestIngest_AutoFetchDoesNotRegisterEveryClipAsASource(t *testing.T) {
 	t.Parallel()
 	rec := &recordingSources{}
@@ -190,7 +190,7 @@ func TestIngest_AutoFetchDoesNotRegisterEveryClipAsASource(t *testing.T) {
 	}
 	// ⚠ A nil fetcher makes this return ErrIngestUnavailable BEFORE downloading, which is what
 	// keeps the test hermetic — registration happens (or must not) regardless of the download.
-	_, _ = a.Ingest(context.Background(), items)
+	_, _ = a.Ingest(context.Background(), manualIngest(items...))
 
 	if len(rec.upserted) != 0 {
 		t.Errorf("auto-fetch registered %d sources (%v) — one row per downloaded clip is the bug",
@@ -209,7 +209,9 @@ func TestIngestAsked_RemembersWhatTheOperatorNamed(t *testing.T) {
 		now:     func() time.Time { return time.Unix(1_800_000_000, 0).UTC() },
 	}
 
-	_, _ = a.IngestAsked(context.Background(), []string{"https://archive.org/details/classic_tv_commercials"})
+	_, _ = a.Ingest(context.Background(), acquisition.IngestRequest{
+		Origin: acquisition.OriginAsked, URLs: []string{"https://archive.org/details/classic_tv_commercials"},
+	})
 
 	if len(rec.upserted) != 1 {
 		t.Fatalf("registered %d sources, want the 1 the operator named", len(rec.upserted))
@@ -234,7 +236,7 @@ func TestIngest_SuccessCataloguesTheDownloadedFilesImmediately(t *testing.T) {
 		},
 	}
 
-	if _, err := a.Ingest(t.Context(), []string{"https://archive.org/details/clip"}); err != nil {
+	if _, err := a.Ingest(t.Context(), manualIngest("https://archive.org/details/clip")); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -257,8 +259,9 @@ func TestIngest_PersistsLifecycleAndCarriesAcquisitionToDownloader(t *testing.T)
 		start: testInteractiveOperationLauncher,
 	}
 
-	jobID, err := a.IngestSource(t.Context(), "archive:classic", "archive", []string{
-		"https://archive.org/details/one", "https://archive.org/details/two",
+	jobID, err := a.Ingest(t.Context(), acquisition.IngestRequest{
+		Origin: acquisition.OriginSource, SourceID: "archive:classic", SourceKind: "archive",
+		Items: []source.Item{{URL: "https://archive.org/details/one"}, {URL: "https://archive.org/details/two"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -306,12 +309,12 @@ func TestIngestPull_RejectsUnknownRegisteredKindBeforeDurableWork(t *testing.T) 
 			return nil
 		},
 	}
-	if _, err := a.IngestPull(t.Context(), "pull-7", []acquisition.AcquisitionTarget{{
+	if _, err := a.Ingest(t.Context(), pullIngest("pull-7", []acquisition.AcquisitionTarget{{
 		SourceID: "unknown", Kind: "other", URL: "https://archive.org/details/one",
 	}}, func(context.Context, acquisition.AcquisitionRun) error {
 		t.Error("invalid source reached approval commit")
 		return nil
-	}); err == nil {
+	})); err == nil {
 		t.Fatal("unknown registered kind started acquisition")
 	}
 	select {
@@ -335,7 +338,7 @@ func TestIngest_ProviderPauseBlocksDirectDownloaderExecution(t *testing.T) {
 			return nil
 		},
 	}
-	if _, err := a.Ingest(t.Context(), []string{"https://archive.org/details/one"}); !errors.Is(err, acquisition.ErrProviderPaused) {
+	if _, err := a.Ingest(t.Context(), manualIngest("https://archive.org/details/one")); !errors.Is(err, acquisition.ErrProviderPaused) {
 		t.Fatalf("direct ingest while Archive.org paused = %v, want ErrProviderPaused", err)
 	}
 	select {
@@ -358,7 +361,7 @@ func TestIngest_StorageRefusalHappensBeforeDurableQueueMutation(t *testing.T) {
 			return nil
 		},
 	}
-	if _, err := a.Ingest(t.Context(), []string{"https://archive.org/details/one"}); !errors.As(err, &refusal) {
+	if _, err := a.Ingest(t.Context(), manualIngest("https://archive.org/details/one")); !errors.As(err, &refusal) {
 		t.Fatalf("storage-refused ingest = %v, want typed capacity error", err)
 	}
 	select {
@@ -479,7 +482,7 @@ func TestIngest_RefusesAJobThatCannotBePersisted(t *testing.T) {
 		acquisitions: recordingAcquisitions{err: errors.New("database unavailable")},
 		newID:        func() string { return "acq-17" },
 	}
-	if _, err := a.Ingest(t.Context(), []string{"https://archive.org/details/one"}); err == nil {
+	if _, err := a.Ingest(t.Context(), manualIngest("https://archive.org/details/one")); err == nil {
 		t.Fatal("ingest started without durable run state")
 	}
 }
@@ -498,7 +501,7 @@ func TestIngest_IsOwnedByApplicationGenerationNotRequest(t *testing.T) {
 	}
 
 	requestCtx, disconnect := context.WithCancel(t.Context())
-	if _, err := a.Ingest(requestCtx, []string{"https://archive.org/details/one"}); err != nil {
+	if _, err := a.Ingest(requestCtx, manualIngest("https://archive.org/details/one")); err != nil {
 		t.Fatalf("Ingest: %v", err)
 	}
 	if run := <-runs; run.Status != acquisition.RunQueued {
@@ -527,7 +530,7 @@ func TestIngest_IsOwnedByApplicationGenerationNotRequest(t *testing.T) {
 
 func TestIngest_RefusesAnEmptyAcquisition(t *testing.T) {
 	a := fillerServiceAdapter{fetcher: successfulClipIngestor{}, newID: func() string { return "acq-17" }, providers: testFillerProviders()}
-	if _, err := a.Ingest(t.Context(), nil); err == nil {
+	if _, err := a.Ingest(t.Context(), manualIngest()); err == nil {
 		t.Fatal("empty ingest created a successful-looking job")
 	}
 }
@@ -541,10 +544,10 @@ func TestIngestPull_PreservesPerTargetSourcesUnderOneRun(t *testing.T) {
 		start: testInteractiveOperationLauncher,
 	}
 
-	_, err := a.IngestPull(t.Context(), "pull-7", []acquisition.AcquisitionTarget{
+	_, err := a.Ingest(t.Context(), pullIngest("pull-7", []acquisition.AcquisitionTarget{
 		{SourceID: "classic", Kind: "archive", URL: "https://archive.org/details/one"},
 		{SourceID: "holiday", Kind: "youtube", URL: "https://youtube.com/watch?v=two"},
-	}, a.acquisitions.UpsertAcquisitionRun)
+	}, a.acquisitions.UpsertAcquisitionRun))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -577,8 +580,9 @@ func TestIngestSourceItems_PassesDiscoveryHintsToTheFetcher(t *testing.T) {
 		newID: func() string { return "acq-18" },
 		start: testInteractiveOperationLauncher,
 	}
-	if _, err := a.IngestSourceItems(t.Context(), "archive:ads", "archive", []source.Item{
-		{ID: "ad-1", URL: "https://archive.org/details/ad-1", DurationMS: 30_000, Height: 480, Gap: "era:1990-1999"},
+	if _, err := a.Ingest(t.Context(), acquisition.IngestRequest{
+		Origin: acquisition.OriginSource, SourceID: "archive:ads", SourceKind: "archive",
+		Items: []source.Item{{ID: "ad-1", URL: "https://archive.org/details/ad-1", DurationMS: 30_000, Height: 480, Gap: "era:1990-1999"}},
 	}); err != nil {
 		t.Fatal(err)
 	}

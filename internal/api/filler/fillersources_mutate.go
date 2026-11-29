@@ -73,13 +73,13 @@ func (s *Handlers) addFillerSource(ctx context.Context, in *addFillerSourceInput
 	}
 	var resolvedTitle string
 	if _, discoverable := s.sourceProviders.Finder(source.ID(kind)); discoverable {
-		if s.filler == nil {
+		if s.roles.Sources == nil {
 			return nil, huma.Error501NotImplemented("source verification is not available on this instance")
 		}
 		if err := s.requireFillerProviderEnabled(ctx, kind); err != nil {
 			return nil, err
 		}
-		resolved, err := s.filler.ResolveSource(ctx, kind, id)
+		resolved, err := s.roles.Sources.ResolveSource(ctx, kind, id)
 		if err != nil {
 			if errors.Is(err, acquisition.ErrInvalidSourceReference) {
 				return nil, httpcore.Unprocessable("That source could not be verified", err.Error())

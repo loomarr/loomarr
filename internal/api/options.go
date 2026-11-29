@@ -225,7 +225,7 @@ type ProposalsOptions struct {
 // FillerOptions wires the filler routes: the pool, sources, research, defect reports and
 // taxonomy (/v1/filler*).
 type FillerOptions struct {
-	Service         fillerapi.Service          // /v1/filler sync/tag; nil ⇒ those routes 501
+	Roles           fillerapi.Roles            // one service per route group; a nil role ⇒ its routes 501
 	SourceProviders *source.Registry           // /v1/filler/providers and source validation; nil ⇒ none registered
 	Research        fillerapi.ResearchService  // optional structured-first web-search status and validation
 	Defects         *defectfloor.DefectReports // /v1/filler/defects* (#2034); nil ⇒ 501

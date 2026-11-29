@@ -92,7 +92,7 @@ func buildHTTP(deps httpBuild) http.Handler {
 	searchSvc, movieCollectionsSvc, collectionsSvc := deps.suggestions.search, deps.suggestions.movieCollections, deps.suggestions.collections
 	systemLLM, iconSvc, imageSvc := deps.suggestions.systemLLM, deps.suggestions.icons, deps.suggestions.images
 	timelineThumbs := deps.suggestions.timelineThumbs
-	fillerSvc, podPreview, taxonomyEditor := deps.fillers.service, deps.fillers.preview, deps.fillers.taxonomy
+	fillerRoles, podPreview, taxonomyEditor := deps.fillers.roles, deps.fillers.preview, deps.fillers.taxonomy
 	backup, authorizer := deps.auth.backup, deps.auth.authorizer
 	loginSvc, ssoSvc := deps.auth.login, deps.auth.sso
 	sessMgr, userSync := deps.auth.sessions, deps.auth.userSync
@@ -211,7 +211,7 @@ func buildHTTP(deps httpBuild) http.Handler {
 			DecisionQuality: deps.approval.decisionQuality,
 		},
 		Filler: api.FillerOptions{
-			Service:         fillerSvc,
+			Roles:           fillerRoles,
 			SourceProviders: deps.fillers.providers,
 			Research:        deps.fillers.research,
 			Defects:         deps.fillers.defects,

@@ -69,9 +69,8 @@ type Deps struct {
 	LiveSettings settings.Reader
 	// Settings gates the clip routes on the filler feature; nil reads as enabled.
 	Settings httpcore.FeatureGate
-	// Filler is the acquisition and readiness service. Its optional Rewinder and fetch-status
-	// capabilities are found by type assertion.
-	Filler Service
+	// Roles holds the acquisition and readiness services, one field per route group.
+	Roles
 	// FillerLayout is the clip folder topology this server generation runs on.
 	FillerLayout cliplibrary.Layout
 	// The Filler* fields are copied from api.FillerOptions (Layout, Research, Defects).
@@ -109,7 +108,7 @@ type Handlers struct {
 	store           Store
 	liveSettings    settings.Reader
 	settings        httpcore.FeatureGate
-	filler          Service
+	roles           Roles
 	fillerLayout    cliplibrary.Layout
 	fillerResearch  ResearchService
 	fillerDefects   *defectfloor.DefectReports
@@ -132,7 +131,7 @@ type Handlers struct {
 // New returns the filler handlers over d.
 func New(d Deps) *Handlers {
 	return &Handlers{
-		log: d.Log, store: d.Store, liveSettings: d.LiveSettings, settings: d.Settings, filler: d.Filler,
+		log: d.Log, store: d.Store, liveSettings: d.LiveSettings, settings: d.Settings, roles: d.Roles,
 		fillerLayout: d.FillerLayout, fillerResearch: d.FillerResearch, fillerDefects: d.FillerDefects,
 		channels: d.Channels, pods: d.Pods, imageRecords: d.ImageRecords, intakeLanguages: d.IntakeLanguages,
 		sourceProviders: d.SourceProviders, taxonomy: d.Taxonomy, origin: d.Origin, patchSettings: d.PatchSettings, playsCountedOn: d.PlaysCounted, now: d.Now,

@@ -43,7 +43,7 @@ type discoverFillerOutput struct {
 
 // discoverFiller searches for clips the operator could add, downloading nothing.
 func (s *Handlers) discoverFiller(ctx context.Context, in *discoverFillerInput) (*discoverFillerOutput, error) {
-	if s.filler == nil {
+	if s.roles.Discovery == nil {
 		return nil, httpcore.NotImplemented("Filler isn't set up",
 			"Enable filler in Settings before searching for clips to add.")
 	}
@@ -66,9 +66,9 @@ func (s *Handlers) discoverFiller(ctx context.Context, in *discoverFillerInput) 
 		err   error
 	)
 	if collection != "" {
-		items, total, err = s.filler.DiscoverCollection(ctx, collection, query, in.Limit)
+		items, total, err = s.roles.Discovery.DiscoverCollection(ctx, collection, query, in.Limit)
 	} else {
-		items, total, err = s.filler.Discover(ctx, query, in.Limit)
+		items, total, err = s.roles.Discovery.Discover(ctx, query, in.Limit)
 	}
 	if err != nil {
 		// A listing failure is upstream (archive.org unreachable or refusing), not the
@@ -143,7 +143,7 @@ type discoverStatsOutput struct {
 // concurrent both measured 25s against 6's 15.6s), so archive.org is throttling and the latency
 // is not ours to tune away. Asking only for rows a person is looking at is the fix.
 func (s *Handlers) discoverFillerStats(ctx context.Context, in *discoverStatsInput) (*discoverStatsOutput, error) {
-	if s.filler == nil {
+	if s.roles.Discovery == nil {
 		return nil, httpcore.NotImplemented("Filler isn't set up",
 			"Enable filler in Settings before searching for clips to add.")
 	}
@@ -155,7 +155,7 @@ func (s *Handlers) discoverFillerStats(ctx context.Context, in *discoverStatsInp
 		return nil, err
 	}
 
-	stats, err := s.filler.EnrichDiscovered(ctx, in.IDs)
+	stats, err := s.roles.Discovery.EnrichDiscovered(ctx, in.IDs)
 	if err != nil {
 		return nil, httpcore.ProblemWithCause(http.StatusBadGateway, "Couldn't read clip details",
 			"archive.org didn't answer. Try again in a moment.", err)

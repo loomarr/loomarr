@@ -52,13 +52,12 @@ type fakeFiller struct {
 	// sourceItems records exact result-row acquisitions. Unlike `asked`, these retain their
 	// registered parent and must never create another source.
 	sourceItems []acquisition.AcquisitionTarget
-	// asked records only what came through IngestAsked — the operator-initiated path, and the
-	// only one that may register a source. Separate from `ingested` so a test can tell the two
-	// entry points apart; collapsing them is how the real adapter's bug hid.
+	// asked records only OriginAsked requests — the operator-initiated path, and the only one that
+	// may register a source. Separate from `ingested` so a test can tell the origins apart.
 	asked []string
 	// unavailable simulates loomarr:latest — the image with no ingest tooling.
 	unavailable bool
-	// ingestPullErr forces IngestPull's upstream-failure path (the handler's 502) before anything
+	// ingestPullErr forces the pull ingest's upstream-failure path (the handler's 502) before anything
 	// commits.
 	ingestPullErr error
 	// discovered records the queries Discover was asked for; discoverErr forces the
@@ -236,27 +235,31 @@ func (f *fakeFiller) EnrichDiscovered(_ context.Context, ids []string) (map[stri
 	return out, nil
 }
 
-func (f *fakeFiller) Ingest(_ context.Context, urls []string) (string, error) {
+// ⚠ Records each origin SEPARATELY, so a test can prove which one a route used. OriginAsked and
+// OriginManual differ only in whether the target is registered as a source, and a double that
+// collapses them cannot catch a route that picks the wrong one.
+func (f *fakeFiller) Ingest(ctx context.Context, req acquisition.IngestRequest) (string, error) {
+	if err := req.Validate(); err != nil {
+		return "", err
+	}
+	if req.Origin == acquisition.OriginPull {
+		return f.ingestPull(ctx, req.PullID, req.Targets, req.Commit)
+	}
 	if f.unavailable {
 		return "", operator.ErrIngestUnavailable
 	}
-	f.ingested = append(f.ingested, urls...)
-	return "job-1", nil
-}
-
-func (f *fakeFiller) IngestSourceItems(_ context.Context, sourceID, sourceKind string, items []source.Item) (string, error) {
-	if f.unavailable {
-		return "", operator.ErrIngestUnavailable
+	if req.Origin == acquisition.OriginSource {
+		f.sourceItems = append(f.sourceItems, req.AcquisitionTargets()...)
+		return "job-1", nil
 	}
-	for _, item := range items {
-		f.sourceItems = append(f.sourceItems, acquisition.AcquisitionTarget{
-			SourceID: sourceID, RemoteID: item.ID, Kind: sourceKind, URL: item.URL,
-		})
+	f.ingested = append(f.ingested, req.URLs...)
+	if req.Origin == acquisition.OriginAsked {
+		f.asked = append(f.asked, req.URLs...)
 	}
 	return "job-1", nil
 }
 
-func (f *fakeFiller) IngestPull(ctx context.Context, pullID string, targets []acquisition.AcquisitionTarget, commit func(context.Context, acquisition.AcquisitionRun) error) (string, error) {
+func (f *fakeFiller) ingestPull(ctx context.Context, pullID string, targets []acquisition.AcquisitionTarget, commit func(context.Context, acquisition.AcquisitionRun) error) (string, error) {
 	if f.beforePull != nil {
 		f.beforePull()
 	}
@@ -279,16 +282,11 @@ func (f *fakeFiller) IngestPull(ctx context.Context, pullID string, targets []ac
 	return "job-1", nil
 }
 
-// ⚠ Records SEPARATELY from `Ingest`, so a test can prove which entry point a route used. The two
-// differ only in whether the target is registered as a source, and the real adapter got that
-// wrong for a release — a double that collapsed them could not have caught it.
-func (f *fakeFiller) IngestAsked(_ context.Context, urls []string) (string, error) {
-	if f.unavailable {
-		return "", operator.ErrIngestUnavailable
+// fakeFillerRoles fills every filler route role from the one fake.
+func fakeFillerRoles(f *fakeFiller) fillerapi.Roles {
+	return fillerapi.Roles{
+		Readiness: f, Catalog: f, Sources: f, Discovery: f, Pulls: f, Splits: f, Rewinder: f, FetchStatus: f,
 	}
-	f.ingested = append(f.ingested, urls...)
-	f.asked = append(f.asked, urls...)
-	return "job-1", nil
 }
 
 // Split/ConfirmSplit (V34): record calls; the error knobs force the handler's
@@ -359,7 +357,7 @@ func newFillerServerWithRuntimeConfig(t *testing.T, imageService imagesapi.Image
 		// is member-readable and that has to be provable.
 		Auth:         testAuthorizer{},
 		Log:          slog.New(slog.DiscardHandler),
-		Filler:       api.FillerOptions{Service: ff, SourceProviders: testSourceProviders(t)},
+		Filler:       api.FillerOptions{Roles: fakeFillerRoles(ff), SourceProviders: testSourceProviders(t)},
 		Images:       imageService,
 		LiveSettings: live,
 		Now:          now,
@@ -1463,7 +1461,7 @@ func TestGetFillerSplit_ReportsCheckedAndCurrentLanguages(t *testing.T) {
 	current := "en,fr"
 	srv := httptest.NewServer(api.Router(slog.New(slog.DiscardHandler), api.Options{
 		Store: st, Auth: testAuthorizer{}, Log: slog.New(slog.DiscardHandler), Filler: api.FillerOptions{
-			Service:         &fakeFiller{},
+			Roles:           fakeFillerRoles(&fakeFiller{}),
 			IntakeLanguages: func(context.Context) (string, error) { return current, nil },
 		},
 	}))
@@ -1505,7 +1503,7 @@ func TestGetFillerSplit_AFailedLanguageReadKeepsReviewOpen(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	srv := httptest.NewServer(api.Router(slog.New(slog.DiscardHandler), api.Options{
 		Store: st, Auth: testAuthorizer{}, Log: slog.New(slog.DiscardHandler), Filler: api.FillerOptions{
-			Service:         &fakeFiller{},
+			Roles:           fakeFillerRoles(&fakeFiller{}),
 			IntakeLanguages: func(context.Context) (string, error) { return "", errors.New("db down") },
 		},
 	}))

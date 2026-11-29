@@ -291,57 +291,22 @@ func (a *Operator) Sync(ctx context.Context) (int, int, int, int, error) {
 // HTTP request open would guarantee a gateway timeout on exactly the useful cases.
 // Progress rides the SSE bus as `filler_ingest` frames — the same shape the §8.1 model
 // pull uses, because it is the same problem (long external process, no request to hold).
-// ⚠ Downloads only — it does NOT register a source. See `rememberSources`.
-func (a *Operator) Ingest(ctx context.Context, urls []string) (string, error) {
-	return a.ingest(ctx, acquisition.TriggerManual, "", acquisitionTargets("", "", urls), nil)
-}
-
-// IngestSource is the unattended registered-source path. It preserves source attribution through
-// the downloader sidecar while durable acquisition state carries the Enrollment authority.
-func (a *Operator) IngestSource(ctx context.Context, sourceID, sourceKind string, urls []string) (string, error) {
-	return a.ingest(ctx, acquisition.TriggerSource, "", acquisitionTargets(sourceID, sourceKind, urls), nil)
-}
-
-// IngestSourceItems downloads the listed items of a registered source.
-func (a *Operator) IngestSourceItems(ctx context.Context, sourceID, sourceKind string, items []source.Item) (string, error) {
-	targets := make([]acquisition.AcquisitionTarget, 0, len(items))
-	for _, item := range items {
-		targets = append(targets, acquisition.AcquisitionTarget{
-			SourceID: sourceID, RemoteID: item.ID, Kind: sourceKind, URL: item.URL,
-			DurationMS: int64(item.DurationMS), Height: item.Height, Gap: item.Gap,
-		})
+// ⚠ Downloads only, except that an OriginAsked request also registers its target as a source.
+// See `rememberSources`.
+//
+// ErrIngestUnavailable when the running image lacks the tooling. An OriginPull request commits
+// its approval with the queued run before the downloader launches; a failed commit starts no work.
+func (a *Operator) Ingest(ctx context.Context, req acquisition.IngestRequest) (string, error) {
+	if err := req.Validate(); err != nil {
+		return "", err
 	}
-	return a.ingest(ctx, acquisition.TriggerSource, "", targets, nil)
-}
-
-// IngestAsked downloads AND remembers the target, for the one path where an operator named it.
-func (a *Operator) IngestAsked(ctx context.Context, urls []string) (string, error) {
-	a.rememberSources(ctx, urls)
-	return a.ingest(ctx, acquisition.TriggerManual, "", acquisitionTargets("", "", urls), nil)
-}
-
-// IngestPull constructs one run for the exact plan, commits its approval before launch,
-// and executes the same manifest-backed ingest used by other acquisition paths.
-func (a *Operator) IngestPull(
-	ctx context.Context,
-	pullID string,
-	targets []acquisition.AcquisitionTarget,
-	commit func(context.Context, acquisition.AcquisitionRun) error,
-) (string, error) {
-	if commit == nil {
-		return "", errors.New("pull approval commit is required")
+	if req.Origin == acquisition.OriginAsked {
+		a.rememberSources(ctx, req.URLs)
 	}
-	return a.ingest(ctx, acquisition.TriggerPull, pullID, targets, commit)
+	return a.ingest(ctx, req.Trigger(), req.PullID, req.AcquisitionTargets(), req.Commit)
 }
 
-func acquisitionTargets(sourceID, sourceKind string, urls []string) []acquisition.AcquisitionTarget {
-	targets := make([]acquisition.AcquisitionTarget, 0, len(urls))
-	for _, url := range urls {
-		targets = append(targets, acquisition.AcquisitionTarget{SourceID: sourceID, Kind: sourceKind, URL: url})
-	}
-	return targets
-}
-
+// ingest prepares, records and launches one download run for a validated request.
 func (a *Operator) ingest(
 	ctx context.Context,
 	trigger acquisition.Trigger,
@@ -618,7 +583,7 @@ func (a *Operator) publishSplit(jobID, clipHash, status, proposalID string, segm
 
 // rememberSources records an archive.org COLLECTION an operator asked for (§10, V33).
 //
-// ⚠ **Only from `IngestAsked`** — never auto-fetch or an approved pull, which carry the URLs of
+// ⚠ **Only for an `OriginAsked` ingest** — never auto-fetch or an approved pull, which carry the URLs of
 // individual ITEMS inside a collection that is already registered. Calling it from those turned
 // 5 source rows into 35, one per downloaded clip.
 //

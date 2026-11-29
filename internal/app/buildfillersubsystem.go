@@ -51,7 +51,7 @@ import (
 )
 
 type fillerBuild struct {
-	service  fillerapi.Service
+	roles    fillerapi.Roles
 	defects  *defectfloor.DefectReports
 	preview  guideapi.PodPreviewer
 	taxonomy fillerapi.TaxonomyEditor
@@ -397,7 +397,7 @@ func buildFillerSubsystem(
 	// The scheduled pass skips an item that failed and rests, and retries one whose time has come.
 	autoFetch.WithDownloads(st)
 	adapter.autoFetch = autoFetch
-	result.service = adapter
+	result.roles = adapter.roles()
 	registry.Add(fillerFetchJob(autoFetch, routine.NewLocalCuratedSources(st, placePolicy, log)))
 	log.Info("filler auto-fetch registered", "every", settings.FillerFetchEvery.Get(set),
 		"max_per_run", settings.FillerFetchMaxPerRun.Get(set))
