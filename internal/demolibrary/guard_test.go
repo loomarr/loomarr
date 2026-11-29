@@ -276,7 +276,7 @@ var migratedGo = []string{
 	"internal/eval/runner_accounting_test.go",
 	// The remaining small groups and the archived filler research tooling (slice 17).
 	"internal/people/auth/", "internal/people/contact/", "internal/platform/llm/", "internal/media/tools/", "internal/people/notifications/",
-	"internal/proposals/outlook/", "internal/proposals/quality/", "internal/platform/releaseverify/", "internal/playout/tunarr/",
+	"internal/proposals/outlook/", "internal/proposals/quality/", "internal/tooling/releaseverify/", "internal/playout/tunarr/",
 	"internal/playout/watermark/", "research/",
 	"internal/proposals/suggest/season_window_test.go",
 }

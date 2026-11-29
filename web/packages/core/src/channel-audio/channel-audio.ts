@@ -19,8 +19,7 @@ interface ChannelAudioSource {
 const createChannelAudioSource = (request: typeof globalThis.fetch): ChannelAudioSource => {
   const read = async <S extends z.ZodType>(url: string, schema: S, signal: AbortSignal) => {
     const response = await request(url, { method: "GET", signal });
-    if (!response.ok) throw new Error(`Couldn't read the channel's audio (${response.status}).`);
-    return readBody(response, schema);
+    return readBody(response, schema, "Couldn't read the channel's audio");
   };
   return {
     // As on the web, tracks that can't be read still leave the channel's language to show; only the

@@ -1,4 +1,5 @@
 import type { MyChannelsOutputBody } from "@loomarr/api/models/myChannelsOutputBody";
+import { ApiError } from "@loomarr/api/mutator";
 import { describe, expect, it, vi } from "vitest";
 
 import { createMyChannelsController, createMyChannelsPort } from "./my-channels";
@@ -61,6 +62,13 @@ describe("my channels", () => {
     });
     await controller.refresh();
     expect(controller.getSnapshot()).toEqual({ favouriteIds: [], recentIds: [], status: "error" });
+  });
+
+  it("raises a typed error for a refusal", async () => {
+    const http = createMyChannelsPort(async () => new Response(null, { status: 500 }));
+    const error = await http.recordTune("seven").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ message: "Couldn't update your channels (500).", status: 500 });
   });
 
   it("speaks the #1666 routes: GET the lists, PUT a tune, PUT and DELETE a star", async () => {

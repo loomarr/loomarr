@@ -198,7 +198,7 @@ describe("the TV app", () => {
 
     // The frame makes the Guide load again; while the server is still answering, the grid stays.
     const answerGuide = server.holdGuide();
-    await act(async () => server.sendFrame("channel", { id: "ch-scifi", kind: "updated" }));
+    await act(async () => server.sendFrame("channel", { channelId: "ch-scifi", status: "live" }));
     await eventually(() => expect(server.guideLoads()).toBeGreaterThan(loadsBefore));
     expect(label("Programme guide")).not.toBeNull();
     expect(label("Sci-Fi Classics, ")).not.toBeNull();
@@ -220,7 +220,7 @@ describe("the TV app", () => {
 
     // A channel frame makes the Guide load again, and the server is down: the grid stays, said stale.
     const restore = server.failGuide();
-    await act(async () => server.sendFrame("channel", { id: "ch-scifi", kind: "updated" }));
+    await act(async () => server.sendFrame("channel", { channelId: "ch-scifi", status: "live" }));
     await eventually(() => expect(tryAgain()).not.toBeNull());
     const button = tryAgain();
     await act(async () => button?.focus());
@@ -258,7 +258,7 @@ describe("the TV app", () => {
     await eventually(() => expect(label("Sci-Fi Classics, ")).not.toBeNull());
 
     const restore = server.failGuide();
-    await act(async () => server.sendFrame("channel", { id: "ch-scifi", kind: "updated" }));
+    await act(async () => server.sendFrame("channel", { channelId: "ch-scifi", status: "live" }));
     await eventually(() => expect(tryAgain()).not.toBeNull());
     const button = tryAgain();
     await act(async () => button?.focus());
@@ -272,7 +272,7 @@ describe("the TV app", () => {
     await act(async () => (page.activeElement as unknown as { blur(): void }).blur());
     expect(focusedLabel()).toBeNull();
     restore();
-    await act(async () => server.sendFrame("channel", { id: "ch-scifi", kind: "updated" }));
+    await act(async () => server.sendFrame("channel", { channelId: "ch-scifi", status: "live" }));
     await eventually(() => expect(tryAgain()).toBeNull());
     expect(label("Sci-Fi Classics, ")).not.toBeNull();
     expect(focusedLabel()).toBeNull();

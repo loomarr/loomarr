@@ -162,6 +162,66 @@ describe("openEventStream", () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["not JSON", "not-json", 'Loomarr ignored a "channel" frame: it is not JSON'],
+    ["missing a field", '{"status":"live"}', 'Loomarr ignored a "channel" frame: unexpected channelId'],
+    [
+      "of the wrong type",
+      '{"channelId":7,"status":"live"}',
+      'Loomarr ignored a "channel" frame: unexpected channelId',
+    ],
+    ["not an object", "null", 'Loomarr ignored a "channel" frame: unexpected (the payload)'],
+  ])("drops and reports a frame that is %s", (_name, data, report) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const listeners = new Map<string, (event: EventStreamMessage) => void>();
+    const onChannel = vi.fn();
+    openEventStream({ onChannel }, "http://loomarr.test/v1/events", () => ({
+      addEventListener: (type, listener) => listeners.set(type, listener),
+      close: () => {},
+    }));
+
+    expect(() => listeners.get("channel")?.({ data })).not.toThrow();
+
+    expect(onChannel).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(report);
+    warn.mockRestore();
+  });
+
+  it("drops a database frame whose table rows are not the declared shape", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const listeners = new Map<string, (event: EventStreamMessage) => void>();
+    const onDatabase = vi.fn();
+    openEventStream({ onDatabase }, "http://loomarr.test/v1/events", () => ({
+      addEventListener: (type, listener) => listeners.set(type, listener),
+      close: () => {},
+    }));
+    const frame = (tables: unknown) => ({
+      data: JSON.stringify({ parity: "match", phase: "migrating", tables }),
+    });
+
+    listeners.get("database")?.(frame([{ table: "clips" }]));
+    expect(onDatabase).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledExactlyOnceWith('Loomarr ignored a "database" frame: unexpected tables');
+
+    listeners.get("database")?.(frame([{ copied: 1, source: 2, table: "clips" }]));
+    expect(onDatabase).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  // A newer server may add a field or an enum value; an older client keeps the frame.
+  it("hands on extra fields and enum values it does not know", () => {
+    const listeners = new Map<string, (event: EventStreamMessage) => void>();
+    const onTitle = vi.fn();
+    openEventStream({ onTitle }, "http://loomarr.test/v1/events", () => ({
+      addEventListener: (type, listener) => listeners.set(type, listener),
+      close: () => {},
+    }));
+
+    listeners.get("title")?.({ data: '{"key":"k","state":"paused","added":1}' });
+
+    expect(onTitle).toHaveBeenCalledExactlyOnceWith({ key: "k", state: "paused", added: 1 });
+  });
+
   it("lets a handler's own failure reach the stream, rather than reading it as a bad frame", () => {
     const listeners = new Map<string, (event: EventStreamMessage) => void>();
     openEventStream(

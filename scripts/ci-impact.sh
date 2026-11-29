@@ -67,7 +67,7 @@ classify() {
   esac
 
   # Product Go. Release images compile and embed these source families.
-  if [[ "$path" == cmd/releaseverify/*.go || "$path" == internal/platform/releaseverify/* ]]; then
+  if [[ "$path" == cmd/releaseverify/*.go || "$path" == internal/tooling/releaseverify/* ]]; then
     known=true
     select_gate policy
     # The repository contracts job runs the root `internal` guard tests, which read these sources
@@ -592,7 +592,7 @@ classify() {
       select_gate go
       select_gate image
       ;;
-    internal/platform/releaseverify/testdata/*)
+    internal/tooling/releaseverify/testdata/*)
       # Release verification is policy-only above; its golden inputs must retain that boundary
       # instead of falling through to the generic Go-package fixture rule.
       known=true
@@ -635,7 +635,7 @@ classify() {
         scripts/macos-ffmpeg.sh|scripts/macos-ffmpeg.pins) select_gate agent; select_gate policy; select_gate playout_bench ;;
         scripts/apple-compilation-cache*) select_gate contracts; select_gate apple_mobile; select_gate apple_tv; select_gate policy ;;
         scripts/ci-ffmpeg.sh|scripts/go-mod-download.sh) select_gate contracts; select_gate go; select_gate go_full; select_gate policy ;;
-        # Rewrites the FFmpeg pin evidence that internal/platform/releaseverify (contracts) verifies.
+        # Rewrites the FFmpeg pin evidence that internal/tooling/releaseverify (contracts) verifies.
         scripts/ffmpeg-pin-refresh.sh) select_gate contracts; select_gate policy ;;
         scripts/go-certification-lanes.tsv|scripts/go-race-policy.sh|scripts/go-race-weights.tsv|scripts/go-shard.sh|scripts/go-split-lanes.tsv|scripts/go-test-lane.sh|scripts/go-test-packages.sh) select_gate contracts; select_gate go; select_gate go_full; select_gate policy ;;
         scripts/ensure-container-image.sh) select_gate contracts; select_gate postgres; select_gate visual; select_gate e2e; select_gate tuner; select_gate policy ;;

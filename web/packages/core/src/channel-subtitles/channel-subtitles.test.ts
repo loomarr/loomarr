@@ -1,3 +1,4 @@
+import { ApiError } from "@loomarr/api/mutator";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -30,13 +31,11 @@ describe("channel subtitles source", () => {
 
   it("fails on an error answer, so no lines are drawn from a guess", async () => {
     const request = vi.fn(() => Promise.resolve(new Response("{}", { status: 404 })));
-    await expect(
-      createChannelSubtitlesSource(request as typeof fetch).load(
-        "ch-1",
-        { from: 0, to: 1 },
-        new AbortController().signal,
-      ),
-    ).rejects.toThrow("Couldn't read the channel's subtitles (404).");
+    const error = await createChannelSubtitlesSource(request as typeof fetch)
+      .load("ch-1", { from: 0, to: 1 }, new AbortController().signal)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ message: "Couldn't read the channel's subtitles (404).", status: 404 });
   });
 });
 

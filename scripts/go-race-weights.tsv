@@ -9,7 +9,7 @@ internal/api	312
 internal/platform/store@race-2/3	282
 internal/playout/watermark	264
 internal/platform/store@race-1/3	249
-internal/platform/releaseverify	212
+internal/tooling/releaseverify	212
 internal/library/scan@race-2/2	193
 internal/channels/schedule	183
 internal/people/auth	169

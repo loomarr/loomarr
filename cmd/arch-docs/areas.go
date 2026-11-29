@@ -9,9 +9,9 @@ import "sort"
 // TestArchDocs_AreasCoverEveryPackage keeps it exact. It is temporary: once the packages move
 // into one directory per area, the directory is the area and this table goes. Eight areas have
 // their directory (library, media, channels, proposals, playout, filler, people, platform);
-// the edge area is the two directories api and app, and the test area's demolibrary, eval,
-// integration, testkit, library/tmdb/tmdbstandin and platform/store/storetest sit outside any
-// single directory.
+// the platform area's release tooling sits apart in tooling/releaseverify, the edge area is the
+// two directories api and app, and the test area's demolibrary, eval, integration, testkit,
+// library/tmdb/tmdbstandin and platform/store/storetest sit outside any single directory.
 type area struct {
 	Name        string
 	Title       string
@@ -202,7 +202,7 @@ var areas = []area{
 			"platform/backup", "platform/databasemigration",
 			"platform/activity", "platform/diagnostics", "platform/currenthealth", "platform/metrics", "platform/httpx",
 			"platform/events", "platform/storagegovernor", "platform/logchange",
-			"platform/releaseverify", "platform/buildinfo", "platform/web",
+			"tooling/releaseverify", "platform/buildinfo", "platform/web",
 			"platform/llm", "platform/llm/picker", "platform/llm/selection", "platform/openroutercatalog", "platform/openroutermedia",
 			"platform/holidayvocab", "platform/langcode", "platform/rating", "platform/textmatch",
 		},

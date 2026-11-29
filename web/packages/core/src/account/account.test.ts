@@ -1,3 +1,4 @@
+import { ApiError } from "@loomarr/api/mutator";
 import { describe, expect, it, vi } from "vitest";
 
 import { createAccountSource } from "./account";
@@ -17,8 +18,10 @@ describe("account source", () => {
 
   it("rejects, rather than inventing a name, when the server refuses", async () => {
     const request = vi.fn().mockResolvedValue(new Response(null, { status: 503 }));
-    await expect(createAccountSource(request).load(new AbortController().signal)).rejects.toThrow(
-      "Couldn't read the account (503).",
-    );
+    const error = await createAccountSource(request)
+      .load(new AbortController().signal)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ message: "Couldn't read the account (503).", status: 503 });
   });
 });

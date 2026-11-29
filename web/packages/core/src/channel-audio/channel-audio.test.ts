@@ -1,3 +1,4 @@
+import { ApiError } from "@loomarr/api/mutator";
 import { describe, expect, it, vi } from "vitest";
 
 import { createChannelAudioSource } from "./channel-audio";
@@ -36,9 +37,11 @@ describe("channel audio source", () => {
     const request = vi.fn((url: string) =>
       Promise.resolve(url.endsWith("/tracks") ? json({ audio: [], subtitles: [] }) : json({}, 404)),
     );
-    await expect(
-      createChannelAudioSource(request as typeof fetch).load("ch-1", new AbortController().signal),
-    ).rejects.toThrow("Couldn't read the channel's audio (404).");
+    const error = await createChannelAudioSource(request as typeof fetch)
+      .load("ch-1", new AbortController().signal)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ message: "Couldn't read the channel's audio (404).", status: 404 });
   });
 
   // The web's Audio menu lists the channel's language while the tracks are missing; so do these.

@@ -8,9 +8,8 @@ interface ServerVersionSource {
 const createServerVersionSource = (request: typeof globalThis.fetch): ServerVersionSource => ({
   load: async (signal) => {
     const response = await request(getSystemVersionUrl(), { method: "GET", signal });
-    if (!response.ok) throw new Error(`Couldn't read the server version (${response.status}).`);
     const { VersionBody } = await importSchemas(() => import("../response-bodies"));
-    const version = await readBody(response, VersionBody);
+    const version = await readBody(response, VersionBody, "Couldn't read the server version");
     return `${version.version}${version.dirty ? " (modified)" : ""}`;
   },
 });

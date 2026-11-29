@@ -255,7 +255,7 @@ source/binary identity verification and the dated CI run that exercised `make te
 notice/SBOM checks on both architectures. This closure is scoped to the pins verified there: a future
 FFmpeg or yt-dlp pin bump must repeat that evidence collection before this file may again describe the
 sourced/verified state as current, and the fail-closed `make test-ffmpeg` plus notice/SBOM checks in
-`internal/platform/releaseverify` keep enforcing shipped-binary identity on every release-candidate run
+`internal/tooling/releaseverify` keep enforcing shipped-binary identity on every release-candidate run
 regardless of this record. Outside that scope, neither this file nor the BuildKit SBOM should be read
 as a claim of qualified legal clearance.
 

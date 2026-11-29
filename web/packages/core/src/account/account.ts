@@ -12,9 +12,8 @@ interface AccountSource {
 const createAccountSource = (request: typeof globalThis.fetch): AccountSource => ({
   load: async (signal) => {
     const response = await request(getMeUrl(), { method: "GET", signal });
-    if (!response.ok) throw new Error(`Couldn't read the account (${response.status}).`);
     const { AccountBody } = await importSchemas(() => import("../response-bodies"));
-    return readBody(response, AccountBody);
+    return readBody(response, AccountBody, "Couldn't read the account");
   },
 });
 

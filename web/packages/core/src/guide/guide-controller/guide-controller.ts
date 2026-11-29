@@ -13,9 +13,8 @@ import type {
 const createGuideSourcePort = (request: typeof globalThis.fetch): GuideSourcePort => ({
   load: async (window, signal) => {
     const response = await request(getChannelGuideUrl(window), { method: "GET", signal });
-    if (!response.ok) throw new Error(`Couldn't load the Guide (${response.status}).`);
     const { GuideBody } = await importSchemas(() => import("../../response-bodies"));
-    return readBody(response, GuideBody);
+    return readBody(response, GuideBody, "Couldn't load the Guide");
   },
 });
 

@@ -213,7 +213,7 @@ describe("the phone app", () => {
     await eventually(() => expect(label("Sci-Fi Classics, ")).not.toBeNull());
 
     const restore = server.failGuide();
-    await act(async () => server.sendFrame("channel", { id: "ch-scifi", kind: "updated" }));
+    await act(async () => server.sendFrame("channel", { channelId: "ch-scifi", status: "live" }));
     await eventually(() => expect(tryAgain()).not.toBeNull());
     const button = tryAgain();
     await act(async () => button?.focus());
@@ -244,7 +244,7 @@ describe("the phone app", () => {
     await eventually(() => expect(label("Sci-Fi Classics, ")).not.toBeNull());
 
     const restore = server.failGuide();
-    await act(async () => server.sendFrame("channel", { id: "ch-scifi", kind: "updated" }));
+    await act(async () => server.sendFrame("channel", { channelId: "ch-scifi", status: "live" }));
     await eventually(() => expect(tryAgain()).not.toBeNull());
     const button = tryAgain();
     await act(async () => button?.focus());
@@ -255,7 +255,7 @@ describe("the phone app", () => {
 
     await act(async () => (page.activeElement as unknown as { blur(): void }).blur());
     restore();
-    await act(async () => server.sendFrame("channel", { id: "ch-scifi", kind: "updated" }));
+    await act(async () => server.sendFrame("channel", { channelId: "ch-scifi", status: "live" }));
     await eventually(() => expect(tryAgain()).toBeNull());
     expect(label("Sci-Fi Classics, ")).not.toBeNull();
     expect(page.activeElement?.getAttribute("aria-label") ?? null).toBeNull();

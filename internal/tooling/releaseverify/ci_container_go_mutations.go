@@ -285,17 +285,17 @@ var (
 func allowedPostgresImageLiteralAuthorities() map[string]map[string]int {
 	return map[string]map[string]int{
 		"internal/people/auth/sso_authentik_test.go": {postgresTagPrefix + "16-alpine": 1},
-		"internal/platform/releaseverify/ci_container_downloads_test.go": {
+		"internal/tooling/releaseverify/ci_container_downloads_test.go": {
 			" " + postgresTagPrefix + "17-alpine":         1,
 			"docker://" + postgresTagPrefix + "17-alpine": 1,
 		},
-		"internal/platform/releaseverify/ci_container_go.go": {
+		"internal/tooling/releaseverify/ci_container_go.go": {
 			"library/" + postgresTagPrefix + "16-alpine": 1,
 		},
-		"internal/platform/releaseverify/ci_container_bootstrap_test.go": {
+		"internal/tooling/releaseverify/ci_container_bootstrap_test.go": {
 			"library/" + postgresTagPrefix + "16-alpine\n": 1,
 		},
-		"internal/platform/releaseverify/ci_container_runtime_authority_test.go": {
+		"internal/tooling/releaseverify/ci_container_runtime_authority_test.go": {
 			"library/" + postgresTagPrefix + "16-alpine": 1,
 		},
 	}

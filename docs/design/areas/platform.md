@@ -59,8 +59,6 @@ One area of the [package map](../package-map.md#start-here).
   Owns Loomarr's bounded OpenRouter structured-media transport.
 - **`platform/rating`** · 11 importers
   Audience rating ladder (programming-design §4): one ordered scale that places the TV and film content-rating systems side by side, and the folding of a media server's raw rating string onto it.
-- **`platform/releaseverify`**
-  Validates the repository's release publication policy.
 - **`platform/settings`** · 26 importers · → `library/mediaserver`, `platform/buildinfo`, `platform/config`, `platform/httpx`, `platform/langcode`
   Loomarr's configuration subsystem (config-design.md): one typed registry declares every app-managed setting exactly once, and resolution (env > database > default), the Settings API, the wizard, feature gating, and the generated docs all derive from it.
 - **`platform/storagegovernor`** · 9 importers
@@ -103,3 +101,5 @@ One area of the [package map](../package-map.md#start-here).
   Owns deterministic, Unicode-aware whole-word phrase matching.
 - **`platform/web`** · 1 importer
   Embeds the built SPA and serves it same-origin at / (main doc §12).
+- **`tooling/releaseverify`**
+  Validates the repository's release publication policy.
