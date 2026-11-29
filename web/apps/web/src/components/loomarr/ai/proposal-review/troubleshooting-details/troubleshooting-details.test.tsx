@@ -18,7 +18,7 @@ describe("TroubleshootingDetails", () => {
               truncated: false,
               candidates: [
                 {
-                  key: "movie:tmdb:1",
+                  key: "movie:tmdb:90000001",
                   name: "Lemon Tree Heist",
                   ownership: "library",
                   constraints: { request: true, era: true },
