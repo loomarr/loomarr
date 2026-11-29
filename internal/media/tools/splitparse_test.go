@@ -125,9 +125,8 @@ func TestParseWhisperJSON(t *testing.T) {
 	if len(segs) != 2 || segs[0].EndMs != 2000 || segs[1].StartMs != 4500 {
 		t.Errorf("transcript = %+v", segs)
 	}
-	// NOTE: the prompt RENDERING of these segments (filler.TranscriptText) is asserted in
-	// internal/filler — it formats for an LLM prompt, which is a domain concern, not a
-	// property of parsing whisper output.
+	// NOTE: the prompt RENDERING of these segments belongs to split.TranscriptText — it formats
+	// for an LLM prompt, which is a domain concern, not a property of parsing whisper output.
 }
 
 // --- rescue validation -------------------------------------------------------
