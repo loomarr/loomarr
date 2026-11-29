@@ -364,7 +364,7 @@ func providerNode(id, kind, label, detail string, enabled bool, children []Fille
 // sourceSearchable reports whether a source of this kind can be searched in place.
 func (s *Handlers) sourceSearchable(kind string) bool {
 	_, ok := s.sourceProviders.Searcher(source.ID(kind))
-	return ok && s.roles.Sources != nil
+	return ok && s.roles.Discovery != nil
 }
 
 // sourcePageURL is the source's page at its provider, or "" when the provider has none.

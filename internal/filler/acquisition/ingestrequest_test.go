@@ -23,7 +23,6 @@ func TestIngestRequestValidate(t *testing.T) {
 	}{
 		{"manual", acquisition.IngestRequest{Origin: acquisition.OriginManual, URLs: urls}, true},
 		{"asked", acquisition.IngestRequest{Origin: acquisition.OriginAsked, URLs: urls}, true},
-		{"source urls", acquisition.IngestRequest{Origin: acquisition.OriginSource, SourceID: "s", SourceKind: "archive", URLs: urls}, true},
 		{"source items", acquisition.IngestRequest{Origin: acquisition.OriginSource, SourceID: "s", SourceKind: "archive", Items: items}, true},
 		{"pull", acquisition.IngestRequest{Origin: acquisition.OriginPull, PullID: "p", Targets: targets, Commit: commit}, true},
 
@@ -40,9 +39,9 @@ func TestIngestRequestValidate(t *testing.T) {
 		{"asked with targets", acquisition.IngestRequest{Origin: acquisition.OriginAsked, Targets: targets}, false},
 		{"asked with a pull id", acquisition.IngestRequest{Origin: acquisition.OriginAsked, PullID: "p", URLs: urls}, false},
 		{"source with targets", acquisition.IngestRequest{Origin: acquisition.OriginSource, Targets: targets}, false},
-		{"source with a pull id", acquisition.IngestRequest{Origin: acquisition.OriginSource, PullID: "p", URLs: urls}, false},
-		{"source with a commit", acquisition.IngestRequest{Origin: acquisition.OriginSource, URLs: urls, Commit: commit}, false},
-		{"source with urls and items", acquisition.IngestRequest{Origin: acquisition.OriginSource, URLs: urls, Items: items}, false},
+		{"source with a pull id", acquisition.IngestRequest{Origin: acquisition.OriginSource, PullID: "p", Items: items}, false},
+		{"source with a commit", acquisition.IngestRequest{Origin: acquisition.OriginSource, Items: items, Commit: commit}, false},
+		{"source with urls", acquisition.IngestRequest{Origin: acquisition.OriginSource, URLs: urls}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -68,12 +67,6 @@ func TestIngestRequestTriggerAndTargets(t *testing.T) {
 	}{
 		{"manual", acquisition.IngestRequest{Origin: acquisition.OriginManual, URLs: urls}, acquisition.TriggerManual, plain},
 		{"asked", acquisition.IngestRequest{Origin: acquisition.OriginAsked, URLs: urls}, acquisition.TriggerManual, plain},
-		{
-			"source urls",
-			acquisition.IngestRequest{Origin: acquisition.OriginSource, SourceID: "s", SourceKind: "archive", URLs: []string{"u1"}},
-			acquisition.TriggerSource,
-			[]acquisition.AcquisitionTarget{{SourceID: "s", Kind: "archive", URL: "u1"}},
-		},
 		{
 			"source items",
 			acquisition.IngestRequest{Origin: acquisition.OriginSource, SourceID: "s", SourceKind: "archive", Items: []source.Item{

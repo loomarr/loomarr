@@ -49,11 +49,6 @@ func TestIngestPerOrigin(t *testing.T) {
 		{name: "manual", req: acquisition.IngestRequest{Origin: acquisition.OriginManual, URLs: []string{url}}, trigger: acquisition.TriggerManual},
 		{name: "asked", req: acquisition.IngestRequest{Origin: acquisition.OriginAsked, URLs: []string{url}}, trigger: acquisition.TriggerManual, remembered: 1},
 		{
-			name:    "source urls",
-			req:     acquisition.IngestRequest{Origin: acquisition.OriginSource, SourceID: "s", SourceKind: "archive", URLs: []string{url}},
-			trigger: acquisition.TriggerSource, sourceID: "s",
-		},
-		{
 			name: "source items",
 			req: acquisition.IngestRequest{
 				Origin: acquisition.OriginSource, SourceID: "s", SourceKind: "archive",

@@ -261,7 +261,7 @@ func TestIngest_PersistsLifecycleAndCarriesAcquisitionToDownloader(t *testing.T)
 
 	jobID, err := a.Ingest(t.Context(), acquisition.IngestRequest{
 		Origin: acquisition.OriginSource, SourceID: "archive:classic", SourceKind: "archive",
-		URLs: []string{"https://archive.org/details/one", "https://archive.org/details/two"},
+		Items: []source.Item{{URL: "https://archive.org/details/one"}, {URL: "https://archive.org/details/two"}},
 	})
 	if err != nil {
 		t.Fatal(err)

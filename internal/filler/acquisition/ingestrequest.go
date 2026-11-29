@@ -22,9 +22,9 @@ const (
 	// an already-registered collection, so registering those turns one fetch of 30 clips into 30
 	// sources. Only the caller knows which it holds.
 	OriginAsked Origin = "asked"
-	// OriginSource downloads from a registered source, either its URLs or the exact items listed
-	// inside it. The source identity and provider kind are server-owned policy; an item's ID
-	// preserves provider deduplication, and an item is never registered as another source.
+	// OriginSource downloads the exact items listed inside a registered source. The source
+	// identity and provider kind are server-owned policy; an item's ID preserves provider
+	// deduplication, and an item is never registered as another source.
 	OriginSource Origin = "source"
 	// OriginPull downloads an approved pull's exact plan, committing the approval before launch.
 	OriginPull Origin = "pull"
@@ -34,14 +34,13 @@ const (
 type IngestRequest struct {
 	Origin Origin
 
-	// URLs are the targets of OriginManual and OriginAsked, and of OriginSource without Items.
+	// URLs are the targets of OriginManual and OriginAsked.
 	URLs []string
 
-	// SourceID and SourceKind attribute an OriginSource download.
+	// SourceID and SourceKind attribute an OriginSource download, and Items are its targets.
 	SourceID   string
 	SourceKind string
-	// Items are the listed items of an OriginSource download, instead of URLs.
-	Items []source.Item
+	Items      []source.Item
 
 	// PullID, Targets and Commit belong to OriginPull. Commit is required; it is called exactly
 	// once with the queued run before the downloader launches, and its failure starts no work.
@@ -64,8 +63,8 @@ func (r IngestRequest) Validate() error {
 		if hasPull {
 			return errors.New("a source filler ingest takes no pull fields")
 		}
-		if len(r.URLs) > 0 && len(r.Items) > 0 {
-			return errors.New("a source filler ingest takes URLs or items, not both")
+		if len(r.URLs) > 0 {
+			return errors.New("a source filler ingest takes items, not URLs")
 		}
 	case OriginPull:
 		if r.Commit == nil {
