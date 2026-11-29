@@ -1,4 +1,6 @@
-package filler
+// Package languagestage is the pipeline's language rung: it hears a clip and refuses one speaking a
+// language no channel airs.
+package languagestage
 
 import (
 	"context"
@@ -6,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/language"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -20,17 +23,17 @@ import (
 // ⚠ It is a rung, so it runs before the clip becomes Ready: a foreign clip never airs before the
 // gate has heard it.
 
-// LanguageClipStore is the slice of the store the language stage writes through.
-type LanguageClipStore interface {
+// ClipStore is the slice of the store the language stage writes through.
+type ClipStore interface {
 	// SetClipLanguage records what was heard — for EVERY answer including `none`, because an
 	// unrecorded answer is indistinguishable from "not yet checked".
 	SetClipLanguage(ctx context.Context, path, language string, at time.Time) error
 }
 
-// LanguageStage hears a clip and refuses the ones speaking the wrong language.
-type LanguageStage struct {
+// Stage hears a clip and refuses the ones speaking the wrong language.
+type Stage struct {
 	detector language.Detector
-	store    LanguageClipStore
+	store    ClipStore
 	clipDir  string
 	// want is the set of languages filler may be in (language.IntakeSet), read live so a new channel
 	// or a settings change applies on the next pass. Empty ⇒ the gate is off and the stage does not
@@ -39,23 +42,23 @@ type LanguageStage struct {
 	now  func() time.Time
 }
 
-// NewLanguageStage builds the stage. A nil detector or an empty `want` makes it permanently
+// New builds the stage. A nil detector or an empty `want` makes it permanently
 // inapplicable, so an install that has not opted in pays nothing and its ladder says why.
-func NewLanguageStage(detector language.Detector, store LanguageClipStore, clipDir string, want func(context.Context) (string, error), now func() time.Time) *LanguageStage {
+func New(detector language.Detector, store ClipStore, clipDir string, want func(context.Context) (string, error), now func() time.Time) *Stage {
 	if now == nil {
 		now = time.Now
 	}
-	return &LanguageStage{detector: detector, store: store, clipDir: clipDir, want: want, now: now}
+	return &Stage{detector: detector, store: store, clipDir: clipDir, want: want, now: now}
 }
 
-func (s *LanguageStage) ID() pipelinestate.StageID { return pipelinestate.StageLanguage }
+func (s *Stage) ID() pipelinestate.StageID { return pipelinestate.StageLanguage }
 
 // Cost: whisper. The local backend samples at most 30s of audio, so it remains background work and
 // draws on the same bounded budget as transcription.
-func (s *LanguageStage) Cost() StageCost { return CostWhisper }
+func (s *Stage) Cost() filler.StageCost { return filler.CostWhisper }
 
 // Applies when the gate is on and this clip has not been heard yet.
-func (s *LanguageStage) Applies(ctx context.Context, c clipstore.Clip) (bool, string) {
+func (s *Stage) Applies(ctx context.Context, c clipstore.Clip) (bool, string) {
 	if s.detector == nil {
 		return false, "no language backend is configured"
 	}
@@ -80,12 +83,12 @@ func (s *LanguageStage) Applies(ctx context.Context, c clipstore.Clip) (bool, st
 }
 
 // Run hears the clip, records the answer, and rejects a foreign one.
-func (s *LanguageStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, error) {
+func (s *Stage) Run(ctx context.Context, c clipstore.Clip) (filler.StageResult, error) {
 	want := ""
 	if s.want != nil {
 		var err error
 		if want, err = s.want(ctx); err != nil {
-			return StageResult{}, fmt.Errorf("read the channels' commercial languages: %w", err)
+			return filler.StageResult{}, fmt.Errorf("read the channels' commercial languages: %w", err)
 		}
 	}
 	start, end := language.Span(c.DurationMs)
@@ -96,7 +99,7 @@ func (s *LanguageStage) Run(ctx context.Context, c clipstore.Clip) (StageResult,
 		// A backend failure says nothing about the clip, so nothing is recorded and the runner
 		// retries with backoff. `language` is not fatal, so exhausting the retries skips the rung
 		// and the clip carries on — a gate we could not run must never strand a commercial.
-		return StageResult{}, fmt.Errorf("detect language for %s: %w", c.Path, err)
+		return filler.StageResult{}, fmt.Errorf("detect language for %s: %w", c.Path, err)
 	}
 	pipelinestate.ReportProgress(ctx, pipelinestate.StageLanguage, 100)
 
@@ -111,28 +114,28 @@ func (s *LanguageStage) Run(ctx context.Context, c clipstore.Clip) (StageResult,
 		// *after* a clip has exhausted its three attempts will not have it re-heard automatically,
 		// because the rung is resolved. `Rewind(hash, StageLanguage)` is the sanctioned way back,
 		// and it is one click from the clip.
-		return StageResult{}, fmt.Errorf("the language backend ran but could not tell")
+		return filler.StageResult{}, fmt.Errorf("the language backend ran but could not tell")
 	}
 
 	// Record BEFORE judging. If the reject below fails to persist, the answer is still stored and
 	// the next pass will not spend whisper on it again.
 	if s.store != nil && c.Path != "" {
 		if err := s.store.SetClipLanguage(ctx, c.Path, detected, s.now().UTC()); err != nil {
-			return StageResult{}, err
+			return filler.StageResult{}, err
 		}
 	}
 	updated := c
 	updated.Language = detected
 
 	if detected == language.None {
-		return StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue, Note: "no speech to judge"}, nil
+		return filler.StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue, Note: "no speech to judge"}, nil
 	}
 	if language.Rejects(detected, want) {
-		return StageResult{
+		return filler.StageResult{
 			Clip: updated, Verdict: pipelinestate.VerdictReject, Reason: pipelinestate.ReasonLanguage,
 			Detail: fmt.Sprintf("heard %s; the channels air %s",
 				language.Normalize(detected), language.Names(want)),
 		}, nil
 	}
-	return StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue}, nil
+	return filler.StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue}, nil
 }
