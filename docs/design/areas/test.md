@@ -33,7 +33,7 @@ One area of the [package map](../package-map.md#start-here).
 - **`testkit/libraryfixture`** · → `channels/schedule`, `library/mediaserver`, `library/provision`
   No-network adapters for library-facing tests.
 - **`testkit/mediaassetfixture`** · → `media/tools`, `platform/storagegovernor`
-  The shared fakes for tests of the retained media-asset tree: a passing derivative verification and a fixed storage meter.
+  The shared fakes for tests of the retained media-asset tree: a passing derivative verification, a complete conditioning measurement and a fixed storage meter.
 - **`testkit/mediatool`**
   Locates the media binaries real-tool tests run, without importing application packages: it is a cycle-free leaf beneath testkit, so a package testkit itself imports can use it.
 - **`testkit/moviecollectionsfixture`** · → `library/tmdb`

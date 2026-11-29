@@ -88,7 +88,7 @@ type Job struct {
 	now     func() time.Time
 	log     *slog.Logger
 	// needsReencode reports a Ready clip the library re-encode still has to move onto the current
-	// profile from its original (TranscodeStage.NeedsReencode); its original is kept until then.
+	// profile from its original (transcodestage.Stage.NeedsReencode); its original is kept until then.
 	needsReencode  func(clipstore.Clip) bool
 	encoderSettled func() bool
 	// disposed remembers rows whose files are already in quarantine, so a pass does not read their

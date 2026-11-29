@@ -26,6 +26,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/probestage"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
+	"github.com/loomarr/loomarr/internal/filler/transcodestage"
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -123,7 +124,7 @@ func conditionReviewedCompilationChild(t *testing.T, reviewedEnd int64) conditio
 	}
 	childHash := childHashes[0]
 	reviewedStart, reviewedEnd := reviewed[0].StartMs, reviewed[0].EndMs
-	stage := filler.NewTranscodeStage(storeadapter.NewPipelineClips(st), probe, dir,
+	stage := transcodestage.New(storeadapter.NewPipelineClips(st), probe, dir,
 		tools.DefaultMezzanine(), func() string { return ffmpeg }, func() float64 { return -23 }, time.Now).
 		WithConditioning(func(ctx context.Context, req tools.ConditioningRequest) (tools.ConditioningMeasurement, error) {
 			measurement, err := mediaTools.MeasureConditioning(ctx, req)

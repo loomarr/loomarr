@@ -71,7 +71,7 @@ func TestSegmentScreeningSubjectBindsRenderedChildAndExactParentInterval(t *test
 		StructureDecisionSHA256: strings.Repeat("a", 64), StructureRole: split.RoleCommercial,
 		IntendedStartMs: 1_000, IntendedEndMs: 31_000,
 	}
-	measurement := completeConditioningMeasurement(-23)
+	measurement := mediaassetfixture.ConditioningMeasurement(-23)
 	conditioning := asset.ConditioningEvidence{
 		BeforeRewriteHash: lineage.ChildHash, AfterRewriteHash: manifest.Playback.Asset.ClipHash,
 		BeforeRewrite: measurement, AfterRewrite: measurement,

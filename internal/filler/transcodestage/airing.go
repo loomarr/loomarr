@@ -1,4 +1,4 @@
-package filler
+package transcodestage
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/media/defects"
@@ -36,7 +37,7 @@ type AiringReplacementStore interface {
 }
 
 // WithAiringReplacement enables ReplaceAiring.
-func (s *TranscodeStage) WithAiringReplacement(store AiringReplacementStore, check ReplacementCheck) *TranscodeStage {
+func (s *Stage) WithAiringReplacement(store AiringReplacementStore, check ReplacementCheck) *Stage {
 	if s != nil {
 		s.airingStore, s.airingCheck = store, check
 	}
@@ -50,7 +51,7 @@ func (s *TranscodeStage) WithAiringReplacement(store AiringReplacementStore, che
 // cut from its parent, so none of them is replaced. Nor is anything
 // replaced on a host without a hardware encoder: the re-encode is what moves the library onto the
 // GPU, and on the CPU it would spend the machine for no saving.
-func (s *TranscodeStage) NeedsReencode(c clipstore.Clip) bool {
+func (s *Stage) NeedsReencode(c clipstore.Clip) bool {
 	if s == nil || s.airingStore == nil || s.airingCheck == nil || s.evidenceTranscode == nil ||
 		c.Held || !c.RemovedAt.IsZero() || c.IsComposite || c.ParentHash != "" || c.Path == "" {
 		return false
@@ -67,7 +68,7 @@ func (s *TranscodeStage) NeedsReencode(c clipstore.Clip) bool {
 // ReplaceAiring re-encodes an airing clip that NeedsReencode and switches it to the new bytes,
 // returning the clip under its new identity. Any error leaves it airing as it was; a replacement
 // that ran and did not pass is ErrReplacementRefused.
-func (s *TranscodeStage) ReplaceAiring(ctx context.Context, c clipstore.Clip) (clipstore.Clip, error) {
+func (s *Stage) ReplaceAiring(ctx context.Context, c clipstore.Clip) (clipstore.Clip, error) {
 	if !s.NeedsReencode(c) {
 		return clipstore.Clip{}, fmt.Errorf("re-encode %s: not an airing clip with an original to encode from", c.Path)
 	}
@@ -100,17 +101,17 @@ type airingSwap struct {
 // and the defect floor must both pass the staged bytes.
 func (w *airingSwap) admit(ctx context.Context, c clipstore.Clip, staged, newHash string, quality tools.MediaQuality) error {
 	if newHash == c.Hash {
-		return fmt.Errorf("%w: the re-encode reproduced the airing bytes", ErrReplacementRefused)
+		return fmt.Errorf("%w: the re-encode reproduced the airing bytes", filler.ErrReplacementRefused)
 	}
-	if verdict, _, detail := EvaluateMediaQuality(quality); verdict != pipelinestate.VerdictContinue {
-		return fmt.Errorf("%w: %s", ErrReplacementRefused, detail)
+	if verdict, _, detail := filler.EvaluateMediaQuality(quality); verdict != pipelinestate.VerdictContinue {
+		return fmt.Errorf("%w: %s", filler.ErrReplacementRefused, detail)
 	}
 	record, err := w.check(ctx, c, staged)
 	if err != nil {
 		return fmt.Errorf("check the re-encode of %s: %w", c.Path, err)
 	}
 	if !record.Admits() {
-		return fmt.Errorf("%w: defect floor: %s", ErrReplacementRefused, record.VerdictReason)
+		return fmt.Errorf("%w: defect floor: %s", filler.ErrReplacementRefused, record.VerdictReason)
 	}
 	w.record = record
 	return nil

@@ -1,4 +1,6 @@
-package filler
+// Package transcodestage is the pipeline's transcode rung: it retains a clip's source, produces
+// the evidence and playback derivatives, and re-encodes airing clips onto the current profile.
+package transcodestage
 
 import (
 	"context"
@@ -12,6 +14,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
@@ -27,11 +30,12 @@ import (
 // The TRANSCODE stage (§10 V66): retains the source and independently produces evidence and
 // playback derivatives under measured recipes.
 //
-// See transcode.go for what the profile is and — more importantly — what it is NOT. This file is
-// the rung: when it applies, what it writes, and how the clip's row follows the file.
+// See internal/media/tools/transcode.go for what the profile is and — more importantly — what it is
+// NOT. This file is the rung: when it applies, what it writes, and how the clip's row follows the
+// file.
 
-// TranscodeClipStore is the slice of the store the transcode stage writes through.
-type TranscodeClipStore interface {
+// ClipStore is the slice of the store the transcode stage writes through.
+type ClipStore interface {
 	GetClip(ctx context.Context, hash string) (clipstore.Clip, bool, error)
 	// ReplaceClipIdentity atomically re-keys the clip and everything that refers to it. A
 	// transcode changes bytes, so keeping the intake hash would make the next scan discover a
@@ -43,9 +47,9 @@ type TranscodeClipStore interface {
 	CommitConditioningPublication(ctx context.Context, publication asset.ConditioningPublication, target clipstore.Clip) error
 }
 
-// TranscodeStage owns retained-source resolution and verified derivative publication.
-type TranscodeStage struct {
-	store   TranscodeClipStore
+// Stage owns retained-source resolution and verified derivative publication.
+type Stage struct {
+	store   ClipStore
 	probe   tools.Prober
 	clipDir string
 	profile tools.MezzanineProfile
@@ -80,7 +84,7 @@ type TranscodeStage struct {
 
 // WithMediaDerivatives enables the V66 evidence/playback recipe contract. Production composition
 // always calls it; the method exists so media construction remains a testable boundary.
-func (s *TranscodeStage) WithMediaDerivatives() *TranscodeStage {
+func (s *Stage) WithMediaDerivatives() *Stage {
 	if s != nil {
 		s.evidenceTranscode = tools.Transcode
 		s.identifyFFmpeg = tools.IdentifyFFmpeg
@@ -91,7 +95,7 @@ func (s *TranscodeStage) WithMediaDerivatives() *TranscodeStage {
 
 // WithEncodeHost encodes the derivatives on the host's hardware family (#2121). It is read per
 // clip, because the published encoder settles after startup detection and an operator may pin it.
-func (s *TranscodeStage) WithEncodeHost(host func() encode.HostProfile) *TranscodeStage {
+func (s *Stage) WithEncodeHost(host func() encode.HostProfile) *Stage {
 	if s != nil {
 		s.host = host
 	}
@@ -106,7 +110,7 @@ type encodeTarget struct {
 }
 
 // target is the host's family at its measured level, or the fixed profile when no host is wired.
-func (s *TranscodeStage) target() encodeTarget {
+func (s *Stage) target() encodeTarget {
 	if s.host == nil {
 		return encodeTarget{profile: s.profile}
 	}
@@ -115,7 +119,7 @@ func (s *TranscodeStage) target() encodeTarget {
 }
 
 // WithConditioning joins the read-only conditioning inspector to this existing pipeline rung.
-func (s *TranscodeStage) WithConditioning(measure func(context.Context, tools.ConditioningRequest) (tools.ConditioningMeasurement, error)) *TranscodeStage {
+func (s *Stage) WithConditioning(measure func(context.Context, tools.ConditioningRequest) (tools.ConditioningMeasurement, error)) *Stage {
 	if s != nil {
 		s.condition = measure
 	}
@@ -123,7 +127,7 @@ func (s *TranscodeStage) WithConditioning(measure func(context.Context, tools.Co
 }
 
 // WithDiagnostics observes ffmpeg without changing the stage's failure or retry contract.
-func (s *TranscodeStage) WithDiagnostics(manager *diagnostics.ProcessManager) *TranscodeStage {
+func (s *Stage) WithDiagnostics(manager *diagnostics.ProcessManager) *Stage {
 	if s != nil {
 		s.diagnostics = manager
 	}
@@ -134,15 +138,15 @@ func (s *TranscodeStage) WithDiagnostics(manager *diagnostics.ProcessManager) *T
 // retained master, evidence derivative, playback derivative, or conditioning snapshot. The
 // governor owns the estimate and the host-reserve policy; the stage only supplies measured media
 // facts and holds the returned lease across the atomic publication saga.
-func (s *TranscodeStage) WithStorageGovernor(governor *storagegovernor.Governor) *TranscodeStage {
+func (s *Stage) WithStorageGovernor(governor *storagegovernor.Governor) *Stage {
 	if s != nil {
 		s.storage = governor
 	}
 	return s
 }
 
-// NewTranscodeStage builds the stage.
-func NewTranscodeStage(store TranscodeClipStore, probe tools.Prober, clipDir string, profile tools.MezzanineProfile, ffmpegPath func() string, targetLUFS func() float64, now func() time.Time) *TranscodeStage {
+// New builds the stage.
+func New(store ClipStore, probe tools.Prober, clipDir string, profile tools.MezzanineProfile, ffmpegPath func() string, targetLUFS func() float64, now func() time.Time) *Stage {
 	if probe == nil {
 		probe = cliplibrary.FFprobe
 	}
@@ -152,7 +156,7 @@ func NewTranscodeStage(store TranscodeClipStore, probe tools.Prober, clipDir str
 	if profile.VideoCodec == "" {
 		profile = tools.DefaultMezzanine()
 	}
-	return &TranscodeStage{
+	return &Stage{
 		store: store, probe: probe, clipDir: clipDir, profile: profile,
 		ffmpegPath: ffmpegPath, targetLUFS: targetLUFS, now: now,
 		transcode:    tools.Transcode,
@@ -160,8 +164,8 @@ func NewTranscodeStage(store TranscodeClipStore, probe tools.Prober, clipDir str
 	}
 }
 
-func (s *TranscodeStage) ID() pipelinestate.StageID { return pipelinestate.StageTranscode }
-func (s *TranscodeStage) Cost() StageCost           { return CostTranscode }
+func (s *Stage) ID() pipelinestate.StageID { return pipelinestate.StageTranscode }
+func (s *Stage) Cost() filler.StageCost    { return filler.CostTranscode }
 
 // Applies unless this clip already carries this profile's mark.
 //
@@ -173,7 +177,7 @@ func (s *TranscodeStage) Cost() StageCost           { return CostTranscode }
 //
 // It records the profile ID rather than a bare flag, so a future profile change re-encodes from
 // the operator's own file rather than being silently skipped as "already done".
-func (s *TranscodeStage) Applies(ctx context.Context, c clipstore.Clip) (bool, string) {
+func (s *Stage) Applies(ctx context.Context, c clipstore.Clip) (bool, string) {
 	if c.Path == "" {
 		return false, "the clip has no file"
 	}
@@ -186,7 +190,7 @@ func (s *TranscodeStage) Applies(ctx context.Context, c clipstore.Clip) (bool, s
 	if tags, ok := asset.ReadSidecarTags(full); ok && tags.Mezzanine == s.target().profile.ID() && tags.MediaQuality != nil {
 		// A clean report is finished work. An anomalous report must remain applicable so a
 		// failed hold/tombstone write can cheaply re-emit the same safety verdict next pass.
-		if verdict, _, _ := EvaluateMediaQuality(*tags.MediaQuality); verdict == pipelinestate.VerdictContinue {
+		if verdict, _, _ := filler.EvaluateMediaQuality(*tags.MediaQuality); verdict == pipelinestate.VerdictContinue {
 			if s.evidenceTranscode != nil && (tags.MediaAssets == nil || tags.MediaAssets.Evidence == nil) {
 				return true, ""
 			}
@@ -204,22 +208,22 @@ const transcodeStagingDir = ".transcode"
 // Run re-encodes the clip, hashes the transformed bytes, files them at that identity's canonical
 // path, and atomically re-keys the catalog metadata. The original remains intact until the new
 // file, sidecar and database references are all durable.
-func (s *TranscodeStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, error) {
+func (s *Stage) Run(ctx context.Context, c clipstore.Clip) (filler.StageResult, error) {
 	return s.run(ctx, c, nil)
 }
 
 // run is Run, and with swap set the re-encode of a clip that keeps airing (ReplaceAiring): the
 // staged bytes must pass swap's checks before they publish, a refusal is ErrReplacementRefused,
 // and the switch commits their defect record.
-func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airingSwap) (StageResult, error) {
+func (s *Stage) run(ctx context.Context, c clipstore.Clip, swap *airingSwap) (filler.StageResult, error) {
 	if s.store == nil {
-		return StageResult{}, fmt.Errorf("transcode %s: no clip store is configured", c.Path)
+		return filler.StageResult{}, fmt.Errorf("transcode %s: no clip store is configured", c.Path)
 	}
 	oldRel := c.Path
 	oldFull := filepath.Join(s.clipDir, filepath.FromSlash(oldRel))
 	storageLease, storageWrites, err := s.reserveStorage(ctx, c, oldFull)
 	if err != nil {
-		return StageResult{}, err
+		return filler.StageResult{}, err
 	}
 	if storageLease != nil {
 		defer storageLease.Release()
@@ -231,7 +235,7 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 		if c.ParentHash != "" {
 			return conditioningReview(c, "source master could not be retained"), nil
 		}
-		return StageResult{}, fmt.Errorf("transcode %s: %w", oldRel, err)
+		return filler.StageResult{}, fmt.Errorf("transcode %s: %w", oldRel, err)
 	}
 	sourceMasterFull := filepath.Join(s.clipDir, filepath.FromSlash(sourceMaster.Path))
 	inputFull := sourceMasterFull
@@ -239,10 +243,10 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 	// job is nil for every clip but a conditioned split child.
 	var job *conditioningJob
 	if c.ParentHash != "" {
-		var done StageResult
+		var done filler.StageResult
 		job, done, err = s.prepareConditioning(ctx, c, oldFull, sourceMasterFull, sourceMaster, enc.profile.ID(), storageWrites)
 		if err != nil {
-			return StageResult{}, err
+			return filler.StageResult{}, err
 		}
 		if job == nil {
 			return done, nil
@@ -257,7 +261,7 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 
 	stageDir := filepath.Join(s.clipDir, transcodeStagingDir)
 	if err := os.MkdirAll(stageDir, 0o755); err != nil {
-		return StageResult{}, fmt.Errorf("create transcode staging folder: %w", err)
+		return filler.StageResult{}, fmt.Errorf("create transcode staging folder: %w", err)
 	}
 	if job != nil {
 		stageDir = job.stageDir
@@ -277,7 +281,7 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 		if job != nil && isConditioningCancellation(err) {
 			return conditioningReview(c, "conditioning transcode was cancelled"), nil
 		}
-		return StageResult{}, fmt.Errorf("re-probe %s before transcode: %w", oldRel, err)
+		return filler.StageResult{}, fmt.Errorf("re-probe %s before transcode: %w", oldRel, err)
 	}
 	if job != nil && ctx.Err() != nil {
 		return conditioningReview(c, "conditioning transcode was cancelled"), nil
@@ -292,7 +296,7 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 	ffmpeg := s.ffmpeg()
 	evidence, mediaTool, err := s.prepareEvidenceDerivative(ctx, sourceMaster, in, ffmpeg, enc, storageWrites)
 	if err != nil {
-		return StageResult{}, fmt.Errorf("transcode %s: %w", oldRel, err)
+		return filler.StageResult{}, fmt.Errorf("transcode %s: %w", oldRel, err)
 	}
 	if swap != nil && evidence != nil {
 		// The evidence encode is already filed under its own digest. Until the switch commits,
@@ -329,18 +333,18 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 	}
 	if err != nil {
 		if storageErr := finishStorage(); storageErr != nil {
-			return StageResult{}, storageErr
+			return filler.StageResult{}, storageErr
 		}
 		if job != nil && isConditioningCancellation(err) {
 			return conditioningReview(c, "conditioning transcode was cancelled"), nil
 		}
-		return StageResult{}, err
+		return filler.StageResult{}, err
 	}
 	if err := finishStorage(); err != nil {
-		return StageResult{}, err
+		return filler.StageResult{}, err
 	}
 	if err := storageWrites.RecordFile(ctx, stageFull); err != nil {
-		return StageResult{}, err
+		return filler.StageResult{}, err
 	}
 	if job != nil && ctx.Err() != nil {
 		return conditioningReview(c, "conditioning transcode was cancelled"), nil
@@ -360,7 +364,7 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 		if job != nil && isConditioningCancellation(err) {
 			return conditioningReview(c, "conditioning transcode was cancelled"), nil
 		}
-		return StageResult{}, fmt.Errorf("re-probe %s after transcode: %w", oldRel, err)
+		return filler.StageResult{}, fmt.Errorf("re-probe %s after transcode: %w", oldRel, err)
 	}
 	if job != nil && ctx.Err() != nil {
 		return conditioningReview(c, "conditioning transcode was cancelled"), nil
@@ -384,18 +388,18 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 	var playbackQC tools.DerivativeQC
 	if evidence != nil {
 		if s.verifyDerivative == nil {
-			return StageResult{}, errors.New("playback derivative verification is unavailable")
+			return filler.StageResult{}, errors.New("playback derivative verification is unavailable")
 		}
 		playbackQC, err = s.verifyDerivative(ctx, ffmpeg, stageFull, out.DurationMs,
 			enc.profile.KeyframeSeconds, !out.Silent, 0)
 		if err != nil {
-			return StageResult{}, fmt.Errorf("verify playback derivative: %w", err)
+			return filler.StageResult{}, fmt.Errorf("verify playback derivative: %w", err)
 		}
 		// Verification has already refused audio without a valid measurement, so a clip with sound
 		// always reaches here measured.
 		if reject, ok := tooQuietToCorrect(target, playbackQC.Loudness); ok {
 			if swap != nil {
-				return StageResult{}, fmt.Errorf("%w: %s", ErrReplacementRefused, reject.Detail)
+				return filler.StageResult{}, fmt.Errorf("%w: %s", filler.ErrReplacementRefused, reject.Detail)
 			}
 			return reject, nil
 		}
@@ -403,7 +407,7 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 	}
 	newHash, err := asset.ClipID(stageFull)
 	if err != nil {
-		return StageResult{}, fmt.Errorf("hash transformed clip %s: %w", oldRel, err)
+		return filler.StageResult{}, fmt.Errorf("hash transformed clip %s: %w", oldRel, err)
 	}
 	newRel := filepath.ToSlash(cliplibrary.ClipRelPath(newHash, ".mp4"))
 	newFull := filepath.Join(s.clipDir, filepath.FromSlash(newRel))
@@ -412,7 +416,7 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 		quality: quality, evidence: evidence, tool: mediaTool, qc: playbackQC,
 	})
 	if err != nil {
-		return StageResult{}, err
+		return filler.StageResult{}, err
 	}
 	if conditioning != nil {
 		conditioning.AfterRewriteHash = newHash
@@ -439,7 +443,7 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 				if conditioning != nil {
 					return conditioningReview(c, err.Error()), nil
 				}
-				return StageResult{}, fmt.Errorf("transcode %s: %w", oldRel, err)
+				return filler.StageResult{}, fmt.Errorf("transcode %s: %w", oldRel, err)
 			}
 			if publication != nil {
 				existingTags, ok := asset.ReadSidecarTags(newFull)
@@ -450,7 +454,7 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 			}
 			alreadyPublished = true
 		} else if !os.IsNotExist(err) {
-			return StageResult{}, fmt.Errorf("transcode %s: inspect transformed identity: %w", oldRel, err)
+			return filler.StageResult{}, fmt.Errorf("transcode %s: inspect transformed identity: %w", oldRel, err)
 		}
 	}
 	if job != nil {
@@ -472,24 +476,24 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 			if job != nil {
 				return conditioningReview(c, "conditioning source changed while evidence was prepared"), nil
 			}
-			return StageResult{}, fmt.Errorf("transcode %s: source changed while derivatives were prepared", oldRel)
+			return filler.StageResult{}, fmt.Errorf("transcode %s: source changed while derivatives were prepared", oldRel)
 		}
 	}
 
 	if swap != nil {
 		if err := swap.admit(ctx, c, stageFull, newHash, quality); err != nil {
-			return StageResult{}, err
+			return filler.StageResult{}, err
 		}
 	}
 
 	// Build the replacement sidecar while the media is still hidden from the catalog scan.
 	if err := copySidecarForTransform(oldFull, stageFull); err != nil {
-		return StageResult{}, fmt.Errorf("transcode %s: copy sidecar: %w", oldRel, err)
+		return filler.StageResult{}, fmt.Errorf("transcode %s: copy sidecar: %w", oldRel, err)
 	}
 	copied, _ := asset.ReadSidecarTags(stageFull)
 	tags = s.replacementSidecar(copied, c, enc.profile.ID(), &assets, quality, publication, conditioning)
 	if err := asset.WriteSidecarTags(stageFull, tags, false); err != nil {
-		return StageResult{}, fmt.Errorf("transcode %s: write replacement sidecar: %w", oldRel, err)
+		return filler.StageResult{}, fmt.Errorf("transcode %s: write replacement sidecar: %w", oldRel, err)
 	}
 	if job != nil && ctx.Err() != nil {
 		return conditioningReview(c, "conditioning transcode was cancelled"), nil
@@ -501,7 +505,7 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 	// already published by definition. Install only the newly measured sidecar; trying to link the
 	// staged bytes onto that same existing path turns an idempotent transform into EEXIST.
 	if err := publishTranscodeReplacement(stageFull, newFull, oldFull, tags, alreadyPublished); err != nil {
-		return StageResult{}, fmt.Errorf("transcode %s: publish transformed media: %w", oldRel, err)
+		return filler.StageResult{}, fmt.Errorf("transcode %s: publish transformed media: %w", oldRel, err)
 	}
 
 	updated := c
@@ -519,14 +523,14 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 		}
 		sourceTags, ok, readErr := readConditioningSidecar(oldFull)
 		if readErr != nil {
-			return StageResult{}, readErr
+			return filler.StageResult{}, readErr
 		}
 		if !ok {
 			return conditioningReview(c, "conditioning source sidecar is unavailable before re-key"), nil
 		}
 		sourceTags.SupersededByHash = newHash
 		if err := asset.WriteSidecarTags(oldFull, sourceTags, false); err != nil {
-			return StageResult{}, fmt.Errorf("quarantine conditioning source sidecar: %w", err)
+			return filler.StageResult{}, fmt.Errorf("quarantine conditioning source sidecar: %w", err)
 		}
 	}
 	var commitErr error
@@ -542,7 +546,7 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 		if job != nil {
 			return conditioningCommitOutcome(c, commitErr)
 		}
-		return StageResult{}, commitErr
+		return filler.StageResult{}, commitErr
 	}
 	if publication != nil {
 		if err := clearConditioningPublication(newFull, publication); err != nil {
@@ -561,7 +565,7 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 			removeSource = os.Remove
 		}
 		if err := removeSource(oldFull); err != nil && !os.IsNotExist(err) {
-			return StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue,
+			return filler.StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue,
 				Note: "re-encoded, but the original file could not be deleted"}, nil
 		}
 		_ = os.Remove(tools.SidecarPathFor(oldFull))
@@ -575,7 +579,7 @@ func (s *TranscodeStage) run(ctx context.Context, c clipstore.Clip, swap *airing
 
 // reserveStorage leases the run's complete peak working set before anything is written. Both are
 // nil without a governor; otherwise the caller releases the lease.
-func (s *TranscodeStage) reserveStorage(ctx context.Context, c clipstore.Clip, oldFull string) (*storagegovernor.Lease, *storagegovernor.WriteTracker, error) {
+func (s *Stage) reserveStorage(ctx context.Context, c clipstore.Clip, oldFull string) (*storagegovernor.Lease, *storagegovernor.WriteTracker, error) {
 	if s.storage == nil {
 		return nil, nil, nil
 	}
@@ -610,36 +614,36 @@ func (s *TranscodeStage) reserveStorage(ctx context.Context, c clipstore.Clip, o
 
 // reemitPersistedQuality answers for a clip this profile already encoded, from its inspection
 // report, building only an evidence derivative the clip predates.
-func (s *TranscodeStage) reemitPersistedQuality(ctx context.Context, c clipstore.Clip, oldFull, inputFull string, sourceMaster asset.Identity, tags asset.SidecarTags, enc encodeTarget, storageWrites *storagegovernor.WriteTracker) (StageResult, error) {
+func (s *Stage) reemitPersistedQuality(ctx context.Context, c clipstore.Clip, oldFull, inputFull string, sourceMaster asset.Identity, tags asset.SidecarTags, enc encodeTarget, storageWrites *storagegovernor.WriteTracker) (filler.StageResult, error) {
 	if s.evidenceTranscode == nil {
 		return mediaQualityResult(c, *tags.MediaQuality), nil
 	}
 	if tags.MediaAssets != nil && tags.MediaAssets.Evidence != nil {
 		if err := tags.MediaAssets.ValidateReuseFiles(ctx, s.clipDir, c.Path, c.Hash); err != nil {
-			return StageResult{}, fmt.Errorf("transcode %s: %w", c.Path, err)
+			return filler.StageResult{}, fmt.Errorf("transcode %s: %w", c.Path, err)
 		}
 		return mediaQualityResult(c, *tags.MediaQuality), nil
 	}
 	input, err := s.probe(ctx, inputFull)
 	if err != nil {
-		return StageResult{}, fmt.Errorf("probe retained source before evidence backfill: %w", err)
+		return filler.StageResult{}, fmt.Errorf("probe retained source before evidence backfill: %w", err)
 	}
 	evidence, _, err := s.prepareEvidenceDerivative(ctx, sourceMaster, input, s.ffmpeg(), enc, storageWrites)
 	if err != nil {
-		return StageResult{}, fmt.Errorf("build evidence derivative for existing playback: %w", err)
+		return filler.StageResult{}, fmt.Errorf("build evidence derivative for existing playback: %w", err)
 	}
 	tags.MediaAssets = &asset.Manifest{Version: asset.ManifestVersion, SourceMaster: sourceMaster, Evidence: evidence}
 	if err := tags.MediaAssets.Validate(); err != nil {
-		return StageResult{}, err
+		return filler.StageResult{}, err
 	}
 	if err := asset.WriteSidecarTags(oldFull, tags, false); err != nil {
-		return StageResult{}, fmt.Errorf("persist evidence derivative for existing playback: %w", err)
+		return filler.StageResult{}, fmt.Errorf("persist evidence derivative for existing playback: %w", err)
 	}
 	return mediaQualityResult(c, *tags.MediaQuality), nil
 }
 
 // ffmpeg is the operator's configured binary; empty falls back to PATH.
-func (s *TranscodeStage) ffmpeg() string {
+func (s *Stage) ffmpeg() string {
 	if s.ffmpegPath == nil {
 		return ""
 	}
@@ -648,15 +652,15 @@ func (s *TranscodeStage) ffmpeg() string {
 
 // tooQuietToCorrect is the refusal for a clip no air-time gain can bring to target. ok is false
 // when there is no target, nothing measured the clip, or the correction is reachable.
-func tooQuietToCorrect(target float64, l tools.ConditioningLoudness) (StageResult, bool) {
+func tooQuietToCorrect(target float64, l tools.ConditioningLoudness) (filler.StageResult, bool) {
 	if target == 0 || !l.Available {
-		return StageResult{}, false
+		return filler.StageResult{}, false
 	}
 	measured := l.IntegratedLUFS
 	if _, reachable := measure.LoudnessCorrection(target, measured, nil); reachable {
-		return StageResult{}, false
+		return filler.StageResult{}, false
 	}
-	return StageResult{
+	return filler.StageResult{
 		Verdict: pipelinestate.VerdictReject, Reason: pipelinestate.ReasonTooQuiet,
 		Note: "too quiet to correct",
 		Detail: fmt.Sprintf("%.1f LUFS; reaching %.0f LUFS needs +%.1f dB, at most +%.0f dB",
@@ -679,7 +683,7 @@ type stagedPlayback struct {
 
 // mediaAssets is the manifest the transformed clip publishes with: the retained master, and with
 // media derivatives enabled, the evidence derivative and this playback encode's lineage.
-func (s *TranscodeStage) mediaAssets(sourceMaster asset.Identity, p stagedPlayback) (asset.Manifest, error) {
+func (s *Stage) mediaAssets(sourceMaster asset.Identity, p stagedPlayback) (asset.Manifest, error) {
 	assets := asset.Manifest{Version: asset.ManifestVersion, SourceMaster: sourceMaster, Evidence: p.evidence}
 	if p.evidence == nil {
 		return assets, nil
@@ -709,7 +713,7 @@ func (s *TranscodeStage) mediaAssets(sourceMaster asset.Identity, p stagedPlayba
 // clip's catalog facts so a rescan restores them, and this encode's evidence. Split children
 // historically had no sidecar; seeding OriginalName from the durable display name is what
 // prevents their next scan from presenting the old hash as the title.
-func (s *TranscodeStage) replacementSidecar(tags asset.SidecarTags, c clipstore.Clip, mezzanine string, assets *asset.Manifest, quality tools.MediaQuality, publication *asset.ConditioningPublication, conditioning *asset.ConditioningEvidence) asset.SidecarTags {
+func (s *Stage) replacementSidecar(tags asset.SidecarTags, c clipstore.Clip, mezzanine string, assets *asset.Manifest, quality tools.MediaQuality, publication *asset.ConditioningPublication, conditioning *asset.ConditioningEvidence) asset.SidecarTags {
 	// A viewer-visible name the sidecar cannot rebuild goes beside the new bytes with its
 	// provenance, so the next scan does not demote it to the filename (#1988). A seeded
 	// originalName of unrecorded origin is marked so; an arrival filename is left as one.
@@ -768,15 +772,15 @@ func clearConditioningPublication(targetFull string, publication *asset.Conditio
 	}
 	committedTags, state, _ := asset.DecodeSidecarTags(raw)
 	if state != asset.SidecarValid || !reflect.DeepEqual(committedTags.ConditioningPublication, publication) {
-		return ErrConditioningOwnershipMismatch
+		return filler.ErrConditioningOwnershipMismatch
 	}
 	var doc map[string]any
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return ErrConditioningOwnershipMismatch
+		return filler.ErrConditioningOwnershipMismatch
 	}
 	ours, ok := doc[asset.SidecarLoomarrKey()].(map[string]any)
 	if !ok {
-		return ErrConditioningOwnershipMismatch
+		return filler.ErrConditioningOwnershipMismatch
 	}
 	delete(ours, "conditioningPublication")
 	out, err := json.MarshalIndent(doc, "", "  ")
@@ -794,24 +798,24 @@ func clearConditioningPublication(targetFull string, publication *asset.Conditio
 	return nil
 }
 
-func conditioningReview(c clipstore.Clip, note string) StageResult {
-	return StageResult{Clip: c, Verdict: pipelinestate.VerdictReview, Note: note}
+func conditioningReview(c clipstore.Clip, note string) filler.StageResult {
+	return filler.StageResult{Clip: c, Verdict: pipelinestate.VerdictReview, Note: note}
 }
 
-func conditioningCommitOutcome(c clipstore.Clip, err error) (StageResult, error) {
-	if errors.Is(err, ErrConditioningOwnershipMismatch) {
+func conditioningCommitOutcome(c clipstore.Clip, err error) (filler.StageResult, error) {
+	if errors.Is(err, filler.ErrConditioningOwnershipMismatch) {
 		return conditioningReview(c, "conditioned replacement could not be committed"), nil
 	}
-	return StageResult{}, err
+	return filler.StageResult{}, err
 }
 
 func isConditioningCancellation(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
-func mediaQualityResult(c clipstore.Clip, quality tools.MediaQuality) StageResult {
-	verdict, reason, detail := EvaluateMediaQuality(quality)
-	result := StageResult{Clip: c, Verdict: verdict}
+func mediaQualityResult(c clipstore.Clip, quality tools.MediaQuality) filler.StageResult {
+	verdict, reason, detail := filler.EvaluateMediaQuality(quality)
+	result := filler.StageResult{Clip: c, Verdict: verdict}
 	switch verdict {
 	case pipelinestate.VerdictReject:
 		result.Reason, result.Detail = reason, detail

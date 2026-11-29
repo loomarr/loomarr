@@ -3,7 +3,11 @@ package filler
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
 
+	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
@@ -35,6 +39,28 @@ func ScanDir(ctx context.Context, dir string, probe tools.Prober) ([]cliplibrary
 		return nil, 0, fmt.Errorf("scan %s: %w", dir, err)
 	}
 	return scan.Clips, rejected, nil
+}
+
+// writeContentAddressedClip stores body at its content-addressed catalog path under dir and
+// returns its hash.
+func writeContentAddressedClip(t *testing.T, dir string, body []byte, ext string) string {
+	t.Helper()
+	tmp := filepath.Join(dir, "source"+ext)
+	if err := os.WriteFile(tmp, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hash, err := asset.ClipID(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(dir, cliplibrary.ClipRelPath(hash, ext))
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp, dst); err != nil {
+		t.Fatal(err)
+	}
+	return hash
 }
 
 type intakeCapacityMeter struct {

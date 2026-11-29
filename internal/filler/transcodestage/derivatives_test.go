@@ -1,4 +1,4 @@
-package filler
+package transcodestage
 
 import (
 	"bytes"
@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/clips"
@@ -63,7 +64,7 @@ func TestTranscodeStage_ConditionedChildTakesTheMeasuredContainerLength(t *testi
 	}
 }
 
-func runEvidenceBoundConditioning(t *testing.T, probedMs int64) (StageResult, int, *transcodeStore, string, error) {
+func runEvidenceBoundConditioning(t *testing.T, probedMs int64) (filler.StageResult, int, *transcodeStore, string, error) {
 	t.Helper()
 	dir := t.TempDir()
 	parentSource := filepath.Join(dir, "parent-source.mkv")
@@ -119,8 +120,8 @@ func runEvidenceBoundConditioning(t *testing.T, probedMs int64) (StageResult, in
 		t.Fatal(err)
 	}
 
-	before := completeConditioningMeasurement(-28.4)
-	after := completeConditioningMeasurement(-23.1)
+	before := mediaassetfixture.ConditioningMeasurement(-28.4)
+	after := mediaassetfixture.ConditioningMeasurement(-23.1)
 	for i := range after.Cuts[0].Streams {
 		after.Cuts[0].Streams[i].StartError = tools.OptionalMilliseconds{}
 		after.Cuts[0].Streams[i].EndError = tools.OptionalMilliseconds{}
@@ -128,7 +129,7 @@ func runEvidenceBoundConditioning(t *testing.T, probedMs int64) (StageResult, in
 	stored := &transcodeStore{clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
 		Hash: parentHash, Path: parentRel, DurationMs: 61_000, IsComposite: true,
 	}}}}
-	stage := NewTranscodeStage(stored, func(_ context.Context, path string) (tools.Probed, error) {
+	stage := New(stored, func(_ context.Context, path string) (tools.Probed, error) {
 		if path == childFull {
 			return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 		}
@@ -166,7 +167,7 @@ func TestTranscodeStage_OneEncodeFromMasterServesEvidenceAndPlayback(t *testing.
 	probe := func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}
-	stage := NewTranscodeStage(stored, probe, dir, tools.DefaultMezzanine(), nil, func() float64 { return -23 }, time.Now).WithMediaDerivatives()
+	stage := New(stored, probe, dir, tools.DefaultMezzanine(), nil, func() float64 { return -23 }, time.Now).WithMediaDerivatives()
 	tool := tools.MediaToolIdentity{Name: "ffmpeg", Version: "ffmpeg version fixture", ExecutableSHA256: strings.Repeat("a", 64)}
 	stage.identifyFFmpeg = func(context.Context, string) (tools.MediaToolIdentity, error) { return tool, nil }
 	stage.verifyDerivative = func(_ context.Context, _, _ string, durationMs int64, keyframeSeconds int, hadAudio bool, targetLUFS float64) (tools.DerivativeQC, error) {
@@ -228,7 +229,7 @@ func TestTranscodeStage_EncodesBothDerivativesOnTheHostFamily(t *testing.T) {
 	}
 	reads := 0
 	host := encode.HostProfile{Family: encode.FamilyNVENC, Encoder: encode.EncoderNVENC}
-	stage := NewTranscodeStage(&transcodeStore{}, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now).
+	stage := New(&transcodeStore{}, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now).
 		WithMediaDerivatives().
 		WithEncodeHost(func() encode.HostProfile { reads++; return host })
 	tool := tools.MediaToolIdentity{Name: "ffmpeg", Version: "ffmpeg version fixture", ExecutableSHA256: strings.Repeat("a", 64)}
@@ -287,7 +288,7 @@ func TestTranscodeStage_RefusesAClipTooQuietToCorrect(t *testing.T) {
 			probe := func(context.Context, string) (tools.Probed, error) {
 				return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 			}
-			stage := NewTranscodeStage(stored, probe, dir, tools.DefaultMezzanine(), nil, func() float64 { return -23 }, time.Now).WithMediaDerivatives()
+			stage := New(stored, probe, dir, tools.DefaultMezzanine(), nil, func() float64 { return -23 }, time.Now).WithMediaDerivatives()
 			stage.identifyFFmpeg = func(context.Context, string) (tools.MediaToolIdentity, error) {
 				return tools.MediaToolIdentity{Name: "ffmpeg", Version: "fixture", ExecutableSHA256: strings.Repeat("d", 64)}, nil
 			}
@@ -331,7 +332,7 @@ func TestTranscodeStage_PlaybackQCFailurePreservesSourceAndCatalogIdentity(t *te
 	probe := func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}
-	stage := NewTranscodeStage(stored, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now).WithMediaDerivatives()
+	stage := New(stored, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now).WithMediaDerivatives()
 	stage.identifyFFmpeg = func(context.Context, string) (tools.MediaToolIdentity, error) {
 		return tools.MediaToolIdentity{Name: "ffmpeg", Version: "fixture", ExecutableSHA256: strings.Repeat("c", 64)}, nil
 	}
@@ -378,7 +379,7 @@ func TestTranscodeStage_BackfillsEvidenceWithoutReencodingExistingPlayback(t *te
 	probe := func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}
-	stage := NewTranscodeStage(&transcodeStore{}, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now).WithMediaDerivatives()
+	stage := New(&transcodeStore{}, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now).WithMediaDerivatives()
 	stage.identifyFFmpeg = func(context.Context, string) (tools.MediaToolIdentity, error) {
 		return tools.MediaToolIdentity{Name: "ffmpeg", Version: "fixture", ExecutableSHA256: strings.Repeat("b", 64)}, nil
 	}
@@ -609,17 +610,21 @@ func TestTranscodeStage_DerivativeReuseRejectsPathSubstitution(t *testing.T) {
 	})
 }
 
+func preserveSourceMaster(ctx context.Context, clipDir, sourcePath, clipHash string, tags asset.SidecarTags) (asset.Identity, error) {
+	return asset.PreserveSourceMasterWithStorage(ctx, clipDir, sourcePath, clipHash, tags, nil)
+}
+
 type derivativeBuildCounts struct {
 	evidence int
 	playback int
 }
 
-func derivativeReuseFixture(t *testing.T, dir string) (*TranscodeStage, *derivativeBuildCounts, clipstore.Clip) {
+func derivativeReuseFixture(t *testing.T, dir string) (*Stage, *derivativeBuildCounts, clipstore.Clip) {
 	t.Helper()
 	sourceHash := writeContentAddressedClip(t, dir, []byte(strings.Repeat("authoritative source master\n", 4096)), ".mkv")
 	clip := clipstore.Clip{Clip: clips.Clip{Hash: sourceHash, Path: filepath.ToSlash(cliplibrary.ClipRelPath(sourceHash, ".mkv")), Name: "Fixture", Role: clips.Commercial}}
 	counts := new(derivativeBuildCounts)
-	stage := NewTranscodeStage(&transcodeStore{}, func(context.Context, string) (tools.Probed, error) {
+	stage := New(&transcodeStore{}, func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}, dir, tools.DefaultMezzanine(), nil, func() float64 { return -23 }, time.Now).WithMediaDerivatives()
 	stage.identifyFFmpeg = func(context.Context, string) (tools.MediaToolIdentity, error) {

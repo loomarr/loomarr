@@ -18,6 +18,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
+	"github.com/loomarr/loomarr/internal/filler/transcodestage"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -149,8 +150,8 @@ func runFillerConditioningRestartJourney(t *testing.T, openStore func(*testing.T
 			}
 			ffmpeg := testkit.CopyingMediaExecutable(t, "ffmpeg", "conditioned target bytes "+fixtureSuffix)
 			crashStore := &conditioningRekeyCrashStore{st: st, afterRekey: tc.afterRekey}
-			newStage := func(clipStore filler.TranscodeClipStore) *filler.TranscodeStage {
-				stage := filler.NewTranscodeStage(clipStore, func(context.Context, string) (tools.Probed, error) {
+			newStage := func(clipStore transcodestage.ClipStore) *transcodestage.Stage {
+				stage := transcodestage.New(clipStore, func(context.Context, string) (tools.Probed, error) {
 					return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 				}, dir, tools.DefaultMezzanine(), func() string { return ffmpeg }, func() float64 { return -23 }, func() time.Time { return now })
 				stage.WithConditioning(func(_ context.Context, req tools.ConditioningRequest) (tools.ConditioningMeasurement, error) {
@@ -257,7 +258,7 @@ func TestFillerConditioningJourney_ConfirmedChildBecomesAdmissionReady(t *testin
 	parentTranscodeCalls := 0
 	parentProbe := probestage.New(probe, storeadapter.NewPipelineClips(st), drop, nil,
 		func() time.Duration { return 45 * time.Second }, time.Now)
-	parentTranscode := filler.NewTranscodeStage(storeadapter.NewPipelineClips(st), probe, drop,
+	parentTranscode := transcodestage.New(storeadapter.NewPipelineClips(st), probe, drop,
 		tools.DefaultMezzanine(), func() string { parentTranscodeCalls++; return ffmpeg },
 		func() float64 { return -23 }, time.Now)
 	parentPipeline := filler.NewPipeline(st, storeadapter.NewPipelineClips(st), []filler.Stage{parentProbe, parentTranscode},
@@ -300,7 +301,7 @@ func TestFillerConditioningJourney_ConfirmedChildBecomesAdmissionReady(t *testin
 		t.Fatal(err)
 	}
 
-	transcode := filler.NewTranscodeStage(
+	transcode := transcodestage.New(
 		storeadapter.NewPipelineClips(st), probe, drop, tools.DefaultMezzanine(),
 		func() string { return ffmpeg }, func() float64 { return -23 }, time.Now,
 	)

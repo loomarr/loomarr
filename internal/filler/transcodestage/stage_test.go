@@ -1,9 +1,10 @@
-package filler
+package transcodestage
 
 import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/clips"
@@ -20,6 +22,7 @@ import (
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
+	"github.com/loomarr/loomarr/internal/testkit/mediaassetfixture"
 )
 
 type transcodeStore struct {
@@ -34,12 +37,12 @@ func TestTranscodeStage_RefusesCapacityBeforeCreatingRetainedOrDerivedMedia(t *t
 	dir := t.TempDir()
 	hash := writeContentAddressedClip(t, dir, []byte("source bytes that must remain untouched"), ".mp4")
 	rel := filepath.ToSlash(cliplibrary.ClipRelPath(hash, ".mp4"))
-	governor := storagegovernor.New(intakeCapacityMeter{measurement: storagegovernor.Measurement{
+	governor := storagegovernor.New(mediaassetfixture.CapacityMeter{Measurement: storagegovernor.Measurement{
 		ID: "clips", TotalBytes: 64 * storagegovernor.GiB, FreeBytes: 60 * storagegovernor.GiB,
 	}}, func(storagegovernor.Domain) storagegovernor.Policy {
 		return storagegovernor.Policy{SoftBudgetBytes: 1}
 	})
-	stage := NewTranscodeStage(&transcodeStore{}, nil, dir, tools.DefaultMezzanine(), nil, nil, time.Now).
+	stage := New(&transcodeStore{}, nil, dir, tools.DefaultMezzanine(), nil, nil, time.Now).
 		WithMediaDerivatives().
 		WithStorageGovernor(governor)
 
@@ -73,7 +76,7 @@ func TestTranscodeStage_StopsOversizedPrivateOutputBeforePublication(t *testing.
 		t.Fatal("source has no transcode storage estimate")
 	}
 	store := &transcodeStore{}
-	stage := NewTranscodeStage(store, func(context.Context, string) (tools.Probed, error) {
+	stage := New(store, func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
 	stage.transcode = func(_ context.Context, request tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
@@ -85,7 +88,7 @@ func TestTranscodeStage_StopsOversizedPrivateOutputBeforePublication(t *testing.
 		}
 		return tools.MediaQuality{DurationMs: 30_000}, nil
 	}
-	stage.WithStorageGovernor(storagegovernor.New(intakeCapacityMeter{measurement: storagegovernor.Measurement{
+	stage.WithStorageGovernor(storagegovernor.New(mediaassetfixture.CapacityMeter{Measurement: storagegovernor.Measurement{
 		ID: "clips", TotalBytes: 64 * storagegovernor.GiB, FreeBytes: 60 * storagegovernor.GiB,
 	}}, func(storagegovernor.Domain) storagegovernor.Policy {
 		return storagegovernor.Policy{SoftBudgetBytes: storagegovernor.GiB}
@@ -112,11 +115,38 @@ func TestTranscodeStage_StopsOversizedPrivateOutputBeforePublication(t *testing.
 	}
 }
 
+// scanDir drives the real folder scanner over dir with the given prober and no watch folder. It
+// returns the catalogued clips and how many files the scan boundary rejected.
+func scanDir(ctx context.Context, dir string, probe tools.Prober) ([]cliplibrary.RawClip, int, error) {
+	layout, err := cliplibrary.NewLayout(dir, "")
+	if err != nil {
+		return nil, 0, err
+	}
+	rejected := 0
+	source := cliplibrary.DirSource{
+		Layout: layout, Probe: probe,
+		// Artwork is not under test here; a renderer that writes nothing keeps ffmpeg out of it.
+		Artwork: func(context.Context, string, string, string, float64) error { return nil },
+		Log: func(_ string, args ...any) {
+			for i := 0; i+1 < len(args); i += 2 {
+				if args[i] == "rejected" {
+					rejected, _ = args[i+1].(int)
+				}
+			}
+		},
+	}
+	scan, err := source.ScanLocalClips(ctx)
+	if err != nil {
+		return nil, 0, fmt.Errorf("scan %s: %w", dir, err)
+	}
+	return scan.Clips, rejected, nil
+}
+
 type cleanupSyncSource struct{ dir string }
 
 func (s cleanupSyncSource) EnsureLocalSource(context.Context, string) error { return nil }
 func (s cleanupSyncSource) ListLocalClips(ctx context.Context) ([]cliplibrary.RawClip, error) {
-	clips, _, err := ScanDir(ctx, s.dir, func(context.Context, string) (tools.Probed, error) {
+	clips, _, err := scanDir(ctx, s.dir, func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	})
 	return clips, err
@@ -166,8 +196,8 @@ func TestTranscodeStage_ConcurrentSyncHoldsPublishedConditionedTargetUntilCatalo
 		t.Fatal(err)
 	}
 
-	before := completeConditioningMeasurement(-28.4)
-	after := completeConditioningMeasurement(-23.1)
+	before := mediaassetfixture.ConditioningMeasurement(-28.4)
+	after := mediaassetfixture.ConditioningMeasurement(-23.1)
 	for i := range after.Cuts[0].Streams {
 		after.Cuts[0].Streams[i].StartError = tools.OptionalMilliseconds{}
 		after.Cuts[0].Streams[i].EndError = tools.OptionalMilliseconds{}
@@ -181,7 +211,7 @@ func TestTranscodeStage_ConcurrentSyncHoldsPublishedConditionedTargetUntilCatalo
 		published <- target
 		<-resumeRekey
 	}
-	stage := NewTranscodeStage(stageStore, func(context.Context, string) (tools.Probed, error) {
+	stage := New(stageStore, func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}, dir, tools.DefaultMezzanine(), nil, func() float64 { return -23 }, time.Now)
 	stage.transcode = func(_ context.Context, req tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
@@ -197,7 +227,7 @@ func TestTranscodeStage_ConcurrentSyncHoldsPublishedConditionedTargetUntilCatalo
 	})
 
 	type runResult struct {
-		result StageResult
+		result filler.StageResult
 		err    error
 	}
 	runDone := make(chan runResult, 1)
@@ -219,7 +249,7 @@ func TestTranscodeStage_ConcurrentSyncHoldsPublishedConditionedTargetUntilCatalo
 		<-runDone
 		t.Fatal(err)
 	}
-	_, syncErr := NewSyncer(cleanupSyncSource{dir}, syncStore, layout, time.Now, nil).Sync(context.Background())
+	_, syncErr := filler.NewSyncer(cleanupSyncSource{dir}, syncStore, layout, time.Now, nil).Sync(context.Background())
 	observed, found, getErr := syncStore.GetClip(context.Background(), target.Hash)
 	close(resumeRekey)
 	run := <-runDone
@@ -239,34 +269,6 @@ func (s *transcodeStore) GetClip(_ context.Context, hash string) (clipstore.Clip
 	return c, ok, nil
 }
 
-func completeConditioningMeasurement(lufs float64) tools.ConditioningMeasurement {
-	available := func(ms int64) tools.OptionalMilliseconds {
-		return tools.OptionalMilliseconds{Milliseconds: ms, Available: true}
-	}
-	return tools.ConditioningMeasurement{
-		ContainerDurationMs: 30_000,
-		Streams: []tools.ConditioningStream{
-			{Kind: tools.StreamVideo, Index: 0, Start: available(0), Duration: available(30_000),
-				Cadence: &tools.Rational{Numerator: 30_000, Denominator: 1001}},
-			{Kind: tools.StreamAudio, Index: 1, Start: available(120), Duration: available(29_880)},
-		},
-		AVSkew: tools.ConditioningSkew{Start: available(120), End: available(0)},
-		Loudness: tools.ConditioningLoudness{
-			IntegratedLUFS: lufs, Available: true,
-			TruePeak: tools.ConditioningTruePeak{State: tools.TruePeakFinite, DBTP: -2.1},
-		},
-		Quality: tools.MediaQuality{
-			EvidenceVersion: tools.MediaQualityEvidenceV1,
-			Provenance:      tools.MediaQualityProvenanceFFmpegDetectors,
-			DurationMs:      30_000,
-		},
-		Cuts: []tools.ConditioningCutMeasurement{{Intended: tools.Interval{StartMs: 1_000, EndMs: 31_000}, Streams: []tools.ConditioningCutStream{
-			{Kind: tools.StreamVideo, Index: 0, StartError: available(3), EndError: available(-4)},
-			{Kind: tools.StreamAudio, Index: 1, StartError: available(5), EndError: available(-2)},
-		}}},
-	}
-}
-
 func TestTranscodeStage_UnavailableOrMalformedConditioningHoldsChildWithoutTranscoding(t *testing.T) {
 	dir := t.TempDir()
 	parentHash := writeContentAddressedClip(t, dir, []byte("parent"), ".mp4")
@@ -283,7 +285,7 @@ func TestTranscodeStage_UnavailableOrMalformedConditioningHoldsChildWithoutTrans
 	stored := &transcodeStore{clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
 		Hash: parentHash, Path: parentRel, IsComposite: true,
 	}}}}
-	stage := NewTranscodeStage(stored, func(context.Context, string) (tools.Probed, error) {
+	stage := New(stored, func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
 	stage.transcode = func(context.Context, tools.TranscodeRequest, func(int)) (tools.MediaQuality, error) {
@@ -312,7 +314,7 @@ func TestTranscodeStage_UnavailableOrMalformedConditioningHoldsChildWithoutTrans
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			measurement := completeConditioningMeasurement(-23)
+			measurement := mediaassetfixture.ConditioningMeasurement(-23)
 			tc.mutate(&measurement)
 			stage.WithConditioning(func(context.Context, tools.ConditioningRequest) (tools.ConditioningMeasurement, error) {
 				return measurement, nil
@@ -359,7 +361,7 @@ func TestTranscodeStage_HoldsWhenConditioningSourceOrParentBytesDoNotMatchCatalo
 			stored := &transcodeStore{clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
 				Hash: parentHash, Path: parentRel, IsComposite: true,
 			}}}}
-			stage := NewTranscodeStage(stored, func(context.Context, string) (tools.Probed, error) {
+			stage := New(stored, func(context.Context, string) (tools.Probed, error) {
 				return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 			}, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
 			stage.WithConditioning(func(context.Context, tools.ConditioningRequest) (tools.ConditioningMeasurement, error) {
@@ -396,7 +398,7 @@ func TestTranscodeStage_PathReplacementDuringConditioningPublishesNothing(t *tes
 	stored := &transcodeStore{clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
 		Hash: parentHash, Path: parentRel, IsComposite: true,
 	}}}}
-	stage := NewTranscodeStage(stored, func(context.Context, string) (tools.Probed, error) {
+	stage := New(stored, func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
 	measurements := 0
@@ -407,7 +409,7 @@ func TestTranscodeStage_PathReplacementDuringConditioningPublishesNothing(t *tes
 				return tools.ConditioningMeasurement{}, err
 			}
 		}
-		measurement := completeConditioningMeasurement(-23)
+		measurement := mediaassetfixture.ConditioningMeasurement(-23)
 		if measurements > 1 {
 			for i := range measurement.Cuts[0].Streams {
 				measurement.Cuts[0].Streams[i].StartError = tools.OptionalMilliseconds{}
@@ -417,7 +419,7 @@ func TestTranscodeStage_PathReplacementDuringConditioningPublishesNothing(t *tes
 		return measurement, nil
 	})
 	stage.transcode = func(_ context.Context, req tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
-		measurement := completeConditioningMeasurement(-23)
+		measurement := mediaassetfixture.ConditioningMeasurement(-23)
 		return measurement.Quality, os.WriteFile(req.Out, []byte("would-be output"), 0o600)
 	}
 
@@ -453,7 +455,7 @@ func TestTranscodeStage_SparseIdentityCollisionCannotHideSourceOrParentReplaceme
 			stored := &transcodeStore{clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
 				Hash: parentHash, Path: parentRel, IsComposite: true,
 			}}}}
-			stage := NewTranscodeStage(stored, func(context.Context, string) (tools.Probed, error) {
+			stage := New(stored, func(context.Context, string) (tools.Probed, error) {
 				return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 			}, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
 			measurements := 0
@@ -469,7 +471,7 @@ func TestTranscodeStage_SparseIdentityCollisionCannotHideSourceOrParentReplaceme
 						return tools.ConditioningMeasurement{}, err
 					}
 				}
-				measurement := completeConditioningMeasurement(-23)
+				measurement := mediaassetfixture.ConditioningMeasurement(-23)
 				if measurements > 1 {
 					for i := range measurement.Cuts[0].Streams {
 						measurement.Cuts[0].Streams[i].StartError = tools.OptionalMilliseconds{}
@@ -479,7 +481,7 @@ func TestTranscodeStage_SparseIdentityCollisionCannotHideSourceOrParentReplaceme
 				return measurement, nil
 			})
 			stage.transcode = func(_ context.Context, req tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
-				measurement := completeConditioningMeasurement(-23)
+				measurement := mediaassetfixture.ConditioningMeasurement(-23)
 				return measurement.Quality, os.WriteFile(req.Out, []byte("would-be output"), 0o600)
 			}
 
@@ -502,7 +504,7 @@ func TestTranscodeStage_RestartReusesCompleteConditioningWithoutRewrite(t *testi
 	parentRel := filepath.ToSlash(cliplibrary.ClipRelPath(parentHash, ".mp4"))
 	childHash := writeContentAddressedClip(t, dir, []byte("completed child mezzanine"), ".mp4")
 	childRel := filepath.ToSlash(cliplibrary.ClipRelPath(childHash, ".mp4"))
-	measurement := completeConditioningMeasurement(-23)
+	measurement := mediaassetfixture.ConditioningMeasurement(-23)
 	if err := asset.WriteSidecarTags(filepath.Join(dir, filepath.FromSlash(childRel)), asset.SidecarTags{
 		OriginalName: "Completed child", Mezzanine: tools.DefaultMezzanine().ID(),
 		MediaQuality: &measurement.Quality,
@@ -520,7 +522,7 @@ func TestTranscodeStage_RestartReusesCompleteConditioningWithoutRewrite(t *testi
 	stored := &transcodeStore{clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
 		Hash: parentHash, Path: parentRel, IsComposite: true,
 	}}}}
-	stage := NewTranscodeStage(stored, func(context.Context, string) (tools.Probed, error) {
+	stage := New(stored, func(context.Context, string) (tools.Probed, error) {
 		t.Fatal("complete restart evidence must avoid another probe")
 		return tools.Probed{}, nil
 	}, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
@@ -583,8 +585,8 @@ func TestTranscodeStage_RestartHoldsMalformedOrUnboundConditioningEvidence(t *te
 			childHash := writeContentAddressedClip(t, dir, []byte("completed child"), ".mp4")
 			childRel := filepath.ToSlash(cliplibrary.ClipRelPath(childHash, ".mp4"))
 			lineage := asset.ConditioningLineage{ChildHash: childHash, ParentHash: parentHash, IntendedStartMs: 1_000, IntendedEndMs: 31_000}
-			before := completeConditioningMeasurement(-28.4)
-			after := completeConditioningMeasurement(-23.1)
+			before := mediaassetfixture.ConditioningMeasurement(-28.4)
+			after := mediaassetfixture.ConditioningMeasurement(-23.1)
 			for i := range after.Cuts[0].Streams {
 				after.Cuts[0].Streams[i].StartError = tools.OptionalMilliseconds{}
 				after.Cuts[0].Streams[i].EndError = tools.OptionalMilliseconds{}
@@ -604,7 +606,7 @@ func TestTranscodeStage_RestartHoldsMalformedOrUnboundConditioningEvidence(t *te
 				t.Fatal(err)
 			}
 			stored := &transcodeStore{clips: map[string]clipstore.Clip{parentHash: parent}}
-			stage := NewTranscodeStage(stored, func(context.Context, string) (tools.Probed, error) {
+			stage := New(stored, func(context.Context, string) (tools.Probed, error) {
 				t.Fatal("invalid restart evidence must hold before probing")
 				return tools.Probed{}, nil
 			}, dir, tools.DefaultMezzanine(), nil, func() float64 { return -23 }, time.Now)
@@ -667,7 +669,7 @@ func TestTranscodeStage_MezzanineMarkerAloneCannotCertifyAChildRestart(t *testin
 	}, false); err != nil {
 		t.Fatal(err)
 	}
-	stage := NewTranscodeStage(&transcodeStore{clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
+	stage := New(&transcodeStore{clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
 		Hash: parentHash, Path: parentRel, IsComposite: true,
 	}}}}, nil, dir, tools.DefaultMezzanine(), nil, func() float64 { return -23 }, time.Now)
 	out, err := stage.Run(context.Background(), clipstore.Clip{Clip: clips.Clip{
@@ -694,7 +696,7 @@ func TestTranscodeStage_PostMeasurementFailurePublishesNothing(t *testing.T) {
 	stored := &transcodeStore{clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
 		Hash: parentHash, Path: parentRel, IsComposite: true,
 	}}}}
-	stage := NewTranscodeStage(stored, func(context.Context, string) (tools.Probed, error) {
+	stage := New(stored, func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
 	stage.transcode = func(_ context.Context, req tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
@@ -706,7 +708,7 @@ func TestTranscodeStage_PostMeasurementFailurePublishesNothing(t *testing.T) {
 		if measurements == 2 {
 			return tools.ConditioningMeasurement{}, errors.New("post measurement failed")
 		}
-		return completeConditioningMeasurement(-27), nil
+		return mediaassetfixture.ConditioningMeasurement(-27), nil
 	})
 
 	out, err := stage.Run(context.Background(), clipstore.Clip{Clip: clips.Clip{
@@ -736,7 +738,7 @@ func TestTranscodeStage_MissingParentHoldsBeforeMeasurement(t *testing.T) {
 	}, false); err != nil {
 		t.Fatal(err)
 	}
-	stage := NewTranscodeStage(&transcodeStore{}, nil, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
+	stage := New(&transcodeStore{}, nil, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
 	stage.WithConditioning(func(context.Context, tools.ConditioningRequest) (tools.ConditioningMeasurement, error) {
 		t.Fatal("missing parent must stop before measurement")
 		return tools.ConditioningMeasurement{}, nil
@@ -778,7 +780,7 @@ func TestTranscodeStage_CancellationHoldsConditionedChildBeforePublish(t *testin
 			stored := &transcodeStore{clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
 				Hash: parentHash, Path: parentRel, IsComposite: true,
 			}}}}
-			stage := NewTranscodeStage(stored, func(context.Context, string) (tools.Probed, error) {
+			stage := New(stored, func(context.Context, string) (tools.Probed, error) {
 				return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 			}, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
 			started := make(chan struct{})
@@ -786,7 +788,7 @@ func TestTranscodeStage_CancellationHoldsConditionedChildBeforePublish(t *testin
 			measurements := 0
 			stage.WithConditioning(func(ctx context.Context, _ tools.ConditioningRequest) (tools.ConditioningMeasurement, error) {
 				measurements++
-				measurement := completeConditioningMeasurement(-23)
+				measurement := mediaassetfixture.ConditioningMeasurement(-23)
 				if measurements > 1 {
 					for i := range measurement.Cuts[0].Streams {
 						measurement.Cuts[0].Streams[i].StartError = tools.OptionalMilliseconds{}
@@ -806,7 +808,7 @@ func TestTranscodeStage_CancellationHoldsConditionedChildBeforePublish(t *testin
 					<-ctx.Done()
 					observedCancellation <- ctx.Err()
 				}
-				measurement := completeConditioningMeasurement(-23)
+				measurement := mediaassetfixture.ConditioningMeasurement(-23)
 				return measurement.Quality, os.WriteFile(req.Out, []byte("hidden staged output"), 0o600)
 			}
 			removed := false
@@ -817,7 +819,7 @@ func TestTranscodeStage_CancellationHoldsConditionedChildBeforePublish(t *testin
 
 			ctx, cancel := context.WithCancel(context.Background())
 			result := make(chan struct {
-				out StageResult
+				out filler.StageResult
 				err error
 			}, 1)
 			go func() {
@@ -825,7 +827,7 @@ func TestTranscodeStage_CancellationHoldsConditionedChildBeforePublish(t *testin
 					Hash: childHash, Path: childRel, Name: "Child", Role: clips.Commercial, ParentHash: parentHash,
 				}})
 				result <- struct {
-					out StageResult
+					out filler.StageResult
 					err error
 				}{out: out, err: runErr}
 			}()
@@ -863,11 +865,11 @@ func TestTranscodeStage_PersistsConditioningBeforeAndAfterWithRekeyedLineage(t *
 	stored := &transcodeStore{clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
 		Hash: parentHash, Path: parentRel, Name: "Compilation", IsComposite: true,
 	}}}}
-	stage := NewTranscodeStage(stored, func(context.Context, string) (tools.Probed, error) {
+	stage := New(stored, func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
-	before := completeConditioningMeasurement(-28.4)
-	after := completeConditioningMeasurement(-23.1)
+	before := mediaassetfixture.ConditioningMeasurement(-28.4)
+	after := mediaassetfixture.ConditioningMeasurement(-23.1)
 	before.Cuts[0].Intended = tools.Interval{StartMs: 10_000, EndMs: 40_000}
 	after.Cuts[0].Intended = before.Cuts[0].Intended
 	for i := range after.Cuts[0].Streams {
@@ -955,11 +957,11 @@ func TestTranscodeStage_ConditionedChildPersistsTheStagedFilesQualityEvidence(t 
 			stored := &transcodeStore{clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
 				Hash: parentHash, Path: parentRel, Name: "Compilation", IsComposite: true,
 			}}}}
-			stage := NewTranscodeStage(stored, func(context.Context, string) (tools.Probed, error) {
+			stage := New(stored, func(context.Context, string) (tools.Probed, error) {
 				return tools.Probed{DurationMs: tc.probedMs, Height: 480}, nil
 			}, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
-			before := completeConditioningMeasurement(-28.4)
-			after := completeConditioningMeasurement(-23.1)
+			before := mediaassetfixture.ConditioningMeasurement(-28.4)
+			after := mediaassetfixture.ConditioningMeasurement(-23.1)
 			before.Cuts[0].Intended = tools.Interval{StartMs: 10_000, EndMs: 40_000}
 			after.Cuts[0].Intended = before.Cuts[0].Intended
 			for i := range after.Cuts[0].Streams {
@@ -1010,7 +1012,7 @@ func TestTranscodeStage_RecoversAPublishedPairAfterStoreFailure(t *testing.T) {
 	probe := func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}
-	stage := NewTranscodeStage(stored, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
+	stage := New(stored, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
 	stage.transcode = func(_ context.Context, req tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
 		return tools.MediaQuality{}, os.WriteFile(req.Out, []byte("replacement"), 0o644)
 	}
@@ -1090,8 +1092,8 @@ func TestTranscodeStage_ExistingConditionedOutputMustMatchTheCurrentChildEvidenc
 			outputHash := writeContentAddressedClip(t, dir, outputBytes, ".mp4")
 			outputRel := filepath.ToSlash(cliplibrary.ClipRelPath(outputHash, ".mp4"))
 			outputFull := filepath.Join(dir, filepath.FromSlash(outputRel))
-			before := completeConditioningMeasurement(-28.4)
-			after := completeConditioningMeasurement(-23.1)
+			before := mediaassetfixture.ConditioningMeasurement(-28.4)
+			after := mediaassetfixture.ConditioningMeasurement(-23.1)
 			for i := range after.Cuts[0].Streams {
 				after.Cuts[0].Streams[i].StartError = tools.OptionalMilliseconds{}
 				after.Cuts[0].Streams[i].EndError = tools.OptionalMilliseconds{}
@@ -1130,7 +1132,7 @@ func TestTranscodeStage_ExistingConditionedOutputMustMatchTheCurrentChildEvidenc
 			stored := &transcodeStore{clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
 				Hash: parentHash, Path: parentRel, IsComposite: true,
 			}}}}
-			stage := NewTranscodeStage(stored, func(context.Context, string) (tools.Probed, error) {
+			stage := New(stored, func(context.Context, string) (tools.Probed, error) {
 				return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 			}, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
 			stage.transcode = func(_ context.Context, req tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
@@ -1170,8 +1172,8 @@ func TestTranscodeStage_ConditionedReplacementFailurePreservesSourceAndEvidenceF
 	if err := asset.WriteSidecarTags(sourceFull, asset.SidecarTags{ConditioningLineage: lineage}, false); err != nil {
 		t.Fatal(err)
 	}
-	before := completeConditioningMeasurement(-28.4)
-	after := completeConditioningMeasurement(-23.1)
+	before := mediaassetfixture.ConditioningMeasurement(-28.4)
+	after := mediaassetfixture.ConditioningMeasurement(-23.1)
 	for i := range after.Cuts[0].Streams {
 		after.Cuts[0].Streams[i].StartError = tools.OptionalMilliseconds{}
 		after.Cuts[0].Streams[i].EndError = tools.OptionalMilliseconds{}
@@ -1180,7 +1182,7 @@ func TestTranscodeStage_ConditionedReplacementFailurePreservesSourceAndEvidenceF
 	stored := &transcodeStore{err: errors.New("catalog replacement failed"), clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
 		Hash: parentHash, Path: parentRel, IsComposite: true,
 	}}}}
-	stage := NewTranscodeStage(stored, func(context.Context, string) (tools.Probed, error) {
+	stage := New(stored, func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}, dir, tools.DefaultMezzanine(), nil, func() float64 { return -23 }, time.Now)
 	stage.transcode = func(_ context.Context, req tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
@@ -1231,8 +1233,8 @@ func TestTranscodeStage_RecoveryCanonicalizesPostRewriteDurationBeforeEvidenceCo
 	}}, false); err != nil {
 		t.Fatal(err)
 	}
-	before := completeConditioningMeasurement(-28.4)
-	after := completeConditioningMeasurement(-23.1)
+	before := mediaassetfixture.ConditioningMeasurement(-28.4)
+	after := mediaassetfixture.ConditioningMeasurement(-23.1)
 	after.ContainerDurationMs = 29_967
 	after.Streams[0].Duration.Milliseconds = 29_967
 	after.Streams[1].Duration.Milliseconds = 29_847
@@ -1245,7 +1247,7 @@ func TestTranscodeStage_RecoveryCanonicalizesPostRewriteDurationBeforeEvidenceCo
 	stored := &transcodeStore{err: errors.New("first replacement failed"), clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
 		Hash: parentHash, Path: parentRel, IsComposite: true,
 	}}}}
-	stage := NewTranscodeStage(stored, func(_ context.Context, path string) (tools.Probed, error) {
+	stage := New(stored, func(_ context.Context, path string) (tools.Probed, error) {
 		if filepath.Ext(path) == ".mp4" && !strings.Contains(filepath.Base(path), "parent") {
 			return tools.Probed{DurationMs: 29_967, Height: 480}, nil
 		}
@@ -1285,8 +1287,8 @@ func TestTranscodeStage_SourceCleanupFailureLeavesDurableQuarantineAcrossSync(t 
 	}}, false); err != nil {
 		t.Fatal(err)
 	}
-	before := completeConditioningMeasurement(-28.4)
-	after := completeConditioningMeasurement(-23.1)
+	before := mediaassetfixture.ConditioningMeasurement(-28.4)
+	after := mediaassetfixture.ConditioningMeasurement(-23.1)
 	for i := range after.Cuts[0].Streams {
 		after.Cuts[0].Streams[i].StartError = tools.OptionalMilliseconds{}
 		after.Cuts[0].Streams[i].EndError = tools.OptionalMilliseconds{}
@@ -1294,7 +1296,7 @@ func TestTranscodeStage_SourceCleanupFailureLeavesDurableQuarantineAcrossSync(t 
 	stored := &transcodeStore{clips: map[string]clipstore.Clip{parentHash: {Clip: clips.Clip{
 		Hash: parentHash, Path: parentRel, IsComposite: true,
 	}}}}
-	stage := NewTranscodeStage(stored, func(context.Context, string) (tools.Probed, error) {
+	stage := New(stored, func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}, dir, tools.DefaultMezzanine(), nil, func() float64 { return -23 }, time.Now)
 	stage.transcode = func(_ context.Context, req tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
@@ -1330,7 +1332,7 @@ func TestTranscodeStage_SourceCleanupFailureLeavesDurableQuarantineAcrossSync(t 
 		t.Fatal(err)
 	}
 	scanStore := &cleanupSyncStore{clips: map[string]clipstore.Clip{}}
-	if _, err := NewSyncer(cleanupSyncSource{dir: dir}, scanStore, layout, time.Now, nil).Sync(context.Background()); err != nil {
+	if _, err := filler.NewSyncer(cleanupSyncSource{dir: dir}, scanStore, layout, time.Now, nil).Sync(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	old, found, err := scanStore.GetClip(context.Background(), sourceHash)
@@ -1351,7 +1353,7 @@ func TestTranscodeStage_RekeysBytesAndPreservesHumanMetadata(t *testing.T) {
 	probe := func(_ context.Context, path string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}
-	stage := NewTranscodeStage(stored, probe, dir, tools.DefaultMezzanine(), nil, nil,
+	stage := New(stored, probe, dir, tools.DefaultMezzanine(), nil, nil,
 		func() time.Time { return time.Unix(1_900_000_000, 0) })
 	stage.transcode = func(_ context.Context, req tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
 		return tools.MediaQuality{}, os.WriteFile(req.Out, newBytes, 0o644)
@@ -1411,7 +1413,7 @@ func TestTranscodeStage_RekeysBytesAndPreservesHumanMetadata(t *testing.T) {
 
 	// Drive the real scanner over the transformed layout. This is the lifecycle seam that
 	// originally replaced the title with the stale hash on the pass after transcode.
-	clips, skipped, err := ScanDir(context.Background(), dir, probe)
+	clips, skipped, err := scanDir(context.Background(), dir, probe)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1432,7 +1434,7 @@ func TestTranscodeStage_IdenticalOutputAlreadyAtCanonicalPath(t *testing.T) {
 	probe := func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}
-	stage := NewTranscodeStage(stored, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
+	stage := New(stored, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
 	stage.transcode = func(_ context.Context, req tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
 		return tools.MediaQuality{}, os.WriteFile(req.Out, bytes, 0o644)
 	}
@@ -1468,7 +1470,7 @@ func TestTranscodeStage_IdenticalOutputMovesToCanonicalPath(t *testing.T) {
 	probe := func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}
-	stage := NewTranscodeStage(stored, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
+	stage := New(stored, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
 	stage.transcode = func(_ context.Context, req tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
 		return tools.MediaQuality{}, os.WriteFile(req.Out, bytes, 0o644)
 	}
@@ -1500,7 +1502,7 @@ func TestScanDir_IgnoresTranscodeStaging(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(stageDir, "partial.mp4"), []byte("partial"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	clips, skipped, err := ScanDir(context.Background(), dir, func(context.Context, string) (tools.Probed, error) {
+	clips, skipped, err := scanDir(context.Background(), dir, func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	})
 	if err != nil {
@@ -1519,7 +1521,7 @@ func TestTranscodeStage_RejectsNearTotalBlackContentAndPersistsEvidence(t *testi
 	probe := func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}
-	stage := NewTranscodeStage(stored, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
+	stage := New(stored, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
 	stage.transcode = func(_ context.Context, req tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
 		return tools.MediaQuality{DurationMs: 30_000, Black: []tools.Interval{{StartMs: 0, EndMs: 28_000}}},
 			os.WriteFile(req.Out, []byte("replacement"), 0o644)
@@ -1552,7 +1554,7 @@ func TestTranscodeStage_ReemitsPersistedAnomalousQualityWithoutDecoding(t *testi
 	}, false); err != nil {
 		t.Fatal(err)
 	}
-	stage := NewTranscodeStage(&transcodeStore{}, func(context.Context, string) (tools.Probed, error) {
+	stage := New(&transcodeStore{}, func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}, dir, tools.DefaultMezzanine(), nil, nil, time.Now)
 	stage.transcode = func(context.Context, tools.TranscodeRequest, func(int)) (tools.MediaQuality, error) {

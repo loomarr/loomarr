@@ -1,4 +1,4 @@
-package filler
+package transcodestage
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/mediaassets"
 	"github.com/loomarr/loomarr/internal/filler/split"
@@ -32,13 +33,13 @@ type conditioningJob struct {
 // prepareConditioning validates a conditioned child's lineage and parent, snapshots both, and
 // measures the source before the rewrite. A nil job with a nil error ends the run with the
 // returned result: a review, or the re-emitted outcome of a child that is already conditioned.
-func (s *TranscodeStage) prepareConditioning(ctx context.Context, c clipstore.Clip, oldFull, sourceFull string, sourceMaster asset.Identity, mezzanine string, storageWrites *storagegovernor.WriteTracker) (job *conditioningJob, done StageResult, err error) {
-	review := func(note string) (*conditioningJob, StageResult, error) {
+func (s *Stage) prepareConditioning(ctx context.Context, c clipstore.Clip, oldFull, sourceFull string, sourceMaster asset.Identity, mezzanine string, storageWrites *storagegovernor.WriteTracker) (job *conditioningJob, done filler.StageResult, err error) {
+	review := func(note string) (*conditioningJob, filler.StageResult, error) {
 		return nil, conditioningReview(c, note), nil
 	}
 	tags, hasTags, err := readConditioningSidecar(oldFull)
 	if err != nil {
-		return nil, StageResult{}, err
+		return nil, filler.StageResult{}, err
 	}
 	if !hasTags || !asset.ValidConditioningLineage(tags.ConditioningLineage, c.ParentHash) ||
 		(tags.Mezzanine != mezzanine && tags.ConditioningLineage.ChildHash != c.Hash) {
@@ -46,7 +47,7 @@ func (s *TranscodeStage) prepareConditioning(ctx context.Context, c clipstore.Cl
 	}
 	parent, found, err := s.store.GetClip(ctx, c.ParentHash)
 	if err != nil {
-		return nil, StageResult{}, fmt.Errorf("get conditioning parent %s: %w", c.ParentHash, err)
+		return nil, filler.StageResult{}, fmt.Errorf("get conditioning parent %s: %w", c.ParentHash, err)
 	}
 	if !found || parent.Hash != c.ParentHash || parent.Path == "" || !parent.IsComposite {
 		return review("conditioning parent is unavailable")
@@ -88,11 +89,11 @@ func (s *TranscodeStage) prepareConditioning(ctx context.Context, c clipstore.Cl
 	}
 	stageRoot := filepath.Join(s.clipDir, transcodeStagingDir)
 	if err := os.MkdirAll(stageRoot, 0o755); err != nil {
-		return nil, StageResult{}, fmt.Errorf("create transcode staging folder: %w", err)
+		return nil, filler.StageResult{}, fmt.Errorf("create transcode staging folder: %w", err)
 	}
 	stageDir, err := os.MkdirTemp(stageRoot, "conditioning-")
 	if err != nil {
-		return nil, StageResult{}, fmt.Errorf("create conditioning staging folder: %w", err)
+		return nil, filler.StageResult{}, fmt.Errorf("create conditioning staging folder: %w", err)
 	}
 	defer func() {
 		if job == nil {
@@ -106,18 +107,18 @@ func (s *TranscodeStage) prepareConditioning(ctx context.Context, c clipstore.Cl
 	snapshots, err := snapshotConditioningArtifacts(snapshotCtx, stageDir, sourceFull, parentFull, sourceMaster.ClipHash, parentHash)
 	if err != nil {
 		if storageErr := finishStorage(); storageErr != nil {
-			return nil, StageResult{}, storageErr
+			return nil, filler.StageResult{}, storageErr
 		}
 		return review(err.Error())
 	}
 	if err := finishStorage(); err != nil {
-		return nil, StageResult{}, err
+		return nil, filler.StageResult{}, err
 	}
 	if err := storageWrites.RecordFile(ctx, snapshots.Source); err != nil {
-		return nil, StageResult{}, err
+		return nil, filler.StageResult{}, err
 	}
 	if err := storageWrites.RecordFile(ctx, snapshots.Parent); err != nil {
-		return nil, StageResult{}, err
+		return nil, filler.StageResult{}, err
 	}
 	req := tools.ConditioningRequest{
 		Path:       snapshots.Source,
@@ -171,7 +172,7 @@ func (s *TranscodeStage) prepareConditioning(ctx context.Context, c clipstore.Cl
 	return &conditioningJob{
 		req: req, before: measured, lineage: tags.ConditioningLineage,
 		parentFull: parentFull, stageDir: stageDir,
-	}, StageResult{}, nil
+	}, filler.StageResult{}, nil
 }
 
 // measureAfter measures the staged rewrite and pairs it with the before-rewrite measurement. A
