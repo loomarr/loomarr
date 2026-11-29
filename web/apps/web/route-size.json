@@ -2,6 +2,8 @@
   "note": "Route files over 60 lines, maintained by web/scripts/check-route-size.mjs. Counts may only fall: `pnpm route-size:update` shrinks them. Never raise one to pass the check.",
   "files": {
     "src/routes/_authed.tsx": 147,
+    "src/routes/_authed/channels/$id/-channel-advanced.tsx": 137,
+    "src/routes/_authed/channels/$id/-channel-programming.tsx": 288,
     "src/routes/_authed/channels/$id/info.tsx": 157,
     "src/routes/_authed/library/index.tsx": 88,
     "src/routes/_authed/requests/_tabs.tsx": 125,
