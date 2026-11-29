@@ -78,7 +78,7 @@ type buildCore struct {
 
 type channelsInput struct {
 	buildCore
-	// stores is nil without persistence; invalidations is nil unless the backend publishes them.
+	// stores is zero without persistence; invalidations is nil unless the backend publishes them.
 	stores                 channelsStores
 	invalidations          invalidationHandle
 	capturePlayoutResolver func(*resolve.Resolver)
