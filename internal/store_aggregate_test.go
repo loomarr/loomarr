@@ -35,16 +35,16 @@ func TestAggregateStoreDoesNotGrow(t *testing.T) {
 }
 
 // aggregateStoreMethods is the size of store.Store's method set. Splitting a role into narrower ones
-// leaves it unchanged; a new persistence method raises it and fails the guard. Lower it when a
-// method goes.
+// leaves it unchanged. A new persistence method raises it in the same PR, so the growth is reviewed
+// rather than incidental; lower it when a method goes.
 const aggregateStoreMethods = 374
 
 func TestAggregateStoreMethodsDoNotGrow(t *testing.T) {
 	methods := reflect.TypeFor[store.Store]().NumMethod()
 	switch {
 	case methods > aggregateStoreMethods:
-		t.Errorf("store.Store has %d methods, above %d: a new method belongs on a store a consumer "+
-			"holds directly, or replaces one it retires", methods, aggregateStoreMethods)
+		t.Errorf("store.Store has %d methods, above %d: raise aggregateStoreMethods with the new "+
+			"method, on the narrowest role that owns it", methods, aggregateStoreMethods)
 	case methods < aggregateStoreMethods:
 		t.Errorf("store.Store has %d methods, below %d: lower aggregateStoreMethods", methods, aggregateStoreMethods)
 	}
