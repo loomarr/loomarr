@@ -8,7 +8,7 @@ import {
   SUBTITLE_LEAD_MS,
   SUBTITLE_WINDOW_MS,
   type SubtitleStretch,
-} from "./channel-subtitles";
+} from "../channel-subtitles";
 
 describe("channel subtitles source", () => {
   it("asks for the chosen track's cues over a stretch of the channel's clock", async () => {

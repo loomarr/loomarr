@@ -5,11 +5,13 @@ import {
   createPairingCredentialStore,
   createPairingTransport,
   normalizeServerUrl,
+  type PairingCredential,
+  type PairingPoll,
   PairingSession,
+  type PairingTransport,
   pairingLifetimeSeconds,
   revokePairingCredential,
-} from "./pairing";
-import type { PairingCredential, PairingPoll, PairingTransport } from "./pairing.type";
+} from "../pairing";
 
 const memoryStore = (credential?: PairingCredential) => ({
   clear: vi.fn(async () => {

@@ -4,6 +4,7 @@ import {
   browserEventStreamFactory,
   EVENT_INVALIDATIONS,
   EVENT_TYPES,
+  type EventStreamMessage,
   invalidateByPrefix,
   invalidateForFrame,
   invalidateMissedFrames,
@@ -11,8 +12,7 @@ import {
   isFrameFed,
   openEventStream,
   openFrameStream,
-} from "./events";
-import type { EventStreamMessage } from "./events.type";
+} from "../events";
 
 describe("invalidateByPrefix", () => {
   it("invalidates only queries whose URL key matches the prefix", async () => {

@@ -5,7 +5,7 @@ import {
   createAuthenticatedBatchSender,
   type SendBatch,
   vocabularyIn,
-} from "./client-diagnostics";
+} from "../client-diagnostics";
 
 const deferred = () => {
   let reject!: (error: unknown) => void;

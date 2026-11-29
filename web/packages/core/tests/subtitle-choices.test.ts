@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { nextSubtitle, SUBTITLES_OFF, subtitleChoices } from "./subtitle-choices";
+import { nextSubtitle, SUBTITLES_OFF, subtitleChoices } from "../channel-subtitles";
 
 const track = (key: string, extra: { forced?: boolean; hearingImpaired?: boolean } = {}) => ({
   forced: false,

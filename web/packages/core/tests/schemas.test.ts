@@ -13,7 +13,7 @@ import {
   passwordRecoveryResetSchema,
   redeemInvitationSchema,
   resetUserPasswordSchema,
-} from "./schemas";
+} from "../schemas";
 
 describe("intentSchema", () => {
   it("requires a description of at least 3 chars", () => {

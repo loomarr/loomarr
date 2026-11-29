@@ -2,7 +2,7 @@ import type { GuideOutputBody } from "@loomarr/api/models/guideOutputBody";
 import { ApiError } from "@loomarr/api/mutator";
 import { describe, expect, it, vi } from "vitest";
 
-import { createGuideController, createGuideSourcePort } from "./guide-controller";
+import { createGuideController, createGuideSourcePort } from "../guide";
 
 const guide = (channelId = "seven"): GuideOutputBody => ({
   channels: [
