@@ -48,8 +48,8 @@ func TestRemoveExtraCopyMovesItToTheTrash(t *testing.T) {
 		}
 	}
 
-	if _, err := lib.RemoveExtraCopy(ctx, id, sharp); !errors.Is(err, ErrPlays) {
-		t.Fatalf("removing the copy that plays = %v, want ErrPlays", err)
+	if _, err := lib.RemoveExtraCopy(ctx, id, sharp); !errors.Is(err, ErrNotExtra) {
+		t.Fatalf("removing the copy that plays = %v, want ErrNotExtra", err)
 	}
 	if _, err := lib.RemoveExtraCopy(ctx, id, "/elsewhere/Foxtrot.mkv"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("removing another title's file = %v, want ErrNotFound", err)
@@ -129,8 +129,8 @@ func TestATitlesLastFileIsNeverAnExtraCopy(t *testing.T) {
 	if d.Files[0].State == librarystore.LibraryCopyExtra {
 		t.Error("the title's last file is an extra copy")
 	}
-	if _, err := lib.RemoveExtraCopy(ctx, id, soft); !errors.Is(err, ErrPlays) {
-		t.Fatalf("removing the title's last file = %v, want ErrPlays", err)
+	if _, err := lib.RemoveExtraCopy(ctx, id, soft); !errors.Is(err, ErrNotExtra) {
+		t.Fatalf("removing the title's last file = %v, want ErrNotExtra", err)
 	}
 	if _, err := os.Stat(soft); err != nil {
 		t.Errorf("the title's last file moved: %v", err)
@@ -241,7 +241,7 @@ func TestTwoRemovalsAtOnceKeepOneCopy(t *testing.T) {
 		switch err := <-errs; {
 		case err == nil:
 			removed++
-		case errors.Is(err, ErrPlays):
+		case errors.Is(err, ErrNotExtra):
 			refused++
 		default:
 			t.Fatalf("removal = %v", err)

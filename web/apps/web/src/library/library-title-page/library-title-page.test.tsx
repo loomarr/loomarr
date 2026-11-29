@@ -1,3 +1,4 @@
+import { getListLibraryItemsQueryKey } from "@loomarr/api/endpoints/library";
 import type { LibraryItemFileDTO } from "@loomarr/api/models/libraryItemFileDTO";
 import { getGetLibraryItemMockHandler, getMeMockHandler } from "@loomarr/api/msw";
 import { renderUi } from "@loomarr/test-support";
@@ -364,7 +365,11 @@ describe("LibraryTitlePage", () => {
   });
 
   // #4476 D3: the removal can be undone from its toast.
-  const removeCopy = async (restore: () => Response, press: "once" | "double" = "once") => {
+  const removeCopy = async (
+    restore: () => Response,
+    press: "once" | "double" = "once",
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  ) => {
     const restored = vi.fn();
     const copy: LibraryItemFileDTO = {
       path: "/media/movies/Echo/Echo DVD.mkv",
@@ -386,7 +391,6 @@ describe("LibraryTitlePage", () => {
         return restore();
       }),
     );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderUi(
       <QueryClientProvider client={client}>
         <LibraryTitlePage id="90000003" />
@@ -404,6 +408,14 @@ describe("LibraryTitlePage", () => {
     const restored = await removeCopy(() => new HttpResponse(null, { status: 204 }));
     expect(await screen.findByText("Put Echo DVD.mkv back")).toBeInTheDocument();
     expect(restored).toHaveBeenCalledWith({ undo: "token-1" });
+  });
+
+  it("reads the shelf again after a removal, by its generated key", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const shelf = getListLibraryItemsQueryKey({ limit: 1 });
+    client.setQueryData(shelf, {});
+    await removeCopy(() => new HttpResponse(null, { status: 204 }), "once", client);
+    await waitFor(() => expect(client.getQueryState(shelf)?.isInvalidated).toBe(true));
   });
 
   // A refusal is permanent and says why in the server's words (restore-copy's problems).
