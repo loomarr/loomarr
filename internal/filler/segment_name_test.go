@@ -32,7 +32,7 @@ func TestGroundSegmentNameRequiresExactContentEvidence(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			gotName, gotEvidence, ok := GroundSegmentName(tt.candidate, tt.evidence)
 			if ok != tt.wantOK || gotName != tt.wantName {
-				t.Fatalf("groundSegmentName(%q, %q) = %q, %q, %v; want %q, _, %v",
+				t.Fatalf("GroundSegmentName(%q, %q) = %q, %q, %v; want %q, _, %v",
 					tt.candidate, tt.evidence, gotName, gotEvidence, ok, tt.wantName, tt.wantOK)
 			}
 			if ok && (gotEvidence == "" || len([]rune(gotEvidence)) > maxSegmentNameEvidenceRunes) {

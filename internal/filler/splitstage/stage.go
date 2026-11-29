@@ -544,7 +544,7 @@ func (s *Stage) Run(ctx context.Context, c clipstore.Clip) (filler.StageResult, 
 	}
 	// Representative frames are presentation evidence, not detector authority. Prepare them after
 	// the proposal is reviewable, persist a bounded batch, and resume long reels on later passes.
-	// A failed frame is marked unavailable inside prepareArtwork so it cannot trap the pipeline.
+	// A failed frame is marked unavailable inside PrepareArtwork so it cannot trap the pipeline.
 	if !p.ArtworkPrepared {
 		prepared, pending, artworkErr := s.splitter.PrepareArtwork(ctx, *p)
 		if artworkErr != nil {

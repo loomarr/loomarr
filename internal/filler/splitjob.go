@@ -224,6 +224,8 @@ func (sp *Splitter) Now() time.Time {
 // not a user-facing knob: a long proposal resumes through the existing split rung.
 const splitArtworkPerPass = 12
 
+// PrepareArtwork readies one bounded batch of a proposal's representative frames, and returns the
+// updated proposal with the count of segments still waiting.
 func (sp *Splitter) PrepareArtwork(ctx context.Context, p SplitProposal) (SplitProposal, int, error) {
 	if p.ArtworkPrepared {
 		return p, 0, nil
@@ -765,12 +767,15 @@ func sourcedGaps(blacks, silences []tools.Interval) []detectedGap {
 	return gaps
 }
 
+// SaveProposal persists the proposal as given. The write outlives the caller's cancellation, under
+// its own five-second timeout.
 func (sp *Splitter) SaveProposal(ctx context.Context, p SplitProposal) error {
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	return sp.store.UpsertSplitProposal(saveCtx, p)
 }
 
+// ResolveEmpty settles a proposal that has no cuts left to make.
 func (sp *Splitter) ResolveEmpty(ctx context.Context, proposalID string) error {
 	p, err := sp.store.GetSplitProposal(ctx, proposalID)
 	if err != nil {
