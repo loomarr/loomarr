@@ -1,8 +1,8 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { RouterHarness } from "@/test/story-utils";
 import { ConnectionBlock } from "./connection-block";
 
@@ -10,7 +10,7 @@ import { ConnectionBlock } from "./connection-block";
 // aria-expanded and the `hidden` state of the panel the header controls. A failing block's
 // "Fix" is a routed Link, so the tree renders inside RouterHarness (which mounts async — hence
 // findBy* on first query).
-const withRouter = (ui: ReactElement) => render(<RouterHarness content={ui} initialPath="/settings" />);
+const withRouter = (ui: ReactElement) => renderUi(<RouterHarness content={ui} initialPath="/settings" />);
 
 const panelOf = (header: HTMLElement) => document.getElementById(header.getAttribute("aria-controls") ?? "");
 

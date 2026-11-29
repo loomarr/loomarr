@@ -1,9 +1,9 @@
 import { getGetCurrentHealthMockHandler } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { StartupReportPage } from "./startup-report-page";
 
 const health = {
@@ -44,7 +44,7 @@ describe("StartupReportPage", () => {
   it("shows every current check in one continuously updated table", async () => {
     server.use(getGetCurrentHealthMockHandler(health));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
+    renderUi(
       <QueryClientProvider client={client}>
         <StartupReportPage />
       </QueryClientProvider>,

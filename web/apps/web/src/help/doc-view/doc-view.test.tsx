@@ -1,13 +1,13 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { DocView } from "./doc-view";
 
 describe("DocView links", () => {
   it("routes an internal cross-page link through onNavigate (§13)", async () => {
     const onNavigate = vi.fn();
-    render(
+    renderUi(
       <DocView markdown="See the [approval](concepts#approval-the-one-gate) gate." onNavigate={onNavigate} />,
     );
 
@@ -18,14 +18,14 @@ describe("DocView links", () => {
   });
 
   it("opens an external link in a new tab, not through the router", () => {
-    render(<DocView markdown="Get a [TMDB key](https://www.themoviedb.org)." onNavigate={vi.fn()} />);
+    renderUi(<DocView markdown="Get a [TMDB key](https://www.themoviedb.org)." onNavigate={vi.fn()} />);
     const link = screen.getByRole("link", { name: /tmdb key/i });
     expect(link).toHaveAttribute("href", "https://www.themoviedb.org");
     expect(link).toHaveAttribute("target", "_blank");
   });
 
   it("renders headings with stable ids so deep-links land (§13 anchor contract)", () => {
-    render(<DocView markdown={"## Media server\n\ntext"} />);
+    renderUi(<DocView markdown={"## Media server\n\ntext"} />);
     // The id is the slug the API's docHref points at.
     expect(document.getElementById("media-server")).not.toBeNull();
   });
@@ -34,7 +34,9 @@ describe("DocView links", () => {
 describe("DocView HTML comments", () => {
   // An editor note in `<!-- -->` is invisible on GitHub and the docs site; Help must not print it.
   it("does not render a comment block as body text", () => {
-    render(<DocView markdown={"# Page\n\nBefore.\n\n<!--\nEDITOR NOTE: not for readers.\n-->\n\nAfter."} />);
+    renderUi(
+      <DocView markdown={"# Page\n\nBefore.\n\n<!--\nEDITOR NOTE: not for readers.\n-->\n\nAfter."} />,
+    );
     expect(screen.getByText("Before.")).toBeInTheDocument();
     expect(screen.getByText("After.")).toBeInTheDocument();
     expect(screen.queryByText(/EDITOR NOTE/)).not.toBeInTheDocument();
@@ -42,7 +44,7 @@ describe("DocView HTML comments", () => {
   });
 
   it("does not render an inline comment as text", () => {
-    render(<DocView markdown="Keep <!-- hidden note --> going." />);
+    renderUi(<DocView markdown="Keep <!-- hidden note --> going." />);
     expect(document.body).not.toHaveTextContent("hidden note");
     expect(screen.getByText(/Keep/)).toHaveTextContent("Keep going.");
   });
@@ -50,14 +52,14 @@ describe("DocView HTML comments", () => {
 
 describe("DocView images", () => {
   it("shows a page's diagram as an <img> from the binary, not the repo path", () => {
-    render(<DocView markdown="![How it flows](../diagrams/generated/architecture.svg)" />);
+    renderUi(<DocView markdown="![How it flows](../diagrams/generated/architecture.svg)" />);
     const img = screen.getByRole("img", { name: "How it flows" });
     expect(img.tagName).toBe("IMG");
     expect(img).toHaveAttribute("src", "/v1/docs/diagrams/architecture.svg");
   });
 
   it("shows a page's screenshot as an <img> from the binary, not the repo path", () => {
-    render(<DocView markdown="![The guide](../images/screenshots/guide-dark.webp)" />);
+    renderUi(<DocView markdown="![The guide](../images/screenshots/guide-dark.webp)" />);
     expect(screen.getByRole("img", { name: "The guide" })).toHaveAttribute(
       "src",
       "/v1/docs/screenshots/guide-dark.webp",
@@ -65,13 +67,13 @@ describe("DocView images", () => {
   });
 
   it("never fetches any other image: Help works air-gapped", () => {
-    render(<DocView markdown="![A remote picture](https://example.com/x.png)" />);
+    renderUi(<DocView markdown="![A remote picture](https://example.com/x.png)" />);
     expect(screen.queryByRole("img")).toBeNull();
     expect(screen.getByText("A remote picture")).toBeInTheDocument();
   });
 
   it("never renders inline SVG from the Markdown", () => {
-    const { container } = render(<DocView markdown={"<svg><script>alert(1)</script></svg>\n\ntext"} />);
+    const { container } = renderUi(<DocView markdown={"<svg><script>alert(1)</script></svg>\n\ntext"} />);
     expect(container.querySelector("svg, script")).toBeNull();
   });
 });

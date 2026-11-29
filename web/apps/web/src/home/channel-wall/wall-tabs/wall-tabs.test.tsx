@@ -1,15 +1,15 @@
 import type { LineupGroupKind } from "@loomarr/core/channel-lineup";
+import { renderUi } from "@loomarr/test-support";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { WallTabs } from "./wall-tabs";
 
 const KINDS: LineupGroupKind[] = ["favourites", "all", "recent", "decade"];
 
 const mount = (group: LineupGroupKind = "all") => {
   const onChoose = vi.fn();
-  render(<WallTabs group={group} kinds={KINDS} onChoose={onChoose} />);
+  renderUi(<WallTabs group={group} kinds={KINDS} onChoose={onChoose} />);
   return onChoose;
 };
 const tab = (name: string) => screen.getByRole("tab", { name });

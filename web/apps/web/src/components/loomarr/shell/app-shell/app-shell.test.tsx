@@ -1,7 +1,7 @@
+import { renderUi } from "@loomarr/test-support";
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { RouterHarness } from "@/test/story-utils";
 import { AppShell } from "./app-shell";
 
@@ -19,10 +19,10 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const renderShell = (isAdmin: boolean) =>
-  render(<RouterHarness content={<AppShell isAdmin={isAdmin}>content</AppShell>} />);
+  renderUi(<RouterHarness content={<AppShell isAdmin={isAdmin}>content</AppShell>} />);
 
 const renderShellAt = (initialPath: string, props: Partial<Parameters<typeof AppShell>[0]> = {}) =>
-  render(
+  renderUi(
     <RouterHarness
       content={
         <AppShell isAdmin={props.isAdmin ?? true} watchChannelId={props.watchChannelId}>
@@ -48,7 +48,7 @@ describe("AppShell", () => {
   // The banner above the page is not part of the page's scroller: inside `main` it adds its own
   // height to main's overflow, a second scrollbar at phone width (#2726).
   it("renders a banner above main, outside its scroll container", async () => {
-    render(
+    renderUi(
       <RouterHarness
         content={
           <AppShell banner={<section aria-label="Demo tour" />} isAdmin>
@@ -75,7 +75,7 @@ describe("AppShell", () => {
   // rail's About and account links are design-system rows, so they draw it themselves, and the
   // browser's own outline is switched off.
   it("draws the amber focus border on every plain rail control", async () => {
-    render(
+    renderUi(
       <RouterHarness
         content={
           <AppShell isAdmin onLogout={vi.fn()} serverVersion="v1.0.0">
@@ -102,7 +102,7 @@ describe("AppShell", () => {
   });
 
   it("shows the server identity above the account footer and links admins to About", async () => {
-    render(
+    renderUi(
       <RouterHarness
         content={
           <AppShell isAdmin serverVersion="v0.9.3 (modified)">
@@ -122,7 +122,7 @@ describe("AppShell", () => {
   });
 
   it("explains the version in a tooltip on hover and on keyboard focus", async () => {
-    render(
+    renderUi(
       <RouterHarness
         content={
           <AppShell isAdmin serverVersion="v0.9.3">
@@ -143,7 +143,7 @@ describe("AppShell", () => {
   });
 
   it("shows members the version without linking them into admin Settings", async () => {
-    render(
+    renderUi(
       <RouterHarness
         content={
           <AppShell isAdmin={false} serverVersion="dev">
@@ -215,7 +215,7 @@ describe("AppShell", () => {
   });
 
   it("hangs a count off the entry it is given, and nothing at zero", async () => {
-    render(
+    renderUi(
       <RouterHarness
         content={
           <AppShell isAdmin={false} badges={{ "/requests": 3 }}>
@@ -228,7 +228,7 @@ describe("AppShell", () => {
   });
 
   it("shows no badge when the count is zero", async () => {
-    render(
+    renderUi(
       <RouterHarness
         content={
           <AppShell isAdmin={false} badges={{ "/requests": 0 }}>
@@ -266,7 +266,7 @@ describe("AppShell", () => {
         removeEventListener: vi.fn(),
       }));
       try {
-        render(<RouterHarness content={<AppShell isAdmin={false}>content</AppShell>} />);
+        renderUi(<RouterHarness content={<AppShell isAdmin={false}>content</AppShell>} />);
 
         expect(await screen.findByTestId("phone-bottom-bar-placeholder")).toHaveStyle({ height: "49px" });
 
@@ -287,7 +287,7 @@ describe("AppShell", () => {
       }));
       const onOpenCommand = vi.fn();
       try {
-        render(
+        renderUi(
           <RouterHarness
             content={
               <AppShell isAdmin onOpenCommand={onOpenCommand}>

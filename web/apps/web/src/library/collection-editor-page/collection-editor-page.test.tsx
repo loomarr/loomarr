@@ -1,11 +1,11 @@
 import { getGetCollectionMockHandler } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { CollectionEditorPage } from "./collection-editor-page";
 
 const mocks = vi.hoisted(() => ({ navigate: vi.fn() }));
@@ -32,7 +32,7 @@ const collection = (usedBy: { id: string; name: string; number: number }[] = [])
 
 const renderPage = (id?: string) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  return renderUi(
     <QueryClientProvider client={client}>
       <CollectionEditorPage id={id} />
     </QueryClientProvider>,

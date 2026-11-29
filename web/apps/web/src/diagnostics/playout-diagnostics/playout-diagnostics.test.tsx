@@ -1,4 +1,5 @@
 import { getGetDiagnosticProcessMockHandler, getListDiagnosticProcessesMockHandler } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -6,7 +7,6 @@ import { HttpResponse, http } from "msw";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import type { DiagnosticsSearch } from "../diagnostics-page";
 import { PlayoutDiagnostics } from "./playout-diagnostics";
 
@@ -87,7 +87,7 @@ describe("PlayoutDiagnostics", () => {
         />
       );
     };
-    const view = render(
+    const view = renderUi(
       <QueryClientProvider client={client}>
         <Harness />
       </QueryClientProvider>,
@@ -128,7 +128,7 @@ describe("PlayoutDiagnostics", () => {
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     clients.push(client);
-    render(
+    renderUi(
       <QueryClientProvider client={client}>
         <PlayoutDiagnostics filters={initial} onFiltersChange={vi.fn()} />
       </QueryClientProvider>,

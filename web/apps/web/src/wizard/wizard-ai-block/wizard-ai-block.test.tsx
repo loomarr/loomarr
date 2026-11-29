@@ -6,12 +6,12 @@ import {
   getSystemLlmDiscoverMockHandler,
   getSystemLlmStatusMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { WizardAiBlock } from "./wizard-ai-block";
 
 // The `ai` settings group as the registry ships it: the provider dropdown plus the hosted
@@ -65,7 +65,7 @@ const stubAi = (probe: Pick<SystemLLMStatus, "reachable" | "model">) =>
 
 const renderBlock = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  return renderUi(
     <QueryClientProvider client={qc}>
       <WizardAiBlock />
     </QueryClientProvider>,

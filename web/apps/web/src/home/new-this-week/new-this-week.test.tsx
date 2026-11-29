@@ -1,8 +1,8 @@
 import type { TitleDTO } from "@loomarr/api/models/titleDTO";
+import { renderUi } from "@loomarr/test-support";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import { addedLine, NewThisWeek, newSince } from "./new-this-week";
 import type { NewThisWeekProps } from "./new-this-week.type";
 
@@ -48,7 +48,7 @@ const renderNewThisWeek = async (props: Partial<NewThisWeekProps>) => {
     routeTree: rootRoute,
     history: createMemoryHistory({ initialEntries: ["/"] }),
   });
-  render(<RouterProvider router={router} />);
+  renderUi(<RouterProvider router={router} />);
   await screen.findByRole("heading", { name: "New this week" });
 };
 

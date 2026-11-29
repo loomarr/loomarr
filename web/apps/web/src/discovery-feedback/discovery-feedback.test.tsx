@@ -1,6 +1,6 @@
+import { renderUi } from "@loomarr/test-support";
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { DiscoveryFeedbackControls } from "./discovery-feedback";
 
 const event = {
@@ -15,7 +15,7 @@ const event = {
 describe("DiscoveryFeedbackControls", () => {
   it("shows an effective household choice and can undo it", () => {
     const onClear = vi.fn();
-    render(
+    renderUi(
       <DiscoveryFeedbackControls
         name="The Velvet Cartographer"
         scope={{ scope: "household" }}
@@ -35,7 +35,7 @@ describe("DiscoveryFeedbackControls", () => {
   });
 
   it("leaves the effect note to a list that states it once, keeping the row's own choice", () => {
-    const { rerender } = render(
+    const { rerender } = renderUi(
       <DiscoveryFeedbackControls
         name="The Velvet Cartographer"
         scope={{ scope: "household" }}
@@ -62,7 +62,7 @@ describe("DiscoveryFeedbackControls", () => {
 
   it("explains inherited household state and only offers a Channel override", () => {
     const onSet = vi.fn();
-    render(
+    renderUi(
       <DiscoveryFeedbackControls
         name="The Velvet Cartographer"
         scope={{ scope: "channel", scopeId: "channel-1" }}
@@ -79,7 +79,7 @@ describe("DiscoveryFeedbackControls", () => {
   });
 
   it("labels a Channel-owned choice and clears that override", () => {
-    render(
+    renderUi(
       <DiscoveryFeedbackControls
         name="The Velvet Cartographer"
         scope={{ scope: "channel", scopeId: "channel-1" }}

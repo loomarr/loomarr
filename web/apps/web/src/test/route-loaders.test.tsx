@@ -10,6 +10,7 @@ import {
   getMeMockHandler,
   getSettingsListMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, screen, waitFor, within } from "@testing-library/react";
@@ -22,7 +23,6 @@ import { fillerSource, readiness } from "@/test/fixtures/filler";
 import { me, user } from "@/test/fixtures/users";
 import { appHandlers } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 
 // A page whose loader ensures the data it is made of (#3399 step 9.2): it opens on that data, and a
 // first read that fails is the route's error view, with a retry. A refresh that fails once the page
@@ -44,7 +44,7 @@ const renderAt = (path: string) => {
     history: createMemoryHistory({ initialEntries: [path] }),
     defaultErrorComponent: RouteError,
   });
-  render(
+  renderUi(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,

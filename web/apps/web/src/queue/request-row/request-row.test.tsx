@@ -1,12 +1,12 @@
 import { CardAction } from "@loomarr/design-system/rows";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import { REQUEST_ROW_TONE, RequestRow } from "./request-row";
 
 describe("RequestRow", () => {
   it("is one row card: the title, the status first on the metadata line, and one action", () => {
-    render(
+    renderUi(
       <RequestRow
         action={<CardAction>Open</CardAction>}
         meta={["Requested 2 days ago"]}

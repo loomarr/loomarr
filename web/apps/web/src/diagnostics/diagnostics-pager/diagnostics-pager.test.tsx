@@ -1,14 +1,14 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { DiagnosticsPager } from "./diagnostics-pager";
 
 describe("DiagnosticsPager", () => {
   it("labels time direction and only invokes available navigation", async () => {
     const onNewer = vi.fn();
     const onOlder = vi.fn();
-    render(
+    renderUi(
       <DiagnosticsPager
         label="Log pages"
         page={2}
