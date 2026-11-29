@@ -43,7 +43,7 @@
     "apps/web/src/components/loomarr/artwork-fallback/artwork-fallback.tsx": {
       "inlineStyle": 2
     },
-    "apps/web/src/components/loomarr/channels/channel-cycle-preview/channel-cycle-preview.tsx": {
+    "apps/web/src/components/loomarr/channels/channel-cycle-preview/slot-row/slot-row.tsx": {
       "inlineStyle": 6
     },
     "apps/web/src/components/loomarr/channels/channel-icon-field/channel-icon-field.tsx": {
