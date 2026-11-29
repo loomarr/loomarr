@@ -18,7 +18,8 @@ const WebPushForm = ({
   onSave,
 }: WebPushFormProps) => {
   const idPrefix = useId();
-  const [message, setMessage] = useState("");
+  // An error interrupts a screen reader (`alert`); anything else waits its turn (`status`).
+  const [notice, setNotice] = useState<{ tone: "error" | "info"; text: string }>();
   const [enabling, setEnabling] = useState(false);
   const supported =
     typeof window !== "undefined" &&
@@ -28,11 +29,14 @@ const WebPushForm = ({
 
   const enableBrowser = async (label: string, events: string[]) => {
     if (!supported || !publicKey) {
-      setMessage("Browser notifications are not available in this browser or connection.");
+      setNotice({
+        tone: "info",
+        text: "Browser notifications are not available in this browser or connection.",
+      });
       return;
     }
     setEnabling(true);
-    setMessage("");
+    setNotice(undefined);
     let subscription: PushSubscription | undefined;
     try {
       const registration = await navigator.serviceWorker.register("/push-worker.js");
@@ -41,7 +45,10 @@ const WebPushForm = ({
           ? await Notification.requestPermission()
           : Notification.permission;
       if (permission !== "granted") {
-        setMessage("Notification permission was not granted. Nothing else in Loomarr is affected.");
+        setNotice({
+          tone: "info",
+          text: "Notification permission was not granted. Nothing else in Loomarr is affected.",
+        });
         return;
       }
       subscription =
@@ -62,7 +69,7 @@ const WebPushForm = ({
       });
     } catch {
       if (!provider && subscription) await subscription.unsubscribe().catch(() => false);
-      setMessage("Loomarr could not enable notifications for this browser.");
+      setNotice({ tone: "error", text: "Loomarr could not enable notifications for this browser." });
     } finally {
       setEnabling(false);
     }
@@ -167,10 +174,10 @@ const WebPushForm = ({
             Cancel
           </Action>
         </Stack>
-        {message ? (
-          <div role={message.includes("could not") ? "alert" : "status"} aria-live="polite">
+        {notice ? (
+          <div role={notice.tone === "error" ? "alert" : "status"} aria-live="polite">
             <Text as="p" textRole="compact">
-              {message}
+              {notice.text}
             </Text>
           </div>
         ) : null}

@@ -23,6 +23,7 @@ const draw = (props: Partial<Parameters<typeof WebPushForm>[0]> = {}) => {
 
 afterEach(() => {
   Reflect.deleteProperty(navigator, "serviceWorker");
+  vi.unstubAllGlobals();
 });
 
 describe("WebPushForm", () => {
@@ -39,7 +40,25 @@ describe("WebPushForm", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Enable this browser" }));
 
-    expect(await screen.findByText(/not available in this browser or connection/)).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /not available in this browser or connection/,
+    );
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("raises an alert when enabling this browser fails", async () => {
+    vi.stubGlobal("Notification", { permission: "granted" });
+    vi.stubGlobal("PushManager", vi.fn());
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { register: vi.fn().mockRejectedValue(new Error("blocked")) },
+    });
+    const { onSave } = draw({ publicKey: "B".repeat(87) });
+    await userEvent.click(screen.getByRole("checkbox", { name: "Proposal Approved" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Enable this browser" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not enable notifications/);
     expect(onSave).not.toHaveBeenCalled();
   });
 
