@@ -236,8 +236,14 @@ type ScheduledJobStore interface {
 	ListScheduledJobs(ctx context.Context) ([]jobstore.ScheduledJob, error)
 }
 
-// UserStore is the users & sessions surface (§11).
+// UserStore is the users & sessions surface (§11): the user directory together with its session,
+// contact address and device pairing roles. A consumer that reaches only one of those takes that
+// role instead.
 type UserStore interface {
+	SessionStore
+	ContactAddressStore
+	DevicePairingStore
+
 	GetUser(ctx context.Context, id string) (identitystore.User, error)
 	// GetUserByName resolves a username to its allowlist row (§11 local login).
 	GetUserByName(ctx context.Context, name string) (identitystore.User, error)
@@ -247,6 +253,14 @@ type UserStore interface {
 	UpsertUser(ctx context.Context, u identitystore.User) error
 	ListUsers(ctx context.Context) ([]identitystore.User, error)
 	CountAdmins(ctx context.Context) (int, error)
+	// DisableUser sets the disabled flag and deletes the user's sessions, paired devices and
+	// approved pairings in one transaction (§11, ADR 0043). ErrNotFound when the user is absent.
+	DisableUser(ctx context.Context, userID string, at time.Time) error
+}
+
+// SessionStore is the browser session surface (§11). Sessions answer who may act, and how that
+// permission is revoked.
+type SessionStore interface {
 	CreateSession(ctx context.Context, sess identitystore.Session) error
 	GetSession(ctx context.Context, tokenHash string, now time.Time) (identitystore.Session, error)
 	ListSessionsForUser(ctx context.Context, userID string, now time.Time) ([]identitystore.Session, error)
@@ -255,11 +269,12 @@ type UserStore interface {
 	UserLastSeen(ctx context.Context) (map[string]time.Time, error)
 	RevokeSession(ctx context.Context, tokenHash string) error
 	RevokeSessionsForUser(ctx context.Context, userID string) error
-	// DisableUser sets the disabled flag and deletes the user's sessions, paired devices and
-	// approved pairings in one transaction (§11, ADR 0043). ErrNotFound when the user is absent.
-	DisableUser(ctx context.Context, userID string, at time.Time) error
 	PurgeExpiredSessions(ctx context.Context, now time.Time) (int, error)
-	// Contact addresses are optional and independent from usernames/credential paths (§11).
+}
+
+// ContactAddressStore is the contact address surface. Contact addresses are optional and
+// independent from usernames/credential paths (§11).
+type ContactAddressStore interface {
 	GetContactAddresses(ctx context.Context, userID string) (contact.Set, error)
 	ListContactAddresses(ctx context.Context) ([]contact.Address, error)
 	GetVerifiedContactAddressByNormalized(ctx context.Context, normalized string) (contact.Address, error)
@@ -267,10 +282,12 @@ type UserStore interface {
 	VerifyPendingContactAddress(ctx context.Context, userID, normalized string, at time.Time) (contact.Address, error)
 	DeletePendingContactAddress(ctx context.Context, userID string) error
 	DeleteContactAddresses(ctx context.Context, userID string) error
+}
 
-	// Device pairing (§11, Shield P1) — the credential class a keyboard-less client uses. Kept in
-	// this interface rather than a separate one because it is the same concern as sessions: who is
-	// allowed to act, and how that permission is revoked.
+// DevicePairingStore is the device pairing and device token surface (§11, Shield P1): the
+// credential class a keyboard-less client uses. Like sessions, it answers who may act, and how
+// that permission is revoked.
+type DevicePairingStore interface {
 	CreateDevicePairing(ctx context.Context, p identitystore.DevicePairing) error
 	GetDevicePairing(ctx context.Context, codeHash string, now time.Time) (identitystore.DevicePairing, error)
 	GetDevicePairingByUserCode(ctx context.Context, userCode string, now time.Time) (identitystore.DevicePairing, error)
