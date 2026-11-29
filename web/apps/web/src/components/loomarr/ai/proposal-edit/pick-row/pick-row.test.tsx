@@ -5,8 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { PickRow } from "./pick-row";
 
 const pick = {
-  item: { name: "Kettle Kids", mediaType: "series" as const, tvdbId: 1, inLibrary: false },
-  key: "series:tvdb:1",
+  item: { name: "Kettle Kids", mediaType: "series" as const, tvdbId: 90000001, inLibrary: false },
+  key: "series:tvdb:90000001",
   kind: "missing" as const,
 };
 

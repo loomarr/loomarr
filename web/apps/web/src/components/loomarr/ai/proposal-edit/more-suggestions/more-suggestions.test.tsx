@@ -5,8 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { MoreSuggestions } from "./more-suggestions";
 
 const pick = {
-  item: { name: "Lemon Tree Heist", mediaType: "movie" as const, tmdbId: 1, inLibrary: false },
-  key: "movie:tmdb:1",
+  item: { name: "Lemon Tree Heist", mediaType: "movie" as const, tmdbId: 90000001, inLibrary: false },
+  key: "movie:tmdb:90000001",
   kind: "missing" as const,
 };
 

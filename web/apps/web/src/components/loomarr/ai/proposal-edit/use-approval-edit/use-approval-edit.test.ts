@@ -6,9 +6,9 @@ describe("useApprovalEdit", () => {
   it("keeps its own delta when uncontrolled and reports an emptied one as undefined", () => {
     const onChange = vi.fn();
     const { result } = renderHook(() => useApprovalEdit({ controlled: false, value: undefined, onChange }));
-    act(() => result.current.emit(["movie:tmdb:1"], [], ""));
-    expect(result.current.dropped).toEqual(["movie:tmdb:1"]);
-    expect(onChange).toHaveBeenLastCalledWith({ drop: ["movie:tmdb:1"] });
+    act(() => result.current.emit(["movie:tmdb:90000001"], [], ""));
+    expect(result.current.dropped).toEqual(["movie:tmdb:90000001"]);
+    expect(onChange).toHaveBeenLastCalledWith({ drop: ["movie:tmdb:90000001"] });
     act(() => result.current.emit([], [], ""));
     expect(result.current.dropped).toEqual([]);
     expect(onChange).toHaveBeenLastCalledWith(undefined);

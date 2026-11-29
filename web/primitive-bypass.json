@@ -25,7 +25,7 @@
     "apps/web/src/components/loomarr/ai/hosted-model-picker/hosted-model-picker.tsx": {
       "inlineStyle": 1
     },
-    "apps/web/src/components/loomarr/ai/proposal-edit/proposal-edit.tsx": {
+    "apps/web/src/components/loomarr/ai/proposal-edit/more-suggestions/more-suggestions.tsx": {
       "inlineStyle": 1
     },
     "apps/web/src/components/loomarr/ai/proposal-review/approval-footer/approval-footer.tsx": {

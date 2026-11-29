@@ -10,11 +10,11 @@ describe("useMovieCollections", () => {
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
-    const supplied = [{ tmdbId: 7, name: "Supplied Collection", members: [] }];
+    const supplied = [{ tmdbId: 90000007, name: "Supplied Collection", members: [] }];
     const { result } = renderHook(
       () =>
         useMovieCollections({
-          visible: [{ name: "Film", mediaType: "movie", tmdbId: 1, inLibrary: true }],
+          visible: [{ name: "Lemon Tree Heist", mediaType: "movie", tmdbId: 90000001, inLibrary: true }],
           editable: true,
           injected: true,
           collections: supplied,
