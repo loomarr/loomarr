@@ -31,9 +31,6 @@ const defectMeasureBudget = 40 * time.Second
 // a charge and takes seconds; the rest wait for the next pass.
 const defectJudgeCalls = 6
 
-// DefectRecord is one clip's latest defect measurement and the verdict it earned (#2034).
-type DefectRecord = defects.Record
-
 // ErrDefectRecordsCorrupt marks a ListClipDefects result that omitted unreadable rows; the rest of
 // the map is usable. Any other error is a failed read.
 var ErrDefectRecordsCorrupt = errors.New("some defect records are corrupt")
@@ -52,8 +49,8 @@ type DefectStore interface {
 	// ListClipPaths is every clip's path, removed ones included: a removed clip can be restored,
 	// and the assets its sidecar names must survive until then.
 	ListClipPaths(ctx context.Context) ([]string, error)
-	ListClipDefects(ctx context.Context) (map[string]DefectRecord, error)
-	UpsertClipDefects(ctx context.Context, r DefectRecord) error
+	ListClipDefects(ctx context.Context) (map[string]defects.Record, error)
+	UpsertClipDefects(ctx context.Context, r defects.Record) error
 	// RetireDefectiveCopy takes a failing copy off the catalog for good, keeping its row as the
 	// ad's "wanted: better copy" entry (#2036).
 	RetireDefectiveCopy(ctx context.Context, hash string, at time.Time) error
@@ -146,7 +143,7 @@ func (d *DefectFloor) Run(ctx context.Context) (DefectFloorResult, error) {
 	slices.SortFunc(clips, func(a, b DefectClip) int {
 		return cmp.Or(cmp.Compare(heldFirst(a), heldFirst(b)), a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.Hash, b.Hash))
 	})
-	final := make(map[string]DefectRecord, len(clips))
+	final := make(map[string]defects.Record, len(clips))
 	deadline := d.now().Add(defectMeasureBudget)
 	judge := d.judgeNow(ctx)
 	var asks []defectAsk
@@ -186,7 +183,7 @@ func (d *DefectFloor) Run(ctx context.Context) (DefectFloorResult, error) {
 			} else {
 				res.Measured++
 			}
-			rec = DefectRecord{ClipHash: c.Hash, Readings: readings, Era: c.Era,
+			rec = defects.Record{ClipHash: c.Hash, Readings: readings, Era: c.Era,
 				Assessment: defects.Assess(readings, c.Era), MeasuredAt: d.now()}
 			changed = true
 		}
@@ -237,7 +234,7 @@ func (d *DefectFloor) Run(ctx context.Context) (DefectFloorResult, error) {
 // creative identity) reads the playback file. A rewind to a rung that needs it starts at the
 // transcode instead, which rebuilds it from the source master. The sidecar stops naming it before
 // the file goes, so a failed unlink leaves only bytes.
-func (d *DefectFloor) releaseEvidence(ctx context.Context, clips []DefectClip, final map[string]DefectRecord, res *DefectFloorResult) {
+func (d *DefectFloor) releaseEvidence(ctx context.Context, clips []DefectClip, final map[string]defects.Record, res *DefectFloorResult) {
 	var admitted []DefectClip
 	for _, c := range clips {
 		rec, ok := final[c.Hash]
@@ -314,7 +311,7 @@ func (d *DefectFloor) dropEvidence(ctx context.Context, c DefectClip, full strin
 // refused at the defects rung instead, which settles its conveyor row. A clip that cannot be
 // fingerprinted is left for the next pass: without its fingerprint no cleaner copy of the ad could
 // ever be recognised, so deleting it would lose the ad rather than ask for a better one.
-func (d *DefectFloor) retireFailures(ctx context.Context, clips []DefectClip, final map[string]DefectRecord, res *DefectFloorResult) error {
+func (d *DefectFloor) retireFailures(ctx context.Context, clips []DefectClip, final map[string]defects.Record, res *DefectFloorResult) error {
 	var failing []DefectClip
 	for _, c := range clips {
 		if rec, ok := final[c.Hash]; ok && !c.Held && definitiveFail(rec) {
@@ -416,11 +413,11 @@ func (d *DefectFloor) judgeNow(ctx context.Context) judgeState {
 // defectAsk is a borderline clip waiting for the judge this pass.
 type defectAsk struct {
 	clip DefectClip
-	rec  DefectRecord
+	rec  defects.Record
 }
 
 // save decides the record's verdict and writes it when anything changed.
-func (d *DefectFloor) save(ctx context.Context, rec *DefectRecord, changed bool) error {
+func (d *DefectFloor) save(ctx context.Context, rec *defects.Record, changed bool) error {
 	verdict, reason := defects.Decide(rec.Assessment, rec.Judgement)
 	if verdict != rec.Verdict || reason != rec.VerdictReason {
 		rec.Verdict, rec.VerdictReason, changed = verdict, reason, true
@@ -477,7 +474,7 @@ func (d *DefectFloor) ask(ctx context.Context, ask *defectAsk, judge *judgeState
 }
 
 // ruleOn asks the judge about one clip, probing the file for its length when the catalog has none.
-func (d *DefectFloor) ruleOn(ctx context.Context, rec *DefectRecord, c clips.Clip) (defects.Judgement, error) {
+func (d *DefectFloor) ruleOn(ctx context.Context, rec *defects.Record, c clips.Clip) (defects.Judgement, error) {
 	file, err := cliplibrary.ClipPath(d.clipDir, c.Path, filepath.Ext(c.Path))
 	if err != nil {
 		return defects.Judgement{}, fmt.Errorf("%w: %w", ErrDefectJudgeClip, err)

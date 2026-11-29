@@ -34,7 +34,7 @@ func TestFillerDefectReports_LabelThroughTheStore(t *testing.T) {
 	r := defects.Readings{Version: defects.MeasurementVersion, Width: 640, Height: 480, Frames: 40, BlurMean: 9.5}
 	a := defects.Assess(r, 1988)
 	verdict, reason := defects.Decide(a, nil)
-	if err := st.UpsertClipDefects(ctx, clipstore.ClipDefectRecord{ClipHash: "measured", Readings: r, Era: 1988,
+	if err := st.UpsertClipDefects(ctx, defects.Record{ClipHash: "measured", Readings: r, Era: 1988,
 		Assessment: a, Verdict: verdict, VerdictReason: reason, MeasuredAt: at}); err != nil {
 		t.Fatal(err)
 	}

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/platform/openroutercatalog"
+	"github.com/loomarr/loomarr/internal/platform/openroutermedia"
 	"github.com/loomarr/loomarr/internal/proposals/suggest"
 )
 
@@ -38,7 +38,7 @@ func openRouterReservationsFromEnv(getenv func(string) string, generator, judge 
 	if err != nil {
 		return nil, nil, fmt.Errorf("read OpenRouter reservation snapshot: %w", err)
 	}
-	var snapshot openroutercatalog.OpenRouterSnapshot
+	var snapshot openroutermedia.CapabilitySnapshot
 	decoder := json.NewDecoder(bytes.NewReader(blob))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&snapshot); err != nil {

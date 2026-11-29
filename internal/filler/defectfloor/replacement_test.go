@@ -41,7 +41,7 @@ func TestCheckReplacement_JudgesTheStagedBytesAndSavesNothing(t *testing.T) {
 		{name: "unmeasurable", measured: errors.New("decoder gave up"), wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			st := &defectMemStore{records: map[string]DefectRecord{}}
+			st := &defectMemStore{records: map[string]defects.Record{}}
 			var measuredFile string
 			measure := func(_ context.Context, file string, _, _ int, _ bool) (defects.Readings, error) {
 				measuredFile = file

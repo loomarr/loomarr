@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/loomarr/loomarr/internal/platform/openroutermedia"
 )
 
 func TestValidateOpenRouterVideoRouteAndExactPriceBound(t *testing.T) {
@@ -31,8 +33,8 @@ func TestValidateOpenRouterVideoRouteAndExactPriceBound(t *testing.T) {
 		t.Fatalf("stale error=%v", err)
 	}
 	private := snapshot
-	private.Models = append([]OpenRouterModelSnapshot(nil), snapshot.Models...)
-	private.Models[0].Endpoints = append([]OpenRouterEndpointSnapshot(nil), snapshot.Models[0].Endpoints...)
+	private.Models = append([]openroutermedia.CapabilityModelSnapshot(nil), snapshot.Models...)
+	private.Models[0].Endpoints = append([]openroutermedia.CapabilityEndpointSnapshot(nil), snapshot.Models[0].Endpoints...)
 	private.Models[0].Endpoints[0].ZDR = false
 	if _, _, err := ValidateOpenRouterVideoRoute(private, "vendor/model-1", "Pinned Provider", "pinned-provider/variant", private.RetrievedAt, 1024); err == nil || !strings.Contains(err.Error(), "non-ZDR") {
 		t.Fatalf("privacy error=%v", err)
@@ -44,7 +46,7 @@ func TestEstimateOpenRouterTokenChargeNanoUSDHonorsPricingTiers(t *testing.T) {
 	endpoint := validOpenRouterSnapshot().Models[0].Endpoints[0]
 	endpoint.ContextLength = 500_000
 	endpoint.MaxPromptTokens = 400_000
-	endpoint.PricingOverrides = []OpenRouterPricingOverride{{
+	endpoint.PricingOverrides = []openroutermedia.PricingOverride{{
 		MinimumPromptTokens: 200_000,
 		Pricing:             map[string]string{"prompt": "0.000002", "completion": "0.000009"},
 	}}
@@ -65,7 +67,7 @@ func TestEstimateOpenRouterTokenChargeNanoUSDKeepsWorstEarlierTier(t *testing.T)
 	endpoint.ContextLength = 500_000
 	endpoint.MaxPromptTokens = 400_000
 	endpoint.Pricing = map[string]string{"prompt": "0.000010", "completion": "0"}
-	endpoint.PricingOverrides = []OpenRouterPricingOverride{{
+	endpoint.PricingOverrides = []openroutermedia.PricingOverride{{
 		MinimumPromptTokens: 200_000,
 		Pricing:             map[string]string{"prompt": "0.000001"},
 	}}
@@ -79,7 +81,7 @@ func TestEstimateOpenRouterTokenChargeNanoUSDKeepsWorstEarlierTier(t *testing.T)
 func TestValidateOpenRouterSnapshotRejectsNonCanonicalPricingTiers(t *testing.T) {
 	t.Parallel()
 	snapshot := validOpenRouterSnapshot()
-	snapshot.Models[0].Endpoints[0].PricingOverrides = []OpenRouterPricingOverride{
+	snapshot.Models[0].Endpoints[0].PricingOverrides = []openroutermedia.PricingOverride{
 		{MinimumPromptTokens: 200_000, Pricing: map[string]string{"prompt": "0.000002"}},
 		{MinimumPromptTokens: 200_000, Pricing: map[string]string{"prompt": "0.000003"}},
 	}

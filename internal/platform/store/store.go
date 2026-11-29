@@ -312,7 +312,7 @@ type ClipStore interface {
 	ReplaceClipIdentity(ctx context.Context, oldHash string, c clipstore.Clip) error
 	// ReplaceAiringClip re-keys a clip that stayed on air through its re-encode, and records the
 	// defect verdict its new bytes earned before the switch, in one transaction (#2121).
-	ReplaceAiringClip(ctx context.Context, oldHash string, c clipstore.Clip, defects clipstore.ClipDefectRecord) error
+	ReplaceAiringClip(ctx context.Context, oldHash string, c clipstore.Clip, defects defects.Record) error
 	// AdoptConditionedClip is the exact owner-bound variant used after a conditioned target is
 	// visible. It atomically adopts a held Sync reconstruction, performs an ordinary source-only
 	// re-key, or recognizes the exact target-only post-rekey state (§10 V65). The filler store's
@@ -476,9 +476,9 @@ type ClipVariantStore interface {
 type ClipDefectStore interface {
 	// UpsertClipDefects/ListClipDefects own the per-clip record. Corrupt rows are omitted with an
 	// error so they are measured again.
-	UpsertClipDefects(ctx context.Context, r clipstore.ClipDefectRecord) error
-	ListClipDefects(ctx context.Context) (map[string]clipstore.ClipDefectRecord, error)
-	GetClipDefects(ctx context.Context, clipHash string) (clipstore.ClipDefectRecord, bool, error)
+	UpsertClipDefects(ctx context.Context, r defects.Record) error
+	ListClipDefects(ctx context.Context) (map[string]defects.Record, error)
+	GetClipDefects(ctx context.Context, clipHash string) (defects.Record, bool, error)
 	// SetClipDefectLabel/ListClipDefectLabels own the maintainer's labels on those records, which
 	// the household report scores the floor against (#2034 step 4c). Upserting a record keeps its
 	// label; dropping the record drops it.

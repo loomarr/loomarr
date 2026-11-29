@@ -23,7 +23,7 @@ import (
 
 type defectMemStore struct {
 	clips   []DefectClip
-	records map[string]DefectRecord
+	records map[string]defects.Record
 	fps     map[string]creative.Fingerprint
 	retired []string
 	// gone is copies merged away after the listing; heldNow is clips held after it.
@@ -84,14 +84,14 @@ func someFingerprint(context.Context, string, int64) (creative.Fingerprint, erro
 }
 
 func (m *defectMemStore) ListDefectClips(context.Context) ([]DefectClip, error) { return m.clips, nil }
-func (m *defectMemStore) ListClipDefects(context.Context) (map[string]DefectRecord, error) {
-	out := make(map[string]DefectRecord, len(m.records))
+func (m *defectMemStore) ListClipDefects(context.Context) (map[string]defects.Record, error) {
+	out := make(map[string]defects.Record, len(m.records))
 	for k, v := range m.records {
 		out[k] = v
 	}
 	return out, nil
 }
-func (m *defectMemStore) UpsertClipDefects(_ context.Context, r DefectRecord) error {
+func (m *defectMemStore) UpsertClipDefects(_ context.Context, r defects.Record) error {
 	m.records[r.ClipHash] = r
 	return nil
 }
@@ -131,7 +131,7 @@ func TestDefectFloor_KeepsEveryRecordCurrentAndDecodesOnlyWhatIsNew(t *testing.T
 
 	st := &defectMemStore{
 		clips: []DefectClip{fresh, held, early, current, recorrected, broken, composite, unplayable},
-		records: map[string]DefectRecord{
+		records: map[string]defects.Record{
 			current.Hash:     {ClipHash: current.Hash, Readings: soft, Era: 1988, Assessment: defects.Assess(soft, 1988)},
 			recorrected.Hash: {ClipHash: recorrected.Hash, Readings: soft, Era: 1988, Assessment: defects.Assess(soft, 1988)},
 		},
@@ -261,7 +261,7 @@ func TestDefectFloor_RetiresOnlyWithAFingerprintAndKeepsSharedAssets(t *testing.
 	merged.CreatedAt = t0.Add(-time.Hour) // first in line, so the rest of the pass must still run
 
 	st := &defectMemStore{clips: []DefectClip{failing, sibling, clean, unfingerprintable, twinA, twinB, beside, removed, merged},
-		records: map[string]DefectRecord{}, gone: map[string]bool{merged.Hash: true}}
+		records: map[string]defects.Record{}, gone: map[string]bool{merged.Hash: true}}
 	measure := func(_ context.Context, file string, _, _ int, _ bool) (defects.Readings, error) {
 		if strings.Contains(file, clean.Hash) {
 			return defects.Readings{Version: defects.MeasurementVersion, Width: 640, Height: 480, Frames: 40}, nil
@@ -337,7 +337,7 @@ func TestDefectFloor_ReleasesAnAdmittedClipsEvidenceCopy(t *testing.T) {
 	waiting.Stage = pipelinestate.StageDefects
 	// Listed as admitted, then held by an operator's rewind while the pass was judging.
 	rewound := clip("an ad rewound mid-pass", false)
-	st := &defectMemStore{clips: []DefectClip{admitted, waiting, rewound}, records: map[string]DefectRecord{},
+	st := &defectMemStore{clips: []DefectClip{admitted, waiting, rewound}, records: map[string]defects.Record{},
 		heldNow: map[string]bool{rewound.Hash: true}}
 	measure := func(context.Context, string, int, int, bool) (defects.Readings, error) {
 		return defects.Readings{Version: defects.MeasurementVersion, Width: 640, Height: 480, Frames: 40}, nil
@@ -392,7 +392,7 @@ func TestDefectFloor_ReleasesAnAdmittedClipsEvidenceCopy(t *testing.T) {
 	if err := os.WriteFile(evidenceFile, []byte("evidence"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	pair := &defectMemStore{clips: []DefectClip{clip("one cut", false), clip("its twin", false)}, records: map[string]DefectRecord{}}
+	pair := &defectMemStore{clips: []DefectClip{clip("one cut", false), clip("its twin", false)}, records: map[string]defects.Record{}}
 	res, err = NewDefectFloor(pair, probe, measure, someFingerprint, nil, dir, func() time.Time { return t0 }, nil).Run(ctx)
 	if err != nil || res.Released != 2 {
 		t.Fatalf("pair pass = %+v (err %v), want both released", res, err)
@@ -452,7 +452,7 @@ func TestDefectFloor_AnUnreadableSidecarHoldsSharedAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	st := &defectMemStore{clips: []DefectClip{failing, admitted, neighbour}, records: map[string]DefectRecord{}}
+	st := &defectMemStore{clips: []DefectClip{failing, admitted, neighbour}, records: map[string]defects.Record{}}
 	measure := func(_ context.Context, file string, _, _ int, _ bool) (defects.Readings, error) {
 		if strings.Contains(file, failing.Hash) {
 			return defects.Readings{Version: defects.MeasurementVersion, Width: 640, Height: 480, Frames: 40, BlockMean: 90}, nil
@@ -508,13 +508,13 @@ func TestDefectFloor_AnUnreadableSidecarHoldsSharedAssets(t *testing.T) {
 
 type failingDefectStore struct{ defectMemStore }
 
-func (failingDefectStore) ListClipDefects(context.Context) (map[string]DefectRecord, error) {
+func (failingDefectStore) ListClipDefects(context.Context) (map[string]defects.Record, error) {
 	return nil, errors.New("database is locked")
 }
 
 // A failed read is not a partial one: carrying on would make every clip look unmeasured.
 func TestDefectFloor_AFailedRecordReadStopsThePass(t *testing.T) {
-	st := &failingDefectStore{defectMemStore{clips: []DefectClip{{}}, records: map[string]DefectRecord{}}}
+	st := &failingDefectStore{defectMemStore{clips: []DefectClip{{}}, records: map[string]defects.Record{}}}
 	measure := func(context.Context, string, int, int, bool) (defects.Readings, error) {
 		t.Fatal("a clip was decoded after the record read failed")
 		return defects.Readings{}, nil
@@ -535,7 +535,7 @@ func TestDefectFloor_StopsDecodingWhenTheBudgetRunsOut(t *testing.T) {
 		c.Hash, c.Path, c.Role, c.Placement = hash, cliplibrary.ClipRelPath(hash, ".mp4"), clips.Commercial, clips.PlacementBreakBody
 		pool = append(pool, c)
 	}
-	st := &defectMemStore{clips: pool, records: map[string]DefectRecord{}}
+	st := &defectMemStore{clips: pool, records: map[string]defects.Record{}}
 	measure := func(context.Context, string, int, int, bool) (defects.Readings, error) {
 		clock = clock.Add(defectMeasureBudget) // each decode spends the whole budget
 		return defects.Readings{Version: defects.MeasurementVersion}, nil

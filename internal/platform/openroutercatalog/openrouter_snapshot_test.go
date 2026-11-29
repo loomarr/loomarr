@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/platform/openroutermedia"
 	"github.com/loomarr/loomarr/internal/testkit/httpfixture"
 )
 
@@ -127,7 +128,7 @@ func TestValidateOpenRouterSnapshotPreservesInactiveSiblingRoutes(t *testing.T) 
 	inactive.ProviderName = "Inactive Provider"
 	inactive.ProviderSlug = "inactive-provider/variant"
 	inactive.Status = -2
-	snapshot.Models[0].Endpoints = append([]OpenRouterEndpointSnapshot{inactive}, snapshot.Models[0].Endpoints...)
+	snapshot.Models[0].Endpoints = append([]openroutermedia.CapabilityEndpointSnapshot{inactive}, snapshot.Models[0].Endpoints...)
 	if err := ValidateOpenRouterSnapshot(snapshot); err != nil {
 		t.Fatal(err)
 	}
@@ -151,12 +152,12 @@ func snapshotResponse(status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}
 }
 
-func validOpenRouterSnapshot() OpenRouterSnapshot {
-	return OpenRouterSnapshot{
+func validOpenRouterSnapshot() openroutermedia.CapabilitySnapshot {
+	return openroutermedia.CapabilitySnapshot{
 		SchemaVersion: OpenRouterSnapshotSchemaVersion, SourceBaseURL: OpenRouterBaseURL, RetrievedAt: time.Date(2026, 8, 26, 12, 0, 0, 0, time.UTC), Requests: 3, ResponseBytes: 100,
-		Models: []OpenRouterModelSnapshot{{
+		Models: []openroutermedia.CapabilityModelSnapshot{{
 			ID: "vendor/model-1", CanonicalSlug: "vendor/model-1-20260826", Name: "Model One", Created: 1, InputModalities: []string{"image", "text"}, OutputModalities: []string{"text"},
-			Endpoints: []OpenRouterEndpointSnapshot{{
+			Endpoints: []openroutermedia.CapabilityEndpointSnapshot{{
 				Name: "Pinned Provider | model", ModelID: "vendor/model-1", ProviderName: "Pinned Provider", ProviderSlug: "pinned-provider/variant",
 				Quantization: "fp16", ContextLength: 8192, MaxCompletionTokens: 1024,
 				SupportedParameters: []string{"response_format", "structured_outputs"}, Pricing: map[string]string{"completion": "0.000002", "prompt": "0.000001"}, ZDR: true,

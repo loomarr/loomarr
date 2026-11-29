@@ -13,6 +13,7 @@ import (
 	"github.com/loomarr/loomarr/internal/library/provision"
 	"github.com/loomarr/loomarr/internal/platform/llm"
 	"github.com/loomarr/loomarr/internal/platform/openroutercatalog"
+	"github.com/loomarr/loomarr/internal/platform/openroutermedia"
 	"github.com/loomarr/loomarr/internal/proposals"
 	"github.com/loomarr/loomarr/internal/testkit"
 )
@@ -71,13 +72,13 @@ func TestPrepareCertificationRunDerivesOpenRouterReservationsFromSnapshot(t *tes
 	}
 }
 
-func pinnedGeminiSnapshot(t *testing.T) openroutercatalog.OpenRouterSnapshot {
+func pinnedGeminiSnapshot(t *testing.T) openroutermedia.CapabilitySnapshot {
 	t.Helper()
 	blob, err := queryPilotFiles.ReadFile("testdata/query-mood-review-openrouter-snapshot-v1.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var snapshot openroutercatalog.OpenRouterSnapshot
+	var snapshot openroutermedia.CapabilitySnapshot
 	if err := json.Unmarshal(blob, &snapshot); err != nil {
 		t.Fatal(err)
 	}

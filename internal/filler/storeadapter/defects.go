@@ -72,27 +72,22 @@ func (a Defects) ListDefectClips(ctx context.Context) ([]defectfloor.DefectClip,
 	return out, nil
 }
 
-func (a Defects) ListClipDefects(ctx context.Context) (map[string]defectfloor.DefectRecord, error) {
+func (a Defects) ListClipDefects(ctx context.Context) (map[string]defects.Record, error) {
 	rows, err := a.st.ListClipDefects(ctx)
 	if errors.Is(err, clipstore.ErrCorruptClipDefects) {
 		err = fmt.Errorf("%w: %w", defectfloor.ErrDefectRecordsCorrupt, err)
 	} else if err != nil {
 		return nil, err
 	}
-	out := make(map[string]defectfloor.DefectRecord, len(rows))
-	for hash, r := range rows {
-		out[hash] = defectfloor.DefectRecord(r)
-	}
-	return out, err
+	return rows, err
 }
 
-func (a Defects) GetClipDefects(ctx context.Context, clipHash string) (defectfloor.DefectRecord, bool, error) {
-	r, ok, err := a.st.GetClipDefects(ctx, clipHash)
-	return defectfloor.DefectRecord(r), ok, err
+func (a Defects) GetClipDefects(ctx context.Context, clipHash string) (defects.Record, bool, error) {
+	return a.st.GetClipDefects(ctx, clipHash)
 }
 
-func (a Defects) UpsertClipDefects(ctx context.Context, r defectfloor.DefectRecord) error {
-	return a.st.UpsertClipDefects(ctx, clipstore.ClipDefectRecord(r))
+func (a Defects) UpsertClipDefects(ctx context.Context, r defects.Record) error {
+	return a.st.UpsertClipDefects(ctx, r)
 }
 
 func (a Defects) ListClipDefectLabels(ctx context.Context) (map[string]defectfloor.DefectLabel, error) {

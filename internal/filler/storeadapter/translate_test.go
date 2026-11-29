@@ -58,13 +58,13 @@ func (s *rowStore) ListClipPipelines(_ contextT, f pipelinestate.PipelineFilter)
 func (s *rowStore) ListClipVariants(contextT) (map[string][]string, error) {
 	return map[string][]string{"a": {"vhs"}}, nil
 }
-func (s *rowStore) ListClipDefects(contextT) (map[string]clipstore.ClipDefectRecord, error) {
-	return map[string]clipstore.ClipDefectRecord{"a": {ClipHash: "a"}}, s.err
+func (s *rowStore) ListClipDefects(contextT) (map[string]defects.Record, error) {
+	return map[string]defects.Record{"a": {ClipHash: "a"}}, s.err
 }
-func (s *rowStore) GetClipDefects(contextT, string) (clipstore.ClipDefectRecord, bool, error) {
-	return clipstore.ClipDefectRecord{ClipHash: "a"}, true, nil
+func (s *rowStore) GetClipDefects(contextT, string) (defects.Record, bool, error) {
+	return defects.Record{ClipHash: "a"}, true, nil
 }
-func (s *rowStore) UpsertClipDefects(_ contextT, r clipstore.ClipDefectRecord) error {
+func (s *rowStore) UpsertClipDefects(_ contextT, r defects.Record) error {
 	s.call("defects " + r.ClipHash)
 	return nil
 }
@@ -156,7 +156,7 @@ func TestDefectsConvertsRows(t *testing.T) {
 	if row, found, err := a.GetClipDefects(ctx, "a"); err != nil || !found || row.ClipHash != "a" {
 		t.Errorf("get = %+v, %v, %v", row, found, err)
 	}
-	if err := a.UpsertClipDefects(ctx, defectfloor.DefectRecord{ClipHash: "z"}); err != nil || !slices.Contains(st.calls, "defects z") {
+	if err := a.UpsertClipDefects(ctx, defects.Record{ClipHash: "z"}); err != nil || !slices.Contains(st.calls, "defects z") {
 		t.Errorf("upsert: %v, calls %v", err, st.calls)
 	}
 	if labels, err := a.ListClipDefectLabels(ctx); err != nil || labels["a"].Era != 1990 {

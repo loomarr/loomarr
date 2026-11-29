@@ -10,9 +10,9 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
-type fakeDefectVerdicts map[string]DefectRecord
+type fakeDefectVerdicts map[string]defects.Record
 
-func (f fakeDefectVerdicts) GetClipDefects(_ context.Context, hash string) (DefectRecord, bool, error) {
+func (f fakeDefectVerdicts) GetClipDefects(_ context.Context, hash string) (defects.Record, bool, error) {
 	r, ok := f[hash]
 	return r, ok, nil
 }
@@ -21,8 +21,8 @@ func (f fakeDefectVerdicts) GetClipDefects(_ context.Context, hash string) (Defe
 // with the failing checks as the detail, sends one no judge could rule on to review, and holds
 // every other clip until the floor has a current verdict.
 func TestDefectsStage_ActsOnTheFloorsCurrentVerdict(t *testing.T) {
-	current := func(v defects.Verdict, findings ...defects.Finding) DefectRecord {
-		return DefectRecord{
+	current := func(v defects.Verdict, findings ...defects.Finding) defects.Record {
+		return defects.Record{
 			Readings:   defects.Readings{Version: defects.MeasurementVersion},
 			Assessment: defects.Assessment{Version: defects.FloorVersion, Findings: findings},
 			Era:        1988, Verdict: v, VerdictReason: "detectors",
@@ -46,7 +46,7 @@ func TestDefectsStage_ActsOnTheFloorsCurrentVerdict(t *testing.T) {
 	ruled.VerdictReason = "judge: smeared"
 	cases := []struct {
 		name   string
-		rec    *DefectRecord
+		rec    *defects.Record
 		want   pipelinestate.Verdict
 		detail string
 	}{
