@@ -51,8 +51,8 @@ func TestAggregateStoreMethodsDoNotGrow(t *testing.T) {
 }
 
 // widestStoreRole caps the methods any role interface in store.go declares itself. A role that
-// outgrows it splits along its sub-areas, as ClipStore did into its artwork, taxonomy, variant and
-// defect roles. Lower it when the widest role narrows.
+// outgrows it splits along its sub-areas into roles it embeds, the way ClipStore embeds its artwork,
+// taxonomy, variant and defect roles. Lower it when the widest role narrows.
 const widestStoreRole = 26
 
 // wideStoreRoles are the roles above widestStoreRole today, at their current size; each may only
@@ -88,7 +88,10 @@ func TestStoreRolesStayNarrow(t *testing.T) {
 			widest, widestName = count, name
 		}
 	}
-	for name := range wideStoreRoles {
+	for name, limit := range wideStoreRoles {
+		if limit <= widestStoreRole {
+			t.Errorf("wideStoreRoles holds store.%s at %d, within the %d cap — remove it", name, limit, widestStoreRole)
+		}
 		if _, ok := counts[name]; !ok {
 			t.Errorf("wideStoreRoles names store.%s, which store.go no longer declares — remove it", name)
 		}
