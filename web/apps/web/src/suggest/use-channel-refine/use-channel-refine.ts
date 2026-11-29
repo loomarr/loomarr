@@ -2,7 +2,7 @@ import * as channelsApi from "@loomarr/api/endpoints/channels";
 import * as proposalJobsApi from "@loomarr/api/endpoints/proposal-jobs";
 import type { ProposalDTO } from "@loomarr/api/models/proposalDTO";
 import { unwrap } from "@loomarr/api/unwrap";
-import type { SuggestionPhase } from "@loomarr/core/events";
+import type { SuggestionEventPhase } from "@loomarr/core/events";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useLoomarrEventListener } from "@/events/events-provider";
@@ -37,7 +37,7 @@ const storedRefine = (): ActiveRefine | undefined => {
 const useChannelRefine = (): ChannelRefine => {
   const queryClient = useQueryClient();
   const [active, setActiveState] = useState<ActiveRefine | undefined>(storedRefine);
-  const [phase, setPhase] = useState<SuggestionPhase | undefined>();
+  const [phase, setPhase] = useState<SuggestionEventPhase | undefined>();
   const [round, setRound] = useState<number | undefined>();
 
   const refine = channelsApi.useRefineChannel();

@@ -2,7 +2,7 @@ import * as proposalJobsApi from "@loomarr/api/endpoints/proposal-jobs";
 import * as proposalsApi from "@loomarr/api/endpoints/proposals";
 import type { Intent } from "@loomarr/api/models/intent";
 import { unwrap } from "@loomarr/api/unwrap";
-import type { SuggestionPhase } from "@loomarr/core/events";
+import type { SuggestionEventPhase } from "@loomarr/core/events";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useLoomarrEventListener } from "@/events/events-provider";
@@ -26,7 +26,7 @@ const useSuggestionRun = ({ jobId, onJob }: SuggestionRunJob): SuggestionRun => 
   const [intent, setIntent] = useState<Intent | undefined>(() =>
     jobId === undefined ? readSuggestionDraft() : undefined,
   );
-  const [phase, setPhase] = useState<SuggestionPhase | undefined>();
+  const [phase, setPhase] = useState<SuggestionEventPhase | undefined>();
   const [round, setRound] = useState<number | undefined>();
 
   const submit = proposalsApi.useSubmitProposal({

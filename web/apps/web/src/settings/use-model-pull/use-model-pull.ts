@@ -1,7 +1,7 @@
 import * as systemApi from "@loomarr/api/endpoints/system";
 import type { SystemLLMPullOperationDTO } from "@loomarr/api/models/systemLLMPullOperationDTO";
 import { unwrap } from "@loomarr/api/unwrap";
-import type { LlmPullEvent } from "@loomarr/core/events";
+import type { LLMPullEvent } from "@loomarr/core/events";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useLoomarrEventListener } from "@/events/events-provider";
@@ -21,11 +21,11 @@ const isTerminal = (operation?: SystemLLMPullOperationDTO) =>
 
 // A frame's status is Ollama's own words ("pulling manifest", "verifying sha256 digest") until the
 // download ends in Loomarr's success or error; the operation only knows whether it still runs.
-const operationStatus = (frame: LlmPullEvent): SystemLLMPullOperationDTO["status"] =>
+const operationStatus = (frame: LLMPullEvent): SystemLLMPullOperationDTO["status"] =>
   frame.status === "success" || frame.status === "error" ? frame.status : "running";
 
 /** Writes one llm_pull frame into its download's cached operation, if that operation is cached. */
-const applyPullFrame = (queryClient: QueryClient, frame: LlmPullEvent) =>
+const applyPullFrame = (queryClient: QueryClient, frame: LLMPullEvent) =>
   queryClient.setQueryData<systemApi.systemLlmPullOperationResponse>(
     systemApi.getSystemLlmPullOperationQueryKey(frame.jobId),
     (old) =>

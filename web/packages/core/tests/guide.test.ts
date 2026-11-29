@@ -22,7 +22,7 @@ import {
   LOOKBACK_MINUTES,
   layoutGuide,
   moveGuideSelection,
-} from "./guide";
+} from "../guide";
 
 describe("guideWindow", () => {
   it("quantizes today's lookback so prefetch and render share a cache key", () => {

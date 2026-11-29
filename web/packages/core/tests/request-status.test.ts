@@ -1,6 +1,6 @@
 import type { ProposalJourneyDTO, TitleDTO } from "@loomarr/api";
 import { describe, expect, it } from "vitest";
-import { requestFixLabel, requestStatus } from "./request-status";
+import { requestFixLabel, requestStatus } from "../requests";
 
 const journey = (over: Partial<ProposalJourneyDTO> = {}): ProposalJourneyDTO => ({
   version: 1,

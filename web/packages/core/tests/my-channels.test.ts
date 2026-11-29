@@ -2,8 +2,7 @@ import type { MyChannelsOutputBody } from "@loomarr/api/models/myChannelsOutputB
 import { ApiError } from "@loomarr/api/mutator";
 import { describe, expect, it, vi } from "vitest";
 
-import { createMyChannelsController, createMyChannelsPort } from "./my-channels";
-import type { MyChannelsPort } from "./my-channels.type";
+import { createMyChannelsController, createMyChannelsPort, type MyChannelsPort } from "../my-channels";
 
 const body = (favourites: string[], recent: string[]): MyChannelsOutputBody => ({
   favourites: favourites.map((channelId) => ({ addedAt: "2026-09-28T20:00:00Z", channelId })),

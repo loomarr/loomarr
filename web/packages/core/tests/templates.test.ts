@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { intentSchema } from "../schemas";
-import { CHANNEL_TEMPLATES } from "./templates";
+import { CHANNEL_TEMPLATES } from "../templates";
 
 describe("channel templates", () => {
   it("ships the starter set §13 names", () => {
