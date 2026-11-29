@@ -92,7 +92,7 @@ module.exports = {
       comment: "A package's tests live in its tests/ folder, never in src/.",
       severity: "error",
       from: {
-        path: `^${R}/[^/]+/src/.*\\.test\\.[cm]?[jt]sx?$`,
+        path: `^${R}/[^/]+/src/.*\\.(test|spec)\\.[cm]?[jt]sx?$`,
         // The exempt tests. Remove a line when its test moves to tests/; add none.
         pathNot: [
           `^${R}/api/src/barrel\\.test\\.ts$`,
