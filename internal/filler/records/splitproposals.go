@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/screening"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/structure"
 	"github.com/loomarr/loomarr/internal/platform/store"
 )
@@ -29,25 +29,25 @@ const splitProposalSelect = `SELECT id, clip_hash, segments_json, created_at FRO
 // migration. Detection checkpoints are implementation state, not independently queryable data;
 // keeping them in the proposal's one authored/read document preserves that ownership.
 type splitProposalDocument struct {
-	Version            int                             `json:"version"`
-	Segments           []split.Segment                 `json:"segments,omitempty"`
-	Detection          *split.DetectionProgress        `json:"detection,omitempty"`
-	Language           *filler.SplitLanguageProgress   `json:"language,omitempty"`
-	LanguagePreference string                          `json:"languagePreference,omitempty"`
-	LanguageExclusions []filler.SplitLanguageExclusion `json:"languageExclusions,omitempty"`
-	ArtworkPrepared    bool                            `json:"artworkPrepared,omitempty"`
-	Artwork            []filler.SplitSegmentArtwork    `json:"artwork,omitempty"`
-	Spawned            []string                        `json:"spawned,omitempty"`
-	Source             split.SourceAsset               `json:"source,omitempty"`
-	Structure          *split.Assessment               `json:"structure,omitempty"`
-	StructureDecision  *structure.Artifact             `json:"structureDecision,omitempty"`
-	RoleEvidence       []split.RoleEvidence            `json:"roleEvidence,omitempty"`
+	Version            int                               `json:"version"`
+	Segments           []split.Segment                   `json:"segments,omitempty"`
+	Detection          *split.DetectionProgress          `json:"detection,omitempty"`
+	Language           *splitjob.SplitLanguageProgress   `json:"language,omitempty"`
+	LanguagePreference string                            `json:"languagePreference,omitempty"`
+	LanguageExclusions []splitjob.SplitLanguageExclusion `json:"languageExclusions,omitempty"`
+	ArtworkPrepared    bool                              `json:"artworkPrepared,omitempty"`
+	Artwork            []splitjob.SplitSegmentArtwork    `json:"artwork,omitempty"`
+	Spawned            []string                          `json:"spawned,omitempty"`
+	Source             split.SourceAsset                 `json:"source,omitempty"`
+	Structure          *split.Assessment                 `json:"structure,omitempty"`
+	StructureDecision  *structure.Artifact               `json:"structureDecision,omitempty"`
+	RoleEvidence       []split.RoleEvidence              `json:"roleEvidence,omitempty"`
 	// Screenings reads and discards the short-lived V67 pre-child experiment. Screening now binds
 	// rendered child artifacts at terminal admission, never a split proposal.
 	Screenings []screening.SegmentScreeningEvidence `json:"screenings,omitempty"`
 }
 
-func marshalSplitProposal(p filler.SplitProposal) ([]byte, error) {
+func marshalSplitProposal(p splitjob.SplitProposal) ([]byte, error) {
 	if err := validateSplitProposalRoleEvidence(p); err != nil {
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func marshalSplitProposal(p filler.SplitProposal) ([]byte, error) {
 	})
 }
 
-func unmarshalSplitProposal(raw string, p *filler.SplitProposal) error {
+func unmarshalSplitProposal(raw string, p *splitjob.SplitProposal) error {
 	trimmed := bytes.TrimSpace([]byte(raw))
 	if len(trimmed) > 0 && trimmed[0] == '[' {
 		// V34–V54 stored the segment array directly. Absence of detector state means those rows
@@ -108,13 +108,13 @@ func unmarshalSplitProposal(raw string, p *filler.SplitProposal) error {
 	return nil
 }
 
-func splitProposalArtwork(p filler.SplitProposal) []filler.SplitSegmentArtwork {
-	artwork := make([]filler.SplitSegmentArtwork, 0, len(p.Segments))
+func splitProposalArtwork(p splitjob.SplitProposal) []splitjob.SplitSegmentArtwork {
+	artwork := make([]splitjob.SplitSegmentArtwork, 0, len(p.Segments))
 	for _, segment := range p.Segments {
 		if !segment.ArtworkChecked && segment.ArtworkImageHash == "" {
 			continue
 		}
-		artwork = append(artwork, filler.SplitSegmentArtwork{
+		artwork = append(artwork, splitjob.SplitSegmentArtwork{
 			StartMs: segment.StartMs, EndMs: segment.EndMs,
 			ImageHash: segment.ArtworkImageHash, Checked: segment.ArtworkChecked,
 		})
@@ -122,7 +122,7 @@ func splitProposalArtwork(p filler.SplitProposal) []filler.SplitSegmentArtwork {
 	return artwork
 }
 
-func attachSplitProposalArtwork(p *filler.SplitProposal, artwork []filler.SplitSegmentArtwork) error {
+func attachSplitProposalArtwork(p *splitjob.SplitProposal, artwork []splitjob.SplitSegmentArtwork) error {
 	type span struct{ start, end int64 }
 	bySpan := make(map[span]int, len(p.Segments))
 	for index, segment := range p.Segments {
@@ -139,7 +139,7 @@ func attachSplitProposalArtwork(p *filler.SplitProposal, artwork []filler.SplitS
 	return nil
 }
 
-func splitProposalRoleEvidence(p filler.SplitProposal) []split.RoleEvidence {
+func splitProposalRoleEvidence(p splitjob.SplitProposal) []split.RoleEvidence {
 	var evidence []split.RoleEvidence
 	for _, segment := range p.Segments {
 		if segment.RoleEvidence != nil {
@@ -149,7 +149,7 @@ func splitProposalRoleEvidence(p filler.SplitProposal) []split.RoleEvidence {
 	return evidence
 }
 
-func attachSplitProposalRoleEvidence(p *filler.SplitProposal, evidence []split.RoleEvidence) error {
+func attachSplitProposalRoleEvidence(p *splitjob.SplitProposal, evidence []split.RoleEvidence) error {
 	type span struct{ start, end int64 }
 	bySpan := make(map[span]int, len(p.Segments))
 	for index, segment := range p.Segments {
@@ -169,7 +169,7 @@ func attachSplitProposalRoleEvidence(p *filler.SplitProposal, evidence []split.R
 	return nil
 }
 
-func validateSplitProposalRoleEvidence(p filler.SplitProposal) error {
+func validateSplitProposalRoleEvidence(p splitjob.SplitProposal) error {
 	for index, segment := range p.Segments {
 		if segment.RoleEvidence == nil {
 			continue
@@ -187,7 +187,7 @@ func validateSplitProposalRoleEvidence(p filler.SplitProposal) error {
 // UpsertSplitProposal writes a proposal. ONE proposal per compilation clip:
 // re-running detection replaces the pending one (clip_hash is UNIQUE), because
 // two competing cut-lists for one file is a review bug, not a choice.
-func (s *sqlStore) UpsertSplitProposal(ctx context.Context, p filler.SplitProposal) error {
+func (s *sqlStore) UpsertSplitProposal(ctx context.Context, p splitjob.SplitProposal) error {
 	raw, err := marshalSplitProposal(p)
 	if err != nil {
 		return fmt.Errorf("marshal split proposal document: %w", err)
@@ -215,9 +215,9 @@ func (s *sqlStore) UpsertSplitProposal(ctx context.Context, p filler.SplitPropos
 // AcquireSplitProposalClaim obtains or recovers the durable cross-process fence used by Confirm.
 // The token is caller-generated and opaque; the expiry is recovery authority after a crashed
 // owner, while every later mutation still requires the exact current token.
-func (s *sqlStore) AcquireSplitProposalClaim(ctx context.Context, id, token string, at, expiresAt time.Time) (filler.SplitProposal, error) {
+func (s *sqlStore) AcquireSplitProposalClaim(ctx context.Context, id, token string, at, expiresAt time.Time) (splitjob.SplitProposal, error) {
 	if id == "" || token == "" || !expiresAt.After(at) {
-		return filler.SplitProposal{}, fmt.Errorf("acquire split proposal claim: id, token, and future expiry are required")
+		return splitjob.SplitProposal{}, fmt.Errorf("acquire split proposal claim: id, token, and future expiry are required")
 	}
 	res, err := s.db.ExecContext(ctx, s.ph(
 		`UPDATE filler_split_proposals
@@ -226,14 +226,14 @@ func (s *sqlStore) AcquireSplitProposalClaim(ctx context.Context, id, token stri
 		    AND (claim_token = '' OR claim_expires_at <= ? OR claim_token = ?)`),
 		token, epoch(expiresAt), id, epoch(at), token)
 	if err != nil {
-		return filler.SplitProposal{}, fmt.Errorf("acquire split proposal claim %s: %w", id, err)
+		return splitjob.SplitProposal{}, fmt.Errorf("acquire split proposal claim %s: %w", id, err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return filler.SplitProposal{}, fmt.Errorf("acquire split proposal claim %s: %w", id, err)
+		return splitjob.SplitProposal{}, fmt.Errorf("acquire split proposal claim %s: %w", id, err)
 	}
 	if n != 1 {
-		return filler.SplitProposal{}, s.splitProposalClaimMiss(ctx, id)
+		return splitjob.SplitProposal{}, s.splitProposalClaimMiss(ctx, id)
 	}
 	return s.GetSplitProposal(ctx, id)
 }
@@ -286,27 +286,27 @@ func (s *sqlStore) splitProposalClaimMiss(ctx context.Context, id string) error 
 		}
 		return fmt.Errorf("read split proposal claim %s: %w", id, err)
 	}
-	return filler.ErrProposalClaimed
+	return splitjob.ErrProposalClaimed
 }
 
 // GetSplitProposal reads one proposal by id — the review surface's source of
 // truth on SSE reconnect (§7).
-func (s *sqlStore) GetSplitProposal(ctx context.Context, id string) (filler.SplitProposal, error) {
+func (s *sqlStore) GetSplitProposal(ctx context.Context, id string) (splitjob.SplitProposal, error) {
 	var (
-		p         filler.SplitProposal
+		p         splitjob.SplitProposal
 		raw       string
 		createdAt int64
 	)
 	err := s.db.QueryRowContext(ctx, s.ph(splitProposalSelect+` WHERE id = ?`), id).
 		Scan(&p.ID, &p.ClipHash, &raw, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return filler.SplitProposal{}, store.ErrNotFound
+		return splitjob.SplitProposal{}, store.ErrNotFound
 	}
 	if err != nil {
-		return filler.SplitProposal{}, fmt.Errorf("get split proposal %s: %w", id, err)
+		return splitjob.SplitProposal{}, fmt.Errorf("get split proposal %s: %w", id, err)
 	}
 	if err := unmarshalSplitProposal(raw, &p); err != nil {
-		return filler.SplitProposal{}, fmt.Errorf("split proposal %s document corrupt: %w", id, err)
+		return splitjob.SplitProposal{}, fmt.Errorf("split proposal %s document corrupt: %w", id, err)
 	}
 	p.CreatedAt = fromEpoch(createdAt)
 	return p, nil
@@ -421,7 +421,7 @@ func (s *sqlStore) pruneOrphanSplitProposals(ctx context.Context) error {
 //
 // ⚠ It does not touch `created_at`. `ListSplitProposals` orders by it, so writing it would let a
 // reel jump the review queue merely for having been grounded.
-func (s *sqlStore) UpdateSplitProposal(ctx context.Context, p filler.SplitProposal) error {
+func (s *sqlStore) UpdateSplitProposal(ctx context.Context, p splitjob.SplitProposal) error {
 	raw, err := marshalSplitProposal(p)
 	if err != nil {
 		return fmt.Errorf("marshal split proposal document: %w", err)
@@ -443,7 +443,7 @@ func (s *sqlStore) UpdateSplitProposal(ctx context.Context, p filler.SplitPropos
 
 // CompletePartialSplitConfirmation commits one shrunken review document and releases its fence.
 // Filesystem publication remains reversible until this one claimed write succeeds.
-func (s *sqlStore) CompletePartialSplitConfirmation(ctx context.Context, completion filler.SplitPartialCompletion) error {
+func (s *sqlStore) CompletePartialSplitConfirmation(ctx context.Context, completion splitjob.SplitPartialCompletion) error {
 	if completion.ClaimToken == "" || completion.Proposal.ID == "" || len(completion.ActivateHashes) == 0 {
 		return fmt.Errorf("complete partial split confirmation: proposal, claim token, and children are required")
 	}
@@ -481,7 +481,7 @@ func (s *sqlStore) CompletePartialSplitConfirmation(ctx context.Context, complet
 		return fmt.Errorf("complete partial split confirmation %s count claim: %w", completion.Proposal.ID, err)
 	}
 	if claimed != 1 {
-		return filler.ErrProposalClaimed
+		return splitjob.ErrProposalClaimed
 	}
 	for _, hash := range completion.ActivateHashes {
 		activated, err := s.advancePipelineTx(ctx, tx, hash, pipelinestate.DispositionReview, pipelinestate.DispositionRunning, completion.At)
@@ -505,7 +505,7 @@ func (s *sqlStore) CompletePartialSplitConfirmation(ctx context.Context, complet
 		return fmt.Errorf("complete partial split confirmation %s: %w", completion.Proposal.ID, err)
 	}
 	if n != 1 {
-		return filler.ErrProposalClaimed
+		return splitjob.ErrProposalClaimed
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("complete partial split confirmation %s: %w", completion.Proposal.ID, err)
@@ -535,7 +535,7 @@ func (s *sqlStore) DeleteSplitProposal(ctx context.Context, id string) error {
 //
 // Ordering is explicit rather than left to the engine: an unordered list reshuffles between
 // reads on Postgres, and a review queue whose rows move under the pointer is its own bug.
-func (s *sqlStore) ListSplitProposals(ctx context.Context) ([]filler.SplitProposal, error) {
+func (s *sqlStore) ListSplitProposals(ctx context.Context) ([]splitjob.SplitProposal, error) {
 	rows, err := s.db.QueryContext(ctx, s.ph(splitProposalSelect+` ORDER BY created_at, id`))
 	if err != nil {
 		return nil, fmt.Errorf("list split proposals: %w", err)
@@ -547,7 +547,7 @@ func (s *sqlStore) ListSplitProposals(ctx context.Context) ([]filler.SplitPropos
 
 // ListReadySplitProposalsAfter serves the genuine Needs-help group. Unlike the legacy oldest-first
 // reel list, this is a stable newest-first page and a detection checkpoint cannot consume a row.
-func (s *sqlStore) ListReadySplitProposalsAfter(ctx context.Context, cursor filler.SplitProposalCursor, limit int) ([]filler.SplitProposal, error) {
+func (s *sqlStore) ListReadySplitProposalsAfter(ctx context.Context, cursor splitjob.SplitProposalCursor, limit int) ([]splitjob.SplitProposal, error) {
 	q := splitProposalSelect
 	args := make([]any, 0, 3)
 	if !cursor.BeforeCreatedAt.IsZero() || cursor.BeforeID != "" {
@@ -577,7 +577,7 @@ func (s *sqlStore) CountReadySplitProposals(ctx context.Context) (int, error) {
 	n := 0
 	for rows.Next() {
 		var (
-			p         filler.SplitProposal
+			p         splitjob.SplitProposal
 			raw       string
 			createdAt int64
 		)
@@ -631,7 +631,7 @@ func (s *sqlStore) CountIncomingConveyorBySource(ctx context.Context) (map[strin
 		if !raw.Valid {
 			continue
 		}
-		var proposal filler.SplitProposal
+		var proposal splitjob.SplitProposal
 		if err := unmarshalSplitProposal(raw.String, &proposal); err != nil {
 			return nil, fmt.Errorf("split proposal %s document corrupt: %w", id.String, err)
 		}
@@ -645,11 +645,11 @@ func (s *sqlStore) CountIncomingConveyorBySource(ctx context.Context) (map[strin
 	return counts, nil
 }
 
-func collectReadyOrAllSplitProposals(rows *sql.Rows, limit int, readyOnly bool) ([]filler.SplitProposal, error) {
-	var out []filler.SplitProposal
+func collectReadyOrAllSplitProposals(rows *sql.Rows, limit int, readyOnly bool) ([]splitjob.SplitProposal, error) {
+	var out []splitjob.SplitProposal
 	for rows.Next() {
 		var (
-			p         filler.SplitProposal
+			p         splitjob.SplitProposal
 			raw       string
 			createdAt int64
 		)

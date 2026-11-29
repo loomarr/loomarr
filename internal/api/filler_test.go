@@ -30,6 +30,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/research"
 	"github.com/loomarr/loomarr/internal/filler/source"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/media/images"
 	"github.com/loomarr/loomarr/internal/platform/settings"
 	"github.com/loomarr/loomarr/internal/platform/store"
@@ -316,10 +317,10 @@ func (f *fakeFiller) ConfirmSplit(_ context.Context, proposalID string, segments
 		return store.ErrNotFound
 	}
 	if f.confirmInvalid {
-		return filler.ErrSplitValidation
+		return splitjob.ErrSplitValidation
 	}
 	if f.confirmFiled {
-		return fmt.Errorf("complete split confirmation %s: %w", proposalID, filler.ErrSplitParentNotHeld)
+		return fmt.Errorf("complete split confirmation %s: %w", proposalID, splitjob.ErrSplitParentNotHeld)
 	}
 	f.splits = append(f.splits, fakeSplitCall{proposalID: proposalID, segments: len(segments)})
 	return nil
@@ -1401,11 +1402,11 @@ func TestGetFillerSplit_ReadsThePersistedProposal(t *testing.T) {
 		MIME: "image/jpeg", DominantHex: "#27384a",
 	}
 	srv, st, _ := newFillerServerWithImages(t, imageService)
-	p := filler.SplitProposal{
+	p := splitjob.SplitProposal{
 		ID: "sp_1", ClipHash: "hash-of-comps/1987.mp4", CreatedAt: time.Now().UTC(),
 		Segments: []split.Segment{
 			{Index: 0, StartMs: 0, EndMs: 30000, Name: "Burger Barn", Era: 1987, Audience: clips.Kids, Category: "fast_food", ArtworkChecked: true, ArtworkImageHash: "split-frame"},
-			{Index: 1, StartMs: 30000, EndMs: 149000, Name: "part 2", SuggestedEra: 1985, DupOf: "old/ad.mp4", Unsplittable: true, Looked: true, LanguageChecked: true, LanguageReason: filler.SplitLanguageUnavailable, LanguageNote: "model missing"},
+			{Index: 1, StartMs: 30000, EndMs: 149000, Name: "part 2", SuggestedEra: 1985, DupOf: "old/ad.mp4", Unsplittable: true, Looked: true, LanguageChecked: true, LanguageReason: splitjob.SplitLanguageUnavailable, LanguageNote: "model missing"},
 		},
 	}
 	if err := st.UpsertSplitProposal(context.Background(), p); err != nil {
@@ -1423,7 +1424,7 @@ func TestGetFillerSplit_ReadsThePersistedProposal(t *testing.T) {
 	}
 	// The V34 review fields must cross the wire — the UI renders from exactly these.
 	s1 := got.Segments[1]
-	if s1.SuggestedEra != 1985 || s1.DupOf != "old/ad.mp4" || !s1.Unsplittable || !s1.Looked || s1.LanguageReason != filler.SplitLanguageUnavailable {
+	if s1.SuggestedEra != 1985 || s1.DupOf != "old/ad.mp4" || !s1.Unsplittable || !s1.Looked || s1.LanguageReason != splitjob.SplitLanguageUnavailable {
 		t.Errorf("review fields lost: %+v", s1)
 	}
 	if got.Segments[0].Artwork == nil || got.Segments[0].Artwork.Hash != "split-frame" || got.Segments[0].Artwork.Width != 320 {
@@ -1437,7 +1438,7 @@ func TestGetFillerSplit_ReadsThePersistedProposal(t *testing.T) {
 	if resp.StatusCode != http.StatusNotFound {
 		t.Errorf("unknown proposal → %d, want 404", resp.StatusCode)
 	}
-	if err := st.UpsertSplitProposal(context.Background(), filler.SplitProposal{
+	if err := st.UpsertSplitProposal(context.Background(), splitjob.SplitProposal{
 		ID: "sp_detecting", ClipHash: "long-reel", CreatedAt: time.Now().UTC(),
 		Detection: &split.DetectionProgress{ScannedThroughMs: 600_000},
 	}); err != nil {
@@ -1466,7 +1467,7 @@ func TestGetFillerSplit_ReportsCheckedAndCurrentLanguages(t *testing.T) {
 		},
 	}))
 	t.Cleanup(srv.Close)
-	if err := st.UpsertSplitProposal(context.Background(), filler.SplitProposal{
+	if err := st.UpsertSplitProposal(context.Background(), splitjob.SplitProposal{
 		ID: "sp_lang", ClipHash: "reel", CreatedAt: time.Now().UTC(), LanguagePreference: "en,es",
 		Segments: []split.Segment{{Index: 0, StartMs: 0, EndMs: 30_000, Name: "Ad"}},
 	}); err != nil {
@@ -1508,7 +1509,7 @@ func TestGetFillerSplit_AFailedLanguageReadKeepsReviewOpen(t *testing.T) {
 		},
 	}))
 	t.Cleanup(srv.Close)
-	if err := st.UpsertSplitProposal(context.Background(), filler.SplitProposal{
+	if err := st.UpsertSplitProposal(context.Background(), splitjob.SplitProposal{
 		ID: "sp_lang", ClipHash: "reel", CreatedAt: time.Now().UTC(), LanguagePreference: "en,es",
 		Segments: []split.Segment{{Index: 0, StartMs: 0, EndMs: 30_000, Name: "Ad"}},
 	}); err != nil {

@@ -123,7 +123,7 @@ type SplitService interface {
 	// ConfirmSplit commits the operator's reviewed cut list (§10, V34): the ONLY
 	// path by which proposal segments become catalog clips. Synchronous — stream
 	// copy cuts seek rather than decode, so this is seconds, not the detection's
-	// minutes. filler.ErrSplitValidation ⇒ 422; a missing proposal ⇒ ErrNotFound.
+	// minutes. splitjob.ErrSplitValidation ⇒ 422; a missing proposal ⇒ ErrNotFound.
 	ConfirmSplit(ctx context.Context, proposalID string, segments []split.Segment) error
 }
 

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/platform/store"
 )
 
@@ -14,7 +14,7 @@ import (
 // before this call; proposal consumption, parent completion, child activation, and generation selection
 // either all commit or all remain at their pre-confirm values. The clip and pipeline writes go
 // through the core's store.ClipTx, inside this transaction.
-func (s *sqlStore) CompleteSplitConfirmation(ctx context.Context, completion filler.SplitCompletion) (int, error) {
+func (s *sqlStore) CompleteSplitConfirmation(ctx context.Context, completion splitjob.SplitCompletion) (int, error) {
 	if completion.ProposalID == "" || completion.ClaimToken == "" || completion.ParentHash == "" || len(completion.ChildHashes) == 0 {
 		return 0, errors.New("complete split confirmation: proposal, claim token, parent, and children are required")
 	}
@@ -52,7 +52,7 @@ func (s *sqlStore) CompleteSplitConfirmation(ctx context.Context, completion fil
 		return 0, fmt.Errorf("complete split confirmation %s read proposal: %w", completion.ProposalID, err)
 	}
 	if claimToken != completion.ClaimToken {
-		return 0, filler.ErrProposalClaimed
+		return 0, splitjob.ErrProposalClaimed
 	}
 	if proposalParent != completion.ParentHash {
 		return 0, fmt.Errorf("complete split confirmation %s: proposal parent changed", completion.ProposalID)
@@ -65,7 +65,7 @@ func (s *sqlStore) CompleteSplitConfirmation(ctx context.Context, completion fil
 	}
 	if !released {
 		// The proposal exists (read above); its parent is filed, not held for review (#1761).
-		return 0, fmt.Errorf("complete split confirmation %s: %w", completion.ProposalID, filler.ErrSplitParentNotHeld)
+		return 0, fmt.Errorf("complete split confirmation %s: %w", completion.ProposalID, splitjob.ErrSplitParentNotHeld)
 	}
 
 	settled, err := s.advancePipelineTx(ctx, tx, completion.ParentHash, pipelinestate.DispositionReview, pipelinestate.DispositionComplete, completion.At)

@@ -1,4 +1,4 @@
-package filler_test
+package splitjob_test
 
 import (
 	"os"

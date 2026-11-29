@@ -12,6 +12,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
@@ -47,7 +48,7 @@ type RewindStore interface {
 	// GIVEN. Passing it empty strings would work by accident today and break the first time it
 	// learns to gap-fill.
 	ClearClipVisibleText(ctx context.Context, path string, at time.Time) error
-	ListSplitProposals(ctx context.Context) ([]SplitProposal, error)
+	ListSplitProposals(ctx context.Context) ([]splitjob.SplitProposal, error)
 	DeleteSplitProposal(ctx context.Context, id string) error
 }
 

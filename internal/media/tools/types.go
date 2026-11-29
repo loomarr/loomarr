@@ -6,11 +6,9 @@ import (
 	"strings"
 )
 
-// The shapes the media tools return. They lived in internal/filler/split.go, which is where the
-// compilation splitter first needed them — but every one of them describes TOOL OUTPUT rather
-// than a scheduling concept, and their own doc comments always said so: a Chapter is "one
-// embedded chapter from ffprobe", a TranscriptSegment is "one whisper utterance". They belong
-// with the code that produces them.
+// The shapes the media tools return. Every one of them describes TOOL OUTPUT rather than a
+// scheduling concept (a Chapter is "one embedded chapter from ffprobe", a TranscriptSegment is
+// "one whisper utterance"), so they live with the code that produces them.
 
 // Interval is a [StartMs, EndMs) span inside a media file.
 type Interval struct {

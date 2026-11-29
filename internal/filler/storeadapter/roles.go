@@ -11,6 +11,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/research"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
 	"github.com/loomarr/loomarr/internal/media/creative"
 	"github.com/loomarr/loomarr/internal/media/defects"
@@ -191,12 +192,12 @@ type SweepStore interface {
 	ListSweepableSplitProposals(ctx context.Context, before time.Time) ([]records.SweepableProposal, error)
 }
 
-// SplitStore is what NewSplit reaches: the store's side of every port filler.SplitPorts names.
+// SplitStore is what NewSplit reaches: the store's side of every port splitjob.SplitPorts names.
 type SplitStore interface {
 	splitRows
-	filler.SplitProposals
-	filler.SplitFingerprints
-	filler.SplitChildMeta
+	splitjob.SplitProposals
+	splitjob.SplitFingerprints
+	splitjob.SplitChildMeta
 	clipReader
 	clipLister
 	clipPathReader

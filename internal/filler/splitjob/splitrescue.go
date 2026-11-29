@@ -1,4 +1,4 @@
-package filler
+package splitjob
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/llm"
 )
@@ -67,7 +68,7 @@ type rescueOutput struct {
 // spanning (nearly) the whole segment when the transcript is a single advert,
 // which the caller treats as "keep whole", NOT as unsplittable.
 func findAdBreaks(ctx context.Context, provider llm.Provider, transcript []tools.TranscriptSegment, segDurMs int64, floor segmentFloor) ([]rescuedSpan, error) {
-	text := TranscriptText(transcript)
+	text := split.TranscriptText(transcript)
 	if text == "" {
 		return nil, fmt.Errorf("empty transcript")
 	}

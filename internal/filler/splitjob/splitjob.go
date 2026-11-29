@@ -1,4 +1,4 @@
-package filler
+package splitjob
 
 import (
 	"context"
@@ -46,11 +46,6 @@ var ErrProposalClaimed = errors.New("filler: the split proposal is already being
 // filed (a playable clip, or a composite whose cuts were confirmed), so the proposal cannot be
 // confirmed (#1761). It is distinct from a missing proposal, which the API answers with 404.
 var ErrSplitParentNotHeld = errors.New("filler: the split's parent clip is already filed, not held for split review")
-
-// ErrConditioningOwnershipMismatch means durable conditioning publication evidence no longer
-// belongs to the catalog transition it claims. This is a safe review outcome; infrastructure
-// failures must remain errors so the pipeline retries them.
-var ErrConditioningOwnershipMismatch = errors.New("filler: conditioning publication ownership mismatch")
 
 // The splitter (§10, V34) turns a compilation clip into clips. Propose runs detection and persists
 // a SplitProposal; nothing enters the catalog from it. A cut list reaches the catalog only through
@@ -827,7 +822,7 @@ func (sp *Splitter) rescue(ctx context.Context, file, base string, segs []split.
 			out = append(out, seg)
 			continue
 		}
-		seg.Transcript = TranscriptText(transcript)
+		seg.Transcript = split.TranscriptText(transcript)
 		spans, err := findAdBreaks(ctx, sp.provider, transcript, seg.EndMs-seg.StartMs, floor)
 		if err != nil {
 			if sp.log != nil {
@@ -857,7 +852,7 @@ func (sp *Splitter) rescue(ctx context.Context, file, base string, segs []split.
 			continue
 		}
 		for _, s := range spans {
-			transcriptText := TranscriptText(sliceTranscript(transcript, s.StartMs, s.EndMs))
+			transcriptText := split.TranscriptText(sliceTranscript(transcript, s.StartMs, s.EndMs))
 			name, nameOrigin, nameEvidence := proposedSegmentName(s.Product, transcriptText, base, len(out)+1)
 			sub := split.Segment{
 				StartMs:      seg.StartMs + s.StartMs,

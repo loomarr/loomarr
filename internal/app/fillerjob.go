@@ -8,6 +8,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/defectfloor"
 	"github.com/loomarr/loomarr/internal/filler/identity"
 	"github.com/loomarr/loomarr/internal/filler/routine"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/upkeep"
 	"github.com/loomarr/loomarr/internal/platform/jobs"
 	"github.com/loomarr/loomarr/internal/platform/settings"
@@ -118,7 +119,7 @@ func fillerPipelineJob(runner fillerPipelineRunner) jobs.Job {
 // ⚠ Daily, deliberately off-peak, and NOT more often. The window is measured in weeks, so a faster
 // cadence buys nothing and only widens the chance of a pass landing while an operator is mid-review
 // on a reel that is one hour past its expiry.
-func fillerSplitSweepJob(sw *filler.SplitSweeper) jobs.Job {
+func fillerSplitSweepJob(sw *splitjob.SplitSweeper) jobs.Job {
 	return jobs.Job{
 		Timeout: jobs.LongJobTimeout,
 		Name:    "filler-split-sweep", Group: jobs.GroupFiller, Title: "Expire split suggestions",

@@ -14,6 +14,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/mediaassets"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
 	"github.com/loomarr/loomarr/internal/filler/visiongrounding"
 	"github.com/loomarr/loomarr/internal/media/tools"
@@ -39,15 +40,31 @@ import (
 // backlog a human is expected to clear, so it is small by construction, and re-detecting over a
 // proposal an operator is halfway through editing is the thing being prevented.
 type ClipStore interface {
-	ListSplitProposals(ctx context.Context) ([]filler.SplitProposal, error)
+	ListSplitProposals(ctx context.Context) ([]splitjob.SplitProposal, error)
 }
+
+// SplitJob is the slice of the split job the rung drives: advance a proposal, prepare and recheck
+// it, ground it, then confirm or resolve it. `*splitjob.Splitter` satisfies it.
+type SplitJob interface {
+	AdvanceProposal(ctx context.Context, clipHash string, p *splitjob.SplitProposal) (*splitjob.SplitProposal, bool, error)
+	HasArtwork() bool
+	PrepareArtwork(ctx context.Context, p splitjob.SplitProposal) (splitjob.SplitProposal, int, error)
+	RecheckDedup(ctx context.Context, p *splitjob.SplitProposal) (int, error)
+	Reground(ctx context.Context, proposalID string, grounded []split.Segment) (splitjob.SplitProposal, error)
+	SaveProposal(ctx context.Context, p splitjob.SplitProposal) error
+	ResolveEmpty(ctx context.Context, proposalID string) error
+	ConfirmSome(ctx context.Context, proposalID string, segments, hold []split.Segment) ([]string, error)
+	Now() time.Time
+}
+
+var _ SplitJob = (*splitjob.Splitter)(nil)
 
 // Stage proposes (and where allowed, confirms) the cuts inside a compilation.
 type Stage struct {
-	splitter *filler.Splitter
+	splitter SplitJob
 	store    ClipStore
 	// autoConfirm is the opt-in gate. nil ⇒ propose only, every reel waits for a human.
-	autoConfirm *filler.AutoSplitPolicy
+	autoConfirm *splitjob.AutoSplitPolicy
 	// minClipDuration is `filler.min_duration`, the SAME floor the scan boundary rejects on.
 	minClipDuration func() time.Duration
 	// vision grounds proposed segments from their own frames so the gate has data (§10 V54).
@@ -60,7 +77,7 @@ type Stage struct {
 // New builds the stage. Without `WithAutoConfirm` it PROPOSES ONLY, which is the safe
 // default: proposing writes no clips and consumes no file, so the waiting is removed without the
 // deciding.
-func New(splitter *filler.Splitter, store ClipStore) *Stage {
+func New(splitter SplitJob, store ClipStore) *Stage {
 	return &Stage{splitter: splitter, store: store}
 }
 
@@ -79,7 +96,7 @@ func (s *Stage) WithLogger(log *slog.Logger) *Stage {
 }
 
 // WithAutoConfirm attaches the auto-confirm policy and the clip floor it must respect.
-func (s *Stage) WithAutoConfirm(pol filler.AutoSplitPolicy, minClipDuration func() time.Duration) *Stage {
+func (s *Stage) WithAutoConfirm(pol splitjob.AutoSplitPolicy, minClipDuration func() time.Duration) *Stage {
 	s.autoConfirm = &pol
 	s.minClipDuration = minClipDuration
 	return s
@@ -333,10 +350,10 @@ func (s *Stage) groundAt(ctx context.Context, c clipstore.Clip, file string, sou
 		segs[i].Tags = taxonomy.UnionLeaves(segs[i].Tags, v.Tags)
 		segs[i].Category = v.Category
 		segs[i].Era = v.Era
-		if segs[i].NameOrigin == filler.SplitNameFallback {
-			if name, evidence, ok := filler.GroundSegmentName(out.ProposedTitle, v.VisibleText); ok {
+		if segs[i].NameOrigin == splitjob.SplitNameFallback {
+			if name, evidence, ok := splitjob.GroundSegmentName(out.ProposedTitle, v.VisibleText); ok {
 				segs[i].Name = name
-				segs[i].NameOrigin = filler.SplitNameModelProposed
+				segs[i].NameOrigin = splitjob.SplitNameModelProposed
 				segs[i].NameEvidence = evidence
 			}
 		}
@@ -421,7 +438,7 @@ func (s *Stage) groundReport(ctx context.Context, c clipstore.Clip, t groundTall
 //
 // ⚠ One read of the whole pending list rather than a per-clip lookup, unchanged from V51b: the
 // queue is a review backlog a human is expected to clear, so it is small by construction.
-func (s *Stage) pendingFor(ctx context.Context, hash string) (*filler.SplitProposal, error) {
+func (s *Stage) pendingFor(ctx context.Context, hash string) (*splitjob.SplitProposal, error) {
 	pending, err := s.store.ListSplitProposals(ctx)
 	if err != nil {
 		return nil, err
@@ -559,9 +576,9 @@ func (s *Stage) Run(ctx context.Context, c clipstore.Clip) (filler.StageResult, 
 	// A segment whose duplicate check could not run is checked again on every pass, before the gate
 	// reads it: the tooling may be back. One that still cannot be checked is held back below, never
 	// accepted, because an aired duplicate cannot be recalled while a stalled split can.
-	if filler.CountDedupUnchecked(p.Segments) > 0 {
+	if splitjob.CountDedupUnchecked(p.Segments) > 0 {
 		remaining, recheckErr := s.splitter.RecheckDedup(ctx, p)
-		if errors.Is(recheckErr, filler.ErrProposalGone) {
+		if errors.Is(recheckErr, splitjob.ErrProposalGone) {
 			return filler.StageResult{Verdict: pipelinestate.VerdictContinue, Note: "already resolved"}, nil
 		}
 		if recheckErr != nil {
@@ -608,7 +625,7 @@ func (s *Stage) Run(ctx context.Context, c clipstore.Clip) (filler.StageResult, 
 	if pass.Looked > 0 || pass.Measured > 0 {
 		merged, rerr := s.splitter.Reground(ctx, p.ID, p.Segments)
 		switch {
-		case errors.Is(rerr, filler.ErrProposalGone):
+		case errors.Is(rerr, splitjob.ErrProposalGone):
 			// Confirmed or rejected under us while we were grounding. Nothing to write and nothing
 			// to decide — the clip's disposition is already someone else's answer.
 			return filler.StageResult{Verdict: pipelinestate.VerdictContinue, Note: "already resolved"}, nil
@@ -633,7 +650,7 @@ func (s *Stage) Run(ctx context.Context, c clipstore.Clip) (filler.StageResult, 
 	// dropped below: no AI, no compilations (#3838 decision 11).
 	if pass.Pending > 0 && s.visionWired() {
 		return filler.StageResult{Verdict: pipelinestate.VerdictDefer, Note: fmt.Sprintf(
-			"waiting for the vision model to look at %s", filler.PluralizeCuts(pass.Pending))}, nil
+			"waiting for the vision model to look at %s", splitjob.PluralizeCuts(pass.Pending))}, nil
 	}
 
 	// ⚠ The cut is decided HERE, not inside `Propose`. The manual path runs the same Propose from a
@@ -641,13 +658,13 @@ func (s *Stage) Run(ctx context.Context, c clipstore.Clip) (filler.StageResult, 
 	// the decision they came to make.
 	//
 	// ⚠ **PER SEGMENT (V54).** One doubtful cut in 52 drops that cut, never the other 51.
-	part := filler.AutoCuttable(*p, s.autoConfirm, s.minClipFloor())
-	if part.Reject != filler.AutoSplitOK {
+	part := splitjob.AutoCuttable(*p, s.autoConfirm, s.minClipFloor())
+	if part.Reject != splitjob.AutoSplitOK {
 		// A whole-proposal refusal: splitting is off or nothing was detected. The held cuts keep
 		// their reason, so the proposal under review says why it was not cut.
 		if len(part.Hold) > 0 {
 			if err := s.persistHeldReasons(ctx, p.ID, part.Hold); err != nil {
-				if errors.Is(err, filler.ErrProposalGone) {
+				if errors.Is(err, splitjob.ErrProposalGone) {
 					return filler.StageResult{Verdict: pipelinestate.VerdictContinue, Note: "already resolved"}, nil
 				}
 				return filler.StageResult{}, err
@@ -662,7 +679,7 @@ func (s *Stage) Run(ctx context.Context, c clipstore.Clip) (filler.StageResult, 
 	// The dropped cuts, in aggregate: "3 of 7 cuts: the cut is not one whole spot". Recorded on the
 	// ladder so what a reel lost is readable without a review screen (#3838 decision 10).
 	var lost []string
-	if held := filler.HoldNote(part); held != "" {
+	if held := splitjob.HoldNote(part); held != "" {
 		lost = append(lost, held)
 	}
 	if d := discardNote(discarded); d != "" {
@@ -751,7 +768,7 @@ func (s *Stage) reviewHashes(ctx context.Context, uncheckedOnly bool) (map[strin
 	if uncheckedOnly {
 		out := make(map[string]struct{})
 		for _, p := range proposals {
-			if p.Ready() && filler.CountDedupUnchecked(p.Segments) > 0 {
+			if p.Ready() && splitjob.CountDedupUnchecked(p.Segments) > 0 {
 				out[p.ClipHash] = struct{}{}
 			}
 		}
@@ -773,7 +790,7 @@ func (s *Stage) reviewHashes(ctx context.Context, uncheckedOnly bool) (map[strin
 			out[p.ClipHash] = struct{}{}
 			continue
 		}
-		if filler.CountDedupUnchecked(p.Segments) > 0 {
+		if splitjob.CountDedupUnchecked(p.Segments) > 0 {
 			out[p.ClipHash] = struct{}{}
 			continue
 		}

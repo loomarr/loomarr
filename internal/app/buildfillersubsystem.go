@@ -30,6 +30,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/source"
 	archiveprovider "github.com/loomarr/loomarr/internal/filler/source/archive"
 	youtubeprovider "github.com/loomarr/loomarr/internal/filler/source/youtube"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/station"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/filler/upkeep"
@@ -314,7 +315,7 @@ func buildFillerSubsystem(
 		_, err := pipeline.EnrolMissing(ctx)
 		return err
 	}
-	registry.Add(fillerSplitSweepJob(filler.NewSplitSweeper(
+	registry.Add(fillerSplitSweepJob(splitjob.NewSplitSweeper(
 		storeadapter.NewSweep(st), layout.ClipDir(),
 		func() time.Duration { return settings.FillerSplitReviewWindow.Get(set) }, time.Now, log,
 	)))

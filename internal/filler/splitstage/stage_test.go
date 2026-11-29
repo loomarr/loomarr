@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
 	"github.com/loomarr/loomarr/internal/platform/llm"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -86,15 +86,15 @@ func (seedTaxa) ListTaxa(context.Context) ([]taxonomy.Taxon, error) {
 	return taxonomy.SeedForest(), nil
 }
 
-type proposalQueue struct{ proposals []filler.SplitProposal }
+type proposalQueue struct{ proposals []splitjob.SplitProposal }
 
-func (p proposalQueue) ListSplitProposals(context.Context) ([]filler.SplitProposal, error) {
+func (p proposalQueue) ListSplitProposals(context.Context) ([]splitjob.SplitProposal, error) {
 	return p.proposals, nil
 }
 
 // gatePolicy is unattended cutting ON at a mid boundary threshold.
-func gatePolicy() *filler.AutoSplitPolicy {
-	return &filler.AutoSplitPolicy{
+func gatePolicy() *splitjob.AutoSplitPolicy {
+	return &splitjob.AutoSplitPolicy{
 		Enabled:       func() bool { return true },
 		MinConfidence: func() int { return 70 },
 		MaxDuration:   func() time.Duration { return 10 * time.Minute },
@@ -130,8 +130,8 @@ func soundedSegments() []split.Segment {
 // and the reason it holds each of the others.
 func gateCuts(t *testing.T, segs []split.Segment) (cut []int64, held []string) {
 	t.Helper()
-	part := filler.AutoCuttable(filler.SplitProposal{Segments: segs}, gatePolicy(), 10*time.Second)
-	if part.Reject != filler.AutoSplitOK {
+	part := splitjob.AutoCuttable(splitjob.SplitProposal{Segments: segs}, gatePolicy(), 10*time.Second)
+	if part.Reject != splitjob.AutoSplitOK {
 		t.Fatalf("whole-proposal reject %q", part.Reject)
 	}
 	for _, s := range part.Confirm {
@@ -152,7 +152,7 @@ func twoSegments() []split.Segment {
 		{Index: 1, StartMs: 30_000, EndMs: 61_000, Name: "reel part 2",
 			StartSrc: split.SrcBlack | split.SrcSilence, EndSrc: split.SrcReelEdge},
 	}
-	filler.ScoreBoundaries(segs)
+	splitjob.ScoreBoundaries(segs)
 	return segs
 }
 
@@ -170,7 +170,7 @@ func TestSegmentVision_GroundsEachSegmentFromItsOwnFrames(t *testing.T) {
 	if n := ungrounded(segs); n != 2 {
 		t.Fatalf("fixture has %d ungrounded segments, want 2", n)
 	}
-	if cut, held := gateCuts(t, segs); len(cut) != 0 || !slices.Equal(held, []string{string(filler.RejectNotFiller), string(filler.RejectNotFiller)}) {
+	if cut, held := gateCuts(t, segs); len(cut) != 0 || !slices.Equal(held, []string{string(splitjob.RejectNotFiller), string(splitjob.RejectNotFiller)}) {
 		t.Fatalf("before any look the gate cut %v, held %v; want nothing cut, both held as not seen", cut, held)
 	}
 	s.ground(context.Background(), clipstore.Clip{Clip: clips.Clip{Path: "reel.mp4"}}, segs)
@@ -204,15 +204,15 @@ func TestSegmentVisionNamesFromTheExistingBoundedCall(t *testing.T) {
 		Tools: tools, Provider: model, Taxa: seedTaxa{}, Budget: func() int { return 1 },
 	})
 	segments := twoSegments()[:1]
-	segments[0].Name = filler.FallbackSegmentName("80s-tv-commercials.mp4", 1)
-	segments[0].NameOrigin = filler.SplitNameFallback
+	segments[0].Name = splitjob.FallbackSegmentName("80s-tv-commercials.mp4", 1)
+	segments[0].NameOrigin = splitjob.SplitNameFallback
 
 	s.ground(context.Background(), clipstore.Clip{Clip: clips.Clip{Path: "reel.mp4"}}, segments)
 
 	if model.calls != 1 {
 		t.Fatalf("provider calls = %d, want the existing single grounding call", model.calls)
 	}
-	if segments[0].Name != "Toyburrow commercial" || segments[0].NameOrigin != filler.SplitNameModelProposed || segments[0].NameEvidence != "TOYBURROW MEGA SALE" {
+	if segments[0].Name != "Toyburrow commercial" || segments[0].NameOrigin != splitjob.SplitNameModelProposed || segments[0].NameEvidence != "TOYBURROW MEGA SALE" {
 		t.Fatalf("grounded name = %q / %q / %q", segments[0].Name, segments[0].NameOrigin, segments[0].NameEvidence)
 	}
 	if segments[0].Category != "toys" {
@@ -229,12 +229,12 @@ func TestSegmentVisionRejectsUnsupportedNameWithoutDiscardingOtherFields(t *test
 		Tools: &spanTools{frames: [][]byte{[]byte("frame")}}, Provider: model, Taxa: seedTaxa{}, Budget: func() int { return 1 },
 	})
 	segments := twoSegments()[:1]
-	segments[0].Name = filler.FallbackSegmentName("holiday-reel.mp4", 1)
-	segments[0].NameOrigin = filler.SplitNameFallback
+	segments[0].Name = splitjob.FallbackSegmentName("holiday-reel.mp4", 1)
+	segments[0].NameOrigin = splitjob.SplitNameFallback
 
 	s.ground(context.Background(), clipstore.Clip{Clip: clips.Clip{Path: "reel.mp4"}}, segments)
 
-	if segments[0].NameOrigin != filler.SplitNameFallback || segments[0].NameEvidence != "" {
+	if segments[0].NameOrigin != splitjob.SplitNameFallback || segments[0].NameEvidence != "" {
 		t.Fatalf("unsupported identity replaced fallback: %+v", segments[0])
 	}
 	if !slices.Contains(segments[0].Tags, "holiday") {
@@ -248,12 +248,12 @@ func TestSegmentVisionDropsMalformedTitleWithoutDiscardingOtherFields(t *testing
 		Tools: &spanTools{frames: [][]byte{[]byte("frame")}}, Provider: model, Taxa: seedTaxa{}, Budget: func() int { return 1 },
 	})
 	segments := twoSegments()[:1]
-	segments[0].Name = filler.FallbackSegmentName("reel.mp4", 1)
-	segments[0].NameOrigin = filler.SplitNameFallback
+	segments[0].Name = splitjob.FallbackSegmentName("reel.mp4", 1)
+	segments[0].NameOrigin = splitjob.SplitNameFallback
 
 	s.ground(context.Background(), clipstore.Clip{Clip: clips.Clip{Path: "reel.mp4"}}, segments)
 
-	if segments[0].NameOrigin != filler.SplitNameFallback || segments[0].NameEvidence != "" || segments[0].Category != "toys" {
+	if segments[0].NameOrigin != splitjob.SplitNameFallback || segments[0].NameEvidence != "" || segments[0].Category != "toys" {
 		t.Fatalf("malformed title poisoned independent fields: %+v", segments[0])
 	}
 }
@@ -405,7 +405,7 @@ func TestSegmentVision_ResumesWhereThePreviousPassStopped(t *testing.T) {
 	if n := ungrounded(segs); n != 1 {
 		t.Fatalf("%d segments ungrounded after pass 1, want 1", n)
 	}
-	if cut, held := gateCuts(t, segs); !slices.Equal(cut, []int64{0}) || !slices.Equal(held, []string{string(filler.RejectNotFiller)}) {
+	if cut, held := gateCuts(t, segs); !slices.Equal(cut, []int64{0}) || !slices.Equal(held, []string{string(splitjob.RejectNotFiller)}) {
 		t.Fatalf("after pass 1 the gate cut %v, held %v; want only the looked-at cut made", cut, held)
 	}
 
@@ -465,7 +465,7 @@ func TestSegmentVision_BudgetHoldsTheCutsItDidNotLookAt(t *testing.T) {
 	if n := ungrounded(segs); n != 1 {
 		t.Fatalf("%d segments ungrounded, want 1: the budget leaves the rest for a later pass", n)
 	}
-	if cut, held := gateCuts(t, segs); !slices.Equal(cut, []int64{0}) || !slices.Equal(held, []string{string(filler.RejectNotFiller)}) {
+	if cut, held := gateCuts(t, segs); !slices.Equal(cut, []int64{0}) || !slices.Equal(held, []string{string(splitjob.RejectNotFiller)}) {
 		t.Fatalf("the gate cut %v, held %v; want the unlooked cut held as not seen", cut, held)
 	}
 }
@@ -481,8 +481,8 @@ func TestSegmentVision_ModelFailureCutsNothing(t *testing.T) {
 
 	segs := soundedSegments()
 	for i := range segs {
-		segs[i].Name = filler.FallbackSegmentName("reel.mp4", i+1)
-		segs[i].NameOrigin = filler.SplitNameFallback
+		segs[i].Name = splitjob.FallbackSegmentName("reel.mp4", i+1)
+		segs[i].NameOrigin = splitjob.SplitNameFallback
 	}
 	pass := s.ground(context.Background(), clipstore.Clip{Clip: clips.Clip{Path: "reel.mp4"}}, segs)
 	if pass.Looked != 0 || pass.Pending != 2 {
@@ -495,7 +495,7 @@ func TestSegmentVision_ModelFailureCutsNothing(t *testing.T) {
 	if cut, held := gateCuts(t, segs); len(cut) != 0 || len(held) != 2 {
 		t.Fatalf("after a model failure the gate cut %v, held %v; want both held", cut, held)
 	}
-	if segs[0].Name != "Clip 1 from reel" || segs[0].NameOrigin != filler.SplitNameFallback || segs[0].NameEvidence != "" {
+	if segs[0].Name != "Clip 1 from reel" || segs[0].NameOrigin != splitjob.SplitNameFallback || segs[0].NameEvidence != "" {
 		t.Fatalf("provider failure did not preserve fallback: %+v", segs[0])
 	}
 }
@@ -565,7 +565,7 @@ func TestDiscardDeterministic_RemovesDuplicatesAndBelowFloorOnly(t *testing.T) {
 }
 
 func TestSplitStage_ResumesOnlyReviewsItCanImprove(t *testing.T) {
-	queue := proposalQueue{proposals: []filler.SplitProposal{
+	queue := proposalQueue{proposals: []splitjob.SplitProposal{
 		{ClipHash: "duplicate", Segments: []split.Segment{{StartMs: 0, EndMs: 30_000, DupOf: "old.mp4"}}},
 		{ClipHash: "short", Segments: []split.Segment{{StartMs: 0, EndMs: 4_000}}},
 		{ClipHash: "unchecked", Segments: []split.Segment{{StartMs: 0, EndMs: 30_000}}},
@@ -591,7 +591,7 @@ func TestSplitStage_ResumesOnlyReviewsItCanImprove(t *testing.T) {
 
 	// With splitting off the person still decides, so a looked-at reel stays with them.
 	off := New(nil, queue).
-		WithAutoConfirm(filler.AutoSplitPolicy{Enabled: func() bool { return false }}, func() time.Duration { return 10 * time.Second })
+		WithAutoConfirm(splitjob.AutoSplitPolicy{Enabled: func() bool { return false }}, func() time.Duration { return 10 * time.Second })
 	hashes, err = off.ResumableReviewHashes(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -605,10 +605,10 @@ func TestSplitStage_ResumesOnlyReviewsItCanImprove(t *testing.T) {
 // at restart and on the slow re-check cadence. The re-check cadence takes nothing else; the restart
 // scan, with splitting on, takes every reel with cuts (#4409).
 func TestSplitStage_RequeuesReviewsHoldingAnUncheckedSegment(t *testing.T) {
-	ready := func(hash string, seg split.Segment) filler.SplitProposal {
-		return filler.SplitProposal{ClipHash: hash, Segments: []split.Segment{seg}}
+	ready := func(hash string, seg split.Segment) splitjob.SplitProposal {
+		return splitjob.SplitProposal{ClipHash: hash, Segments: []split.Segment{seg}}
 	}
-	queue := proposalQueue{proposals: []filler.SplitProposal{
+	queue := proposalQueue{proposals: []splitjob.SplitProposal{
 		ready("unchecked", split.Segment{StartMs: 0, EndMs: 30_000, Looked: true, DedupUnchecked: true}),
 		ready("checked", split.Segment{StartMs: 0, EndMs: 30_000, Looked: true}),
 	}}

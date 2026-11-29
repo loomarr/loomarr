@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/visiongrounding"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/llm"
@@ -32,7 +32,7 @@ import (
 //   - part:    the first or second half of an ad, as a cut at a dip inside one would hold it.
 //
 // Every cut sits inside a reel, between other ads, as the split stage meets it. Each is judged by
-// the production verdict (`filler.CutVerdict`, with edges taken as corroborated), so the gate is on what
+// the production verdict (`splitjob.CutVerdict`, with edges taken as corroborated), so the gate is on what
 // would air: a cut that is not one spot and would be made (LOOMARR_SPLIT_EVAL_MAX_FALSE_ONE,
 // default 0.05). Dropping a real single ad only costs inventory; that rate is reported, not gated.
 //
@@ -91,7 +91,7 @@ func TestSplitWholeCutEval(t *testing.T) {
 	stage := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: ff, Loudness: ff, Provider: provider, Taxa: seedTaxa{}, Budget: func() int { return 1 },
 	})
-	pol := &filler.AutoSplitPolicy{Enabled: func() bool { return true }}
+	pol := &splitjob.AutoSplitPolicy{Enabled: func() bool { return true }}
 	report := wholeCutReport{
 		Model: model, Prompt: visiongrounding.SplitPromptVersion, Keyframes: split.WholeCutKeyframes,
 		Ads: len(ads), Kinds: map[string]*wholeCutTally{}, MaxFalseCut: maxFalseCut,
@@ -116,8 +116,8 @@ func TestSplitWholeCutEval(t *testing.T) {
 		if s.Sound.Clean() {
 			tally.SoundClean++
 		}
-		verdict := filler.CutVerdict(s, pol, 0, 120*time.Second)
-		cut := verdict == filler.AutoSplitOK
+		verdict := splitjob.CutVerdict(s, pol, 0, 120*time.Second)
+		cut := verdict == splitjob.AutoSplitOK
 		if cut {
 			tally.WouldCut++
 			tally.Verdicts["ok"]++

@@ -20,6 +20,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/research"
 	"github.com/loomarr/loomarr/internal/filler/source"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/structure"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
 	"github.com/loomarr/loomarr/internal/media/creative"
@@ -882,7 +883,7 @@ func testClipIdentityReplacement(t *testing.T, newStore NewStoreFunc) {
 	if err := s.UpsertClipPipeline(ctx, pipeline); err != nil {
 		t.Fatal(err)
 	}
-	proposal := filler.SplitProposal{ID: "proposal", ClipHash: old.Hash, CreatedAt: now}
+	proposal := splitjob.SplitProposal{ID: "proposal", ClipHash: old.Hash, CreatedAt: now}
 	if err := s.UpsertSplitProposal(ctx, proposal); err != nil {
 		t.Fatal(err)
 	}
@@ -2241,14 +2242,14 @@ func testSplitConfirmationAtomic(t *testing.T, newStore NewStoreFunc) {
 	if err := s.UpsertClipPipeline(ctx, firstPipeline); err != nil {
 		t.Fatal(err)
 	}
-	proposal := filler.SplitProposal{
+	proposal := splitjob.SplitProposal{
 		ID: "atomic-proposal", ClipHash: parent.Hash, CreatedAt: now,
 		Segments: []split.Segment{{StartMs: 0, EndMs: 10_000, Name: "first"}},
 	}
 	if err := s.UpsertSplitProposal(ctx, proposal); err != nil {
 		t.Fatal(err)
 	}
-	completion := filler.SplitCompletion{
+	completion := splitjob.SplitCompletion{
 		ProposalID: proposal.ID, ClaimToken: "atomic-owner", ParentHash: parent.Hash,
 		ChildHashes: []string{first.Hash, second.Hash}, ActivateHashes: []string{first.Hash, second.Hash}, At: now,
 	}
@@ -2257,7 +2258,7 @@ func testSplitConfirmationAtomic(t *testing.T, newStore NewStoreFunc) {
 	}
 	wrongToken := completion
 	wrongToken.ClaimToken = "stale-owner"
-	if _, err := s.CompleteSplitConfirmation(ctx, wrongToken); !errors.Is(err, filler.ErrProposalClaimed) {
+	if _, err := s.CompleteSplitConfirmation(ctx, wrongToken); !errors.Is(err, splitjob.ErrProposalClaimed) {
 		t.Fatalf("stale full completion = %v, want ErrProposalClaimed", err)
 	}
 
@@ -2361,7 +2362,7 @@ func testSplitConfirmationRequiresReviewParent(t *testing.T, newStore NewStoreFu
 					t.Fatal(err)
 				}
 			}
-			proposal := filler.SplitProposal{
+			proposal := splitjob.SplitProposal{
 				ID: "review-proposal", ClipHash: parent.Hash, CreatedAt: now,
 				Segments: []split.Segment{{StartMs: 0, EndMs: 10_000, Name: "child"}},
 			}
@@ -2373,7 +2374,7 @@ func testSplitConfirmationRequiresReviewParent(t *testing.T, newStore NewStoreFu
 				t.Fatal(err)
 			}
 
-			_, err := s.CompleteSplitConfirmation(ctx, filler.SplitCompletion{
+			_, err := s.CompleteSplitConfirmation(ctx, splitjob.SplitCompletion{
 				ProposalID: proposal.ID, ClaimToken: claimToken, ParentHash: parent.Hash,
 				ChildHashes: []string{child.Hash}, ActivateHashes: []string{child.Hash}, At: now,
 			})
@@ -2426,7 +2427,7 @@ func testSplitConfirmationRefusesFiledParent(t *testing.T, newStore NewStoreFunc
 			t.Fatal(err)
 		}
 	}
-	proposal := filler.SplitProposal{
+	proposal := splitjob.SplitProposal{
 		ID: "filed-proposal", ClipHash: parent.Hash, CreatedAt: now,
 		Segments: []split.Segment{{StartMs: 0, EndMs: 10_000, Name: "child"}},
 	}
@@ -2438,11 +2439,11 @@ func testSplitConfirmationRefusesFiledParent(t *testing.T, newStore NewStoreFunc
 		t.Fatal(err)
 	}
 
-	_, err := s.CompleteSplitConfirmation(ctx, filler.SplitCompletion{
+	_, err := s.CompleteSplitConfirmation(ctx, splitjob.SplitCompletion{
 		ProposalID: proposal.ID, ClaimToken: claimToken, ParentHash: parent.Hash,
 		ChildHashes: []string{child.Hash}, ActivateHashes: []string{child.Hash}, At: now,
 	})
-	if !errors.Is(err, filler.ErrSplitParentNotHeld) || errors.Is(err, ErrNotFound) {
+	if !errors.Is(err, splitjob.ErrSplitParentNotHeld) || errors.Is(err, ErrNotFound) {
 		t.Fatalf("confirm on a filed parent = %v, want ErrSplitParentNotHeld and not ErrNotFound", err)
 	}
 	if got, err := s.GetSplitProposal(ctx, proposal.ID); err != nil || got.ClipHash != parent.Hash {
@@ -2457,7 +2458,7 @@ func testSplitProposalClaimFencesConfirmers(t *testing.T, newStore NewStoreFunc)
 	s := newStore(t)
 	ctx := context.Background()
 	now := time.Unix(1_901_000_000, 0).UTC()
-	proposal := filler.SplitProposal{
+	proposal := splitjob.SplitProposal{
 		ID: "claim-proposal", ClipHash: "claim-parent", CreatedAt: now,
 		Segments: []split.Segment{{StartMs: 0, EndMs: 10_000, Name: "one"}},
 	}
@@ -2468,7 +2469,7 @@ func testSplitProposalClaimFencesConfirmers(t *testing.T, newStore NewStoreFunc)
 	if err != nil || claimed.ID != proposal.ID {
 		t.Fatalf("first claim = %+v, %v", claimed, err)
 	}
-	if _, err := s.AcquireSplitProposalClaim(ctx, proposal.ID, "owner-b", now.Add(time.Second), now.Add(2*time.Minute)); !errors.Is(err, filler.ErrProposalClaimed) {
+	if _, err := s.AcquireSplitProposalClaim(ctx, proposal.ID, "owner-b", now.Add(time.Second), now.Add(2*time.Minute)); !errors.Is(err, splitjob.ErrProposalClaimed) {
 		t.Fatalf("concurrent claim = %v, want ErrProposalClaimed", err)
 	}
 
@@ -2482,10 +2483,10 @@ func testSplitProposalClaimFencesConfirmers(t *testing.T, newStore NewStoreFunc)
 	if err := s.UpsertClipPipeline(ctx, childPipeline); err != nil {
 		t.Fatal(err)
 	}
-	partial := filler.SplitPartialCompletion{
+	partial := splitjob.SplitPartialCompletion{
 		Proposal: changed, ClaimToken: "owner-b", ActivateHashes: []string{"claim-child"}, At: now,
 	}
-	if err := s.CompletePartialSplitConfirmation(ctx, partial); !errors.Is(err, filler.ErrProposalClaimed) {
+	if err := s.CompletePartialSplitConfirmation(ctx, partial); !errors.Is(err, splitjob.ErrProposalClaimed) {
 		t.Fatalf("losing partial completion = %v, want ErrProposalClaimed", err)
 	}
 	if got, err := s.GetSplitProposal(ctx, proposal.ID); err != nil || !reflect.DeepEqual(got.Segments, proposal.Segments) {
@@ -2498,11 +2499,11 @@ func testSplitProposalClaimFencesConfirmers(t *testing.T, newStore NewStoreFunc)
 	if err != nil || claimed.ID != proposal.ID {
 		t.Fatalf("expired claim recovery = %+v, %v", claimed, err)
 	}
-	if err := s.ReleaseSplitProposalClaim(ctx, proposal.ID, "owner-a"); !errors.Is(err, filler.ErrProposalClaimed) {
+	if err := s.ReleaseSplitProposalClaim(ctx, proposal.ID, "owner-a"); !errors.Is(err, splitjob.ErrProposalClaimed) {
 		t.Fatalf("stale release = %v, want ErrProposalClaimed", err)
 	}
 	partial.ClaimToken = "owner-a"
-	if err := s.CompletePartialSplitConfirmation(ctx, partial); !errors.Is(err, filler.ErrProposalClaimed) {
+	if err := s.CompletePartialSplitConfirmation(ctx, partial); !errors.Is(err, splitjob.ErrProposalClaimed) {
 		t.Fatalf("stale completion = %v, want ErrProposalClaimed", err)
 	}
 	partial.ClaimToken = "owner-b"
@@ -3992,16 +3993,16 @@ func testSplitProposals(t *testing.T, newStore NewStoreFunc) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := filler.SplitProposal{
+	p := splitjob.SplitProposal{
 		ID: "sp_1", ClipHash: clipHashFor("comps/1987.mp4"), CreatedAt: now,
 		Source: source, Structure: &assessed, StructureDecision: &structureDecision,
 		ArtworkPrepared:    true,
 		LanguagePreference: "en",
-		LanguageExclusions: []filler.SplitLanguageExclusion{{StartMs: 149_000, EndMs: 179_000, Name: "Polish advert", DetectedLanguage: "pl", ExpectedLanguage: "en", Reason: filler.SplitExclusionLanguageMismatch}},
+		LanguageExclusions: []splitjob.SplitLanguageExclusion{{StartMs: 149_000, EndMs: 179_000, Name: "Polish advert", DetectedLanguage: "pl", ExpectedLanguage: "en", Reason: splitjob.SplitExclusionLanguageMismatch}},
 		Segments: []split.Segment{
 			{Index: 0, StartMs: 0, EndMs: 30000, Name: "comps/1987 part 1", Era: 1987, Audience: clips.Kids, Category: "toys", RoleEvidence: &roleEvidence, Language: "en", LanguageChecked: true, ArtworkChecked: true, ArtworkImageHash: "preview-one"},
 			{Index: 1, StartMs: 30000, EndMs: 61000, Name: "unknown", SuggestedEra: 1985, DupOf: "old/ad.mp4", Looked: true, RoleEvidence: &videoRoleEvidence, ArtworkChecked: true},
-			{Index: 2, StartMs: 61000, EndMs: 149000, Name: "comps/1987 part 3", Unsplittable: true, Transcript: "[00:00] …", LanguageChecked: true, LanguageReason: filler.SplitLanguageFailed, LanguageNote: "Language could not be checked"},
+			{Index: 2, StartMs: 61000, EndMs: 149000, Name: "comps/1987 part 3", Unsplittable: true, Transcript: "[00:00] …", LanguageChecked: true, LanguageReason: splitjob.SplitLanguageFailed, LanguageNote: "Language could not be checked"},
 		},
 	}
 	if err := s.UpsertSplitProposal(ctx, p); err != nil {
@@ -4023,7 +4024,7 @@ func testSplitProposals(t *testing.T, newStore NewStoreFunc) {
 	if !got.Segments[2].Unsplittable || got.Segments[2].Transcript == "" {
 		t.Errorf("unsplittable marker/transcript lost: %+v", got.Segments[2])
 	}
-	if got.Segments[0].Language != "en" || !got.Segments[0].LanguageChecked || !got.Segments[2].LanguageChecked || got.Segments[2].LanguageReason != filler.SplitLanguageFailed || got.Segments[2].LanguageNote == "" {
+	if got.Segments[0].Language != "en" || !got.Segments[0].LanguageChecked || !got.Segments[2].LanguageChecked || got.Segments[2].LanguageReason != splitjob.SplitLanguageFailed || got.Segments[2].LanguageNote == "" {
 		t.Errorf("pre-review language fields lost: %+v / %+v", got.Segments[0], got.Segments[2])
 	}
 	if !reflect.DeepEqual(got.Segments[0].RoleEvidence, &roleEvidence) {
@@ -4036,9 +4037,9 @@ func testSplitProposals(t *testing.T, newStore NewStoreFunc) {
 		t.Errorf("segment artwork state lost: prepared=%v segments=%+v", got.ArtworkPrepared, got.Segments)
 	}
 
-	draft := filler.SplitProposal{
+	draft := splitjob.SplitProposal{
 		ID: "sp_draft", ClipHash: clipHashFor("comps/long.mp4"), CreatedAt: now.Add(time.Minute),
-		Language: &filler.SplitLanguageProgress{Want: "en", Next: 1},
+		Language: &splitjob.SplitLanguageProgress{Want: "en", Next: 1},
 		Detection: &split.DetectionProgress{
 			ScannedThroughMs: 600_000,
 			Black:            []tools.Interval{{StartMs: 29_900, EndMs: 30_100}},
@@ -4060,7 +4061,7 @@ func testSplitProposals(t *testing.T, newStore NewStoreFunc) {
 	// ⚠ Re-detection REPLACES the pending proposal for the same clip — two competing
 	// cut-lists for one file is a review bug, not a choice. The NEW id answers the old
 	// one's GET with ErrNotFound.
-	p2 := filler.SplitProposal{ID: "sp_2", ClipHash: p.ClipHash, CreatedAt: now.Add(time.Hour),
+	p2 := splitjob.SplitProposal{ID: "sp_2", ClipHash: p.ClipHash, CreatedAt: now.Add(time.Hour),
 		Segments: []split.Segment{{Index: 0, StartMs: 0, EndMs: 149000, Name: "whole"}}}
 	if err := s.UpsertSplitProposal(ctx, p2); err != nil {
 		t.Fatal(err)
@@ -4097,7 +4098,7 @@ func testSplitProposals(t *testing.T, newStore NewStoreFunc) {
 	//
 	// Split-time grounding is a read-modify-write spanning MINUTES of vision calls, so the write
 	// races `Confirm`. Two properties are pinned here, and the second is the load-bearing one.
-	p3 := filler.SplitProposal{
+	p3 := splitjob.SplitProposal{
 		ID: "sp_3", ClipHash: "h:comps/1991.mp4", CreatedAt: now,
 		Segments: []split.Segment{
 			{Index: 0, StartMs: 0, EndMs: 30_000, Name: "one"},
@@ -4174,7 +4175,7 @@ func testSplitProposals(t *testing.T, newStore NewStoreFunc) {
 	}
 	seg := []split.Segment{{Index: 0, StartMs: 0, EndMs: 30_000}}
 	for id, hash := range map[string]string{"sp_keep": keeper.Hash, "sp_orphan": orphan.Hash} {
-		if err := s.UpsertSplitProposal(ctx, filler.SplitProposal{
+		if err := s.UpsertSplitProposal(ctx, splitjob.SplitProposal{
 			ID: id, ClipHash: hash, CreatedAt: now, Segments: seg,
 		}); err != nil {
 			t.Fatal(err)
@@ -5315,13 +5316,13 @@ func testIncomingConveyorCount(t *testing.T, newStore NewStoreFunc) {
 			t.Fatal(err)
 		}
 	}
-	if err := s.UpsertSplitProposal(ctx, filler.SplitProposal{
+	if err := s.UpsertSplitProposal(ctx, splitjob.SplitProposal{
 		ID: "sp-draft", ClipHash: "draft-reel", CreatedAt: time.Now().UTC(),
 		Detection: &split.DetectionProgress{ScannedThroughMs: 600_000},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.UpsertSplitProposal(ctx, filler.SplitProposal{
+	if err := s.UpsertSplitProposal(ctx, splitjob.SplitProposal{
 		ID: "sp-ready", ClipHash: "ready-reel", CreatedAt: time.Now().UTC(),
 		Segments: []split.Segment{{Index: 0, StartMs: 0, EndMs: 30_000}},
 	}); err != nil {

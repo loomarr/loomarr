@@ -27,6 +27,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/research"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/structure/window"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -153,18 +154,18 @@ type FillerResearchStore interface {
 // confirmed. One proposal per compilation clip (re-detection replaces). Confirmation's clip and
 // pipeline writes go through the core's store.ClipTx, inside the confirmation's transaction.
 type FillerSplitProposalStore interface {
-	UpsertSplitProposal(ctx context.Context, p filler.SplitProposal) error
+	UpsertSplitProposal(ctx context.Context, p splitjob.SplitProposal) error
 	// GetSplitProposal reads one proposal by id (the review's reconnect truth).
-	GetSplitProposal(ctx context.Context, id string) (filler.SplitProposal, error)
-	AcquireSplitProposalClaim(ctx context.Context, id, token string, at, expiresAt time.Time) (filler.SplitProposal, error)
+	GetSplitProposal(ctx context.Context, id string) (splitjob.SplitProposal, error)
+	AcquireSplitProposalClaim(ctx context.Context, id, token string, at, expiresAt time.Time) (splitjob.SplitProposal, error)
 	RenewSplitProposalClaim(ctx context.Context, id, token string, expiresAt time.Time) error
 	ReleaseSplitProposalClaim(ctx context.Context, id, token string) error
 	// ListSplitProposals returns every pending proposal, oldest first — the Incoming tab's
 	// "reels" (V35). One read behind that tab, so a restart cannot lose the queue.
-	ListSplitProposals(ctx context.Context) ([]filler.SplitProposal, error)
+	ListSplitProposals(ctx context.Context) ([]splitjob.SplitProposal, error)
 	// ListReadySplitProposalsAfter is the bounded, newest-first Needs-help read. Detection
 	// checkpoints are skipped without consuming the page limit.
-	ListReadySplitProposalsAfter(ctx context.Context, cursor filler.SplitProposalCursor, limit int) ([]filler.SplitProposal, error)
+	ListReadySplitProposalsAfter(ctx context.Context, cursor splitjob.SplitProposalCursor, limit int) ([]splitjob.SplitProposal, error)
 	CountReadySplitProposals(ctx context.Context) (int, error)
 	// CountIncomingConveyorBySource counts, per source, what the Incoming belt shows: held clips
 	// plus running/review pipeline rows, minus composites whose split proposal is ready. A plain
@@ -174,14 +175,14 @@ type FillerSplitProposalStore interface {
 	DeleteSplitProposal(ctx context.Context, id string) error
 	// UpdateSplitProposal replaces an EXISTING proposal document; ErrNotFound if the row is gone.
 	// Never inserts — see the implementation for why that matters (§10 V54).
-	UpdateSplitProposal(ctx context.Context, p filler.SplitProposal) error
-	CompletePartialSplitConfirmation(ctx context.Context, completion filler.SplitPartialCompletion) error
+	UpdateSplitProposal(ctx context.Context, p splitjob.SplitProposal) error
+	CompletePartialSplitConfirmation(ctx context.Context, completion splitjob.SplitPartialCompletion) error
 	// ListSweepableSplitProposals finds reels whose leftover cuts nobody reviewed inside the
 	// window AND which have already produced clips — the only ones the sweep may retire (§10 V54).
 	ListSweepableSplitProposals(ctx context.Context, before time.Time) ([]SweepableProposal, error)
 	// CompleteSplitConfirmation atomically transitions a fully reviewed split proposal, retained
 	// parent, replacement pipelines, and selected child generation (§10 V65).
-	CompleteSplitConfirmation(ctx context.Context, completion filler.SplitCompletion) (int, error)
+	CompleteSplitConfirmation(ctx context.Context, completion splitjob.SplitCompletion) (int, error)
 }
 
 // FillerPipelineStore is the per-clip ingest pipeline (§10 V51b, migration 00044) and terminal

@@ -3,12 +3,12 @@ package records
 import (
 	"fmt"
 
-	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/structure"
 )
 
-func validateSplitProposalStructureDecision(proposal filler.SplitProposal) error {
+func validateSplitProposalStructureDecision(proposal splitjob.SplitProposal) error {
 	if proposal.StructureDecision == nil {
 		return nil
 	}
@@ -24,7 +24,7 @@ func validateSplitProposalStructureDecision(proposal filler.SplitProposal) error
 	return nil
 }
 
-func validateSplitProposalStructureAssessment(proposal filler.SplitProposal) error {
+func validateSplitProposalStructureAssessment(proposal splitjob.SplitProposal) error {
 	if proposal.Structure == nil {
 		return nil
 	}

@@ -20,6 +20,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/media/creative"
 	"github.com/loomarr/loomarr/internal/media/tools"
@@ -151,7 +152,7 @@ func newSplitAdapter(t *testing.T, bus *events.Bus, withSplitter bool) (fillerSe
 			{StartMs: 30_000, EndMs: 61_000, Title: "Brickle"},
 		}}
 		n := 0
-		a.splitter = filler.NewSplitter(storeadapter.NewSplit(st, nil).Ports(), tools, nil, drop,
+		a.splitter = splitjob.NewSplitter(storeadapter.NewSplit(st, nil).Ports(), tools, nil, drop,
 			func() time.Duration { return 10 * time.Second },
 			func() string { n++; return fmt.Sprintf("sp_%d", n) }, time.Now, nil)
 	}
@@ -179,7 +180,7 @@ func TestSplit_IsOwnedByApplicationGenerationNotRequest(t *testing.T) {
 	tools := blockingSplitTools{
 		started: started, cancelled: cancelled, release: release,
 	}
-	splitter := filler.NewSplitter(storeadapter.NewSplit(st, nil).Ports(), tools, nil, drop,
+	splitter := splitjob.NewSplitter(storeadapter.NewSplit(st, nil).Ports(), tools, nil, drop,
 		func() time.Duration { return 10 * time.Second }, func() string { return "sp-owned" }, time.Now, nil)
 	lifecycle := newGenerationLifecycle(t.Context())
 	application := &Application{lifecycle: lifecycle}
@@ -486,7 +487,7 @@ func TestConfirmSplit_WritesEverySegmentWithRecoverableConditioningLineage(t *te
 	}
 
 	n := 0
-	sp := filler.NewSplitter(storeadapter.NewSplit(st, nil).Ports(), splitFakeTools{chapters: []tools.Chapter{
+	sp := splitjob.NewSplitter(storeadapter.NewSplit(st, nil).Ports(), splitFakeTools{chapters: []tools.Chapter{
 		{StartMs: 0, EndMs: 30_000, Title: "Burger Barn"},
 		{StartMs: 30_000, EndMs: 61_000, Title: "Brickle"},
 	}}, nil, drop, func() time.Duration { return 10 * time.Second },
@@ -619,7 +620,7 @@ func TestConfirmSplit_DurableClaimAllowsOnlyOnePublisher(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	proposal := filler.SplitProposal{
+	proposal := splitjob.SplitProposal{
 		ID: "proposal-concurrent", ClipHash: compHash, CreatedAt: now,
 		Segments: []split.Segment{{StartMs: 0, EndMs: 30_000, Name: "one"}},
 	}
@@ -629,9 +630,9 @@ func TestConfirmSplit_DurableClaimAllowsOnlyOnePublisher(t *testing.T) {
 
 	firstTools := &gatedSplitTools{entered: make(chan struct{}, 1), release: make(chan struct{})}
 	secondTools := &gatedSplitTools{}
-	first := filler.NewSplitter(storeadapter.NewSplit(st, nil).Ports(), firstTools, nil, drop,
+	first := splitjob.NewSplitter(storeadapter.NewSplit(st, nil).Ports(), firstTools, nil, drop,
 		func() time.Duration { return 10 * time.Second }, func() string { return "owner-a" }, func() time.Time { return now }, nil)
-	second := filler.NewSplitter(storeadapter.NewSplit(st, nil).Ports(), secondTools, nil, drop,
+	second := splitjob.NewSplitter(storeadapter.NewSplit(st, nil).Ports(), secondTools, nil, drop,
 		func() time.Duration { return 10 * time.Second }, func() string { return "owner-b" }, func() time.Time { return now }, nil)
 
 	firstErr := make(chan error, 1)
@@ -644,7 +645,7 @@ func TestConfirmSplit_DurableClaimAllowsOnlyOnePublisher(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("first confirmer did not reach its private cut")
 	}
-	if _, err := second.Confirm(ctx, proposal.ID, proposal.Segments); !errors.Is(err, filler.ErrProposalClaimed) {
+	if _, err := second.Confirm(ctx, proposal.ID, proposal.Segments); !errors.Is(err, splitjob.ErrProposalClaimed) {
 		t.Fatalf("second confirm = %v, want ErrProposalClaimed", err)
 	}
 	if got := secondTools.calls.Load(); got != 0 {

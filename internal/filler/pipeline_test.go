@@ -15,6 +15,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
@@ -29,7 +30,7 @@ import (
 type pipeMemStore struct {
 	clips     map[string]clipstore.Clip
 	rows      map[string]pipelinestate.ClipPipeline
-	proposals []filler.SplitProposal
+	proposals []splitjob.SplitProposal
 	removed   []string
 	held      []string
 	holdErr   error
@@ -63,8 +64,8 @@ func (m *pipeMemStore) SetClipTranscript(context.Context, string, string, time.T
 func (m *pipeMemStore) ClearClipVisibleText(context.Context, string, time.Time) error {
 	return nil
 }
-func (m *pipeMemStore) ListSplitProposals(context.Context) ([]filler.SplitProposal, error) {
-	return append([]filler.SplitProposal(nil), m.proposals...), nil
+func (m *pipeMemStore) ListSplitProposals(context.Context) ([]splitjob.SplitProposal, error) {
+	return append([]splitjob.SplitProposal(nil), m.proposals...), nil
 }
 func (m *pipeMemStore) DeleteSplitProposal(context.Context, string) error { return nil }
 
