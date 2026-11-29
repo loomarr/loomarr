@@ -29,12 +29,6 @@ import type { SuggestionEvent } from "@loomarr/api/models/suggestionEvent";
 import type { SuggestionEventPhase } from "@loomarr/api/models/suggestionEventPhase";
 import type { TitleEvent } from "@loomarr/api/models/titleEvent";
 
-// Kept under the frontend's historical names so call sites don't churn: the Go type is
-// LLMPullEvent (Go initialisms), the frontend has always called it LlmPullEvent, and
-// SuggestionPhase reads better than SuggestionEventPhase at a use site.
-type LlmPullEvent = LLMPullEvent;
-type SuggestionPhase = SuggestionEventPhase;
-
 // The frame vocabulary is the generated `GET /v1/events` item union, so a frame added to the spec
 // is a new member of every type below and a compile error wherever a per-frame table lacks it.
 /** The SSE event names the spec declares: "title", "channel", "filler_clip", … */
@@ -87,9 +81,9 @@ export type {
   JobEvent,
   LibraryScanEvent,
   LibraryTitlesEvent,
-  LlmPullEvent,
+  LLMPullEvent,
   PlayoutEvent,
   SuggestionEvent,
-  SuggestionPhase,
+  SuggestionEventPhase,
   TitleEvent,
 };

@@ -2,14 +2,14 @@ import type { Intent } from "@loomarr/api/models/intent";
 import type { ProposalJourneyFailureDTO } from "@loomarr/api/models/proposalJourneyFailureDTO";
 import type { ProposalJourneyProgressDTO } from "@loomarr/api/models/proposalJourneyProgressDTO";
 import type { ProposalJourneyProposalDTO } from "@loomarr/api/models/proposalJourneyProposalDTO";
-import type { SuggestionPhase } from "@loomarr/core/events";
+import type { SuggestionEventPhase } from "@loomarr/core/events";
 
 interface SuggestionRun {
   // Stable durable identity shared by generation, revision, reload recovery and
   // the pending local review delta.
   jobId?: string;
   // The live phase from the SSE stream, or undefined before anything is running.
-  phase?: SuggestionPhase;
+  phase?: SuggestionEventPhase;
   // The tool-loop round the phase belongs to (1-based; undefined outside the loop).
   // Phases repeat as the model alternates thinking and searching, so this is what tells
   // a viewer a slow run is still advancing.

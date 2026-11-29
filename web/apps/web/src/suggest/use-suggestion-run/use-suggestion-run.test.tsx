@@ -4,7 +4,7 @@ import {
   getReviseProposalJobMockHandler,
   getSubmitProposalMockHandler,
 } from "@loomarr/api/msw";
-import type { SuggestionPhase } from "@loomarr/core/events";
+import type { SuggestionEventPhase } from "@loomarr/core/events";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
@@ -15,7 +15,7 @@ import { server } from "@/test/msw/server";
 import { useSuggestionRun } from "./use-suggestion-run";
 
 // The SSE phases arrive down the real events provider's stream, which the shared fake feeds.
-const emit = (jobId: string, phase: SuggestionPhase) =>
+const emit = (jobId: string, phase: SuggestionEventPhase) =>
   act(() => FakeEventSource.broadcast("suggestion", { jobId, phase, round: 0 }));
 
 const makeWrapper = () => {
