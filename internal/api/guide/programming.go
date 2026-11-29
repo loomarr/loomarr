@@ -226,7 +226,10 @@ func lowerProgrammingDraft(holidays holidayvocab.Vocabulary, stored schedule.Cha
 	}
 	// Draft policy: validate it the same way a policy write does (§4 safety). Nil ⇒ saved.
 	if policy != nil {
-		if err := policy.ValidateEditOf(stored, holidays); err != nil {
+		// A save ignores the client's operatorSet and keeps the stored pins, so those are checked.
+		checked := *policy
+		checked.OperatorSet = stored.OperatorSet
+		if err := checked.ValidateEditOf(stored, holidays); err != nil {
 			return nil, nil, channelsapi.InvalidPolicyProblem(err)
 		}
 	}
