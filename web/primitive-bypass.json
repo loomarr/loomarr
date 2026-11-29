@@ -184,8 +184,11 @@
     "apps/web/src/discovery-feedback/discovery-feedback.tsx": {
       "inlineStyle": 1
     },
-    "apps/web/src/filler/channel-filler/channel-filler.tsx": {
-      "inlineStyle": 2
+    "apps/web/src/filler/channel-filler/break-preview-card/break-preview-card.tsx": {
+      "inlineStyle": 1
+    },
+    "apps/web/src/filler/channel-filler/draft-apply-bar/draft-apply-bar.tsx": {
+      "inlineStyle": 1
     },
     "apps/web/src/filler/channel-filler/filler-clip-list/filler-clip-list.tsx": {
       "inlineStyle": 1
