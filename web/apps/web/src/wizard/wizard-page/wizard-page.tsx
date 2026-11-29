@@ -28,6 +28,7 @@ import {
   PLAYOUT_TUNARR,
   type PlayoutBackend,
   resolveStep,
+  type WizardStepId,
   wizardSteps,
 } from "@/wizard/steps";
 import { TunarrLibraryStep } from "@/wizard/tunarr-library-step";
@@ -45,7 +46,7 @@ import { COPY, continueGated, SKIPPABLE } from "../wizard-rules";
 // not a location — a shared link carrying it would assert someone else's decisions about
 // what to pass on, and skipping is already recoverable by walking Back.
 interface WizardSearch {
-  step?: string;
+  step?: WizardStepId;
   conn?: string;
 }
 
@@ -120,7 +121,7 @@ const WizardPage = () => {
   const { step: requestedStep, conn: requestedConn } = route.useSearch();
   const navigate = route.useNavigate();
 
-  const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
+  const [skipped, setSkipped] = useState<ReadonlySet<WizardStepId>>(new Set());
 
   // Which connection block is revealed on the Connections step. Media server is open on
   // arrival so the step never lands fully collapsed; picking the same one again closes it.
@@ -183,13 +184,12 @@ const WizardPage = () => {
   // The rail may go wherever a `?step=` link may: the steps resolveStep would honour.
   const reachable = new Set(steps.filter((s) => resolveStep(s.id, stepCtx) === s.id).map((s) => s.id));
   const index = steps.findIndex((s) => s.id === currentId);
-  const step = steps[index];
   const copy = COPY[currentId];
   const checkFor = (name: string) => checks.find((c) => c.name === name);
   // Moving between steps is real navigation (Back should undo it), so this pushes rather
   // than replaces. `conn` is dropped on the way out: it means nothing off the Connections
   // step, and a stale one would silently reopen a block on the next visit.
-  const goTo = (id: string | undefined) =>
+  const goTo = (id: WizardStepId | undefined) =>
     void navigate({ search: (prev: WizardSearch) => ({ ...prev, step: id, conn: undefined }) });
 
   const body = () => {
@@ -275,8 +275,8 @@ const WizardPage = () => {
       onSubItem={toggleConn}
       reachable={reachable}
       onStep={goTo}
-      title={copy?.title ?? step?.title ?? "Setup"}
-      description={copy?.description}
+      title={copy.title}
+      description={copy.description}
       onBack={index > 0 ? () => goTo(steps[index - 1]?.id) : undefined}
       onNext={advances ? () => void advance() : undefined}
       onSkip={advances && SKIPPABLE.has(currentId) ? skip : undefined}
