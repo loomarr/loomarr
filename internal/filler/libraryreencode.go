@@ -10,7 +10,7 @@ import (
 
 // The library re-encode sweep (#2121, decisions 8 and 10). A deliberate exception to the rule
 // against backfill: once, automatically, every airing clip encoded under an older profile is
-// re-encoded onto the current one (TranscodeStage.ReplaceAiring). It takes only idle capacity:
+// re-encoded onto the current one (AiringReencoder.ReplaceAiring). It takes only idle capacity:
 // one clip, on a pass that found no due conveyor work, so a new arrival always goes first, and
 // under the playback budget's background context, so a tune stops it.
 
@@ -19,8 +19,23 @@ type AiringClips interface {
 	ListClips(ctx context.Context, f ClipQuery) ([]clipstore.Clip, error)
 }
 
+// AiringReencoder moves an airing clip onto the current encode profile. The transcode stage
+// implements it; the library re-encode drives it on idle passes.
+type AiringReencoder interface {
+	// NeedsReencode reports whether c still airs on bytes from an older profile that a
+	// replacement would move.
+	NeedsReencode(c clipstore.Clip) bool
+	// ReplaceAiring re-encodes c and switches it to the new bytes, returning the clip under its
+	// new identity. Any error leaves it airing as it was; a re-encode that ran and did not pass
+	// is ErrReplacementRefused.
+	ReplaceAiring(ctx context.Context, c clipstore.Clip) (clipstore.Clip, error)
+}
+
+// ErrReplacementRefused is a re-encode that ran but did not pass; the airing file stays.
+var ErrReplacementRefused = errors.New("the re-encode did not pass, so the airing file stays")
+
 // WithLibraryReencode lets an idle pass re-encode one airing clip onto the current profile.
-func (p *Pipeline) WithLibraryReencode(stage *TranscodeStage, airing AiringClips) *Pipeline {
+func (p *Pipeline) WithLibraryReencode(stage AiringReencoder, airing AiringClips) *Pipeline {
 	p.reencode = &libraryReencode{stage: stage, airing: airing,
 		attempts: map[string]int{}, retryAt: map[string]time.Time{}}
 	return p
@@ -30,7 +45,7 @@ func (p *Pipeline) WithLibraryReencode(stage *TranscodeStage, airing AiringClips
 // backoff, and after MaxAttempts not again until a restart: one that keeps failing must not take
 // every idle pass. The state is per process because the clip it guards keeps airing either way.
 type libraryReencode struct {
-	stage    *TranscodeStage
+	stage    AiringReencoder
 	airing   AiringClips
 	attempts map[string]int
 	retryAt  map[string]time.Time

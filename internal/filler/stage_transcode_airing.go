@@ -2,7 +2,6 @@ package filler
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -35,9 +34,6 @@ type AiringReplacementStore interface {
 	// defect verdict under the new hash, in one transaction.
 	ReplaceAiringClip(ctx context.Context, oldHash string, c clipstore.Clip, defects defects.Record) error
 }
-
-// ErrReplacementRefused is a re-encode that ran but did not pass; the airing file stays.
-var ErrReplacementRefused = errors.New("the re-encode did not pass, so the airing file stays")
 
 // WithAiringReplacement enables ReplaceAiring.
 func (s *TranscodeStage) WithAiringReplacement(store AiringReplacementStore, check ReplacementCheck) *TranscodeStage {
