@@ -171,7 +171,7 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 	var playoutSvc playoutapi.Playout
 	var playoutResolverSvc playoutapi.PlayoutResolver
 	// The one admission ledger for hardware and software transcodes (#1505, #1562), built beside
-	// the resolver that owns capability detection.
+	// the capability host that owns encoder detection.
 	var resourceBudget *admission.ResourceBudget
 	// Whether a viewer is watching a channel; the library's header reads wait while one is.
 	var watched func() bool
