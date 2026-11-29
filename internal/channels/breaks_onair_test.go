@@ -26,7 +26,8 @@ func TestReconcile_ShorterBreakSettingAppliesAfterTheProgrammeOnAir(t *testing.T
 		ReconcileTTL: 10 * time.Minute, BreaksPerHour: 1,
 		ResolveBreakDuration:         func() time.Duration { return breakLen },
 		ResolvePlayoutBackendContext: func(context.Context) (string, error) { return schedule.PlayoutBackendInternal, nil },
-	}, func() time.Time { return now }, testkit.Logger()).WithPods(pods)
+		Pods:                         pods,
+	}, func() time.Time { return now }, testkit.Logger())
 	seedChannel(t, st, "shorter", 10,
 		entry("movie:tmdb:90000001", "First"), entry("movie:tmdb:90000002", "Second"), entry("movie:tmdb:90000003", "Third"))
 	if err := e.Reconcile(context.Background(), "shorter"); err != nil {
@@ -78,9 +79,10 @@ func TestReconcile_ReSizedBreaksNeverMoveWhatIsOnAir(t *testing.T) {
 	}, nil, channels.Config{
 		ReconcileTTL: 10 * time.Minute, BreaksPerHour: 1,
 		ResolvePlayoutBackendContext: func(context.Context) (string, error) { return schedule.PlayoutBackendInternal, nil },
-	}, func() time.Time { return now }, testkit.Logger()).WithPods(pods)
+		Pods:                         pods,
+	}, func() time.Time { return now }, testkit.Logger())
 	stops := &originfixture.Playout{}
-	e.WithScheduleInvalidator(stops)
+	e.BindPlayout(channels.PlayoutHooks{Invalidator: stops})
 	seedChannel(t, st, "on-air", 9,
 		entry("movie:tmdb:90000001", "First"), entry("movie:tmdb:90000002", "Second"), entry("movie:tmdb:90000003", "Third"),
 		entry("movie:tmdb:90000004", "Fourth"), entry("movie:tmdb:90000005", "Fifth"), entry("movie:tmdb:90000006", "Sixth"))

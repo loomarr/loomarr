@@ -10,10 +10,13 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/capability"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/language"
+	"github.com/loomarr/loomarr/internal/filler/languagestage"
 	"github.com/loomarr/loomarr/internal/filler/operator"
 	"github.com/loomarr/loomarr/internal/filler/pod"
+	"github.com/loomarr/loomarr/internal/filler/probestage"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
+	"github.com/loomarr/loomarr/internal/filler/transcribestage"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/settings"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
@@ -266,7 +269,7 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 	processDiagnostics *diagnostics.ProcessManager, storageGovernor *storagegovernor.Governor,
 	recorder *metrics.Recorder, headroom filler.PlaybackHeadroom,
 	playoutRes *resolve.Resolver, checkReplacement filler.ReplacementCheck,
-	interactiveLLM *llm.InteractiveGate) (*filler.Pipeline, *filler.TranscribeStage, *filler.VisionStage) {
+	interactiveLLM *llm.InteractiveGate) (*filler.Pipeline, *transcribestage.Stage, *filler.VisionStage) {
 	// Filler encodes on the channels' own hardware (#2121), asked per encode: detection settles
 	// after boot.
 	encodeHost := func() encode.HostProfile {
@@ -335,7 +338,7 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 	// skipped ("vision tagging is off", "no language backend is configured"), which is the same
 	// visible-but-idle contract the Tasks page rows use.
 	clipDir := layout.ClipDir()
-	transcribeStage := filler.NewTranscribeStage(fillerTools, storeadapter.NewTranscribe(st), clipDir, fillerDrop,
+	transcribeStage := transcribestage.New(fillerTools, storeadapter.NewTranscribe(st), clipDir, fillerDrop,
 		func() bool { return settings.FillerTranscribeEnabled.Get(set) }, time.Now)
 	visionStage := filler.NewVisionStage(fillerTools, visionProvider, storeadapter.NewVision(st), clipDir,
 		func() bool { return settings.FillerVisionEnabled.Get(set) }, time.Now)
@@ -359,7 +362,7 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 		WithEncodeHost(encodeHost).
 		WithAiringReplacement(storeadapter.NewPipelineClips(st), checkReplacement)
 	pipelineStages := []filler.Stage{
-		filler.NewProbeStage(
+		probestage.New(
 			cliplibrary.FFprobeNextTo(settings.PlayoutFFmpegPath.Get(set)), storeadapter.NewPipelineClips(st), clipDir,
 			func() int64 { return settings.FillerMinDuration.Get(set).Milliseconds() },
 			func() time.Duration { return settings.FillerAutosplitMaxDuration.Get(set) }, time.Now),
@@ -367,7 +370,7 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 		// No screen rung (#4409): a cut piece meets the same bar as a single downloaded ad — the
 		// defect, language, transcript and vision rungs below — so a row at `screen` is skipped.
 		defectfloor.NewDefectsStage(storeadapter.NewDefects(st)),
-		filler.NewLanguageStage(langDetect, storeadapter.NewLanguage(st), clipDir, wantLanguages, time.Now),
+		languagestage.New(langDetect, storeadapter.NewLanguage(st), clipDir, wantLanguages, time.Now),
 		transcribeStage,
 		visionStage,
 		filler.NewFinishStage(),

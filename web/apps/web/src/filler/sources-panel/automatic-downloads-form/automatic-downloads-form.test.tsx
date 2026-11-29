@@ -1,8 +1,8 @@
+import { renderUi } from "@loomarr/test-support";
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { fillerSource } from "@/test/fixtures/filler";
-import { render } from "@/test/render";
 import {
   AutomaticDownloadsForm,
   downloadIntervalMaximum,
@@ -55,7 +55,7 @@ describe("download interval helpers", () => {
 
 describe("AutomaticDownloadsForm", () => {
   it("keeps the schedule hidden until the source chooses its own", async () => {
-    render(<AutomaticDownloadsForm source={archive()} actions={{ ...idle, updateSource: vi.fn() }} />);
+    renderUi(<AutomaticDownloadsForm source={archive()} actions={{ ...idle, updateSource: vi.fn() }} />);
 
     expect(screen.getByText(/Uses your defaults: every 6 hours/)).toBeVisible();
     expect(screen.queryByLabelText("Source check interval")).not.toBeInTheDocument();
@@ -69,7 +69,7 @@ describe("AutomaticDownloadsForm", () => {
 
   it("saves a custom schedule with the source's enabled flag", async () => {
     const updateSource = vi.fn();
-    render(<AutomaticDownloadsForm source={archive()} actions={{ ...idle, updateSource }} />);
+    renderUi(<AutomaticDownloadsForm source={archive()} actions={{ ...idle, updateSource }} />);
 
     await userEvent.click(screen.getByRole("button", { name: /^Automatic downloads for this source/ }));
     await userEvent.click(await screen.findByRole("radio", { name: "Use a different schedule" }));
@@ -88,7 +88,7 @@ describe("AutomaticDownloadsForm", () => {
 
   it("sends only the mode when the source stops downloading automatically", async () => {
     const updateSource = vi.fn();
-    render(<AutomaticDownloadsForm source={archive()} actions={{ ...idle, updateSource }} />);
+    renderUi(<AutomaticDownloadsForm source={archive()} actions={{ ...idle, updateSource }} />);
 
     await userEvent.click(screen.getByRole("button", { name: /^Automatic downloads for this source/ }));
     await userEvent.click(await screen.findByRole("radio", { name: "Never download automatically" }));
@@ -105,7 +105,7 @@ describe("AutomaticDownloadsForm", () => {
     const updateSource = vi.fn((_id, _data, callbacks) =>
       callbacks.onError({ detail: "Schedule rejected." }),
     );
-    render(<AutomaticDownloadsForm source={archive()} actions={{ ...idle, updateSource }} />);
+    renderUi(<AutomaticDownloadsForm source={archive()} actions={{ ...idle, updateSource }} />);
 
     await userEvent.click(screen.getByRole("button", { name: /^Automatic downloads for this source/ }));
     await userEvent.click(await screen.findByRole("radio", { name: "Never download automatically" }));
@@ -118,7 +118,7 @@ describe("AutomaticDownloadsForm", () => {
 
   it("cannot save until something changed, and has nothing to save once saved", async () => {
     const updateSource = vi.fn((_id, _data, callbacks) => callbacks.onSuccess());
-    render(<AutomaticDownloadsForm source={archive()} actions={{ ...idle, updateSource }} />);
+    renderUi(<AutomaticDownloadsForm source={archive()} actions={{ ...idle, updateSource }} />);
     const save = screen.getByRole("button", { name: "Save automatic downloads" });
     expect(save).toBeDisabled();
 
@@ -132,7 +132,7 @@ describe("AutomaticDownloadsForm", () => {
   });
 
   it("has nothing to save after changing a setting back", async () => {
-    render(<AutomaticDownloadsForm source={archive()} actions={{ ...idle, updateSource: vi.fn() }} />);
+    renderUi(<AutomaticDownloadsForm source={archive()} actions={{ ...idle, updateSource: vi.fn() }} />);
     const trigger = () => screen.getByRole("button", { name: /^Automatic downloads for this source/ });
 
     await userEvent.click(trigger());
@@ -144,7 +144,7 @@ describe("AutomaticDownloadsForm", () => {
   });
 
   it("labels the button while this source is saving and locks it while any source is", () => {
-    render(
+    renderUi(
       <AutomaticDownloadsForm
         source={archive()}
         actions={{ updating: true, updatingSourceID: "archive:classic", updateSource: vi.fn() }}
@@ -155,7 +155,7 @@ describe("AutomaticDownloadsForm", () => {
   });
 
   it("renders nothing for a source with no download policy", () => {
-    const { container } = render(
+    const { container } = renderUi(
       <AutomaticDownloadsForm source={fillerSource()} actions={{ ...idle, updateSource: vi.fn() }} />,
     );
     // The theme provider's wrapper spans stay; the form itself renders nothing.

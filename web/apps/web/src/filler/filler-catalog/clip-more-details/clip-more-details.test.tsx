@@ -1,8 +1,8 @@
 import type { ClipDTO } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import {
   ClipMoreDetails,
   displayAudioChannels,
@@ -55,7 +55,7 @@ describe("display helpers", () => {
 
 describe("ClipMoreDetails", () => {
   it("lists the file's video, audio and container facts", async () => {
-    render(
+    renderUi(
       <ClipMoreDetails
         clip={clip({
           media: {
@@ -80,7 +80,7 @@ describe("ClipMoreDetails", () => {
   });
 
   it("falls back to the stored resolution when the file was never probed", () => {
-    render(<ClipMoreDetails clip={clip({ quality: "720p" })} />);
+    renderUi(<ClipMoreDetails clip={clip({ quality: "720p" })} />);
 
     expect(screen.getByText("Resolution")).toBeInTheDocument();
     expect(screen.getByText("720p")).toBeInTheDocument();
@@ -88,7 +88,7 @@ describe("ClipMoreDetails", () => {
   });
 
   it("shows language, licence and how each detail was found", () => {
-    render(
+    renderUi(
       <ClipMoreDetails
         clip={clip({
           language: "none",
@@ -113,7 +113,7 @@ describe("ClipMoreDetails", () => {
   });
 
   it("says plainly when nothing has been recorded", () => {
-    render(<ClipMoreDetails clip={clip()} />);
+    renderUi(<ClipMoreDetails clip={clip()} />);
     expect(screen.getByText("No additional details recorded yet.")).toBeInTheDocument();
   });
 });

@@ -3,6 +3,7 @@ import {
   getLocationsGetMockHandler,
   getLocationsSearchMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -10,7 +11,6 @@ import { type ReactElement, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_ROLES } from "@/test/fixtures/filler";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { FillerCriteria } from "./filler-criteria";
 
 // ⚠ MSW, not `vi.stubGlobal("fetch")` (retired-ok). The sibling `channel-filler.test.tsx` still
@@ -29,7 +29,7 @@ beforeEach(() => {
 // even in isolation. No router: nothing here is a TanStack Link.
 const renderCriteria = (ui: ReactElement) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return renderUi(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 };
 
 const CriteriaHarness = ({

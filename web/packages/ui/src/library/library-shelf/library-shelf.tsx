@@ -34,14 +34,21 @@ import { StatePanel } from "../../state-panel";
 import { ActiveFilters, FilterPanel, type FocusTarget, filterCount } from "../library-filters";
 import { LibraryGrid } from "../library-grid";
 import { LibraryPoster, Line, PAGE_GUTTER, Stack, Twirl } from "../library-poster";
-import { PHRASE_DENSITY, PhraseMenu, Sentence } from "../library-sentence";
+import {
+  ALL_GENRES,
+  EVERY_GENRE,
+  genreOptions,
+  ORDER_OPTIONS,
+  PHRASE_DENSITY,
+  PhraseMenu,
+  Sentence,
+} from "../library-sentence";
 import { detailsWaiting, folderName, heldTitle, scanHeadline } from "../library-words";
 import type {
   LibraryShelfAdmin,
   LibraryShelfLetter,
   LibraryShelfProps,
   LibraryShelfTitle,
-  LibrarySort,
 } from "./library-shelf.type";
 
 // THE WALL (#4476, design/library 2026-11-21): the posters first. An admin's one line about the
@@ -196,7 +203,7 @@ const EmptyGenre = ({
   const what = kind === "movie" ? "movies" : kind === "series" ? "shows" : "titles";
   return (
     <StatePanel
-      action={{ label: "Show all genres", onPress: onAllGenres }}
+      action={{ label: "Show every genre", onPress: onAllGenres }}
       description="Pick another genre, or show them all."
       kind="empty"
       title={`No ${what} in ${genre}`}
@@ -253,7 +260,7 @@ const NoMatch = ({
         </Action>
         {onAllGenres ? (
           <Action density={wide ? "pointer" : "touch"} onPress={onAllGenres} variant="outline">
-            Show all genres
+            Show every genre
           </Action>
         ) : null}
         {onClearFilters ? (
@@ -370,10 +377,19 @@ const Tile = ({
         </Surface>
       </View>
       <Stack flexShrink={1} gap={2} minHeight={56} minWidth={0}>
-        {/* Left-aligned: a button card centres its text. */}
-        <Text numberOfLines={2} textAlign="left" textRole="label">
-          {title.name}
-        </Text>
+        {/* A drawn cover shows the title, so its caption doesn't repeat it. The cover is
+            hidden from assistive tech, so the caption still says it, unseen, and the card's name
+            keeps it. */}
+        {title.poster ? (
+          // Left-aligned: a button card centres its text.
+          <Text numberOfLines={2} textAlign="left" textRole="label">
+            {title.name}
+          </Text>
+        ) : (
+          <VisuallyHidden>
+            <Text textRole="label">{title.name}</Text>
+          </VisuallyHidden>
+        )}
         <Text textAlign="left" textRole="compact" tone="secondary">
           {title.ready ? subtitle(title) : "Getting ready"}
         </Text>
@@ -542,35 +558,12 @@ const Loading = () => {
   );
 };
 
-const SORTS: { label: string; value: LibrarySort }[] = [
-  { label: "A–Z", value: "name" },
-  { label: "Recently added", value: "recent" },
-];
-
 const FILTERS: { label: string; value: LibraryShelfProps["filter"] }[] = [
   { label: "All", value: "all" },
   { label: "Movies", value: "movie" },
   { label: "Shows", value: "series" },
   { label: "Collections", value: "collections" },
 ];
-
-// The order as the desktop sentence says it.
-const ORDER_WORDS: { label: string; value: LibrarySort }[] = [
-  { label: "A to Z", value: "name" },
-  { label: "Recently added", value: "recent" },
-];
-
-// The genre choice: every genre with its titles, under "All genres". A chosen genre the tab has
-// none of is still listed, so the select shows what is filtering.
-const ALL_GENRES = "";
-const genreOptions = (genres: NonNullable<LibraryShelfProps["genres"]>, chosen: string | undefined) => {
-  const options = [
-    { label: "All genres", value: ALL_GENRES },
-    ...genres.map(({ name, titles }) => ({ label: `${name} · ${count(titles)}`, value: name })),
-  ];
-  if (chosen && !genres.some((g) => g.name === chosen)) options.push({ label: chosen, value: chosen });
-  return options;
-};
 
 // The server matches a genre in any case; the list's own spelling is the one shown.
 const listedGenre = (genres: LibraryShelfProps["genres"], genre: string | undefined) =>
@@ -659,7 +652,13 @@ const Controls = ({
     />
   );
   const order = (
-    <CompactSelect density={density} label="Sort" onValueChange={onSortChange} options={SORTS} value={sort} />
+    <CompactSelect
+      density={density}
+      label="Order"
+      onValueChange={onSortChange}
+      options={ORDER_OPTIONS}
+      value={sort}
+    />
   );
   const listed = listedGenre(genres, genre);
   const chosen = listed?.name ?? genre;
@@ -717,18 +716,16 @@ const Controls = ({
           <PhraseMenu
             label="order"
             onValueChange={onSortChange}
-            options={ORDER_WORDS}
+            options={ORDER_OPTIONS}
             value={sort}
-            words={ORDER_WORDS.find((o) => o.value === sort)?.label ?? ""}
+            words={ORDER_OPTIONS.find((o) => o.value === sort)?.label ?? ""}
           />
           <PhraseMenu
             label="genre"
             onValueChange={(next) => onGenreChange(next === ALL_GENRES ? undefined : next)}
-            options={genreOptions(genres ?? [], chosen).map((option) =>
-              option.value === ALL_GENRES ? { ...option, label: "Every genre" } : option,
-            )}
+            options={genreOptions(genres ?? [], chosen)}
             value={chosen ?? ALL_GENRES}
-            words={chosen ?? "Every genre"}
+            words={chosen ?? EVERY_GENRE}
           />
           {filtering ? (
             <Action
@@ -777,7 +774,7 @@ const Controls = ({
                     <Text as="h2" density="touch" textRole="label">
                       Filters
                     </Text>
-                    <Labelled label="Sort">{order}</Labelled>
+                    <Labelled label="Order">{order}</Labelled>
                     <Labelled label="Genre">{genreSelect}</Labelled>
                     {filtering ? <FilterPanel filtering={filtering} /> : null}
                   </Stack>

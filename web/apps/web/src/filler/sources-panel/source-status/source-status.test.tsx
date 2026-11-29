@@ -1,9 +1,9 @@
 import type { FetchFillerSourceOutputBody } from "@loomarr/api/models/fetchFillerSourceOutputBody";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { fillerSource } from "@/test/fixtures/filler";
-import { render } from "@/test/render";
 import { checkResultText, readinessLabel, SourceStatus } from "./source-status";
 
 const result = (over: Partial<FetchFillerSourceOutputBody> = {}): FetchFillerSourceOutputBody => ({
@@ -59,7 +59,7 @@ describe("readinessLabel", () => {
 
 describe("SourceStatus", () => {
   it("summarises the source and links held clips to Incoming", () => {
-    render(
+    renderUi(
       <SourceStatus
         source={fillerSource({ count: 4, incoming: 2, kind: "folder", uri: "/data/ads" })}
         fetching={false}
@@ -79,7 +79,7 @@ describe("SourceStatus", () => {
       onResult(result({ sourceId: id, added: 2 })),
     );
     const source = fillerSource();
-    const { rerender } = render(<SourceStatus source={source} fetching={false} onFetch={onFetch} />);
+    const { rerender } = renderUi(<SourceStatus source={source} fetching={false} onFetch={onFetch} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Look for new clips" }));
 
@@ -97,7 +97,7 @@ describe("SourceStatus", () => {
   });
 
   it("shows progress and a failure from the fetch", () => {
-    render(
+    renderUi(
       <SourceStatus
         source={fillerSource()}
         fetching
@@ -111,7 +111,7 @@ describe("SourceStatus", () => {
   });
 
   it("hides the check button for a source that cannot be fetched", () => {
-    render(
+    renderUi(
       <SourceStatus source={fillerSource({ actions: ["enable"] })} fetching={false} onFetch={vi.fn()} />,
     );
     expect(screen.queryByRole("button", { name: "Look for new clips" })).not.toBeInTheDocument();

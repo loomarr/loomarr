@@ -1,8 +1,8 @@
 import type { BackupList } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { BackupPanel } from "./backup-panel";
 
 const base: BackupList = {
@@ -20,7 +20,7 @@ const noop = () => {};
 
 describe("BackupPanel", () => {
   it("lists each backup with its size and a download action", () => {
-    render(<BackupPanel list={base} onBackUpNow={noop} onDownload={noop} />);
+    renderUi(<BackupPanel list={base} onBackUpNow={noop} onDownload={noop} />);
 
     expect(screen.getByText("loomarr-2026-07-29-033000.db")).toBeInTheDocument();
     expect(screen.getByText("loomarr-2026-07-28-033000.db")).toBeInTheDocument();
@@ -33,7 +33,7 @@ describe("BackupPanel", () => {
   // moment retention prunes one between render and click.
   it("downloads by filename", async () => {
     const onDownload = vi.fn();
-    render(<BackupPanel list={base} onBackUpNow={noop} onDownload={onDownload} />);
+    renderUi(<BackupPanel list={base} onBackUpNow={noop} onDownload={onDownload} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Download loomarr-2026-07-28-033000.db" }));
 
@@ -42,7 +42,7 @@ describe("BackupPanel", () => {
 
   it("writes a backup on demand", async () => {
     const onBackUpNow = vi.fn();
-    render(<BackupPanel list={base} onBackUpNow={onBackUpNow} onDownload={noop} />);
+    renderUi(<BackupPanel list={base} onBackUpNow={onBackUpNow} onDownload={noop} />);
 
     await userEvent.click(screen.getByRole("button", { name: /back up now/i }));
 
@@ -50,12 +50,12 @@ describe("BackupPanel", () => {
   });
 
   it("disables the button while a backup is in flight", () => {
-    render(<BackupPanel list={base} onBackUpNow={noop} onDownload={noop} pending />);
+    renderUi(<BackupPanel list={base} onBackUpNow={noop} onDownload={noop} pending />);
     expect(screen.getByRole("button", { name: /backing up/i })).toBeDisabled();
   });
 
   it("surfaces a write failure", () => {
-    render(
+    renderUi(
       <BackupPanel
         list={base}
         onBackUpNow={noop}
@@ -77,7 +77,7 @@ describe("BackupPanel", () => {
         writtenAt: 1_800_000_000 - n * day,
       })),
     };
-    render(<BackupPanel list={gap} onBackUpNow={noop} onDownload={noop} onOpenTasks={onOpenTasks} />);
+    renderUi(<BackupPanel list={gap} onBackUpNow={noop} onDownload={noop} onOpenTasks={onOpenTasks} />);
 
     expect(screen.getByRole("status")).toHaveTextContent("2 nights missing");
     await userEvent.click(screen.getByRole("button", { name: "Open Tasks" }));
@@ -85,20 +85,20 @@ describe("BackupPanel", () => {
   });
 
   it("stays quiet when every night is there", () => {
-    render(<BackupPanel list={base} onBackUpNow={noop} onDownload={noop} />);
+    renderUi(<BackupPanel list={base} onBackUpNow={noop} onDownload={noop} />);
     expect(screen.queryByText(/missing/i)).not.toBeInTheDocument();
   });
 
   // A fresh install has none. The empty state has to point somewhere, or it reads as the
   // feature having failed to load.
   it("explains an empty directory rather than rendering nothing", () => {
-    render(<BackupPanel list={{ ...base, backups: [] }} onBackUpNow={noop} onDownload={noop} />);
+    renderUi(<BackupPanel list={{ ...base, backups: [] }} onBackUpNow={noop} onDownload={noop} />);
     expect(screen.getByText(/no backups yet/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /back up now/i })).toBeInTheDocument();
   });
 
   it("states the schedule and retention in force", () => {
-    render(<BackupPanel list={base} onBackUpNow={noop} onDownload={noop} />);
+    renderUi(<BackupPanel list={base} onBackUpNow={noop} onDownload={noop} />);
     expect(screen.getByText(/keeps 7 backups/)).toBeInTheDocument();
     expect(screen.getByText(/0 30 3 \* \* \*/)).toBeInTheDocument();
   });
@@ -106,7 +106,7 @@ describe("BackupPanel", () => {
   // ⚠ retain=0 means keep everything. "keeps 0 backups" would describe the opposite of
   // what the server does.
   it("reads retain=0 as keeping everything", () => {
-    render(<BackupPanel list={{ ...base, retain: 0 }} onBackUpNow={noop} onDownload={noop} />);
+    renderUi(<BackupPanel list={{ ...base, retain: 0 }} onBackUpNow={noop} onDownload={noop} />);
     expect(screen.getByText(/keeps every backup/)).toBeInTheDocument();
     expect(screen.queryByText(/keeps 0/)).not.toBeInTheDocument();
   });
@@ -114,7 +114,7 @@ describe("BackupPanel", () => {
   // ⚠ Postgres gets an EXPLANATION, not an empty table. An empty list reads as breakage
   // on the one install where the operator is correctly using pg_dump.
   it("explains that Postgres is backed up with pg_dump, offering no controls", () => {
-    render(
+    renderUi(
       <BackupPanel list={{ ...base, supported: false, backups: [] }} onBackUpNow={noop} onDownload={noop} />,
     );
     expect(screen.getByText(/pg_dump/)).toBeInTheDocument();
@@ -124,7 +124,7 @@ describe("BackupPanel", () => {
   // There is no in-app Restore, and the panel says so — otherwise its absence reads as an
   // oversight rather than a decision.
   it("says restore is a command-line operation", () => {
-    render(<BackupPanel list={base} onBackUpNow={noop} onDownload={noop} />);
+    renderUi(<BackupPanel list={base} onBackUpNow={noop} onDownload={noop} />);
     expect(screen.getByText(/restore is a command-line operation/i)).toBeInTheDocument();
   });
 });

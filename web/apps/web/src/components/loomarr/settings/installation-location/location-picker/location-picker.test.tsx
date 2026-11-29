@@ -1,10 +1,10 @@
 import { getLocationsSearchMockHandler } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { LocationPicker } from "./location-picker";
 
 it("chooses one server-resolved location from the typeahead", async () => {
@@ -24,7 +24,7 @@ it("chooses one server-resolved location from the typeahead", async () => {
     }),
   );
 
-  render(<LocationPicker value={{ country: "" }} onChange={onChange} />, {
+  renderUi(<LocationPicker value={{ country: "" }} onChange={onChange} />, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
     ),

@@ -1,8 +1,8 @@
 import type { LLMModelView } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { ModelPicker } from "./model-picker";
 
 const model = (over: Partial<LLMModelView> & Pick<LLMModelView, "tag" | "label">): LLMModelView => ({
@@ -21,7 +21,7 @@ describe("ModelPicker", () => {
   it("offers download for a model that isn't local yet, not selection", async () => {
     const onPull = vi.fn();
     const onSelect = vi.fn();
-    render(
+    renderUi(
       <ModelPicker
         catalog={[model({ tag: "llama3.1:8b", label: "Llama", pulled: false })]}
         onSelect={onSelect}
@@ -36,7 +36,7 @@ describe("ModelPicker", () => {
   });
 
   it("shows an unrunnable model disabled with the reason, rather than hiding it", () => {
-    render(
+    renderUi(
       <ModelPicker
         catalog={[model({ tag: "big:70b", label: "Big", pulled: false, fit: "wont_fit", runtimeOk: false })]}
         onSelect={vi.fn()}
@@ -49,7 +49,7 @@ describe("ModelPicker", () => {
   });
 
   it("marks the active model and does not offer to re-select it", () => {
-    render(
+    renderUi(
       <ModelPicker
         catalog={[model({ tag: "qwen3:8b", label: "Qwen" })]}
         active="qwen3:8b"
@@ -64,7 +64,7 @@ describe("ModelPicker", () => {
   });
 
   it("renders the percent the BE computed, not one derived from bytes", () => {
-    render(
+    renderUi(
       <ModelPicker
         catalog={[model({ tag: "llama3.1:8b", label: "Llama", pulled: false })]}
         pulling={{ tag: "llama3.1:8b", percent: 25 }}

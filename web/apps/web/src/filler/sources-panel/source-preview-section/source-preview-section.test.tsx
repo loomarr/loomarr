@@ -1,14 +1,14 @@
 import { getListFillerProvidersMockHandler, getResolveFillerSourceMockHandler } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { fillerProviders, fillerSource } from "@/test/fixtures/filler";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { SourcePreviewSection } from "./source-preview-section";
 
 const renderSection = (source: ReturnType<typeof fillerSource>) =>
-  render(
+  renderUi(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
     >

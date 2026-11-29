@@ -108,10 +108,11 @@ const Field = ({
   const describedBy = [callerDescribedBy, messageId].filter(Boolean).join(" ");
   const [revealed, setRevealed] = useState(false);
   const hasError = invalid || Boolean(error);
-  const borderColor = hasError
-    ? theme.stateDanger.val
-    : focused
-      ? theme.actionFocus.val
+  // Amber is focus, whatever else the field says: an invalid field shows its red again on blur.
+  const borderColor = focused
+    ? theme.actionFocus.val
+    : hasError
+      ? theme.stateDanger.val
       : theme.borderControl.val;
 
   return (
@@ -148,7 +149,8 @@ const Field = ({
               backgroundColor: disabled ? theme.surfaceRaised.val : theme.surfaceCanvas.val,
               borderColor,
               borderRadius: semanticRadius.control,
-              borderWidth: focused ? 3 : 2,
+              // One width at rest and focused, so the amber ring never shifts the text.
+              borderWidth: density === "tv" ? 3 : 2,
               color: theme.contentPrimary.val,
               // A raw TextInput: Tamagui's per-weight face swap doesn't reach it, so name the file.
               // The body face: what someone types, and a placeholder, are words, and mono is for
@@ -159,9 +161,18 @@ const Field = ({
               fontSize: typography[density].body.size,
               minHeight: semanticTargets[density],
               opacity: disabled ? 0.62 : 1,
-              // The amber border is the focus look; the browser would add its own ring outside it.
+              // Focus is the amber border and, on pointer and touch, an amber outline flush against it,
+              // one band, as on a focused unfilled Action. The outline takes no room, and it is
+              // what tells a focused invalid field, whose border only changes hue, from one at rest.
+              // On TV the border is the whole look, and the outline is transparent: forced colours
+              // repaint it, and flatten the border. Spoken for at rest too, so the browser draws
+              // none of its own.
+              // Amber only while focused: at rest the outline is spoken for but unseen, so amber stays
+              // the colour of focus and the one primary action.
+              outlineColor: density !== "tv" && focused ? theme.actionFocus.val : "transparent",
+              outlineOffset: 0,
               outlineStyle: "solid",
-              outlineWidth: 0,
+              outlineWidth: focused ? 2 : 0,
               paddingHorizontal: semanticSpace.control,
               paddingRight: secureTextEntry ? semanticTargets[density] : semanticSpace.control,
               // A multiline Field is a text area: the text starts at the top-left corner, inset as it

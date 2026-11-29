@@ -1,9 +1,9 @@
 import type { SettingEntry } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { RouterHarness } from "@/test/story-utils";
 import { AdvancedSettingsTable } from "./advanced-settings-table";
 
@@ -63,7 +63,7 @@ const Harness = ({ entries = ENTRIES }: { entries?: SettingEntry[] }) => {
 
 describe("AdvancedSettingsTable", () => {
   it("lists every key with its group and provenance", () => {
-    render(<Harness />);
+    renderUi(<Harness />);
     expect(screen.getByText("library.url")).toBeInTheDocument();
     expect(screen.getByText("SET VIA ENV")).toBeInTheDocument();
     expect(screen.getByText("4 of 4 shown")).toBeInTheDocument();
@@ -74,7 +74,7 @@ describe("AdvancedSettingsTable", () => {
   // group from remembering roughly where it lives, the value when hunting for whichever
   // setting points at the wrong URL.
   it("matches on the key", async () => {
-    render(<Harness />);
+    renderUi(<Harness />);
     await userEvent.type(screen.getByLabelText("Search settings"), "job.workers");
     expect(screen.getByText("job.workers")).toBeInTheDocument();
     expect(screen.queryByText("library.url")).not.toBeInTheDocument();
@@ -83,28 +83,28 @@ describe("AdvancedSettingsTable", () => {
   // A key with no page but this one says so in words: never the server's group id, never a link
   // back to the page already open (#3411). A key with a page links there.
   it("names a key with no page of its own in words", () => {
-    render(<Harness />);
+    renderUi(<Harness />);
     expect(screen.getByText("Only here")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Advanced settings" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Connections" }).length).toBeGreaterThan(0);
   });
 
   it("matches on the group", async () => {
-    render(<Harness />);
+    renderUi(<Harness />);
     await userEvent.type(screen.getByLabelText("Search settings"), "tunarr");
     expect(screen.getByText("tunarr.url")).toBeInTheDocument();
     expect(screen.queryByText("job.workers")).not.toBeInTheDocument();
   });
 
   it("matches on the value", async () => {
-    render(<Harness />);
+    renderUi(<Harness />);
     await userEvent.type(screen.getByLabelText("Search settings"), "emby:8096");
     expect(screen.getByText("library.url")).toBeInTheDocument();
     expect(screen.queryByText("tunarr.url")).not.toBeInTheDocument();
   });
 
   it("searches case-insensitively", async () => {
-    render(<Harness />);
+    renderUi(<Harness />);
     await userEvent.type(screen.getByLabelText("Search settings"), "JOB.WORKERS");
     expect(screen.getByText("job.workers")).toBeInTheDocument();
   });
@@ -112,7 +112,7 @@ describe("AdvancedSettingsTable", () => {
   // The gate's second clause. ADV belongs on this surface especially: it is where someone lands
   // BECAUSE the key was not where they looked, and "it's advanced" is the answer.
   it("marks advanced keys, and only those", () => {
-    render(<Harness />);
+    renderUi(<Harness />);
     const chips = screen.getAllByText("ADV");
     expect(chips).toHaveLength(1);
     // The title sits on the badge that wraps the Text, so it reads on hover over the whole chip.
@@ -120,7 +120,7 @@ describe("AdvancedSettingsTable", () => {
   });
 
   it("counts what the search narrowed to", async () => {
-    render(<Harness />);
+    renderUi(<Harness />);
     await userEvent.type(screen.getByLabelText("Search settings"), "connections");
     expect(screen.getByText("3 of 4 shown")).toBeInTheDocument();
   });
@@ -128,7 +128,7 @@ describe("AdvancedSettingsTable", () => {
   // A query matching nothing must SAY so — otherwise it is indistinguishable from a page that
   // failed to load.
   it("says when nothing matched, naming the query", async () => {
-    render(<Harness />);
+    renderUi(<Harness />);
     await userEvent.type(screen.getByLabelText("Search settings"), "zzz");
     expect(screen.getByText(/No setting matches/)).toHaveTextContent("zzz");
     expect(screen.getByText("0 of 4 shown")).toBeInTheDocument();
@@ -137,7 +137,7 @@ describe("AdvancedSettingsTable", () => {
   // ⚠ A secret's VALUE never renders (§4). The masked preview is all there is — and an empty
   // cell would read as "unset" for a key that is very much set.
   it("shows a secret's masked preview, never its value", () => {
-    render(<Harness />);
+    renderUi(<Harness />);
     expect(screen.getByText("…a1b2")).toBeInTheDocument();
   });
 
@@ -145,7 +145,7 @@ describe("AdvancedSettingsTable", () => {
   // surface some keys have left, so refusing to accept a first value would strand them.
   // (A STORED secret still masks: the case above.)
   it("lets an unset secret be entered", () => {
-    const { container } = render(
+    const { container } = renderUi(
       <Harness entries={[entry({ key: "tmdb.api_key", secret: true, set: false, value: "" })]} />,
     );
     // By the field's own id — the search box is a textbox too, so an unscoped role query
@@ -160,14 +160,14 @@ describe("AdvancedSettingsTable", () => {
   // and a screen-reader user hears an unnamed text box. The Key cell is the visible label; the
   // control points at it.
   it("names each control by its visible key cell", () => {
-    const { container } = render(<Harness entries={[entry({ key: "job.workers" })]} />);
+    const { container } = renderUi(<Harness entries={[entry({ key: "job.workers" })]} />);
     const input = container.querySelector("#setting-job\\.workers");
     expect(input).toHaveAttribute("aria-labelledby", "job.workers-label");
     expect(container.querySelector("#job\\.workers-label")).toHaveTextContent("job.workers");
   });
 
   it("locks an env-pinned key", () => {
-    const { container } = render(
+    const { container } = renderUi(
       <Harness entries={[entry({ key: "job.workers", value: "2", provenance: "env" })]} />,
     );
     // Read-only, not disabled: the pinned value stays at full strength (#2759).
@@ -175,7 +175,7 @@ describe("AdvancedSettingsTable", () => {
   });
 
   it("links each owner to the workflow that owns it", () => {
-    render(<Harness entries={[entry()]} />);
+    renderUi(<Harness entries={[entry()]} />);
     expect(screen.getByRole("link", { name: "Connections" })).toHaveAttribute(
       "href",
       "/settings/connections",
@@ -184,7 +184,7 @@ describe("AdvancedSettingsTable", () => {
 
   it("routes the action-owned lineup model to its picker instead of offering free text", async () => {
     const model = entry({ key: "llm.model", group: "ai", value: "openai/gpt-4o-mini" });
-    const { container } = render(
+    const { container } = renderUi(
       <RouterHarness
         initialPath="/settings"
         content={
@@ -207,7 +207,7 @@ describe("AdvancedSettingsTable", () => {
   it("can clear a database value back to its default", async () => {
     const onClear = vi.fn();
     const dbEntry = entry();
-    render(
+    renderUi(
       <AdvancedSettingsTable
         entries={[dbEntry]}
         query=""

@@ -145,13 +145,19 @@ const Action: ForwardRefExoticComponent<ActionProps & RefAttributes<ActionRef>> 
             outlineWidth: 3,
           }
         : undefined;
-    // An unfilled control's ring is its own amber border, and the browser draws a second ring
-    // outside it, after a click too, unless the outline is spoken for. The outline is transparent
-    // rather than off: forced colours repaint it, and flatten the border that would otherwise tell
-    // the focused control apart.
-    const quietOutline =
-      isWeb && !filled && focused
-        ? { outlineColor: "transparent", outlineStyle: "solid" as const, outlineWidth: 2 }
+    // An unfilled control focuses with an amber border and, on pointer and touch, an amber outline
+    // flush against it, read as one band. The outline takes no room, and it is what tells a focused
+    // selected action, whose border only changes hue, from a selected one at rest. On TV the 3px
+    // amber border is the whole look, and the web outline there is transparent: spoken for, so the
+    // browser draws none of its own, and repainted by forced colours, which flatten the border.
+    const unfilledRing =
+      !filled && focused && (!tv || isWeb)
+        ? {
+            outlineColor: tv ? "transparent" : theme.actionFocus.val,
+            outlineOffset: 0,
+            outlineStyle: "solid" as const,
+            outlineWidth: 2,
+          }
         : undefined;
     // The suggest fill: brandChroma[4] under the dark theme's dark label. The light theme's label is
     // white, 4.1:1 on that magenta, so the light fill is its suggest accent (#A8246F, 6.6:1).
@@ -278,6 +284,18 @@ const Action: ForwardRefExoticComponent<ActionProps & RefAttributes<ActionRef>> 
       </TamaguiText>
     );
 
+    // The focus ring's room is always held, so focusing never shifts the layout: the border and
+    // the padding beside it add up to `ringWidth` in every state. A ghost and a disc draw no line
+    // at rest, so their border is the ring itself, transparent (or the disc's own fill).
+    const ringWidth = tv ? 3 : 2;
+    const borderWidth =
+      variant === "ghost" || variant === "disc" || (focused && !filled)
+        ? ringWidth
+        : variant === "outline" || (tv && !pressed)
+          ? 1
+          : 2;
+    const reserved = ringWidth - borderWidth;
+
     const boxStyle = {
       alignItems: "center" as const,
       ...(alignSelf !== undefined && { alignSelf }),
@@ -285,27 +303,15 @@ const Action: ForwardRefExoticComponent<ActionProps & RefAttributes<ActionRef>> 
       borderColor,
       borderRadius: tv ? 8 : semanticRadius.control,
       borderStyle: "solid" as const,
-      borderWidth: look
-        ? borderColor === "transparent"
-          ? 0
-          : focused
-            ? 2
-            : 1
-        : focused && !filled
-          ? tv
-            ? 3
-            : 4
-          : tv && !pressed
-            ? 1
-            : 2,
-      ...quietOutline,
+      borderWidth,
+      ...unfilledRing,
       ...focusRing,
       justifyContent: "center" as const,
       minHeight: tv && !iconOnly ? 0 : semanticTargets[density],
       opacity: isDisabled ? 0.55 : 1,
       // A stacked tile shares its row with three others on a phone, so its label gets the width.
-      paddingHorizontal: iconOnly ? 0 : tv ? 24 : stacked ? 4 : semanticSpace.control,
-      paddingVertical: tv && !iconOnly ? 8 : 0,
+      paddingHorizontal: (iconOnly ? 0 : tv ? 24 : stacked ? 4 : semanticSpace.control) + reserved,
+      paddingVertical: (tv && !iconOnly ? 8 : 0) + reserved,
       ...(iconOnly ? { width: semanticTargets[density] } : {}),
       ...(compactIcon
         ? {

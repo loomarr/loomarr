@@ -1,8 +1,8 @@
 import type { ClipDTO } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { ConfirmSplitDialog } from "./confirm-split-dialog";
 
 // The confirmation "Split into clips" never had (§10 V54 A8).
@@ -27,14 +27,14 @@ const clip = (over: Partial<ClipDTO> = {}): ClipDTO =>
 
 describe("ConfirmSplitDialog", () => {
   it("renders nothing without a clip", () => {
-    render(<ConfirmSplitDialog onConfirm={vi.fn()} onClose={vi.fn()} />);
+    renderUi(<ConfirmSplitDialog onConfirm={vi.fn()} onClose={vi.fn()} />);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   // ⚠ The real cost is TIME and GPU contention, and it is the only reason to hesitate. An
   // operator who is not told will read a multi-minute silence as a hang.
   it("names the cost, in the clip's own runtime", () => {
-    render(<ConfirmSplitDialog clip={clip()} onConfirm={vi.fn()} onClose={vi.fn()} />);
+    renderUi(<ConfirmSplitDialog clip={clip()} onConfirm={vi.fn()} onClose={vi.fn()} />);
 
     expect(
       screen.getByRole("heading", { name: /split .*80s compilation.* into clips\?/i }),
@@ -46,7 +46,7 @@ describe("ConfirmSplitDialog", () => {
   // ⚠ As load-bearing as the warning. Detection writes a PROPOSAL and nothing else (§10 V34), so
   // an operator who fears losing their compilation is being scared off a safe action.
   it("says plainly that nothing is destroyed or filed yet", () => {
-    render(<ConfirmSplitDialog clip={clip()} onConfirm={vi.fn()} onClose={vi.fn()} />);
+    renderUi(<ConfirmSplitDialog clip={clip()} onConfirm={vi.fn()} onClose={vi.fn()} />);
     expect(screen.getByText(/nothing enters the catalog yet/i)).toBeInTheDocument();
     expect(screen.getByText(/left exactly as it is/i)).toBeInTheDocument();
   });
@@ -54,7 +54,9 @@ describe("ConfirmSplitDialog", () => {
   it("confirms and cancels through separate handlers", async () => {
     const onConfirm = vi.fn();
     const onClose = vi.fn();
-    const { rerender } = render(<ConfirmSplitDialog clip={clip()} onConfirm={onConfirm} onClose={onClose} />);
+    const { rerender } = renderUi(
+      <ConfirmSplitDialog clip={clip()} onConfirm={onConfirm} onClose={onClose} />,
+    );
 
     await userEvent.click(screen.getByRole("button", { name: /find the clips/i }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
@@ -68,7 +70,7 @@ describe("ConfirmSplitDialog", () => {
 
   // A missing duration must not render "NaN:NaN" in a sentence about how long this will take.
   it("survives a clip with no measured duration", () => {
-    render(
+    renderUi(
       <ConfirmSplitDialog clip={clip({ durationMs: undefined })} onConfirm={vi.fn()} onClose={vi.fn()} />,
     );
     expect(screen.getByText(/00:00/)).toBeInTheDocument();

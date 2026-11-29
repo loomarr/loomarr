@@ -1,8 +1,8 @@
 import type { PullDTO } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { PullCard } from "./pull-card";
 
 const pull = (over: Partial<PullDTO> = {}): PullDTO => ({
@@ -48,21 +48,21 @@ describe("PullCard", () => {
   // ⚠ The card's whole job is to make "nothing is downloading yet" legible. An operator who
   // thinks the fetch already started has no reason to read the plan.
   it("says nothing downloads until the pull is approved", () => {
-    render(<PullCard pull={pull()} onApprove={() => {}} onDismiss={() => {}} />);
+    renderUi(<PullCard pull={pull()} onApprove={() => {}} onDismiss={() => {}} />);
 
     expect(screen.getByText(/nothing downloads until you approve/i)).toBeInTheDocument();
   });
 
   // "Approve this" without a reason is a button, not a decision.
   it("shows why the pull was proposed", () => {
-    render(<PullCard pull={pull()} onApprove={() => {}} onDismiss={() => {}} />);
+    renderUi(<PullCard pull={pull()} onApprove={() => {}} onDismiss={() => {}} />);
 
     expect(screen.getByText("Saturday Mornings falls back to bumpers.")).toBeInTheDocument();
     expect(screen.getByText("Top up the 1990s")).toBeInTheDocument();
   });
 
   it("keeps excluded candidate evidence inspectable", async () => {
-    render(
+    renderUi(
       <PullCard
         pull={pull({
           rejected: [
@@ -88,7 +88,7 @@ describe("PullCard", () => {
   });
 
   it("keeps skipped source decisions inspectable", async () => {
-    render(
+    renderUi(
       <PullCard
         pull={pull({
           sources: [
@@ -115,7 +115,7 @@ describe("PullCard", () => {
   // ⚠ Estimates are rendered AS estimates. What a source yields depends on what is still there
   // and what deduplicates, so an exact-looking number becomes a bug report about a forecast.
   it("renders per-source counts as approximate", () => {
-    render(<PullCard pull={pull()} onApprove={() => {}} onDismiss={() => {}} />);
+    renderUi(<PullCard pull={pull()} onApprove={() => {}} onDismiss={() => {}} />);
 
     expect(screen.getByText("~40 clips")).toBeInTheDocument();
   });
@@ -124,7 +124,7 @@ describe("PullCard", () => {
   // "half-approved" a state the gate has to reason about.
   it("sends dropped rows with the approval, in one act", async () => {
     const onApprove = vi.fn();
-    render(<PullCard pull={pull()} onApprove={onApprove} onDismiss={() => {}} />);
+    renderUi(<PullCard pull={pull()} onApprove={onApprove} onDismiss={() => {}} />);
 
     await userEvent.click(screen.getByRole("button", { name: /leave out public service/i }));
     expect(onApprove).not.toHaveBeenCalled();
@@ -140,7 +140,7 @@ describe("PullCard", () => {
 
   it("presents notes as annotations without changing the included candidates", async () => {
     const onApprove = vi.fn();
-    render(<PullCard pull={pull()} onApprove={onApprove} onDismiss={() => {}} />);
+    renderUi(<PullCard pull={pull()} onApprove={onApprove} onDismiss={() => {}} />);
 
     expect(screen.getByPlaceholderText("Optional annotation for your records")).toBeInTheDocument();
     expect(
@@ -155,7 +155,7 @@ describe("PullCard", () => {
 
   it("lets a dropped row be put back before committing", async () => {
     const onApprove = vi.fn();
-    render(<PullCard pull={pull()} onApprove={onApprove} onDismiss={() => {}} />);
+    renderUi(<PullCard pull={pull()} onApprove={onApprove} onDismiss={() => {}} />);
 
     await userEvent.click(screen.getByRole("button", { name: /leave out public service/i }));
     await userEvent.click(screen.getByRole("button", { name: /put back public service/i }));
@@ -167,7 +167,7 @@ describe("PullCard", () => {
   // The server refuses an all-dropped approval rather than recording one that fetched nothing.
   // Saying so before the round trip is kinder than a 409.
   it("refuses to approve once every source is left out", async () => {
-    render(<PullCard pull={pull()} onApprove={() => {}} onDismiss={() => {}} />);
+    renderUi(<PullCard pull={pull()} onApprove={() => {}} onDismiss={() => {}} />);
 
     await userEvent.click(screen.getByRole("button", { name: /leave out classic tv commercials/i }));
     await userEvent.click(screen.getByRole("button", { name: /leave out public service/i }));
@@ -179,7 +179,7 @@ describe("PullCard", () => {
   it("dismisses without approving", async () => {
     const onApprove = vi.fn();
     const onDismiss = vi.fn();
-    render(<PullCard pull={pull()} onApprove={onApprove} onDismiss={onDismiss} />);
+    renderUi(<PullCard pull={pull()} onApprove={onApprove} onDismiss={onDismiss} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Not now" }));
 
@@ -188,7 +188,7 @@ describe("PullCard", () => {
   });
 
   it("says a decision is in flight rather than looking inert", () => {
-    render(<PullCard pull={pull()} onApprove={() => {}} onDismiss={() => {}} deciding />);
+    renderUi(<PullCard pull={pull()} onApprove={() => {}} onDismiss={() => {}} deciding />);
 
     expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Not now" })).toBeDisabled();
@@ -197,7 +197,7 @@ describe("PullCard", () => {
   // huma types every Go slice as nullable, so the generated DTO says `plan: ... | null` even
   // though the handler always sends []. Rendering must survive the null.
   it("survives a null plan", () => {
-    render(
+    renderUi(
       <PullCard
         pull={{ ...pull(), plan: null as unknown as PullDTO["plan"] }}
         onApprove={() => {}}

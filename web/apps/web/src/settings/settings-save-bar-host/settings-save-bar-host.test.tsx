@@ -1,9 +1,9 @@
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { SettingsEditsProvider, useSettingsEdits } from "../settings-edits";
 import { SettingsSaveBarHost } from "./settings-save-bar-host";
 
@@ -74,7 +74,7 @@ const renderHost = ({
   twoEdits?: boolean;
   client?: QueryClient;
 } = {}) =>
-  render(
+  renderUi(
     <QueryClientProvider client={client}>
       <SettingsEditsProvider>
         {twoEdits ? <StageTwoEdits /> : <StageEdit />}

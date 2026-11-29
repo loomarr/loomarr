@@ -2,8 +2,13 @@ package httpcore
 
 import (
 	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/http"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,6 +18,10 @@ import (
 // Only a coded refusal carries `code`: another 409, and huma's own refusals, have none, so a client
 // that retries a stale save cannot mistake them for one.
 func TestOnlyACodedProblemCarriesACode(t *testing.T) {
+	InstallProblemErrors()
+	if _, ok := huma.NewError(http.StatusUnprocessableEntity, "validation failed").(*ProblemDetail); !ok {
+		t.Fatal("huma's own refusal is not a ProblemDetail")
+	}
 	for name, tc := range map[string]struct {
 		problem huma.StatusError
 		want    string
@@ -46,7 +55,53 @@ func TestProblemDetailIsPublishedAsErrorModel(t *testing.T) {
 		t.Fatalf("schema name = %q", got)
 	}
 	field, _ := reflect.TypeFor[ProblemDetail]().FieldByName("Code")
-	if got := field.Tag.Get("enum"); got != string(ProblemChannelChanged) {
-		t.Fatalf("code enum = %q, want every ProblemCode constant", got)
+	var want []string
+	for _, code := range problemCodes {
+		want = append(want, string(code))
+	}
+	got := strings.Split(field.Tag.Get("enum"), ",")
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("code enum = %q, want exactly problemCodes %q", got, want)
+	}
+}
+
+// A constant left out of problemCodes would also be left out of the enum check above.
+func TestProblemCodesListsEveryConstant(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	declared := 0
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range file.Decls {
+			gen, ok := decl.(*ast.GenDecl)
+			if !ok || gen.Tok != token.CONST {
+				continue
+			}
+			// A spec with no type and no value repeats the previous spec's, as in an iota block.
+			coded := false
+			for _, s := range gen.Specs {
+				spec := s.(*ast.ValueSpec)
+				if spec.Type != nil || len(spec.Values) > 0 {
+					typ, ok := spec.Type.(*ast.Ident)
+					coded = ok && typ.Name == "ProblemCode"
+				}
+				if coded {
+					declared += len(spec.Names)
+				}
+			}
+		}
+	}
+	if declared != len(problemCodes) {
+		t.Fatalf("the package declares %d ProblemCode constants, problemCodes lists %d", declared, len(problemCodes))
 	}
 }

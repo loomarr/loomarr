@@ -1,13 +1,13 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { EmptyState } from "./empty-state";
 
 describe("EmptyState", () => {
   it("renders title, description and the single action", async () => {
     const onClick = vi.fn();
-    render(
+    renderUi(
       <EmptyState
         title="Dead air"
         description="Create your first channel."
@@ -22,7 +22,7 @@ describe("EmptyState", () => {
   });
 
   it("titles in sentence case, not mono caps (#2783)", () => {
-    render(<EmptyState title="Dead air" />);
+    renderUi(<EmptyState title="Dead air" />);
     const heading = screen.getByText("Dead air");
     for (let el: HTMLElement | null = heading; el; el = el.parentElement) {
       expect(getComputedStyle(el).textTransform).not.toBe("uppercase");
@@ -31,7 +31,7 @@ describe("EmptyState", () => {
   });
 
   it("renders without an action", () => {
-    render(<EmptyState title="Queue's clear" />);
+    renderUi(<EmptyState title="Queue's clear" />);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });

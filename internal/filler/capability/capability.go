@@ -17,6 +17,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/research"
 	"github.com/loomarr/loomarr/internal/filler/station"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
+	"github.com/loomarr/loomarr/internal/filler/transcribestage"
 	"github.com/loomarr/loomarr/internal/platform/llm"
 	"github.com/loomarr/loomarr/internal/platform/settings"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -56,7 +57,7 @@ func TranscriptCapability(set settings.Reader, selection llm.Selection) enrichme
 		}
 		return enrichment.CapabilitySelection{Available: true,
 			Producer: "transcript:" + identity,
-			ProducerVersion: capabilityVersion(filler.TranscriptionPassVersion,
+			ProducerVersion: capabilityVersion(transcribestage.TranscriptionPassVersion,
 				identity, url, model)}
 	}
 	model := strings.TrimSpace(settings.IngestWhisperModel.Get(set))
@@ -64,7 +65,7 @@ func TranscriptCapability(set settings.Reader, selection llm.Selection) enrichme
 		return enrichment.CapabilitySelection{}
 	}
 	return enrichment.CapabilitySelection{Available: true, Producer: "transcript:whisper",
-		ProducerVersion: capabilityVersion(filler.TranscriptionPassVersion,
+		ProducerVersion: capabilityVersion(transcribestage.TranscriptionPassVersion,
 			settings.IngestWhisperPath.Get(set), model)}
 }
 

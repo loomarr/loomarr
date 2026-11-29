@@ -7,6 +7,7 @@ import {
   getRewindFillerClipMockHandler,
   getSettingsListMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -19,7 +20,6 @@ import {
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { validateSplitReviewSearch } from "../split-review-search";
 import { SplitReviewPage } from "./split-review-page";
 
@@ -152,7 +152,7 @@ const renderPage = (initialEntry = "/filler/splits/sp-1") => {
     context: { queryClient },
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
   });
-  render(
+  renderUi(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,

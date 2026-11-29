@@ -11,8 +11,9 @@ import (
 )
 
 // No generation worker may start before composition finishes. The broadcast-codec backfill reads
-// the channel engine (CyclePreview), which the filler subsystem configures later (Engine.WithPods),
-// and the backend-transition checkpoint, which a later builder initializes. Run under -race: on a
+// the channel engine (CyclePreview), which playout binds its collaborators into after the engine
+// exists (Engine.BindPlayout), and the backend-transition checkpoint, which a later builder
+// initializes. Run under -race: on a
 // restart (the checkpoint already stored) a worker started during Build races that write.
 func TestBuild_WorkersStartOnlyAfterTheEngineIsConfigured(t *testing.T) {
 	t.Setenv("API_TOKEN", "build-order-test-token")

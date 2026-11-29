@@ -1,7 +1,7 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { WizardShell } from "./wizard-shell";
 import type { WizardShellProps } from "./wizard-shell.type";
 
@@ -12,7 +12,7 @@ const steps = [
 ];
 
 const renderShell = (props: Partial<WizardShellProps> = {}) =>
-  render(
+  renderUi(
     <WizardShell
       steps={steps}
       currentId="checklist"

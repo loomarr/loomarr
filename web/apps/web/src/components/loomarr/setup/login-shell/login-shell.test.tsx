@@ -1,11 +1,11 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import { LoginShell } from "./login-shell";
 
 describe("LoginShell", () => {
   it("frames its content with the brand hero", () => {
-    render(
+    renderUi(
       <LoginShell>
         <button type="button">Sign in</button>
       </LoginShell>,

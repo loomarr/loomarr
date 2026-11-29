@@ -1,7 +1,7 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { CatalogToolbar } from "./catalog-toolbar";
 
 const props = {
@@ -17,7 +17,9 @@ const props = {
 describe("CatalogToolbar", () => {
   it("writes the search text as a filter, and an emptied box as no filter", async () => {
     const onFilterChange = vi.fn();
-    const { rerender } = render(<CatalogToolbar {...props} phone={false} onFilterChange={onFilterChange} />);
+    const { rerender } = renderUi(
+      <CatalogToolbar {...props} phone={false} onFilterChange={onFilterChange} />,
+    );
 
     await userEvent.type(screen.getByLabelText("Search"), "s");
     expect(onFilterChange).toHaveBeenLastCalledWith({ q: "s" });
@@ -29,7 +31,7 @@ describe("CatalogToolbar", () => {
 
   it("filters by role and audience, and Any clears the filter", async () => {
     const onFilterChange = vi.fn();
-    render(<CatalogToolbar {...props} phone={false} audience="kids" onFilterChange={onFilterChange} />);
+    renderUi(<CatalogToolbar {...props} phone={false} audience="kids" onFilterChange={onFilterChange} />);
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "PSA");
     expect(onFilterChange).toHaveBeenLastCalledWith({ role: "psa" });
@@ -40,7 +42,9 @@ describe("CatalogToolbar", () => {
 
   it("toggles the untagged filter on and off", async () => {
     const onFilterChange = vi.fn();
-    const { rerender } = render(<CatalogToolbar {...props} phone={false} onFilterChange={onFilterChange} />);
+    const { rerender } = renderUi(
+      <CatalogToolbar {...props} phone={false} onFilterChange={onFilterChange} />,
+    );
 
     const toggle = screen.getByRole("button", { name: "Untagged only" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
@@ -55,7 +59,7 @@ describe("CatalogToolbar", () => {
 
   it("reports a view change from the toggle", async () => {
     const onViewChange = vi.fn();
-    render(<CatalogToolbar {...props} phone={false} onViewChange={onViewChange} />);
+    renderUi(<CatalogToolbar {...props} phone={false} onViewChange={onViewChange} />);
 
     await userEvent.click(screen.getByRole("radio", { name: "List" }));
 
@@ -63,7 +67,7 @@ describe("CatalogToolbar", () => {
   });
 
   it("folds the filters behind a Filters button on a phone", async () => {
-    render(<CatalogToolbar {...props} phone />);
+    renderUi(<CatalogToolbar {...props} phone />);
 
     expect(screen.queryByRole("combobox", { name: "Kind" })).not.toBeInTheDocument();
     const filters = screen.getByRole("button", { name: "Filters" });

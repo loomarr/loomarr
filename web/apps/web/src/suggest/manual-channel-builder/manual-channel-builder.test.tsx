@@ -7,6 +7,7 @@ import {
 } from "@loomarr/api/msw";
 import { CHANNEL_TEMPLATES } from "@loomarr/core/templates";
 import { LoomarrProvider } from "@loomarr/design-system";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -15,7 +16,6 @@ import { describe, expect, it, vi } from "vitest";
 import { LoomarrEventsProvider } from "@/events/events-provider";
 import { FakeEventSource } from "@/test/fake-event-source";
 import { server } from "@/test/msw/server";
-import { render as rtlRender } from "@/test/render";
 import { ManualChannelBuilder } from "./manual-channel-builder";
 
 const makeWrapper = () => {
@@ -27,7 +27,7 @@ const makeWrapper = () => {
   );
 };
 
-const render = (ui: ReactElement) => rtlRender(ui, { wrapper: makeWrapper() });
+const render = (ui: ReactElement) => renderUi(ui, { wrapper: makeWrapper() });
 
 const comedyIdea: ChannelIdeaDTO = {
   id: "genre:comedy",

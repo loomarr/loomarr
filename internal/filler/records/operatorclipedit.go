@@ -62,9 +62,8 @@ func (s *sqlStore) ApplyOperatorClipEdit(ctx context.Context, e OperatorClipEdit
 	}
 	if e.Era != nil || e.Audience != nil {
 		// Both columns are written together, so the one the edit does not name keeps its stored value.
-		var era int
-		var audience string
-		if err := tx.QueryRowContext(ctx, s.ph(`SELECT era, audience FROM clips WHERE hash = ?`), e.Hash).Scan(&era, &audience); err != nil {
+		era, audience, err := clips.Classification(ctx, e.Hash)
+		if err != nil {
 			return fmt.Errorf("apply operator clip edit: read classification: %w", err)
 		}
 		if e.Era != nil {

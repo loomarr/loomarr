@@ -1,7 +1,7 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { sheetFor } from "./sheet-for";
 import type { SheetForOptions } from "./sheet-for.type";
 
@@ -50,7 +50,7 @@ describe("sheetFor", () => {
 
   it("opens Subtitles and hands a choice straight to the player", async () => {
     const opts = options({ sheet: "subtitles" });
-    render(<>{sheetFor(opts)}</>);
+    renderUi(<>{sheetFor(opts)}</>);
     expect(screen.getByText("Subtitles")).toBeTruthy();
     await userEvent.click(screen.getByRole("radio", { name: "English" }));
     expect(opts.setSubtitlesKey).toHaveBeenCalledWith("en");
@@ -67,14 +67,14 @@ describe("sheetFor", () => {
 
   it("sends More's Playback details to a sheet on a phone and to the overlay on a pointer", async () => {
     const pointer = options({ sheet: "more" });
-    const { unmount } = render(<>{sheetFor(pointer)}</>);
+    const { unmount } = renderUi(<>{sheetFor(pointer)}</>);
     await userEvent.click(screen.getByText("Playback details"));
     expect(pointer.closeSheet).toHaveBeenCalled();
     expect(pointer.setDetailsOpen).toHaveBeenCalledWith(true);
     unmount();
 
     const phone = options({ placement: "bottom", sheet: "more", touch: true });
-    render(<>{sheetFor(phone)}</>);
+    renderUi(<>{sheetFor(phone)}</>);
     await userEvent.click(screen.getByText("Playback details"));
     expect(phone.toggleSheet).toHaveBeenCalledWith("details");
     expect(phone.setDetailsOpen).not.toHaveBeenCalled();

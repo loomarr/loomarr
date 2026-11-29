@@ -1,0 +1,27 @@
+{
+  "note": "Web source files over 400 lines, maintained by web/scripts/check-component-size.mjs. Counts may only fall: `pnpm component-size:update` shrinks them. Never raise one to pass the check.",
+  "files": {
+    "src/channels/channel-watch/channel-watch.tsx": 519,
+    "src/channels/guide-page/guide-page.tsx": 510,
+    "src/components/loomarr/ai/proposal-edit/proposal-edit.tsx": 538,
+    "src/components/loomarr/ai/proposal-review/proposal-review.tsx": 547,
+    "src/components/loomarr/channels/channel-cycle-preview/channel-cycle-preview.tsx": 535,
+    "src/components/loomarr/channels/channel-lineup-editor/channel-lineup-editor.tsx": 482,
+    "src/components/loomarr/channels/channel-policy-fields/channel-policy-fields.tsx": 509,
+    "src/components/loomarr/people/invitation-dialog/invitation-dialog.tsx": 440,
+    "src/components/loomarr/people/person-detail/person-detail.tsx": 458,
+    "src/components/loomarr/settings/setting-field/setting-field.tsx": 529,
+    "src/components/loomarr/shell/app-shell/app-shell.tsx": 431,
+    "src/diagnostics/application-diagnostics/application-diagnostics.tsx": 461,
+    "src/diagnostics/playout-diagnostics/playout-diagnostics.tsx": 587,
+    "src/filler/channel-filler/channel-filler.tsx": 561,
+    "src/filler/channel-filler/filler-criteria/filler-criteria.tsx": 492,
+    "src/filler/clip-details-editor/clip-details-editor.tsx": 404,
+    "src/filler/clip-details-settings/clip-details-settings.tsx": 501,
+    "src/filler/filler-catalog/filler-catalog.tsx": 428,
+    "src/filler/filler-settings/filler-settings.tsx": 415,
+    "src/filler/incoming/incoming.tsx": 432,
+    "src/settings/tasks-page/tasks-page.tsx": 467,
+    "src/suggest/approval-queue/approval-queue.tsx": 421
+  }
+}

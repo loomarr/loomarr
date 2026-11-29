@@ -1,10 +1,10 @@
 import type { ChannelPolicy } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { eraDates } from "@/lib/era-dates";
-import { render } from "@/test/render";
 import { ChannelAutoCurate } from "./channel-auto-curate";
 
 const OPT_IN = "Add new titles without asking";
@@ -21,7 +21,7 @@ const optIn = () => screen.getByRole("checkbox", { name: OPT_IN });
 
 describe("ChannelAutoCurate", () => {
   it("is off when the policy carries no autoCurate object", () => {
-    render(<ChannelAutoCurate policy={POPULATED} onChange={vi.fn()} />);
+    renderUi(<ChannelAutoCurate policy={POPULATED} onChange={vi.fn()} />);
     expect(optIn()).not.toBeChecked();
   });
 
@@ -29,13 +29,13 @@ describe("ChannelAutoCurate", () => {
   // zero-value {} means "opted in, inherit both thresholds" — NOT "off". This is why no generic
   // policy field editor could ever reach it: there is no boolean to bind to.
   it("is on for a zero-value autoCurate object", () => {
-    render(<ChannelAutoCurate policy={{ ...POPULATED, autoCurate: {} }} onChange={vi.fn()} />);
+    renderUi(<ChannelAutoCurate policy={{ ...POPULATED, autoCurate: {} }} onChange={vi.fn()} />);
     expect(optIn()).toBeChecked();
   });
 
   it("opting in CONSTRUCTS the object, preserving every other section", async () => {
     const onChange = vi.fn();
-    render(<ChannelAutoCurate policy={POPULATED} onChange={onChange} />);
+    renderUi(<ChannelAutoCurate policy={POPULATED} onChange={onChange} />);
 
     await userEvent.click(optIn());
 
@@ -51,7 +51,7 @@ describe("ChannelAutoCurate", () => {
   // rather than reading as "unchanged".
   it("opting out REMOVES the object rather than emptying it", async () => {
     const onChange = vi.fn();
-    render(
+    renderUi(
       <ChannelAutoCurate policy={{ ...POPULATED, autoCurate: { maxTitles: 40 } }} onChange={onChange} />,
     );
 
@@ -68,21 +68,21 @@ describe("ChannelAutoCurate", () => {
   // checkbox state and the committed payload were right); only the story screenshot showed it.
   // Pinned in both directions so the copy cannot drift back out of sync with the control.
   it("states what is happening now, in both directions", () => {
-    const { unmount } = render(<ChannelAutoCurate policy={POPULATED} onChange={vi.fn()} />);
+    const { unmount } = renderUi(<ChannelAutoCurate policy={POPULATED} onChange={vi.fn()} />);
     expect(screen.getByText(/wait for your approval/)).toBeInTheDocument();
     unmount();
 
-    render(<ChannelAutoCurate policy={{ ...POPULATED, autoCurate: {} }} onChange={vi.fn()} />);
+    renderUi(<ChannelAutoCurate policy={{ ...POPULATED, autoCurate: {} }} onChange={vi.fn()} />);
     expect(screen.getByText(/added on their own/)).toBeInTheDocument();
     expect(screen.queryByText(/wait for your approval/)).not.toBeInTheDocument();
   });
 
   it("hides the threshold overrides until opted in", () => {
-    const { unmount } = render(<ChannelAutoCurate policy={POPULATED} onChange={vi.fn()} />);
+    const { unmount } = renderUi(<ChannelAutoCurate policy={POPULATED} onChange={vi.fn()} />);
     expect(screen.queryByLabelText("Quality bar")).not.toBeInTheDocument();
     unmount();
 
-    render(<ChannelAutoCurate policy={{ ...POPULATED, autoCurate: {} }} onChange={vi.fn()} />);
+    renderUi(<ChannelAutoCurate policy={{ ...POPULATED, autoCurate: {} }} onChange={vi.fn()} />);
     expect(screen.getByLabelText("Quality bar")).toBeInTheDocument();
     expect(screen.getByLabelText("Title cap")).toBeInTheDocument();
   });
@@ -91,7 +91,7 @@ describe("ChannelAutoCurate", () => {
   // "Default" — not a literal 0, which would make inherit look like an explicit zero (and, for
   // the quality bar, like "accept anything").
   it("renders an inherited threshold as blank, not as 0", () => {
-    render(
+    renderUi(
       <ChannelAutoCurate policy={{ autoCurate: { minScorePct: 0, maxTitles: 0 } }} onChange={vi.fn()} />,
     );
     expect(screen.getByLabelText("Quality bar")).toHaveValue("");
@@ -100,7 +100,7 @@ describe("ChannelAutoCurate", () => {
 
   it("commits a threshold override on blur, not on keystroke", async () => {
     const onChange = vi.fn();
-    render(<ChannelAutoCurate policy={{ ...POPULATED, autoCurate: {} }} onChange={onChange} />);
+    renderUi(<ChannelAutoCurate policy={{ ...POPULATED, autoCurate: {} }} onChange={onChange} />);
 
     await userEvent.type(screen.getByLabelText("Quality bar"), "75");
     expect(onChange).not.toHaveBeenCalled();
@@ -114,7 +114,7 @@ describe("ChannelAutoCurate", () => {
   // — the field would appear to clear and silently keep applying. Same trap as runtimeMax.
   it("clearing a threshold commits 0 (inherit) rather than dropping the field", async () => {
     const onChange = vi.fn();
-    render(<ChannelAutoCurate policy={{ autoCurate: { minScorePct: 75 } }} onChange={onChange} />);
+    renderUi(<ChannelAutoCurate policy={{ autoCurate: { minScorePct: 75 } }} onChange={onChange} />);
 
     await userEvent.clear(screen.getByLabelText("Quality bar"));
     await userEvent.tab();
@@ -124,7 +124,7 @@ describe("ChannelAutoCurate", () => {
 
   it("keeps the other threshold when one is edited", async () => {
     const onChange = vi.fn();
-    render(<ChannelAutoCurate policy={{ autoCurate: { minScorePct: 75 } }} onChange={onChange} />);
+    renderUi(<ChannelAutoCurate policy={{ autoCurate: { minScorePct: 75 } }} onChange={onChange} />);
 
     await userEvent.type(screen.getByLabelText("Title cap"), "40");
     await userEvent.tab();
@@ -138,7 +138,7 @@ describe("ChannelAutoCurate", () => {
   // a hand-made channel has nothing to re-evaluate. Offering an enabled checkbox there would
   // save a setting the job can never act on: a control that lies about what it does.
   it("is disabled, and explains why, for a hand-made channel", () => {
-    render(<ChannelAutoCurate policy={POPULATED} onChange={vi.fn()} intentBacked={false} />);
+    renderUi(<ChannelAutoCurate policy={POPULATED} onChange={vi.fn()} intentBacked={false} />);
 
     expect(optIn()).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText(/made by hand/)).toBeInTheDocument();
@@ -147,14 +147,14 @@ describe("ChannelAutoCurate", () => {
   // The opt-in's source badge (#1817 item 4): its default is a plain unticked box, so it offers
   // no Reset until there is something to reset.
   it("badges the unticked default without a Reset", () => {
-    render(<ChannelAutoCurate policy={POPULATED} onChange={vi.fn()} />);
+    renderUi(<ChannelAutoCurate policy={POPULATED} onChange={vi.fn()} />);
     expect(screen.getByText("Default: off")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Reset to default/ })).not.toBeInTheDocument();
   });
 
   it("resets the opt-in by removing the object, thresholds and all", async () => {
     const onChange = vi.fn();
-    render(
+    renderUi(
       <ChannelAutoCurate
         policy={{ ...POPULATED, autoCurate: { minScorePct: 70, maxTitles: 5 } }}
         onChange={onChange}
@@ -186,7 +186,7 @@ describe("ChannelAutoCurate", () => {
         />
       );
     };
-    render(<Harness />);
+    renderUi(<Harness />);
     await userEvent.click(screen.getByRole("button", { name: `Reset to default (${label})` }));
     expect(onChange.mock.lastCall?.[0].autoCurate[field]).toBe(0);
     expect(screen.getByLabelText(label)).toHaveValue("");

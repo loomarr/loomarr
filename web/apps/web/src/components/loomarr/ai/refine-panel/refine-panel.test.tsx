@@ -4,6 +4,7 @@ import {
   getGetProposalJobMockHandler,
   getRefineChannelMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -11,7 +12,6 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { RefinePanel } from "./refine-panel";
 
 const makeWrapper = () => {
@@ -98,7 +98,7 @@ describe("RefinePanel", () => {
   // The web mock's card is always open: no disclosure to click before typing.
   it("shows the input straight away and disables Suggest changes until there's text", async () => {
     stubRefine({ proposals: [] });
-    render(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
+    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
 
     expect(screen.getByRole("region", { name: "Refine with AI" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: SUGGEST })).toBeDisabled();
@@ -111,7 +111,7 @@ describe("RefinePanel", () => {
     stubRefine({
       proposals: [{ id: "p1", jobId: "job-1", status: "submitted", proposal }],
     });
-    render(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
+    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
 
     await userEvent.type(screen.getByLabelText(CHANGE), "add more action{Enter}");
 
@@ -123,7 +123,7 @@ describe("RefinePanel", () => {
       proposals: [{ id: "p1", jobId: "job-1", status: "submitted", proposal }],
     });
     const onApplied = vi.fn();
-    render(<RefinePanel channelId="ch-1" channelName="90s Action" onApplied={onApplied} />, {
+    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" onApplied={onApplied} />, {
       wrapper: makeWrapper(),
     });
 
@@ -146,7 +146,7 @@ describe("RefinePanel", () => {
     stubRefine({
       proposals: [{ id: "p1", jobId: "job-1", status: "submitted", proposal }],
     });
-    render(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
+    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
 
     await userEvent.type(screen.getByLabelText(CHANGE), "add more action");
     await userEvent.click(screen.getByRole("button", { name: SUGGEST }));
@@ -175,7 +175,7 @@ describe("RefinePanel", () => {
           ),
         ),
       );
-      render(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
+      renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
 
       await userEvent.type(screen.getByLabelText(CHANGE), "add more action");
       await userEvent.click(screen.getByRole("button", { name: SUGGEST }));
@@ -196,7 +196,7 @@ describe("RefinePanel", () => {
         HttpResponse.json({ title: "A refine is already running", status: 409 }, { status: 409 }),
       ),
     );
-    render(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
+    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
     await userEvent.type(screen.getByLabelText(CHANGE), "add more action");
     await userEvent.click(screen.getByRole("button", { name: SUGGEST }));
     await screen.findByRole("alert");
@@ -213,7 +213,7 @@ describe("RefinePanel", () => {
   // "inline error + keep the text" behaviour, not a toast-and-collapse.
   it("surfaces a generation failure inline and keeps the typed change", async () => {
     stubRefine({ proposals: [], failed: true });
-    render(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
+    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
 
     await userEvent.type(screen.getByLabelText(CHANGE), "add more action");
     await userEvent.click(screen.getByRole("button", { name: SUGGEST }));

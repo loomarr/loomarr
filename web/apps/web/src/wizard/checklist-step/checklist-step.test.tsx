@@ -5,6 +5,7 @@ import {
   getSettingsPatchMockHandler,
   getSetupStatusMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -12,7 +13,6 @@ import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import { setting } from "@/test/fixtures/settings";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { ChecklistStep } from "./checklist-step";
 
 const ENTRIES: SettingEntry[] = [
@@ -40,7 +40,7 @@ const renderStep = () => {
     getSettingsListMockHandler({ settings: ENTRIES, features: {} }),
     getSetupStatusMockHandler({ checks: [] }),
   );
-  return render(
+  return renderUi(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ChecklistStep openId="tmdb" only={["tmdb"]} />
     </QueryClientProvider>,

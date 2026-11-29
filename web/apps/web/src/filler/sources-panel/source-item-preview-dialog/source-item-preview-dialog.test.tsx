@@ -1,13 +1,13 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import { SourceItemPreviewDialog } from "./source-item-preview-dialog";
 
 // The player URL is the provider's to build and arrives on the item, so the dialog plays what it is
 // given and falls back to the original when it is given nothing.
 describe("SourceItemPreviewDialog", () => {
   it("plays the embed the provider supplied and names the provider", () => {
-    render(
+    renderUi(
       <SourceItemPreviewDialog
         item={{
           title: "Station break",
@@ -23,7 +23,7 @@ describe("SourceItemPreviewDialog", () => {
   });
 
   it("offers only the original when the provider supplied no embed", () => {
-    render(
+    renderUi(
       <SourceItemPreviewDialog
         item={{ title: "Station break", url: "https://example.test/item" }}
         providerLabel="Registry Name"

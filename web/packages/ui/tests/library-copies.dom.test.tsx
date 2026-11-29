@@ -98,17 +98,54 @@ describe("a movie's Copies card", () => {
     cleanup();
   });
 
-  it("tells two rows of one quality and size apart by the end of their file names", () => {
-    // A playing file named for 720p that probed as 4K, beside an extra with the plain name.
+  it("tells two rows of one quality and size apart by the part of their names that differs", () => {
+    const { rows, removes, cleanup } = render(
+      movie([
+        file("Coral Meridian (2022) - 720p", "plays", { picture: UHD }),
+        file("Coral Meridian (2022) {tmdb-100019}", "extra", { picture: UHD }),
+      ]),
+    );
+    expect(rows()[0]).toMatch(/GB- 720pPlays$/);
+    expect(rows()[1]).toContain("GB{tmdb-100019}Extra");
+    expect(rows().join(" ")).not.toMatch(/Coral|\.mkv|…/);
+    expect(removes().map((n) => n.getAttribute("aria-label"))).toEqual(["Remove the 4K copy {tmdb-100019}"]);
+    cleanup();
+  });
+
+  it("keeps a word for a name that is the start of another", () => {
     const { rows, removes, cleanup } = render(
       movie([
         file("Coral Meridian (2022) - 720p", "plays", { picture: UHD }),
         file("Coral Meridian (2022)", "extra", { picture: UHD }),
       ]),
     );
-    expect(rows()[0]).toContain("…- 720p.mkv");
-    expect(rows()[1]).toContain("…(2022).mkv");
-    expect(removes().map((n) => n.getAttribute("aria-label"))).toEqual(["Remove the 4K copy …(2022).mkv"]);
+    expect(rows()[0]).toContain("GB(2022) - 720pPlays");
+    expect(removes().map((n) => n.getAttribute("aria-label"))).toEqual(["Remove the 4K copy (2022)"]);
+    cleanup();
+  });
+
+  it("shows the quality a name states falsely, though both names state it", () => {
+    const { rows, removes, cleanup } = render(
+      movie([
+        file("Coral Meridian 720p North", "plays", { picture: UHD }),
+        file("Coral Meridian 720p South", "extra", { picture: UHD }),
+      ]),
+    );
+    expect(rows()[0]).toContain("GB720p NorthPlays");
+    expect(removes().map((n) => n.getAttribute("aria-label"))).toEqual(["Remove the 4K copy 720p South"]);
+    cleanup();
+  });
+
+  it("shows the stated quality on a row no other row reads like", () => {
+    const { rows, cleanup } = render(
+      movie([
+        file("Coral Meridian (2022)", "plays", { picture: HD }),
+        file("Coral Meridian (2022) 480p", "extra", { picture: UHD }),
+      ]),
+    );
+    expect(rows()[0]).not.toContain("(2022)");
+    expect(rows()[1]).toContain("480p");
+    expect(rows()[1]).not.toContain("Coral");
     cleanup();
   });
 
@@ -136,13 +173,26 @@ describe("a movie's Copies card", () => {
     cleanup();
   });
 
-  it("numbers two broken extras of one size by their place", () => {
+  it("names two broken extras of one size by their file names", () => {
     const { removes, cleanup } = render(
       movie([file("a", "plays", { picture: UHD }), file("b", "extra"), file("c", "extra")]),
     );
     expect(removes().map((n) => n.getAttribute("aria-label"))).toEqual([
-      "Remove the broken copy, 3.7 GB, copy 1 of 2",
-      "Remove the broken copy, 3.7 GB, copy 2 of 2",
+      "Remove the broken copy b",
+      "Remove the broken copy c",
+    ]);
+    cleanup();
+  });
+
+  it("counts extras that nothing else tells apart", () => {
+    const unread = (name: string) => file(name, "extra", { ready: false });
+    const { removes, cleanup } = render(
+      movie([file("a", "plays", { picture: UHD }), unread("b"), unread("c")]),
+    );
+    const labels = removes().map((n) => n.getAttribute("aria-label"));
+    expect(labels).toEqual([
+      expect.stringMatching(/^Remove the extra copy, .*GB, copy 1 of 2$/),
+      expect.stringMatching(/^Remove the extra copy, .*GB, copy 2 of 2$/),
     ]);
     cleanup();
   });

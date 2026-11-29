@@ -1,4 +1,5 @@
 import { getIgnoreLibraryItemMockHandler, getLibraryStatusMockHandler } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -8,7 +9,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LoomarrEventsProvider } from "@/events/events-provider";
 import { libraryStatus } from "@/test/fixtures/library";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { LibraryNeedsPage } from "./library-needs-page";
 
 const mocks = vi.hoisted(() => ({ navigate: vi.fn() }));
@@ -64,7 +64,7 @@ const serve = () => {
 
 const renderPage = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  renderUi(
     <QueryClientProvider client={client}>
       <LoomarrEventsProvider>
         <LibraryNeedsPage />

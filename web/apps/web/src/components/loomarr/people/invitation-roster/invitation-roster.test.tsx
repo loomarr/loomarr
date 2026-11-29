@@ -1,8 +1,8 @@
 import type { InvitationBody } from "@loomarr/api/models/invitationBody";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { InvitationRoster } from "./invitation-roster";
 
 const invitation = (overrides: Partial<InvitationBody> = {}): InvitationBody => ({
@@ -21,7 +21,7 @@ describe("InvitationRoster", () => {
   it("composes invitation lifecycle with actionable email delivery state", async () => {
     const onSendEmail = vi.fn();
     const onShare = vi.fn();
-    render(
+    renderUi(
       <InvitationRoster
         invitations={[
           invitation({
@@ -52,7 +52,7 @@ describe("InvitationRoster", () => {
   });
 
   it("does not offer email without a contact address or for a terminal invitation", () => {
-    render(
+    renderUi(
       <InvitationRoster
         invitations={[
           invitation({ contactAddress: undefined }),

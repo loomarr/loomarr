@@ -10,7 +10,7 @@ import (
 // a reel whose cut points needed confirming, so the unattended paths stop fetching new ones and
 // prefer single-spot items instead; nothing already downloaded is dropped.
 //
-// A reel is recognised the way probe recognises one after download (ProbeStage.looksComposite):
+// A reel is recognised the way probe recognises one after download (probestage.Stage.looksComposite):
 // a known runtime over `filler.autosplit.max_duration`, the longest a single clip is expected to
 // run. Before download that is the only signal there is; the structure cues belong to the split
 // stage, which needs the file. An item of unknown length is not held back, and probe marks it a

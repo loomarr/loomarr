@@ -1,12 +1,12 @@
 import type { GuideAiring } from "@loomarr/api/models/guideAiring";
 import type { ImageDTO } from "@loomarr/api/models/imageDTO";
 import { getChannelTimelineMockHandler } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { ChannelHero } from "./channel-hero";
 
 const wrapper = ({ children }: { children: ReactNode }) => {
@@ -38,7 +38,7 @@ const airing = (over: Partial<GuideAiring>): GuideAiring => ({
 
 const show = (airings: GuideAiring[]) => {
   server.use(getChannelTimelineMockHandler({ airings, serverNowMs: Date.now() }));
-  return render(<ChannelHero channelId="ch-1" channel={{ name: "Field Notes", number: 7 }} />, { wrapper });
+  return renderUi(<ChannelHero channelId="ch-1" channel={{ name: "Field Notes", number: 7 }} />, { wrapper });
 };
 
 describe("ChannelHero (#2753)", () => {

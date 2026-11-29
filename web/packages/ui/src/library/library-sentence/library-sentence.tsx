@@ -13,6 +13,29 @@ import { Platform } from "react-native";
 
 import { Line } from "../library-poster";
 
+// The words for the order and genre controls. The desktop sentence and the phone's Filters sheet
+// both read them from here, so the same control says the same thing at every width.
+const ORDER_OPTIONS: { label: string; value: "name" | "recent" }[] = [
+  { label: "A to Z", value: "name" },
+  { label: "Recently added", value: "recent" },
+];
+const ALL_GENRES = "";
+const EVERY_GENRE = "Every genre";
+
+// Every genre with its titles, under "Every genre". A chosen genre the tab has none of is still
+// listed, so the control shows what is filtering.
+const genreOptions = (genres: readonly { name: string; titles: number }[], chosen: string | undefined) => {
+  const options = [
+    { label: EVERY_GENRE, value: ALL_GENRES },
+    ...genres.map(({ name, titles }) => ({
+      label: `${name} · ${titles.toLocaleString("en-US")}`,
+      value: name,
+    })),
+  ];
+  if (chosen && !genres.some((g) => g.name === chosen)) options.push({ label: chosen, value: chosen });
+  return options;
+};
+
 // A native screen this wide is tapped; the web at this width is driven by a pointer.
 const PHRASE_DENSITY = Platform.OS === "web" ? "pointer" : "touch";
 
@@ -77,4 +100,4 @@ const Sentence = ({ children }: { children: ReactNode }) => (
   </Line>
 );
 
-export { PHRASE_DENSITY, PhraseMenu, Sentence };
+export { ALL_GENRES, EVERY_GENRE, genreOptions, ORDER_OPTIONS, PHRASE_DENSITY, PhraseMenu, Sentence };

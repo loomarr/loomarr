@@ -18,6 +18,7 @@ import {
   getSetFillerSourceEnabledMockHandler,
   getSuggestFillerSourcesMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -27,7 +28,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { fillerProviders } from "@/test/fixtures/filler";
 import { me } from "@/test/fixtures/users";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { SourcesPanel } from "./sources-panel";
 
 // SourcesPanel owns the Sources tab's own state and mutations — the switches, the add form, the
@@ -275,7 +275,7 @@ const PanelHarness = ({
 };
 
 const renderPanel = (sources: FillerSourceDTO[] = [source({ kind: "folder" })], initialSourceID?: string) =>
-  render(<PanelHarness sources={sources} initialSourceID={initialSourceID} />, { wrapper: makeWrapper() });
+  renderUi(<PanelHarness sources={sources} initialSourceID={initialSourceID} />, { wrapper: makeWrapper() });
 
 beforeEach(() => {
   sessionStorage.clear();

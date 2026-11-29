@@ -1,8 +1,8 @@
 import type { HostedProviderView } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { HostedModelPicker } from "./hosted-model-picker";
 
 const provider = (over: Partial<HostedProviderView>): HostedProviderView => ({
@@ -20,7 +20,7 @@ const provider = (over: Partial<HostedProviderView>): HostedProviderView => ({
 describe("HostedModelPicker", () => {
   it("selects a hosted model with its provider key + base URL", async () => {
     const onSelect = vi.fn();
-    render(
+    renderUi(
       <HostedModelPicker
         providers={[provider({ models: [{ id: "openai/gpt-4o-mini", label: "GPT-4o mini", tools: true }] })]}
         onSelect={onSelect}
@@ -35,7 +35,7 @@ describe("HostedModelPicker", () => {
   });
 
   it("marks the active model in use and doesn't re-offer it", () => {
-    render(
+    renderUi(
       <HostedModelPicker
         providers={[provider({ active: true, models: [{ id: "m1", label: "Model 1" }] })]}
         activeModel="m1"
@@ -46,7 +46,7 @@ describe("HostedModelPicker", () => {
   });
 
   it("points at where to get a key when none is configured", () => {
-    render(
+    renderUi(
       <HostedModelPicker
         providers={[provider({ keyConfigured: false, modelsLive: false, models: [] })]}
         onSelect={vi.fn()}
@@ -60,7 +60,7 @@ describe("HostedModelPicker", () => {
   });
 
   it("shows the guided fallback before a key is configured", () => {
-    render(
+    renderUi(
       <HostedModelPicker
         providers={[
           provider({
@@ -89,7 +89,7 @@ describe("HostedModelPicker", () => {
   });
 
   it("marks a model without advertised tool calling as unusable", () => {
-    render(
+    renderUi(
       <HostedModelPicker
         providers={[provider({ models: [{ id: "vendor/text-only", label: "Text only", tools: false }] })]}
         onSelect={vi.fn()}
@@ -119,7 +119,7 @@ describe("HostedModelPicker", () => {
       { id: "quality", label: "Quality", tools: true, why: "Gemini Pro — more context" },
       { id: "advanced", label: "Advanced", tools: true },
     ];
-    render(<HostedModelPicker providers={[provider({ models })]} onSelect={vi.fn()} />);
+    renderUi(<HostedModelPicker providers={[provider({ models })]} onSelect={vi.fn()} />);
 
     expect(screen.getByText("Safe default")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /use recommended/i })).toBeInTheDocument();
@@ -140,7 +140,7 @@ describe("HostedModelPicker", () => {
   });
 
   it("keeps an active model outside the guided shortlist visible", () => {
-    render(
+    renderUi(
       <HostedModelPicker
         providers={[
           provider({
@@ -168,7 +168,7 @@ describe("HostedModelPicker", () => {
       label: `Model ${index}`,
       tools: true,
     }));
-    render(<HostedModelPicker providers={[provider({ models })]} onSelect={vi.fn()} />);
+    renderUi(<HostedModelPicker providers={[provider({ models })]} onSelect={vi.fn()} />);
 
     await userEvent.click(screen.getByRole("button", { name: /find another model/i }));
     await userEvent.type(screen.getByRole("searchbox", { name: /search models/i }), "model");

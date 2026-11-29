@@ -1,11 +1,11 @@
 import type { GuideChannelTimeline } from "@loomarr/api/models/guideChannelTimeline";
 import { layoutGuide } from "@loomarr/core/guide";
 import { decadeTint, Text } from "@loomarr/design-system";
+import { renderUi } from "@loomarr/test-support";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { CHANNEL_GROUP_KEY } from "../use-channel-group-preference";
 import { ChannelWall } from "./channel-wall";
 import type { ChannelViewer } from "./channel-wall.type";
@@ -47,7 +47,7 @@ const renderWall = async (
   });
   history = createMemoryHistory({ initialEntries: ["/"] });
   const router = createRouter({ routeTree: rootRoute, history });
-  render(<RouterProvider router={router} />);
+  renderUi(<RouterProvider router={router} />);
   await screen.findByRole("heading", { level: 2 });
 };
 
@@ -326,7 +326,7 @@ describe("ChannelWall — headed by the lineup's groups (#4734)", () => {
     await open("decade");
     const heading = (name: string) => screen.getByRole("heading", { level: 3, name });
     // The design system's own drawing of each tint, to compare with.
-    render(
+    renderUi(
       <>
         <Text as="h3" textRole="metadata" tone={decadeTint(1980)}>
           tint80

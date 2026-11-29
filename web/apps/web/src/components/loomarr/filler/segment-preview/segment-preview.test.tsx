@@ -1,7 +1,7 @@
+import { renderUi } from "@loomarr/test-support";
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { SegmentPreview } from "./segment-preview";
 
 // The affordance that makes the split-review gate answerable (§10 V54). Before it, an operator was
@@ -9,7 +9,7 @@ import { SegmentPreview } from "./segment-preview";
 
 const renderPreview = (over: Partial<React.ComponentProps<typeof SegmentPreview>> = {}) => {
   const onOpenChange = vi.fn();
-  const utils = render(
+  const utils = renderUi(
     <>
       <span id="seg-num-0">#1</span>
       <SegmentPreview
@@ -114,7 +114,7 @@ describe("SegmentPreview", () => {
 
   it("collapses on Escape and hands focus back to the tile", async () => {
     const onOpenChange = vi.fn();
-    render(
+    renderUi(
       <>
         <span id="seg-num-0">#1</span>
         <SegmentPreview

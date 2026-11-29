@@ -1,10 +1,10 @@
 import type { TaxonDTO } from "@loomarr/api/models/taxonDTO";
+import { renderUi } from "@loomarr/test-support";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { TaxonTree, treeForAxis } from "./taxon-tree";
 
 const taxon = (over: Partial<TaxonDTO> & Pick<TaxonDTO, "slug" | "label">): TaxonDTO => ({
@@ -34,7 +34,9 @@ const TAXA = [
 
 const inRouter = (ui: ReactNode) => {
   const rootRoute = createRootRoute({ component: () => ui });
-  render(<RouterProvider router={createRouter({ routeTree: rootRoute, history: createMemoryHistory() })} />);
+  renderUi(
+    <RouterProvider router={createRouter({ routeTree: rootRoute, history: createMemoryHistory() })} />,
+  );
 };
 
 describe("treeForAxis", () => {

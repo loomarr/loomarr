@@ -1,8 +1,8 @@
 import type { FillerSourceDTO } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { FillerSources } from "./filler-sources";
 
 // Defaults describe a normal, switched-ON source. `enabled` defaulting to false would make
@@ -46,7 +46,7 @@ const source = (over: Partial<FillerSourceDTO> & Pick<FillerSourceDTO, "kind">):
 
 describe("FillerSources", () => {
   it("keeps the source section in the page heading hierarchy", () => {
-    render(<FillerSources sources={[]} />);
+    renderUi(<FillerSources sources={[]} />);
 
     expect(screen.getByRole("heading", { level: 2, name: "Where filler comes from" })).toBeInTheDocument();
   });
@@ -54,7 +54,7 @@ describe("FillerSources", () => {
   // ⚠ The reason the read-model returns unconfigured rows at all: "no drop-folder configured"
   // is the answer to "why is my catalog empty". Hiding the row leaves that unanswered.
   it("shows an unconfigured source rather than hiding it", () => {
-    render(
+    renderUi(
       <FillerSources
         sources={[source({ kind: "folder", target: "/data/filler", configured: false, fetchable: false })]}
       />,
@@ -72,7 +72,7 @@ describe("FillerSources", () => {
   // operator who switched two sources off wants that reflected — a bare count where three are
   // dark is a reassuring lie. The catalog total lives in the page header's pill.
   it("reports how many sources are ready", () => {
-    render(
+    renderUi(
       <FillerSources
         sources={[
           source({ kind: "folder", count: 2 }),
@@ -92,7 +92,7 @@ describe("FillerSources", () => {
 
   it("opens the workspace for the row that was clicked", async () => {
     const onSelect = vi.fn();
-    render(
+    renderUi(
       <FillerSources sources={[source({ kind: "folder", target: "/data/filler" })]} onSelect={onSelect} />,
     );
     await userEvent.click(screen.getByRole("button", { name: /manage drop folder/i }));
@@ -102,7 +102,7 @@ describe("FillerSources", () => {
   // A configured source contributing zero clips is a real, reportable state — usually an empty
   // folder or a mount that did not come up. It must not read the same as "unconfigured".
   it("distinguishes a configured-but-empty source from an unconfigured one", () => {
-    render(
+    renderUi(
       <FillerSources
         sources={[source({ kind: "folder", target: "/data/filler", count: 0, configured: true })]}
       />,
@@ -112,7 +112,7 @@ describe("FillerSources", () => {
   });
 
   it("shows held clips as being checked instead of making a working source look empty", () => {
-    render(
+    renderUi(
       <FillerSources sources={[source({ kind: "archive", target: "TV Ads", count: 0, incoming: 22 })]} />,
     );
 
@@ -121,7 +121,7 @@ describe("FillerSources", () => {
   });
 
   it("keeps inherited location quiet and shows one direct fix when the installation has none", () => {
-    const { rerender } = render(
+    const { rerender } = renderUi(
       <FillerSources
         sources={[
           source({
@@ -193,7 +193,7 @@ describe("FillerSources registered peers", () => {
       onForPlace: true,
       enabled: false,
     });
-    render(<FillerSources sources={[near, off]} />);
+    renderUi(<FillerSources sources={[near, off]} />);
     expect(
       within(screen.getByText("Harbor airchecks").parentElement!).getByText("For your area"),
     ).toBeInTheDocument();
@@ -203,7 +203,7 @@ describe("FillerSources registered peers", () => {
   });
 
   it("lists the specific sources an operator added", () => {
-    render(<FillerSources sources={flat} />);
+    renderUi(<FillerSources sources={flat} />);
     expect(screen.getByText("Classic TV commercials")).toBeInTheDocument();
     expect(screen.getByText("vintage_ads")).toBeInTheDocument();
   });
@@ -215,7 +215,7 @@ describe("FillerSources registered peers", () => {
   // ordinary state, and "never" reads as a fault on a folder working exactly as intended. What
   // must never appear is an epoch date nobody meant.
   it("omits the scan time rather than showing a zero date", () => {
-    render(<FillerSources sources={flat} />);
+    renderUi(<FillerSources sources={flat} />);
     expect(screen.queryByText(/1970/)).not.toBeInTheDocument();
     expect(screen.queryByText(/never/i)).not.toBeInTheDocument();
   });
@@ -224,20 +224,20 @@ describe("FillerSources registered peers", () => {
   // catalog empty?", which a list of things-that-exist cannot (§10). Flattening deleted the
   // container row; it must not have deleted this.
   it("keeps the config-backed row alongside the peers", () => {
-    render(<FillerSources sources={flat} />);
+    renderUi(<FillerSources sources={flat} />);
     expect(screen.getByText("/data/filler")).toBeInTheDocument();
   });
 
   // A fetch time belongs to a REGISTERED source. The config rows are scanned, not fetched, so
   // "never fetched" under the drop-folder would be a category error rather than a fact.
   it("shows no fetch time on a config-backed row", () => {
-    render(<FillerSources sources={[flat[0]!]} />);
+    renderUi(<FillerSources sources={[flat[0]!]} />);
     expect(screen.getByText("/data/filler")).toBeInTheDocument();
     expect(screen.queryByText(/never fetched/)).not.toBeInTheDocument();
   });
 
   it("keeps source actions out of the compact index", () => {
-    render(<FillerSources sources={flat} onSelect={vi.fn()} />);
+    renderUi(<FillerSources sources={flat} onSelect={vi.fn()} />);
     expect(screen.queryByRole("button", { name: /check now/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /remove/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /manage classic tv commercials/i })).toBeInTheDocument();
@@ -249,7 +249,7 @@ describe("FillerSources registered peers", () => {
 describe("FillerSources switches", () => {
   it("switches a source off through the handler", async () => {
     const onToggleEnabled = vi.fn();
-    render(
+    renderUi(
       <FillerSources
         sources={[source({ kind: "folder", target: "/data/filler" })]}
         onToggleEnabled={onToggleEnabled}
@@ -265,7 +265,7 @@ describe("FillerSources switches", () => {
   // operator who reads "disabled" as "my clips are gone" will switch it back on and re-download
   // everything they already have.
   it("says a switched-off source keeps its clips", () => {
-    render(
+    renderUi(
       <FillerSources
         sources={[source({ kind: "folder", target: "/data/filler", enabled: false })]}
         onToggleEnabled={() => {}}
@@ -284,7 +284,7 @@ describe("FillerSources switches", () => {
   // filler path, so a switch there would change nothing — and the server refuses it with a 409.
   // A control that cannot work is worse than no control.
   it("gives no switch to a row with nothing running behind it", () => {
-    render(
+    renderUi(
       <FillerSources
         sources={[source({ kind: "library", target: "media server filler library", switchable: false })]}
         onToggleEnabled={() => {}}
@@ -296,7 +296,7 @@ describe("FillerSources switches", () => {
 
   // A caller that cannot mutate shows the same rows without a dead control.
   it("renders no switches at all without a handler", () => {
-    render(<FillerSources sources={[source({ kind: "folder", target: "/data/filler" })]} />);
+    renderUi(<FillerSources sources={[source({ kind: "folder", target: "/data/filler" })]} />);
 
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
   });
@@ -347,12 +347,12 @@ describe("FillerSources provider roll-up", () => {
     const rows = grouped({ target: "Registry Name", enabled: false }).map((row) =>
       row.parentId ? { ...row, readiness: "provider_off" as const, effectiveEnabled: false } : row,
     );
-    render(<FillerSources sources={rows} />);
+    renderUi(<FillerSources sources={rows} />);
     expect(screen.getAllByText("Paused with Registry Name. Existing clips stay here.")).toHaveLength(2);
   });
 
   it("nests a provider's sources under it, in their own list", () => {
-    render(<FillerSources sources={grouped()} />);
+    renderUi(<FillerSources sources={grouped()} />);
 
     // ⚠ The children are in a list OF THEIR OWN, not loose among the top-level rows. A screen
     // reader then announces "list, 2 items" for what is under this service instead of walking one
@@ -364,7 +364,7 @@ describe("FillerSources provider roll-up", () => {
   });
 
   it("keeps provider sources visible without another disclosure control", () => {
-    render(<FillerSources sources={grouped()} />);
+    renderUi(<FillerSources sources={grouped()} />);
 
     expect(screen.getByText("Classic TV Commercials")).toBeVisible();
     expect(
@@ -376,13 +376,13 @@ describe("FillerSources provider roll-up", () => {
   // list, so counting it showed "3 of 4 on" beside a page-header pill saying "2 of 3" — two
   // summaries of one list disagreeing on screen.
   it("counts sources, not the provider rows that summarise them", () => {
-    render(<FillerSources sources={grouped()} />);
+    renderUi(<FillerSources sources={grouped()} />);
     // folder (on) + classic (on) + psas (off) = 2 of 3. NOT 3 of 4.
     expect(screen.getByText(/2 of 3 ready/)).toBeInTheDocument();
   });
 
   it("summarises how many sources were added", () => {
-    render(<FillerSources sources={grouped()} />);
+    renderUi(<FillerSources sources={grouped()} />);
     expect(screen.getByText(/2 sources/)).toBeInTheDocument();
     expect(screen.queryByText(/needs attention/i)).not.toBeInTheDocument();
   });
@@ -391,7 +391,7 @@ describe("FillerSources provider roll-up", () => {
     const sources = grouped().map((item) =>
       item.id === "archive:classic" ? { ...item, readiness: "unavailable" as const, ready: false } : item,
     );
-    render(<FillerSources sources={sources} />);
+    renderUi(<FillerSources sources={sources} />);
 
     expect(screen.getByText("2 sources · 1 needs attention")).toBeInTheDocument();
   });
@@ -402,7 +402,7 @@ describe("FillerSources provider roll-up", () => {
         ? { ...s, effectiveEnabled: false, providerEnabled: false, readiness: "provider_off" as const }
         : s,
     );
-    render(<FillerSources sources={sources} />);
+    renderUi(<FillerSources sources={sources} />);
 
     expect(screen.getByText(/Archive\.org is paused/i)).toBeInTheDocument();
   });
@@ -418,7 +418,7 @@ describe("FillerSources provider roll-up", () => {
           }
         : item,
     );
-    const { rerender } = render(
+    const { rerender } = renderUi(
       <FillerSources sources={paused} onToggleEnabled={vi.fn()} onToggleProvider={vi.fn()} />,
     );
 
@@ -437,7 +437,7 @@ describe("FillerSources provider roll-up", () => {
   });
 
   it("starts folding children while the parent off request is pending", () => {
-    render(
+    renderUi(
       <FillerSources
         sources={grouped()}
         onToggleEnabled={vi.fn()}
@@ -454,7 +454,7 @@ describe("FillerSources provider roll-up", () => {
   });
 
   it("does not repeat provider context with type chips", () => {
-    render(<FillerSources sources={grouped()} />);
+    renderUi(<FillerSources sources={grouped()} />);
     expect(screen.queryByText("SERVICE")).not.toBeInTheDocument();
     expect(screen.queryByText("ARCHIVE")).not.toBeInTheDocument();
   });
@@ -463,7 +463,7 @@ describe("FillerSources provider roll-up", () => {
   // rendered the same red `not configured` caution Badge a broken drop-folder gets — telling an
   // operator something is wrong when nothing is.
   it("invites rather than faults an empty provider", () => {
-    render(
+    renderUi(
       <FillerSources
         sources={[
           source({ kind: "folder", id: "folder", target: "Drop folder" }),
@@ -493,7 +493,7 @@ describe("FillerSources provider roll-up", () => {
   it("switches provider policy without calling the child-source handler", async () => {
     const onToggleProvider = vi.fn();
     const onToggleEnabled = vi.fn();
-    render(
+    renderUi(
       <FillerSources
         sources={grouped()}
         onToggleEnabled={onToggleEnabled}
@@ -509,7 +509,7 @@ describe("FillerSources provider roll-up", () => {
   });
 
   it("puts provider-specific setup inside the provider", () => {
-    render(
+    renderUi(
       <FillerSources
         sources={grouped()}
         renderProviderSetup={(provider) => <button type="button">Add to {provider.target}</button>}
@@ -520,7 +520,7 @@ describe("FillerSources provider roll-up", () => {
 
   it("puts local setup inside Your files before the remote providers", () => {
     const remoteOnly = grouped().filter((item) => item.id !== "folder");
-    render(
+    renderUi(
       <FillerSources
         sources={remoteOnly}
         renderLocalSetup={<button type="button">Add a folder or library</button>}
@@ -552,7 +552,7 @@ describe("FillerSources provider roll-up", () => {
       }),
     );
 
-    render(<FillerSources sources={[provider, ...children]} onSelect={vi.fn()} />);
+    renderUi(<FillerSources sources={[provider, ...children]} onSelect={vi.fn()} />);
 
     expect(screen.getByText("20 sources", { exact: true })).toBeInTheDocument();
     expect(screen.queryByText(/needs attention/i)).not.toBeInTheDocument();
@@ -582,7 +582,7 @@ describe("FillerSources provider roll-up", () => {
       }),
     );
 
-    render(<FillerSources sources={[provider, ...children]} onSelect={vi.fn()} />);
+    renderUi(<FillerSources sources={[provider, ...children]} onSelect={vi.fn()} />);
 
     const filter = screen.getByRole("searchbox", { name: "Filter YouTube sources" });
     await userEvent.type(filter, "museum");

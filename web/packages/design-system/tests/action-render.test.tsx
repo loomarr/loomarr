@@ -158,16 +158,65 @@ describe("Action selected vs focused (#1887)", () => {
       expect(button().style.backgroundColor).toBe(focusFill);
       expect(button().style.borderTopColor).toBe(foreground);
       expect(button().style.borderTopWidth).toBe("2px");
+      // Selected at rest draws no ring.
+      expect(button().style.outlineColor).not.toBe(amber);
 
       act(() => button().focus());
       expect(button().style.backgroundColor).toBe(focusFill);
       expect(button().style.borderTopColor).toBe(amber);
-      expect(button().style.borderTopWidth).toBe(density === "tv" ? "3px" : "4px");
+      // Focus is more than a hue change from selected: TV widens the border, and pointer and touch
+      // add an amber ring outside it.
+      if (density === "tv") {
+        expect(button().style.borderTopWidth).toBe("3px");
+        expect(button().style.outlineColor).toBe("transparent");
+      } else {
+        expect(button().style.borderTopWidth).toBe("2px");
+        expect(button().style.outlineColor).toBe(amber);
+        expect(button().style.outlineStyle).toBe("solid");
+        expect(Number.parseFloat(button().style.outlineWidth)).toBeGreaterThanOrEqual(2);
+        // Flush against the border, so border and outline read as one amber band, not two rings.
+        expect(Number.parseFloat(button().style.outlineOffset)).toBe(0);
+      }
 
       act(() => button().blur());
       expect(button().style.borderTopColor).toBe(foreground);
+      expect(button().style.outlineColor).not.toBe(amber);
     },
   );
+
+  it.each(
+    (["pointer", "touch", "tv"] as const).flatMap((density) =>
+      (["primary", "secondary", "outline", "ghost", "disc"] as const).map((look) => [density, look] as const),
+    ),
+  )("keeps a %s %s action's box the same size focused and at rest", (density, look) => {
+    act(() => {
+      root.render(
+        <LoomarrProvider>
+          {look === "primary" || look === "secondary" ? (
+            <Action density={density} tone={look}>
+              Play
+            </Action>
+          ) : (
+            <Action density={density} variant={look}>
+              Play
+            </Action>
+          )}
+        </LoomarrProvider>,
+      );
+    });
+    // What the border and padding add around the label, on each side.
+    const box = () =>
+      (["Top", "Right", "Bottom", "Left"] as const).map(
+        (side) =>
+          Number.parseFloat(button().style[`border${side}Width`] || "0") +
+          Number.parseFloat(button().style[`padding${side}`] || "0"),
+      );
+    const rest = box();
+    expect(rest[0]).toBeGreaterThan(0);
+
+    act(() => button().focus());
+    expect(box()).toEqual(rest);
+  });
 
   // The light focus fill was a pale amber cream, so selection read amber (#1953).
   it("marks a selected light action with a neutral grey fill, and amber only once it has focus", () => {
@@ -309,7 +358,7 @@ describe("Action primary focus (WCAG 2.4.7)", () => {
     },
   );
 
-  it("keeps the amber focus border on a secondary action, with no second ring", () => {
+  it("draws an amber border and an amber ring on a focused secondary action", () => {
     act(() => {
       root.render(
         <LoomarrProvider>
@@ -319,10 +368,9 @@ describe("Action primary focus (WCAG 2.4.7)", () => {
     });
     act(() => button().focus());
     expect(button().style.borderTopColor).toBe("rgb(255, 176, 32)");
-    // The outline is spoken for, so the browser draws none, and transparent, so only forced colours
-    // paint it.
+    // The outline is ours, so the browser draws no ring of its own.
     expect(button().style.outlineStyle).toBe("solid");
-    expect(button().style.outlineColor).toBe("transparent");
+    expect(button().style.outlineColor).toBe("rgb(255, 176, 32)");
   });
 });
 
