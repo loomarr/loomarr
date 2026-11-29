@@ -181,9 +181,8 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 	// source for "what airs when", so the guide cannot advertise something the encoder does
 	// not play.
 	var playoutGuideSvc playoutapi.PlayoutGuide
-	// Declared out here so the pod assembler can be attached further down: the resolver is
-	// built alongside the channel engine, while the pod adapter needs the filler catalog that
-	// is wired later. Both halves are required before a break can play a real commercial.
+	// Declared out here because it is built with internal playout and returned to the composition
+	// root, which hands it to approval and the filler subsystem.
 	var playoutRes *resolve.Resolver
 	var playoutHost *hostcapability.Host
 	var setResidentVRAM func(func(context.Context) (float64, string))
