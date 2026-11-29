@@ -137,7 +137,8 @@ type generationLifecycle struct {
 	quiescers   []func(context.Context) error
 	stops       []func(context.Context) error
 	wg          sync.WaitGroup
-	running     atomic.Int64 // workers between track and untrack
+	bootPasses  sync.WaitGroup // one-off boot passes registered and not yet returned (goBootPass)
+	running     atomic.Int64   // workers between track and untrack
 	quiesceOnce sync.Once
 	quiesced    chan struct{}
 	quiesceErr  error
@@ -170,6 +171,17 @@ func (l *generationLifecycle) goRunAfterBuild(run func(context.Context)) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.afterBuild = append(l.afterBuild, run)
+}
+
+// goBootPass is goRunAfterBuild for work that runs once and returns, counted in bootPasses so a
+// test can wait for the boot work to finish. A loop that serves the whole generation does not
+// belong here.
+func (l *generationLifecycle) goBootPass(run func(context.Context)) {
+	l.bootPasses.Add(1)
+	l.goRunAfterBuild(func(ctx context.Context) {
+		defer l.bootPasses.Done()
+		run(ctx)
+	})
 }
 
 // startBuilt starts the workers held by goRunAfterBuild. Build calls it once, after composition.

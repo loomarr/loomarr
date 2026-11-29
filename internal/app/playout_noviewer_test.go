@@ -54,7 +54,14 @@ func TestNoFFmpegRunsUntilAViewerTunes(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = application.Shutdown(context.Background()) })
 
-	// Boot work (codec backfill, capability reuse) runs in the background; give it time to finish.
+	// The codec backfill and the retired-library reclaim run in the background after Build.
+	select {
+	case <-application.bootPassesDone():
+	case <-time.After(30 * time.Second):
+		t.Fatal("the boot passes never finished")
+	}
+	// The generation's long-running loops start beside the boot passes and have no done signal,
+	// so proving they launch no FFmpeg needs a window of real time.
 	time.Sleep(2 * time.Second)
 	if b, err := os.ReadFile(marker); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("FFmpeg ran with no viewer: %q (err %v)", b, err)

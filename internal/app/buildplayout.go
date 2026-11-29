@@ -169,7 +169,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	// The retired library is media nothing reads (decision 0040). Reclaim it once the generation
 	// has built, off the critical path: an upgraded install can hold hundreds of GB there. Only what
 	// that library wrote goes (#1563).
-	owner.goRunAfterBuild(func(context.Context) {
+	owner.goBootPass(func(context.Context) {
 		got, err := playout.ReclaimRetiredPrepared(legacyPrepared)
 		if got.Entries > 0 {
 			log.Info("playout: removed the retired prepared-media library",
@@ -307,7 +307,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	// and every boot repeats the (bounded) lineup probes.
 	if st != nil {
 		// After Build: it reads the channel engine, whose pods the filler subsystem sets later.
-		owner.goRunAfterBuild(func(ctx context.Context) {
+		owner.goBootPass(func(ctx context.Context) {
 			chans, lerr := st.ListChannels(ctx)
 			if lerr != nil {
 				log.Warn("playout: broadcast-codec backfill skipped (channel list failed)", "err", lerr)
