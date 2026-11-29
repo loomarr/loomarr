@@ -23,7 +23,7 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/settings"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
-	"github.com/loomarr/loomarr/internal/playout/resolve"
+	hostcapability "github.com/loomarr/loomarr/internal/playout/capability"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/filler"
@@ -270,12 +270,12 @@ func buildPipeline(stores fillerStores, channels channelLister, set resolved, la
 	splitter *filler.Splitter, wake *operator.ChannelWake,
 	processDiagnostics *diagnostics.ProcessManager, storageGovernor *storagegovernor.Governor,
 	recorder *metrics.Recorder, headroom filler.PlaybackHeadroom,
-	playoutRes *resolve.Resolver, checkReplacement transcodestage.ReplacementCheck,
+	playoutHost *hostcapability.Host, checkReplacement transcodestage.ReplacementCheck,
 	interactiveLLM *llm.InteractiveGate) (*filler.Pipeline, *transcribestage.Stage, *visionstage.Stage) {
 	// Filler encodes on the channels' own hardware (#2121), asked per encode: detection settles
 	// after boot.
 	encodeHost := func() encode.HostProfile {
-		return playoutRes.FileEncodeHost(encode.Encoder(settings.PlayoutEncoder.Get(set)))
+		return playoutHost.FileEncodeHost(encode.Encoder(settings.PlayoutEncoder.Get(set)))
 	}
 	// The language gate (§10 V40). Registered unconditionally: no intake language (no household
 	// language and no channel naming one) makes Run a no-op, so an install that has not opted in

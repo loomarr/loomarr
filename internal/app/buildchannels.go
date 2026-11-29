@@ -31,6 +31,7 @@ import (
 	"github.com/loomarr/loomarr/internal/playout"
 	"github.com/loomarr/loomarr/internal/playout/admission"
 	"github.com/loomarr/loomarr/internal/playout/backendtransition"
+	hostcapability "github.com/loomarr/loomarr/internal/playout/capability"
 	playoutguide "github.com/loomarr/loomarr/internal/playout/guide"
 	"github.com/loomarr/loomarr/internal/playout/livetvpublish"
 	"github.com/loomarr/loomarr/internal/playout/resolve"
@@ -56,6 +57,7 @@ type channelBuild struct {
 	watched                func() bool               // a viewer is fetching a channel; nil without the packager
 	playoutGuide           playoutapi.PlayoutGuide
 	playoutResolver        *resolve.Resolver
+	playoutHost            *hostcapability.Host
 	setResidentVRAM        func(func(context.Context) (float64, string))
 	channelNumbers         approval.NumberSource
 }
@@ -81,7 +83,7 @@ type channelsInput struct {
 	// stores is zero without persistence; invalidations is nil unless the backend publishes them.
 	stores                 channelsStores
 	invalidations          invalidationHandle
-	capturePlayoutResolver func(*resolve.Resolver)
+	capturePlayoutResolver func(*resolve.Resolver, *hostcapability.Host)
 	activity               *activity.Recorder
 	fillerLayout           cliplibrary.Layout
 	processDiagnostics     *diagnostics.ProcessManager
@@ -181,6 +183,7 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 	// built alongside the channel engine, while the pod adapter needs the filler catalog that
 	// is wired later. Both halves are required before a break can play a real commercial.
 	var playoutRes *resolve.Resolver
+	var playoutHost *hostcapability.Host
 	var setResidentVRAM func(func(context.Context) (float64, string))
 	// Which channel numbers Tunarr already uses (§9 V54). Function scope for the same reason as
 	// `residentVRAM` above: it is SET where the programmer is built, and READ far below where the
@@ -356,6 +359,7 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 		resourceBudget = playoutBuilt.budget
 		watched = playoutBuilt.watched
 		playoutRes, backendController = playoutBuilt.resolver, playoutBuilt.backendController
+		playoutHost = playoutBuilt.host
 		setResidentVRAM = playoutBuilt.setResidentVRAM
 		chEvery := settings.ChannelReconcileEvery.Get(set)
 		// The channel sweep is a scheduler job (§18.1): the desired-vs-actual Sweep (with its own
@@ -384,6 +388,7 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 		playoutResolverService: playoutResolverSvc, resourceBudget: resourceBudget,
 		watched:      watched,
 		playoutGuide: playoutGuideSvc, playoutResolver: playoutRes,
+		playoutHost:     playoutHost,
 		setResidentVRAM: setResidentVRAM,
 		channelNumbers:  chanNumbers,
 	}, nil

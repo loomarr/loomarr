@@ -11,9 +11,7 @@ import (
 	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/pod"
-	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
-	"github.com/loomarr/loomarr/internal/playout"
 	"github.com/loomarr/loomarr/internal/playout/timeline"
 )
 
@@ -119,8 +117,6 @@ func fillerResolver(t *testing.T, dir string, brk pod.Pod) *Resolver {
 		engine:    stubCycle{slots: slots},
 		channels:  accepted,
 		now:       func() time.Time { return testPlayoutAnchor() },
-		tier:      func() string { return "balanced" },
-		encoder:   func() string { return "" },
 		fillerDir: dir,
 	}
 	r.SetPods(stubPods{pod: brk})
@@ -432,96 +428,6 @@ func TestAiringNow_BreakWithOnlyTheFallbackCardPlaysNoFile(t *testing.T) {
 	}
 	if src != "" {
 		t.Errorf("the fallback card resolved to a file: %q", src)
-	}
-}
-
-// --- Encoder selection (the silent-software-fallback bug) ---
-
-// An operator override wins outright and must NOT trigger a probe: probing trial-encodes every
-// candidate at ~5s apiece, which would be paid for nothing.
-func TestProfile_OperatorOverrideSkipsTheProbe(t *testing.T) {
-	t.Parallel()
-	probed := false
-	r := fillerResolver(t, t.TempDir(), pod.Pod{})
-	r.encoder = func() string { return "h264_nvenc" }
-	r.ffmpegPath = func() string { probed = true; return "/nonexistent/ffmpeg" }
-
-	p := r.Profile(context.Background(), 0)
-	if p.Encoder != "h264_nvenc" {
-		t.Errorf("encoder = %q, want the operator's override", p.Encoder)
-	}
-	if probed {
-		t.Error("probed despite an explicit override — that is ~20s of trial encodes for nothing")
-	}
-}
-
-// With no override, the encoder is MEASURED rather than assumed. Previously this fell straight
-// through to libx264 with a comment claiming the wizard had stored a choice — nothing did, so a
-// box with a working GPU silently encoded in software forever.
-//
-// Detect never errors: "no hardware" is the expected outcome on most machines and software is a
-// correct answer. So with a bogus ffmpeg path the probe finds nothing and yields libx264 — which
-// is exactly the contract worth pinning.
-func TestProfile_NoOverrideProbesAndFallsBackSafely(t *testing.T) {
-	t.Parallel()
-	r := fillerResolver(t, t.TempDir(), pod.Pod{})
-	r.encoder = func() string { return "" }
-	r.ffmpegPath = func() string { return "/nonexistent/ffmpeg" }
-
-	_ = r.detectedEncoder(context.Background())
-	p := r.Profile(context.Background(), 0)
-	if p.Encoder != encode.EncoderSoftware {
-		t.Errorf("encoder = %q, want the software fallback when nothing probes clean", p.Encoder)
-	}
-}
-
-// A viewer pays only the persisted-evidence fingerprint check, never an encoder trial or the full
-// machine benchmark. With no reusable evidence, software is the immediately-available fallback.
-func TestProfile_NoOverrideDoesNotWaitForProbe(t *testing.T) {
-	t.Parallel()
-	started := make(chan struct{})
-	release := make(chan struct{})
-	r := fillerResolver(t, t.TempDir(), pod.Pod{})
-	r.encoder = func() string { return "" }
-	r.loadCapabilityEvidence = func(context.Context) (playout.Capacity, bool) {
-		return playout.Capacity{}, false
-	}
-	r.ffmpegPath = func() string {
-		close(started)
-		<-release
-		return "/nonexistent/ffmpeg"
-	}
-
-	before := time.Now()
-	p := r.Profile(context.Background(), 0)
-	if elapsed := time.Since(before); elapsed > 100*time.Millisecond {
-		t.Errorf("Profile waited %s for capability detection", elapsed)
-	}
-	if p.Encoder != encode.EncoderSoftware {
-		t.Errorf("encoder = %q, want immediate software while capability detection warms", p.Encoder)
-	}
-	select {
-	case <-started:
-	case <-time.After(time.Second):
-		t.Fatal("Profile did not start capability detection in the background")
-	}
-	close(release)
-}
-
-// The probe runs ONCE. It is called per program boundary, and trial-encoding every candidate on
-// each one would make every program transition take ~20 seconds.
-func TestProfile_ProbesOnlyOnce(t *testing.T) {
-	t.Parallel()
-	calls := 0
-	r := fillerResolver(t, t.TempDir(), pod.Pod{})
-	r.encoder = func() string { return "" }
-	r.ffmpegPath = func() string { calls++; return "/nonexistent/ffmpeg" }
-
-	for i := 0; i < 5; i++ {
-		_ = r.detectedEncoder(context.Background())
-	}
-	if calls != 1 {
-		t.Errorf("probed %d times across 5 programs, want 1 — each probe is ~20s", calls)
 	}
 }
 

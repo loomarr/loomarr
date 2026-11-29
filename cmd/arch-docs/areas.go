@@ -127,11 +127,12 @@ var areas = []area{
 			"stream, the guide and reconcile all read. `playout/resolve` is the wiring that reads the stores " +
 			"and settings `playout` must not know about, turns a schedule into the file that airs, and " +
 			"records what aired. `playout/guide` is its read side: what a channel airs when, for the " +
-			"guide, from the same accepted cycle the stream airs.",
+			"guide, from the same accepted cycle the stream airs. `playout/capability` measures what this " +
+			"host can encode, which the resolver plays through.",
 		Packages: []string{
 			"playout", "playout/media", "playout/admission", "playout/classprobe", "playout/hls", "playout/packager", "playout/bench", "playout/watermark", "playout/watermark/raster", "playout/channelbug", "playout/tunarr",
 			"playout/tunarr/tunarrtest", "playout/livetvpublish", "playout/backendtransition",
-			"playout/landiscovery", "playout/subtitles", "playout/timeline", "playout/guide", "playout/resolve",
+			"playout/landiscovery", "playout/subtitles", "playout/timeline", "playout/guide", "playout/resolve", "playout/capability",
 		},
 		MayImport: map[string]string{
 			"platform": "the diagnostics process manager that runs every encoder, the store behind a " +

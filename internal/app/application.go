@@ -14,6 +14,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/platform/diagnostics"
 	"github.com/loomarr/loomarr/internal/platform/store"
+	hostcapability "github.com/loomarr/loomarr/internal/playout/capability"
 	"github.com/loomarr/loomarr/internal/playout/resolve"
 )
 
@@ -53,6 +54,7 @@ type Application struct {
 	log             *slog.Logger
 	lifecycle       *generationLifecycle
 	playoutResolver *resolve.Resolver
+	playoutHost     *hostcapability.Host
 	serverPublicURL func() string
 }
 
@@ -61,8 +63,9 @@ type Application struct {
 func Build(parent context.Context, st store.Store, log *slog.Logger, ov Overrides) (*Application, error) {
 	lifecycle := newGenerationLifecycle(parent)
 	var resolver *resolve.Resolver
-	handler, generationLog, serverPublicURL, err := buildHandler(lifecycle.ctx, records.Extend(st), log, ov, lifecycle, func(built *resolve.Resolver) {
-		resolver = built
+	var host *hostcapability.Host
+	handler, generationLog, serverPublicURL, err := buildHandler(lifecycle.ctx, records.Extend(st), log, ov, lifecycle, func(built *resolve.Resolver, builtHost *hostcapability.Host) {
+		resolver, host = built, builtHost
 	})
 	if err != nil {
 		if ov.Startup != nil {
@@ -75,7 +78,7 @@ func Build(parent context.Context, st store.Store, log *slog.Logger, ov Override
 		return nil, errors.Join(err, lifecycle.shutdown(shutdownCtx))
 	}
 	lifecycle.startBuilt()
-	return &Application{handler: handler, log: generationLog, lifecycle: lifecycle, playoutResolver: resolver, serverPublicURL: serverPublicURL}, nil
+	return &Application{handler: handler, log: generationLog, lifecycle: lifecycle, playoutResolver: resolver, playoutHost: host, serverPublicURL: serverPublicURL}, nil
 }
 
 // ServerPublicURL returns the current validated address advertised to local unpaired clients.

@@ -20,7 +20,6 @@ import (
 	"log/slog"
 
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -30,12 +29,9 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/library/inventory"
 	"github.com/loomarr/loomarr/internal/library/provision"
-	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/media/measure"
-	"github.com/loomarr/loomarr/internal/platform/diagnostics"
 	"github.com/loomarr/loomarr/internal/platform/metrics"
 	"github.com/loomarr/loomarr/internal/playout"
-	"github.com/loomarr/loomarr/internal/playout/classprobe"
 	"github.com/loomarr/loomarr/internal/playout/guide"
 	"github.com/loomarr/loomarr/internal/playout/hls"
 	"github.com/loomarr/loomarr/internal/playout/media"
@@ -80,13 +76,8 @@ type Resolver struct {
 	// rotation.
 	airings AiringRecorder
 
-	// tier / encoder / capacity are read live so an operator's Settings change applies to the
-	// NEXT program rather than requiring a restart. Each programme item is its own encoder, so
-	// "the next program" is at most one program away — which makes hot-apply cheap.
-	tier    func() string
-	encoder func() string
-	// toneCurve is playout.tone_curve: the budget prices HDR by it and the probe measures it.
-	toneCurve func() string
+	// encoders answers what an admitted session encodes with (Config.Encoders).
+	encoders Encoders
 
 	// pods assembles the channel's commercial break (§10). The SAME assembler the API and
 	// the reconciler use, so the ad that plays is the one the channel page previewed — §10's
@@ -102,15 +93,6 @@ type Resolver struct {
 	// Nil ⇒ treat as transcode-required (safe: correctness over speed when we cannot probe).
 	probeFormat media.FormatProber
 
-	// ffmpegPath is the binary the capability probe executes.
-	ffmpegPath func() string
-	// capabilityRoot is the persistent prepared root that carries bounded, regenerable host
-	// capability evidence across restarts. Nil/empty keeps ordinary full detection.
-	capabilityRoot func() string
-	// gpuName reports the primary GPU's name so the capability probe can prefer that vendor's
-	// native encoder (Detect's gpuVendor arg). Nil or "" ⇒ unknown GPU ⇒ the cross-vendor default
-	// order, so an install without the wiring still detects an encoder, just without the native hint.
-	gpuName func() string
 	// audioLanguage is the operator's preferred audio track language (§9.1, `eng` by default),
 	// read live like every other setting. Empty ⇒ the file's first track, which is how a
 	// channel once played a film in Russian.
@@ -151,9 +133,8 @@ type Resolver struct {
 	// probeTracks lists a source's audio AND subtitle tracks for the Watch pickers (§9.1, V46) —
 	// the options come from the airing media, not a list. Nil ⇒ empty tracks, so the pickers show
 	// only the current channel default rather than blocking.
-	probeTracks        playout.TrackProber
-	processDiagnostics *diagnostics.ProcessManager
-	log                *slog.Logger
+	probeTracks playout.TrackProber
+	log         *slog.Logger
 	// channels reads the accepted cycle (guide.AcceptedCycle) and each channel's audio, subtitle
 	// and codec policy.
 	channels guide.ChannelReader
@@ -162,35 +143,14 @@ type Resolver struct {
 	// caller that only wants the value (or an install without the wiring) degrades to "compute,
 	// don't store", never to a failed bind.
 	codecs CodecWriter
-	// detectOnce / detected cache the measured encoder choice (detectedEncoder). The first live
-	// demand synchronously checks only the persisted evidence fingerprint, then detectStart validates
-	// a match (or performs the full benchmark on a miss) without making playback wait.
-	//
-	// Process-cached because Detect trial-encodes every candidate at ~5s apiece — fine once, far
-	// too slow on the per-program path. A verified hardware result can also survive restart through
-	// capabilityRoot when its cheap host fingerprint still matches; a bounded real validation then
-	// runs asynchronously.
-	detectOnce     sync.Once
-	detectStart    sync.Once
-	detectEvidence sync.Once
-	inputsOnce     sync.Once
-	detectReady    atomic.Bool
-	detectedMu     sync.RWMutex
-	goDetect       func(func(context.Context)) bool
-	detected       encode.Encoder
-	maxChannels    atomic.Int64
-	// encodeHostBytes is the capability probe's measured per-encode host memory (0 = unmeasured).
-	encodeHostBytes atomic.Int64
-	capabilityBin   string
-	capabilityGPU   string
-	capabilityPath  string
-	// Test seam for the cheap persisted-evidence identity check. Nil fingerprints the real
-	// FFmpeg/GPU/profile and reads the evidence; it starts no encoder trial or full benchmark.
-	loadCapabilityEvidence func(context.Context) (playout.Capacity, bool)
-	// measuredCosts is the class probe's published cost table (probeCapacity); onTonemap receives its
-	// tone-map self-check.
-	measuredCosts atomic.Pointer[classprobe.MeasuredCosts]
-	onTonemap     func(classprobe.TonemapCheck)
+}
+
+// Encoders is the slice of the host's measured encode capability the resolver plays through: the
+// profile an admitted session encodes at, and the curve HDR is mapped with. internal/playout/capability
+// implements it.
+type Encoders interface {
+	Profile(ctx context.Context, rung int) playout.Profile
+	ToneCurve() media.ToneCurve
 }
 
 // PodPreviewer is the slice of the filler pod assembler the resolver airs a break from. It is
@@ -201,9 +161,9 @@ type PodPreviewer interface {
 	PreviewAt(ctx context.Context, channelID string, slot pod.BreakSlot) (pod.Pod, error)
 }
 
-// Config is what New wires a Resolver from. Every field is optional: an unset reader or setting
-// degrades the way its Resolver field documents (no provenance line, no clip counting, the
-// cross-vendor encoder order, and so on).
+// Config is what New wires a Resolver from. Every field but Encoders is optional: an unset reader
+// or setting degrades the way its Resolver field documents (no provenance line, no clip counting,
+// and so on).
 type Config struct {
 	// Engine is the schedule the resolver reads.
 	Engine guide.CyclePreviewer
@@ -211,10 +171,9 @@ type Config struct {
 	Now func() time.Time
 	// Metrics receives the filler rotation counters.
 	Metrics *metrics.Recorder
-	// GoDetect starts the background encoder detection as work its owner joins at shutdown, on a
-	// context the owner cancels then; it reports false, and starts nothing, once the owner is
-	// closing. Nil runs it unowned on the requesting context, detached from its cancellation.
-	GoDetect func(run func(context.Context)) bool
+	// Encoders answers the encode profile and tone curve from the measured host capability.
+	// Profile calls it unguarded.
+	Encoders Encoders
 	// ClipPlays counts a filler clip having aired (V28).
 	ClipPlays ClipPlayRecorder
 	// Airings records that a programme aired, feeding recency-aware placement.
@@ -230,17 +189,8 @@ type Config struct {
 	// LibraryVideo is a Library item's video format as the scanner read it.
 	LibraryVideo LibraryVideoReader
 
-	// Tier, Encoder and ToneCurve read playout.quality_tier, playout.encoder and
-	// playout.tone_curve live.
-	Tier, Encoder, ToneCurve func() string
 	// FillerDir is the clip root, immutable for the generation.
 	FillerDir string
-	// FFmpegPath is the binary the capability probe executes.
-	FFmpegPath func() string
-	// CapabilityRoot is the persistent root that carries host capability evidence across restarts.
-	CapabilityRoot func() string
-	// GPUName reports the primary GPU's name for the encoder chooser's vendor-native hint.
-	GPUName func() string
 	// AudioLanguage is the operator's preferred audio track language, read live.
 	AudioLanguage func() string
 
@@ -250,8 +200,6 @@ type Config struct {
 	ProbeSource playout.SourceProber
 	ProbeTracks playout.TrackProber
 	ProbeFormat media.FormatProber
-	// ProcessDiagnostics tracks the processes the resolver starts.
-	ProcessDiagnostics *diagnostics.ProcessManager
 	// Log is the structured logger; nil logs nothing.
 	Log *slog.Logger
 
@@ -260,8 +208,6 @@ type Config struct {
 	// builds the measurer from MeasureTools, and the owner runs it (RunMeasurer).
 	Analyses     inventory.AnalysisStore
 	MeasureTools measure.Tools
-	// OnTonemap receives the capacity probe's tone-map self-check.
-	OnTonemap func(classprobe.TonemapCheck)
 	// Subtitles and SubtitleCues are the Library's subtitle tracks and the reader of their cues.
 	// Without them every subtitle window is empty.
 	Subtitles    LibrarySubtitleReader
@@ -269,51 +215,37 @@ type Config struct {
 	// SubtitleBurns burns image subtitles in, reading each programme's tracks through Subtitles.
 	// Nil burns nothing in.
 	SubtitleBurns *SubtitleBurns
-	// InitialMaxChannels and InitialMeasuredCosts publish a capacity before any encoder trial or
-	// class probe runs. A test sets them to have a capacity without ffmpeg.
-	InitialMaxChannels   int
-	InitialMeasuredCosts *classprobe.MeasuredCosts
 }
 
 // New returns a Resolver wired from cfg. The pod assembler alone is attached afterwards (SetPods).
 func New(cfg Config) *Resolver {
 	r := &Resolver{
-		onTonemap:        cfg.OnTonemap,
 		librarySubtitles: cfg.Subtitles,
 		subtitleCues:     cfg.SubtitleCues,
 		burns:            cfg.SubtitleBurns,
 		engine:           cfg.Engine, now: cfg.Now,
-		metrics:            cfg.Metrics,
-		goDetect:           cfg.GoDetect,
-		clipPlays:          cfg.ClipPlays,
-		airings:            cfg.Airings,
-		channels:           cfg.Channels,
-		codecs:             cfg.Codecs,
-		libraryAudio:       cfg.LibraryAudio,
-		libraryFile:        cfg.LibraryFile,
-		libraryVideo:       cfg.LibraryVideo,
-		tier:               cfg.Tier,
-		encoder:            cfg.Encoder,
-		toneCurve:          cfg.ToneCurve,
-		fillerDir:          cfg.FillerDir,
-		ffmpegPath:         cfg.FFmpegPath,
-		capabilityRoot:     cfg.CapabilityRoot,
-		gpuName:            cfg.GPUName,
-		audioLanguage:      cfg.AudioLanguage,
-		inventory:          cfg.Inventory,
-		probeSource:        cfg.ProbeSource,
-		probeTracks:        cfg.ProbeTracks,
-		probeFormat:        cfg.ProbeFormat,
-		processDiagnostics: cfg.ProcessDiagnostics,
-		log:                cfg.Log,
+		metrics:       cfg.Metrics,
+		encoders:      cfg.Encoders,
+		clipPlays:     cfg.ClipPlays,
+		airings:       cfg.Airings,
+		channels:      cfg.Channels,
+		codecs:        cfg.Codecs,
+		libraryAudio:  cfg.LibraryAudio,
+		libraryFile:   cfg.LibraryFile,
+		libraryVideo:  cfg.LibraryVideo,
+		fillerDir:     cfg.FillerDir,
+		audioLanguage: cfg.AudioLanguage,
+		inventory:     cfg.Inventory,
+		probeSource:   cfg.ProbeSource,
+		probeTracks:   cfg.ProbeTracks,
+		probeFormat:   cfg.ProbeFormat,
+		log:           cfg.Log,
 	}
 	if cfg.Analyses != nil {
 		r.analyses = cfg.Analyses
 		r.measureJob = r.newMeasurer(cfg.MeasureTools, cfg.Analyses)
 		r.measurer = r.measureJob
 	}
-	r.maxChannels.Store(int64(cfg.InitialMaxChannels))
-	r.measuredCosts.Store(cfg.InitialMeasuredCosts)
 	return r
 }
 
@@ -343,23 +275,17 @@ func (r *Resolver) podPreviewer() PodPreviewer {
 // FillerDir is the clip root this resolver reads, fixed for the generation.
 func (r *Resolver) FillerDir() string { return r.fillerDir }
 
-// MaxChannels is the concurrent-encode capacity the encoder detection measured, 0 until it has.
-func (r *Resolver) MaxChannels() int { return int(r.maxChannels.Load()) }
+// Profile is the encode profile at a quality-ladder rung (§9.1), answered by Config.Encoders.
+func (r *Resolver) Profile(ctx context.Context, rung int) playout.Profile {
+	return r.encoders.Profile(ctx, rung)
+}
 
-// DetectReady reports whether encoder detection has published its result.
-func (r *Resolver) DetectReady() bool { return r.detectReady.Load() }
-
-// MissingLadderInputs names the settings readers the output ladder calls unguarded that this
-// Resolver was built without; a viewer tuning in would panic on any of them.
-func (r *Resolver) MissingLadderInputs() []string {
-	var missing []string
-	if r.tier == nil {
-		missing = append(missing, "tier")
+// ToneCurve is the curve the live chain maps HDR with, answered by Config.Encoders. Nil-safe.
+func (r *Resolver) ToneCurve() media.ToneCurve {
+	if r == nil || r.encoders == nil {
+		return media.DefaultToneCurve
 	}
-	if r.encoder == nil {
-		missing = append(missing, "encoder")
-	}
-	return missing
+	return r.encoders.ToneCurve()
 }
 
 // AiringNow resolves the channel's current program and its ffmpeg input URL.

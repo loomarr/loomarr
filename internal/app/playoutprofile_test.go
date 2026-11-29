@@ -84,13 +84,13 @@ func TestBuild_WiresEveryLadderInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = application.Shutdown(context.Background()) })
-	r := application.playoutResolver
-	if r == nil {
+	host := application.playoutHost
+	if application.playoutResolver == nil || host == nil {
 		t.Fatal("Build wired no playout resolver on the internal backend — " +
 			"this test can no longer see what it is meant to guard")
 	}
 
-	for _, name := range r.MissingLadderInputs() {
+	for _, name := range host.MissingLadderInputs() {
 		t.Errorf("Build left %s unset — Profile calls it unguarded, so a viewer "+
 			"tuning in would panic", name)
 	}

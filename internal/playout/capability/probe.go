@@ -1,4 +1,4 @@
-package resolve
+package capability
 
 import (
 	"context"
@@ -18,26 +18,26 @@ import (
 // (#1512 G5) and runs the tone-map self-check (G11). A stored table for the same FFmpeg, GPU and
 // encoder is reused, but the HDR class is measured at every start: the self-check is a startup
 // check, and a driver update can break a tone-mapper without changing the fingerprint.
-func (r *Resolver) ProbeCapacity(ctx context.Context, foreground classprobe.Foreground) {
-	enc := encode.Encoder(r.encoder())
+func (h *Host) ProbeCapacity(ctx context.Context, foreground classprobe.Foreground) {
+	enc := encode.Encoder(h.encoder())
 	if enc == "" {
-		enc = r.detectedEncoder(ctx)
+		enc = h.detectedEncoder(ctx)
 	}
-	bin, gpu, root := r.capabilityInputs()
+	bin, gpu, root := h.capabilityInputs()
 	started := time.Now()
 	fingerprint, fpErr := classprobe.HostFingerprint(ctx, bin, gpu)
 	cfg := classprobe.ClassProbeConfig{
 		FFmpeg: bin, ClipDir: filepath.Join(root, "probe-clips"), Encoder: enc,
 		CPUTonemap: playout.TonemapperFor(bin)(), GPU: playout.GPUFiltersFor(bin)(),
-		Outputs: playout.ProbeOutputs(enc), Manager: r.processDiagnostics, Foreground: foreground,
-		Curve: r.ToneCurve(),
+		Outputs: playout.ProbeOutputs(enc), Manager: h.processDiagnostics, Foreground: foreground,
+		Curve: h.ToneCurve(),
 	}
 	stored, reused := classprobe.MeasuredCosts{}, false
 	if fpErr == nil {
 		stored, reused = classprobe.LoadClassCosts(root, fingerprint, enc, started)
 	}
 	if reused {
-		r.measuredCosts.Store(&stored)
+		h.measuredCosts.Store(&stored)
 		cfg.Classes, cfg.Outputs = []media.StreamClass{media.ClassHDR4K}, cfg.Outputs[:1]
 		// A table stored before the probe measured premium (#1512 G10) measures it now, not in a week.
 		premium := false
@@ -52,8 +52,8 @@ func (r *Resolver) ProbeCapacity(ctx context.Context, foreground classprobe.Fore
 	if ctx.Err() != nil {
 		return
 	}
-	if r.onTonemap != nil {
-		r.onTonemap(res.Tonemap)
+	if h.onTonemap != nil {
+		h.onTonemap(res.Tonemap)
 	}
 
 	m := classprobe.MeasuredCosts{Encoder: enc, Costs: map[admission.CostKey]admission.ClassCost{}, ObservedAt: started}
@@ -80,33 +80,33 @@ func (r *Resolver) ProbeCapacity(ctx context.Context, foreground classprobe.Fore
 			bound = min(bound, max(1, int(sdr.Speed/1.2)+1)) // one past the throughput ceiling
 		}
 		limit, err := classprobe.ProbeSessionLimit(ctx, classprobe.SessionProbeConfig{
-			FFmpeg: bin, Encoder: enc, Bound: bound, Manager: r.processDiagnostics,
+			FFmpeg: bin, Encoder: enc, Bound: bound, Manager: h.processDiagnostics,
 			InUse: classprobe.EncoderSessionsInUse(enc), Foreground: foreground,
 		})
-		if err != nil && r.log != nil {
-			r.log.Warn("playout: encoder session probe opened nothing; no session limit applied", "encoder", enc, "err", err)
+		if err != nil && h.log != nil {
+			h.log.Warn("playout: encoder session probe opened nothing; no session limit applied", "encoder", enc, "err", err)
 		}
 		m.SessionLimit = limit
 	}
 	if ctx.Err() != nil {
 		return
 	}
-	r.measuredCosts.Store(&m)
+	h.measuredCosts.Store(&m)
 	if fpErr == nil && len(m.Costs) > 0 {
-		if err := classprobe.StoreClassCosts(root, fingerprint, m); err != nil && r.log != nil {
-			r.log.Warn("playout: could not store the measured stream costs", "err", err)
+		if err := classprobe.StoreClassCosts(root, fingerprint, m); err != nil && h.log != nil {
+			h.log.Warn("playout: could not store the measured stream costs", "err", err)
 		}
 	}
-	if r.log != nil {
-		r.log.Info("playout: stream costs measured", "encoder", enc, "reused_stored_table", reused,
+	if h.log != nil {
+		h.log.Info("playout: stream costs measured", "encoder", enc, "reused_stored_table", reused,
 			"costs", costsForLog(m.Costs), "session_limit", m.SessionLimit, "tonemap", res.Tonemap,
 			"failures", res.Failures, "took", time.Since(started).Round(time.Millisecond))
 	}
 }
 
 // CostsFor is the measured cost table for enc, nil until the probe has published one for it.
-func (r *Resolver) CostsFor(enc encode.Encoder) *classprobe.MeasuredCosts {
-	m := r.measuredCosts.Load()
+func (h *Host) CostsFor(enc encode.Encoder) *classprobe.MeasuredCosts {
+	m := h.measuredCosts.Load()
 	if m == nil || m.Encoder != enc {
 		return nil
 	}
@@ -116,11 +116,11 @@ func (r *Resolver) CostsFor(enc encode.Encoder) *classprobe.MeasuredCosts {
 // ToneCurve is the curve the live chain maps HDR with (playout.ToneCurveSource): the probe keys its
 // HDR measurement by it and the budget picks the HDR cells by it. It is the live playout.tone_curve
 // setting, the same one the spawner maps with. Nil-safe.
-func (r *Resolver) ToneCurve() media.ToneCurve {
-	if r == nil || r.toneCurve == nil {
+func (h *Host) ToneCurve() media.ToneCurve {
+	if h == nil || h.toneCurve == nil {
 		return media.DefaultToneCurve
 	}
-	return media.ParseToneCurve(r.toneCurve())
+	return media.ParseToneCurve(h.toneCurve())
 }
 
 func costsForLog(costs map[admission.CostKey]admission.ClassCost) map[string]admission.ClassCost {
