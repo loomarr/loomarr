@@ -377,10 +377,19 @@ const Tile = ({
         </Surface>
       </View>
       <Stack flexShrink={1} gap={2} minHeight={56} minWidth={0}>
-        {/* Left-aligned: a button card centres its text. */}
-        <Text numberOfLines={2} textAlign="left" textRole="label">
-          {title.name}
-        </Text>
+        {/* A drawn cover shows the title, so its caption doesn't repeat it. The cover is
+            hidden from assistive tech, so the caption still says it, unseen, and the card's name
+            keeps it. */}
+        {title.poster ? (
+          // Left-aligned: a button card centres its text.
+          <Text numberOfLines={2} textAlign="left" textRole="label">
+            {title.name}
+          </Text>
+        ) : (
+          <VisuallyHidden>
+            <Text textRole="label">{title.name}</Text>
+          </VisuallyHidden>
+        )}
         <Text textAlign="left" textRole="compact" tone="secondary">
           {title.ready ? subtitle(title) : "Getting ready"}
         </Text>

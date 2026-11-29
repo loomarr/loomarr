@@ -161,10 +161,14 @@ const Field = ({
               fontSize: typography[density].body.size,
               minHeight: semanticTargets[density],
               opacity: disabled ? 0.62 : 1,
-              // The amber border is the focus look; the browser would add its own ring outside it.
-              // The focused outline is transparent: forced colours repaint it, where they flatten
-              // the border colour that otherwise tells the focused field apart.
-              outlineColor: "transparent",
+              // Focus is the amber border and, on pointer and touch, an amber ring just outside it, as
+              // on a focused unfilled Action. The ring is an outline, so it takes no room, and it is
+              // what tells a focused invalid field, whose border only changes hue, from one at rest.
+              // On TV the border is the whole look, and the outline is transparent: forced colours
+              // repaint it, and flatten the border. Spoken for at rest too, so the browser draws
+              // none of its own.
+              outlineColor: density === "tv" ? "transparent" : theme.actionFocus.val,
+              outlineOffset: density === "tv" ? 0 : 1,
               outlineStyle: "solid",
               outlineWidth: focused ? 2 : 0,
               paddingHorizontal: semanticSpace.control,

@@ -12,7 +12,7 @@ type LibraryKind = "movie" | "series";
 /** The tabs: All, Movies or Shows filter the grid; Collections shows the collections instead. */
 type LibraryFilter = "all" | LibraryKind | "collections";
 
-/** The wall's order: by name (A–Z), or the titles added last first (Recently added). */
+/** The wall's order: by name (A to Z), or the titles added last first (Recently added). */
 type LibrarySort = "name" | "recent";
 
 /** One title on the shelf. */

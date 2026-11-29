@@ -396,8 +396,40 @@ describe("LibraryShelf", () => {
     cleanup();
   });
 
+  // A drawn cover already shows the title. The name still says it, ahead of the year and kind, so
+  // every word on the card is in the name in the order it is read.
+  it("leaves the title out of the caption under a drawn cover, and keeps it under artwork", () => {
+    const { tile, cleanup } = render({
+      titles: [
+        { id: "90000807", kind: "movie", name: "Upriver", year: 1979, ready: true },
+        { id: "90000808", kind: "movie", name: "Night Ferry", year: 1980, ready: true, poster: <span /> },
+      ],
+    });
+    // The card's words without the parts `dropped` selects.
+    const words = (title: string, dropped: string) => {
+      const copy = (
+        tile(title) as unknown as {
+          cloneNode(deep: boolean): {
+            querySelectorAll(s: string): Iterable<{ remove(): void }>;
+            textContent: string;
+          };
+        }
+      ).cloneNode(true);
+      for (const node of Array.from(copy.querySelectorAll(dropped))) node.remove();
+      return copy.textContent;
+    };
+    const named = '[aria-hidden="true"]';
+    const seenBelow = '[aria-hidden="true"], [style*="clip"]';
+
+    expect(words("Upriver", seenBelow)).toBe("1979 · Movie");
+    expect(words("Upriver", named)).toBe("Upriver1979 · Movie");
+    expect(words("Night Ferry", seenBelow)).toBe("Night Ferry1980 · Movie");
+    expect(words("Night Ferry", named)).toBe("Night Ferry1980 · Movie");
+    cleanup();
+  });
+
   // The cover on an artless poster stands in for artwork; assistive tech hears the title once, from
-  // the line under the poster.
+  // the caption, where it is unseen.
   it("keeps an artless poster's cover out of the tile's name", () => {
     const { tile, cleanup } = render({});
     const hidden = tile("Paper Kites").querySelector('[aria-hidden="true"]');
