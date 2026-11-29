@@ -5,10 +5,6 @@ import (
 	"time"
 )
 
-// programsPerWindow counts how many programs from the deck head fit within one window's
-// runtime budget — the per-window rotation stride (§6.5). Counts whole programs whose summed
-// runtime first meets the budget (the same "first meets, then stop" rule windowSliceDealt fills
-// with), so a window and its stride stay consistent. Non-program slots don't count.
 // programRuntime is the summed runtime of the program slots, in milliseconds.
 func programRuntime(slots []Slot) int64 {
 	var total int64
@@ -20,6 +16,10 @@ func programRuntime(slots []Slot) int64 {
 	return total
 }
 
+// programsPerWindow counts how many programs from the deck head fit within one window's
+// runtime budget — the per-window rotation stride (§6.5). Counts whole programs whose summed
+// runtime first meets the budget (the same "first meets, then stop" rule windowSliceDealt fills
+// with), so a window and its stride stay consistent. Non-program slots don't count.
 func programsPerWindow(slots []Slot, budgetMs int64) int {
 	var acc int64
 	n := 0
