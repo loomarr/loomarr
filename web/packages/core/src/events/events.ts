@@ -13,7 +13,7 @@
 
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { EVENT_BODIES } from "../response-bodies/event-bodies";
+import { frameProblems } from "../response-bodies/event-bodies";
 import type {
   EventHandlerName,
   EventHandlers,
@@ -253,10 +253,9 @@ const readFrame = <T extends EventType>(type: T, data: string): EventPayloads[T]
     reportBadFrame(type, "it is not JSON");
     return undefined;
   }
-  const parsed = EVENT_BODIES[type].safeParse(body);
-  if (parsed.success) return parsed.data as EventPayloads[T];
-  const fields = parsed.error.issues.map((issue) => issue.path.join(".") || "(the payload)");
-  reportBadFrame(type, `unexpected ${fields.join(", ")}`);
+  const problems = frameProblems(type, body);
+  if (problems.length === 0) return body as EventPayloads[T];
+  reportBadFrame(type, `unexpected ${problems.join(", ")}`);
   return undefined;
 };
 

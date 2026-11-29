@@ -187,6 +187,27 @@ describe("openEventStream", () => {
     warn.mockRestore();
   });
 
+  it("drops a database frame whose table rows are not the declared shape", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const listeners = new Map<string, (event: EventStreamMessage) => void>();
+    const onDatabase = vi.fn();
+    openEventStream({ onDatabase }, "http://loomarr.test/v1/events", () => ({
+      addEventListener: (type, listener) => listeners.set(type, listener),
+      close: () => {},
+    }));
+    const frame = (tables: unknown) => ({
+      data: JSON.stringify({ parity: "match", phase: "migrating", tables }),
+    });
+
+    listeners.get("database")?.(frame([{ table: "clips" }]));
+    expect(onDatabase).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledExactlyOnceWith('Loomarr ignored a "database" frame: unexpected tables');
+
+    listeners.get("database")?.(frame([{ copied: 1, source: 2, table: "clips" }]));
+    expect(onDatabase).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
   // A newer server may add a field or an enum value; an older client keeps the frame.
   it("hands on extra fields and enum values it does not know", () => {
     const listeners = new Map<string, (event: EventStreamMessage) => void>();
