@@ -110,6 +110,9 @@ type PackagerHLS struct {
 	ladderCfg admission.RungMonitorConfig
 	// onSlateEncode, when set, is told each time a slate encode starts (a test seam).
 	onSlateEncode func()
+	// onPackagerLaunch, when set, is told synchronously before a channel packager's goroutine, the
+	// only launcher of item encoders, is started (a test seam).
+	onPackagerLaunch func()
 	// premiumLookup bounds how long a master waits for its premium lookup; zero is
 	// premiumLookupTimeout (a test seam).
 	premiumLookup time.Duration
@@ -564,6 +567,9 @@ func (m *PackagerHLS) start(key packagedKey, speculative bool) (*packagedChannel
 	}
 	c := &packagedChannel{p: p, host: host, out: out, started: t0, dir: dir, cancel: cancel, done: make(chan struct{}),
 		lease: lease, speculative: speculative}
+	if m.onPackagerLaunch != nil {
+		m.onPackagerLaunch()
+	}
 	go func() {
 		defer close(c.done)
 		defer lease.Release() // before done: a restart must not count this run

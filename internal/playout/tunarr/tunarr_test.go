@@ -9,9 +9,11 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
+	"github.com/loomarr/loomarr/internal/platform/httpx"
 	"github.com/loomarr/loomarr/internal/playout/tunarr"
 	"github.com/loomarr/loomarr/internal/playout/tunarr/tunarrtest"
 	"github.com/loomarr/loomarr/internal/testkit"
@@ -573,8 +575,13 @@ func TestSetLineup_NoRescanWhenAllResolve(t *testing.T) {
 // which on a large library is a slow, large response (a live homelab: 52 MB / ~17 s
 // for 15,788 programs). It goes through the long-timeout bulk client, so a slow
 // /programs response still resolves rather than being cancelled mid-pull. This test
-// delays the /programs response and asserts the resolution succeeds.
+// delays the /programs response past the standard client's ceiling, on the bubble's
+// clock and an in-memory network, and asserts the resolution succeeds.
 func TestSetLineup_SlowProgramsIndexStillResolves(t *testing.T) {
+	synctest.Test(t, slowProgramsIndexStillResolves)
+}
+
+func slowProgramsIndexStillResolves(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/media-sources", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode([]map[string]any{{"id": "src-1", "type": "emby"}})
@@ -582,8 +589,12 @@ func TestSetLineup_SlowProgramsIndexStillResolves(t *testing.T) {
 	mux.HandleFunc("/api/media-sources/src-1/libraries", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode([]map[string]any{{"id": "lib-A", "name": "Movies", "enabled": true}})
 	})
-	mux.HandleFunc("/api/media-libraries/lib-A/programs", func(w http.ResponseWriter, _ *http.Request) {
-		time.Sleep(250 * time.Millisecond) // stand in for a slow, large bulk pull
+	mux.HandleFunc("/api/media-libraries/lib-A/programs", func(w http.ResponseWriter, r *http.Request) {
+		select { // stand in for a slow, large bulk pull
+		case <-time.After(httpx.TimeoutTunarr + 5*time.Second):
+		case <-r.Context().Done():
+			return
+		}
 		_ = json.NewEncoder(w).Encode([]map[string]any{
 			{"id": "uuid-1", "program": map[string]any{"identifiers": []map[string]string{{"type": "emby", "id": "lib-1"}}}},
 		})
@@ -594,12 +605,13 @@ func TestSetLineup_SlowProgramsIndexStillResolves(t *testing.T) {
 		got.body, _ = io.ReadAll(r.Body)
 		w.WriteHeader(http.StatusOK)
 	})
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
+	srv := httptest.NewTestServer(t, mux)
 
+	transport := srv.Client().Transport // the first Client call sets srv.URL
 	c := tunarr.New(srv.URL, "cfg")
+	c.UseTransport(transport)
 	slots := []schedule.Slot{{Kind: schedule.SlotProgram, LibraryItemID: "lib-1", DurationMs: 3600000}}
-	if err := c.SetLineup(context.Background(), "ch-id", slots); err != nil {
+	if err := c.SetLineup(t.Context(), "ch-id", slots); err != nil {
 		t.Fatalf("a slow /programs pull must still resolve via the bulk client, got %v", err)
 	}
 	var body struct {
