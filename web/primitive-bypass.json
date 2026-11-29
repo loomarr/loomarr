@@ -163,8 +163,11 @@
     "apps/web/src/diagnostics/diagnostics-page/diagnostics-page.tsx": {
       "inlineStyle": 1
     },
-    "apps/web/src/diagnostics/playout-diagnostics/playout-diagnostics.tsx": {
-      "inlineStyle": 3
+    "apps/web/src/diagnostics/playout-diagnostics/process-list/process-list.tsx": {
+      "inlineStyle": 2
+    },
+    "apps/web/src/diagnostics/playout-diagnostics/process-output/process-output.tsx": {
+      "inlineStyle": 1
     },
     "apps/web/src/diagnostics/startup-report-page/startup-report-page.tsx": {
       "inlineStyle": 1

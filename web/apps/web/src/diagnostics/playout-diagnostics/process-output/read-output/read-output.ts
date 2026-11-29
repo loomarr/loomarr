@@ -1,5 +1,5 @@
 import * as diagnosticsApi from "@loomarr/api/endpoints/diagnostics";
-import type { OutputResult } from "./process-output.type";
+import type { OutputResult } from "../process-output.type";
 
 class OutputError extends Error {
   constructor(readonly status: number) {
