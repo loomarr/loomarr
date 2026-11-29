@@ -73,8 +73,33 @@ func compilationGate(set resolved) acquisition.CompilationGate {
 	}
 }
 
+// fillerStore is what the filler subsystem reaches: the per-domain filler sub-stores its workers and
+// the operator hand on, and the core roles they read beside them.
+type fillerStore interface {
+	syncerSource
+	pipelineSource
+	libraryRootReader
+	records.FillerSourceStore
+	records.FillerPullStore
+	records.FillerAcquisitionStore
+	records.FillerEnrichmentStore
+	records.FillerResearchStore
+	records.FillerSplitProposalStore
+	records.FillerPipelineStore
+	operator.TaxonomyStore
+	operator.OperationWriter
+	operator.PodStore
+	capability.InferenceLedger
+	routine.RetirementStore
+	fillerRoomStore
+	storeadapter.SweepStore
+	storeadapter.IdentityStore
+	RecoverInterruptedInteractiveOperations(ctx context.Context, now time.Time) (int, error)
+	ListBroadcastStations(ctx context.Context) ([]station.Station, error)
+}
+
 func buildFillerSubsystem(
-	st records.Combined,
+	st fillerStore,
 	set resolved,
 	layout cliplibrary.Layout,
 	log *slog.Logger,
