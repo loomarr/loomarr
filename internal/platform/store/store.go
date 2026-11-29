@@ -34,6 +34,7 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store/proposalstore"
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 	"github.com/loomarr/loomarr/internal/platform/store/viewingstore"
+	"github.com/loomarr/loomarr/internal/proposals"
 	"github.com/loomarr/loomarr/internal/proposals/quality"
 )
 
@@ -187,11 +188,11 @@ type ProposalRepository interface {
 	CommitProposalApprovalGuarded(ctx context.Context, commit ProposalApproval, guard ProposalApprovalGuard) (int, error)
 	// CommitProposalDenial atomically wins the submitted -> denied decision.
 	CommitProposalDenial(ctx context.Context, p proposalstore.Proposal) error
-	ListProposalsByStatus(ctx context.Context, status string) ([]proposalstore.Proposal, error)
+	ListProposalsByStatus(ctx context.Context, status proposals.Status) ([]proposalstore.Proposal, error)
 	// NewestProposalByStatusForJob is the binder's bind target: the most recent proposal for
 	// one job in one status. Newest wins because a refine produces a newer approved proposal
 	// for the same job and the channel must bind to THAT (§7). Indexed on job_id (00037).
-	NewestProposalByStatusForJob(ctx context.Context, jobID, status string) (proposalstore.Proposal, error)
+	NewestProposalByStatusForJob(ctx context.Context, jobID string, status proposals.Status) (proposalstore.Proposal, error)
 	ListProposalsByCreator(ctx context.Context, userID string) ([]proposalstore.Proposal, error)
 	// PurgeDiscardedProposals removes denied and superseded proposals older than `before` (§5
 	// PROPOSALS_RETENTION). Approved proposals are the audit trail and are kept

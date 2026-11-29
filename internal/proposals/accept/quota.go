@@ -55,16 +55,16 @@ func PendingFor(ctx context.Context, st QuotaStore, userID string, limit int) (U
 		return usage, nil
 	}
 
-	proposals, err := st.ListProposalsByCreator(ctx, userID)
+	mine, err := st.ListProposalsByCreator(ctx, userID)
 	if err != nil {
 		return Usage{}, fmt.Errorf("quota: list proposals for %s: %w", userID, err)
 	}
 
 	seen := map[string]bool{}
-	for _, p := range proposals {
+	for _, p := range mine {
 		// Only APPROVED proposals have spent anything. A submitted one is a plan, and a
 		// denied one never became an acquisition.
-		if p.Status != "approved" {
+		if p.Status != proposals.Approved {
 			continue
 		}
 		// The cap is a safety boundary. An approved audit row the store cannot decode fails the

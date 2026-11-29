@@ -26,6 +26,7 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store/activitystore"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 	"github.com/loomarr/loomarr/internal/platform/store/proposalstore"
+	"github.com/loomarr/loomarr/internal/proposals"
 	"github.com/loomarr/loomarr/internal/proposals/accept"
 )
 
@@ -38,7 +39,7 @@ type Store interface {
 	GetChannel(ctx context.Context, id string) (channelstore.Channel, error)
 	GetChannelForJob(ctx context.Context, jobID string) (channelstore.Channel, error)
 	GetJob(ctx context.Context, id string) (proposalstore.Job, error)
-	NewestProposalByStatusForJob(ctx context.Context, jobID, status string) (proposalstore.Proposal, error)
+	NewestProposalByStatusForJob(ctx context.Context, jobID string, status proposals.Status) (proposalstore.Proposal, error)
 	// GetTitle backs the additive-merge availability check (§8.2): re-curation may keep a
 	// title only if it's still available, so it needs to read each title's state.
 	GetTitle(ctx context.Context, key provision.Key) (provision.Record, error)
@@ -136,7 +137,7 @@ func NewChannelID() string { return newChannelID() }
 // commits, the candidate is necessarily not visible through that query, and resolving
 // again could pair the candidate's audit identity with another proposal's content.
 func (b *Binder) PlanApprovedChannel(ctx context.Context, p proposalstore.Proposal) (channelstore.Channel, error) {
-	if p.Status != "approved" {
+	if p.Status != proposals.Approved {
 		return channelstore.Channel{}, fmt.Errorf("proposal %s has status %q, want approved", p.ID, p.Status)
 	}
 	return b.planChannel(ctx, p)
@@ -146,7 +147,7 @@ func (b *Binder) PlanApprovedChannel(ctx context.Context, p proposalstore.Propos
 // It shares approval planning while preserving the submitted status and performs
 // no writes or post-commit work. Callers first use accept.PrepareApproval.
 func (b *Binder) PlanSubmittedChannel(ctx context.Context, p proposalstore.Proposal) (channelstore.Channel, error) {
-	if p.Status != "submitted" {
+	if p.Status != proposals.Submitted {
 		return channelstore.Channel{}, fmt.Errorf("proposal %s has status %q, want submitted", p.ID, p.Status)
 	}
 	return b.planChannel(ctx, p)

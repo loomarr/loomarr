@@ -46,7 +46,7 @@ type Store interface {
 	UnhideIdea(ctx context.Context, userID, ideaID string) error
 	// Channel ideas read the open proposals to mark an idea already requested; household viewing
 	// names the people watching.
-	ListProposalsByStatus(ctx context.Context, status string) ([]proposalstore.Proposal, error)
+	ListProposalsByStatus(ctx context.Context, status proposals.Status) ([]proposalstore.Proposal, error)
 	ListUsers(ctx context.Context) ([]identitystore.User, error)
 	// The watch history (#3010), read and cleared by admins.
 	ListViewings(ctx context.Context, q viewingstore.ViewingQuery) ([]viewingstore.Viewing, error)

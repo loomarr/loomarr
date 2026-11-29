@@ -167,7 +167,7 @@ func awaitRecuratedProposalAfter(t *testing.T, h *harness, channelID string, pre
 	)
 	testkit.Eventually(t, workerWait, "the recurate for "+channelID+" to complete", func() bool {
 		var found []proposalstore.Proposal
-		for _, status := range []string{"submitted", "approved"} {
+		for _, status := range []proposals.Status{proposals.Submitted, proposals.Approved} {
 			proposals, err := h.store.ListProposalsByStatus(ctx, status)
 			if err != nil {
 				t.Fatal(err)

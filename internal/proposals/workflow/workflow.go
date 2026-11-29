@@ -23,15 +23,6 @@ var (
 	ErrNotRevisable = proposalstore.ErrProposalNotRevisable
 )
 
-type JobStatus string
-
-const (
-	JobQueued  JobStatus = "queued"
-	JobRunning JobStatus = "running"
-	JobDone    JobStatus = "done"
-	JobFailed  JobStatus = "failed"
-)
-
 type AttemptStatus string
 
 const (
@@ -112,17 +103,9 @@ type Failure struct {
 	Trace          proposals.DecisionTrace
 }
 
-type ProposalStatus string
-
-const (
-	ProposalSubmitted ProposalStatus = "submitted"
-	ProposalDenied    ProposalStatus = "denied"
-	ProposalApproved  ProposalStatus = "approved"
-)
-
 type ProposalRef struct {
 	ID         string
-	Status     ProposalStatus
+	Status     proposals.Status
 	ApprovedBy string
 	ApprovedAt time.Time
 	DenyReason string
@@ -151,7 +134,7 @@ type Record struct {
 	Version  int
 	JobID    string
 	OwnerID  string
-	Status   JobStatus
+	Status   proposals.JobStatus
 	Intent   proposals.Intent
 	Attempts []Attempt
 	Proposal *ProposalRef
@@ -246,21 +229,21 @@ func (w *Workflow) Inspect(ctx context.Context, viewer Viewer, jobID string) (Jo
 	milestone := MilestoneGenerating
 	actions := []Action{ActionWait}
 	switch record.Status {
-	case JobQueued, JobRunning:
-	case JobDone:
+	case proposals.JobQueued, proposals.JobRunning:
+	case proposals.JobDone:
 		if record.Proposal == nil {
 			return Journey{}, fmt.Errorf("%w: done job has no Proposal", ErrInvalidState)
 		}
 		switch record.Proposal.Status {
-		case ProposalSubmitted:
+		case proposals.Submitted:
 			milestone = MilestoneAwaitingApproval
 			if viewer.Admin {
 				actions = []Action{ActionReview, ActionEdit}
 			}
-		case ProposalDenied:
+		case proposals.Denied:
 			milestone = MilestoneDenied
 			actions = []Action{ActionEdit, ActionRetry}
-		case ProposalApproved:
+		case proposals.Approved:
 			if record.Channel == nil || record.Channel.ID == "" {
 				// Approval binds the Channel in the same transaction, so this is a
 				// Channel removed after approval (a purge). Report the row rather than
@@ -276,10 +259,10 @@ func (w *Workflow) Inspect(ctx context.Context, viewer Viewer, jobID string) (Jo
 		default:
 			return Journey{}, fmt.Errorf("%w: done job has Proposal status %q", ErrInvalidState, record.Proposal.Status)
 		}
-	case JobFailed:
+	case proposals.JobFailed:
 		milestone = MilestoneFailed
 		failure := safeFailure(record.FailureCode, record.FailureTrace)
-		if record.Proposal != nil && record.Proposal.Status == ProposalSubmitted {
+		if record.Proposal != nil && record.Proposal.Status == proposals.Submitted {
 			milestone = MilestoneAwaitingApproval
 			actions = []Action{ActionWait}
 			if viewer.Admin {
@@ -443,7 +426,7 @@ func publicTerminal(terminal string) bool {
 
 func validateAttempts(record Record) error {
 	if len(record.Attempts) == 0 {
-		if record.Status == JobQueued {
+		if record.Status == proposals.JobQueued {
 			return nil
 		}
 		return fmt.Errorf("%w: %s job has no Attempt", ErrInvalidState, record.Status)
@@ -468,23 +451,23 @@ func validateAttempts(record Record) error {
 	latest := record.Attempts[len(record.Attempts)-1]
 	want := AttemptStatus("")
 	switch record.Status {
-	case JobQueued:
+	case proposals.JobQueued:
 		if latest.Status == AttemptRunning {
 			return fmt.Errorf("%w: queued job has a running Attempt", ErrInvalidState)
 		}
 		return nil
-	case JobRunning:
+	case proposals.JobRunning:
 		want = AttemptRunning
-	case JobDone:
+	case proposals.JobDone:
 		if latest.Status == AttemptFailed && record.Proposal != nil &&
-			((record.Proposal.Status == ProposalApproved && record.Channel != nil) ||
-				record.Proposal.Status == ProposalDenied) {
+			((record.Proposal.Status == proposals.Approved && record.Channel != nil) ||
+				record.Proposal.Status == proposals.Denied) {
 			// Deciding the preserved fallback resolves a failed revision without
 			// rewriting its failed Attempt into a fictional generation success.
 			return nil
 		}
 		want = AttemptSucceeded
-	case JobFailed:
+	case proposals.JobFailed:
 		want = AttemptFailed
 	default:
 		return fmt.Errorf("%w: version=%d status=%q", ErrInvalidState, record.Version, record.Status)

@@ -583,7 +583,7 @@ func TestResetUserPassword_ImportedUserConflicts(t *testing.T) {
 
 // seedProposalFor writes a proposal owned by a specific user, with the approval
 // provenance V25/V25b persist so the read path can be asserted end to end.
-func seedProposalFor(t *testing.T, st store.Store, id, createdBy, status string, p proposalstore.Proposal) {
+func seedProposalFor(t *testing.T, st store.Store, id, createdBy string, status proposals.Status, p proposalstore.Proposal) {
 	t.Helper()
 	p.ID, p.CreatedBy, p.Status = id, createdBy, status
 	p.JobID = "job-" + id

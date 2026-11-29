@@ -46,7 +46,7 @@ func (r *storeRepository) Load(ctx context.Context, jobID string) (Record, error
 	}
 	record := Record{
 		Version: snapshot.Job.WorkflowVersion, JobID: snapshot.Job.ID,
-		OwnerID: snapshot.Job.CreatedBy, Status: JobStatus(snapshot.Job.Status), Intent: intent,
+		OwnerID: snapshot.Job.CreatedBy, Status: snapshot.Job.Status, Intent: intent,
 		ReachedLive: snapshot.Job.ReachedLive, CreatedAt: snapshot.Job.CreatedAt, UpdatedAt: snapshot.Job.UpdatedAt,
 	}
 	for _, persisted := range snapshot.Attempts {
@@ -62,7 +62,7 @@ func (r *storeRepository) Load(ctx context.Context, jobID string) (Record, error
 	}
 	if snapshot.Proposal != nil {
 		record.Proposal = &ProposalRef{
-			ID: snapshot.Proposal.ID, Status: ProposalStatus(snapshot.Proposal.Status),
+			ID: snapshot.Proposal.ID, Status: snapshot.Proposal.Status,
 			ApprovedBy: snapshot.Proposal.ApprovedBy, ApprovedAt: snapshot.Proposal.ApprovedAt, DenyReason: snapshot.Proposal.DenyReason,
 			ModSummary: snapshot.Proposal.ModSummary, Note: snapshot.Proposal.Note, Proposal: snapshot.Proposal.Body,
 		}
@@ -72,7 +72,7 @@ func (r *storeRepository) Load(ctx context.Context, jobID string) (Record, error
 			ID: snapshot.Channel.ID, Status: snapshot.Channel.Status,
 		}
 	}
-	if record.Status == JobFailed {
+	if record.Status == proposals.JobFailed {
 		record.FailureCode = FailureCode(snapshot.Job.FailureCode)
 		record.Diagnostic = snapshot.Job.LastError
 		if snapshot.Job.FailureTraceJSON != "" {
@@ -169,7 +169,7 @@ func (r *storeRepository) CompleteAttempt(ctx context.Context, completion Comple
 	}
 	now := r.now()
 	row := proposalstore.Proposal{
-		ID: r.newID(), JobID: job.ID, Status: "submitted", CreatedBy: job.CreatedBy,
+		ID: r.newID(), JobID: job.ID, Status: proposals.Submitted, CreatedBy: job.CreatedBy,
 		Body: completion.Proposal, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := r.store.CommitSuggestionSuccess(ctx, job.ID, completion.Work.Attempt, row, now); err != nil {

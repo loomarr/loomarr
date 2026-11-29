@@ -71,7 +71,7 @@ func (q *quotaStore) GetTitle(_ context.Context, key provision.Key) (provision.R
 	return r, nil
 }
 
-func (q *quotaStore) NewestProposalByStatusForJob(_ context.Context, jobID, status string) (proposalstore.Proposal, error) {
+func (q *quotaStore) NewestProposalByStatusForJob(_ context.Context, jobID string, status proposals.Status) (proposalstore.Proposal, error) {
 	q.dataMu.RLock()
 	defer q.dataMu.RUnlock()
 	var newest proposalstore.Proposal
@@ -190,7 +190,7 @@ func (q *quotaStore) quotaLockHeld() bool {
 }
 
 // proposalWith builds a stored proposal whose acquisitions are the given TMDB movie ids.
-func proposalWith(id, createdBy, status string, tmdbIDs ...int) proposalstore.Proposal {
+func proposalWith(id, createdBy string, status proposals.Status, tmdbIDs ...int) proposalstore.Proposal {
 	items := make([]proposals.ProposalItem, 0, len(tmdbIDs))
 	for _, n := range tmdbIDs {
 		items = append(items, proposals.ProposalItem{MediaType: "movie", TMDBID: n, Name: "Film"})

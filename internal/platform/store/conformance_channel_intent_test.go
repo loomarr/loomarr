@@ -9,6 +9,7 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 	"github.com/loomarr/loomarr/internal/platform/store/identitystore"
 	"github.com/loomarr/loomarr/internal/platform/store/proposalstore"
+	"github.com/loomarr/loomarr/internal/proposals"
 )
 
 // A channel owns the request it was made from. Housekeeping purges finished jobs older than
@@ -180,14 +181,14 @@ func testChannelHasUnfinishedJob(t *testing.T, newStore NewStoreFunc) {
 			t.Fatalf("ChannelHasUnfinishedJob(%s) = %v, %v; want true", channelID, got, err)
 		}
 	}
-	job := func(id, kind, status, channelID string) {
+	job := func(id, kind string, status proposals.JobStatus, channelID string) {
 		t.Helper()
 		if err := s.CreateJob(ctx, proposalstore.Job{ID: id, Kind: kind, Status: status, ChannelID: channelID,
 			CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	proposal := func(id, jobID, status string) {
+	proposal := func(id, jobID string, status proposals.Status) {
 		t.Helper()
 		if err := s.CreateProposal(ctx, proposalstore.Proposal{ID: id, JobID: jobID, Status: status,
 			CreatedAt: now, UpdatedAt: now}); err != nil {

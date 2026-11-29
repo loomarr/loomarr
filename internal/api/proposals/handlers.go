@@ -23,7 +23,7 @@ import (
 type Store interface {
 	httpcore.UserLister
 	GetProposal(ctx context.Context, id string) (proposalstore.Proposal, error)
-	ListProposalsByStatus(ctx context.Context, status string) ([]proposalstore.Proposal, error)
+	ListProposalsByStatus(ctx context.Context, status proposals.Status) ([]proposalstore.Proposal, error)
 	ListProposalsByCreator(ctx context.Context, userID string) ([]proposalstore.Proposal, error)
 	CommitProposalDenial(ctx context.Context, p proposalstore.Proposal) error
 }

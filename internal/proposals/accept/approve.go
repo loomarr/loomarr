@@ -34,7 +34,7 @@ var ErrSuperseded = proposalstore.ErrProposalSuperseded
 // its channel: housekeeping once purged done jobs while their proposals were still submitted. It is
 // a refusal the admin can act on (deny the proposal, ask again), not a server fault. The binder
 // returns it; the accept package owns it so callers need not import channels/approval.
-var ErrProposalJobGone = errors.New("suggest: the proposal's job no longer exists")
+var ErrProposalJobGone = errors.New("accept: the proposal's job no longer exists")
 
 // ErrRevisionActive reports a proposal whose replacement generation currently
 // owns its stable Job. Approval resumes only if that revision fails; success
@@ -43,11 +43,11 @@ var ErrRevisionActive = proposalstore.ErrProposalRevisionActive
 
 // ErrEmptyApproval reports an edit that removes every effective title. Alternates are backups,
 // not a playable starting lineup, so they cannot make an otherwise empty edited approval valid.
-var ErrEmptyApproval = errors.New("approve: choose at least one title")
+var ErrEmptyApproval = errors.New("accept: choose at least one title")
 
 // ErrAudienceNotRaised reports an edit whose audience limit does not loosen the proposal's own:
 // the proposal has no limit, or the new one is unknown, the same, or stricter (#3012).
-var ErrAudienceNotRaised = errors.New("approve: the new audience limit must be higher than the current one")
+var ErrAudienceNotRaised = errors.New("accept: the new audience limit must be higher than the current one")
 
 // ApprovalEdit is an approver's modification, applied AT the gate (§7, decision D-K).
 //
@@ -182,7 +182,7 @@ type TitleReader interface {
 // ApproveStore is the slice of the store the approval transaction needs.
 type ApproveStore interface {
 	TitleReader
-	NewestProposalByStatusForJob(ctx context.Context, jobID, status string) (proposalstore.Proposal, error)
+	NewestProposalByStatusForJob(ctx context.Context, jobID string, status proposals.Status) (proposalstore.Proposal, error)
 	CommitProposalApproval(ctx context.Context, commit store.ProposalApproval) (int, error)
 }
 
@@ -299,14 +299,14 @@ func (a *Approver) approveDurably(
 	approvedBy string,
 	commit approvalCommit,
 ) (ApprovalResult, error) {
-	if p.Status != "submitted" {
+	if p.Status != proposals.Submitted {
 		return ApprovalResult{}, ErrNotSubmitted
 	}
 	if a == nil || a.store == nil {
-		return ApprovalResult{}, errors.New("approve: store is not configured")
+		return ApprovalResult{}, errors.New("accept: store is not configured")
 	}
 	if a.channels == nil {
-		return ApprovalResult{}, errors.New("approve: channel binder is not configured")
+		return ApprovalResult{}, errors.New("accept: channel binder is not configured")
 	}
 	resolvedEdit, err := ResolveApprovalEdit(ctx, edit, a.additions)
 	if err != nil {
@@ -358,7 +358,7 @@ func (a *Approver) approveDurably(
 		titles = append(titles, provision.Record{Key: key, Title: title, State: provision.Wanted, Deadline: decisionAt})
 	}
 
-	p.Status = "approved"
+	p.Status = proposals.Approved
 	p.ApprovedBy = approvedBy
 	// Stamped HERE, at the one chokepoint, for the same reason `approvedBy` is: every path that
 	// approves — a human admin, the per-user auto-approve grant, auto-curate, and V27's bulk
@@ -382,7 +382,7 @@ func (a *Approver) approveDurably(
 		// decision and rolling the channel back. This is the early per-job check; the approval
 		// transaction repeats it per channel (a refine and a re-curation are different jobs for
 		// one channel) and returns the same ErrSuperseded.
-		latest, err := a.store.NewestProposalByStatusForJob(ctx, p.JobID, "approved")
+		latest, err := a.store.NewestProposalByStatusForJob(ctx, p.JobID, proposals.Approved)
 		if err == nil && !latest.CreatedAt.Before(p.CreatedAt) {
 			return ApprovalResult{}, ErrSuperseded
 		}
@@ -431,7 +431,7 @@ func (a *Approver) afterApprovalCommitted(ctx context.Context, channelID string)
 // outlook share this edit and trusted episode-selector boundary. holidays are the definitions a
 // named holiday in the Intent is read against.
 func PrepareApproval(p proposalstore.Proposal, edit *ApprovalEdit, holidays holidayvocab.Vocabulary) (proposalstore.Proposal, error) {
-	if p.Status != "submitted" {
+	if p.Status != proposals.Submitted {
 		return proposalstore.Proposal{}, ErrNotSubmitted
 	}
 	// Work on private copies of the item lists: the edit and the selector stamp write into them,

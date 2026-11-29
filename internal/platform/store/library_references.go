@@ -11,7 +11,7 @@ import (
 
 // openProposalStatus is the status of a proposal still waiting on a decision: the only ones whose
 // picks count. A decided proposal is history.
-const openProposalStatus = "submitted"
+const openProposalStatus = proposals.Submitted
 
 // openProposalItems lists, sorted, the library items open proposals' picks name: the lineup,
 // acquisitions, alternates and refused picks. Every other record that names a library item does it

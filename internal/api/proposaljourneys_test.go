@@ -29,7 +29,7 @@ func TestProposalJourneyEndpointReturnsAuthoritativeProjection(t *testing.T) {
 		Attempts: []workflow.Attempt{{
 			Version: workflow.WorkflowVersion1, Number: 1, Status: workflow.AttemptSucceeded,
 		}},
-		Proposal: &workflow.ProposalRef{ID: "proposal-1", Status: workflow.ProposalSubmitted, Proposal: proposals.Proposal{Trace: proposals.DecisionTrace{Version: 1, SurfacedTotal: 1, RecordedTotal: 1, Candidates: []proposals.DecisionCandidate{{Key: "movie:tmdb:90000001", Ownership: "library", Disposition: "selected", Reason: "selected"}}}}},
+		Proposal: &workflow.ProposalRef{ID: "proposal-1", Status: proposals.Submitted, Proposal: proposals.Proposal{Trace: proposals.DecisionTrace{Version: 1, SurfacedTotal: 1, RecordedTotal: 1, Candidates: []proposals.DecisionCandidate{{Key: "movie:tmdb:90000001", Ownership: "library", Disposition: "selected", Reason: "selected"}}}}},
 		Actions:  []workflow.Action{workflow.ActionReview},
 	}}
 	srv := proposalJourneyServer(t, flow)
@@ -281,7 +281,7 @@ func TestProposalJourneyReportsWhoApprovedAndWhen(t *testing.T) {
 		Milestone: workflow.MilestoneLive,
 		Intent:    proposals.Intent{Description: "Saturday morning cartoons"},
 		Proposal: &workflow.ProposalRef{
-			ID: "proposal-1", Status: workflow.ProposalApproved,
+			ID: "proposal-1", Status: proposals.Approved,
 			ApprovedBy: proposalstore.AutoApprovedBy, ApprovedAt: approvedAt,
 		},
 	}}
