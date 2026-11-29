@@ -19,6 +19,7 @@ import (
 	"github.com/loomarr/loomarr/internal/media/creative"
 	"github.com/loomarr/loomarr/internal/media/defects"
 	"github.com/loomarr/loomarr/internal/media/tools"
+	"github.com/loomarr/loomarr/internal/testkit/fillerfixture"
 )
 
 type identityMemStore struct {
@@ -63,7 +64,7 @@ func (m *identityMemStore) ListWantedCopies(context.Context) ([]WantedCopy, erro
 
 // identityTools fingerprints each clip from a table keyed by its content hash.
 type identityTools struct {
-	spanTools
+	fillerfixture.SilentTools
 	byHash map[string]creative.Fingerprint
 	calls  int
 }

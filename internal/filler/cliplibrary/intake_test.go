@@ -1,7 +1,6 @@
 package cliplibrary
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -12,19 +11,8 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
+	"github.com/loomarr/loomarr/internal/testkit/mediaassetfixture"
 )
-
-type intakeCapacityMeter struct {
-	measurement storagegovernor.Measurement
-}
-
-func (m intakeCapacityMeter) Measure(context.Context, string) (storagegovernor.Measurement, error) {
-	return m.measurement, nil
-}
-
-func (intakeCapacityMeter) ManagedBytes(context.Context, string, storagegovernor.Domain) (int64, error) {
-	return 0, nil
-}
 
 // Intake is the ONE route into the catalog (§10 V38c), so these tests are the guard on the
 // property that makes that claim worth anything: whatever arrives — a download, a hand-dropped
@@ -514,7 +502,7 @@ func TestCrossFilesystemCopyReservesBeforeCreatingDestinationBytes(t *testing.T)
 	t.Parallel()
 	source := writeClip(t, t.TempDir(), "source.mp4", 4096, 44)
 	target := filepath.Join(t.TempDir(), "target.mp4")
-	meter := intakeCapacityMeter{measurement: storagegovernor.Measurement{
+	meter := mediaassetfixture.CapacityMeter{Measurement: storagegovernor.Measurement{
 		ID: "target-disk", TotalBytes: 64 * storagegovernor.GiB, FreeBytes: 40 * storagegovernor.GiB,
 	}}
 	blocked := storagegovernor.New(meter, func(storagegovernor.Domain) storagegovernor.Policy {

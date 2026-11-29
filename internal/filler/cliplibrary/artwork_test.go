@@ -12,19 +12,8 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 	"github.com/loomarr/loomarr/internal/testkit"
+	"github.com/loomarr/loomarr/internal/testkit/mediaassetfixture"
 )
-
-type artworkCapacityMeter struct {
-	measurement storagegovernor.Measurement
-}
-
-func (m artworkCapacityMeter) Measure(context.Context, string) (storagegovernor.Measurement, error) {
-	return m.measurement, nil
-}
-
-func (artworkCapacityMeter) ManagedBytes(context.Context, string, storagegovernor.Domain) (int64, error) {
-	return 0, nil
-}
 
 // Clip artwork (V28 still + V39 animation), rendered by ONE ffmpeg pass.
 //
@@ -169,7 +158,7 @@ func TestGenerateArtwork_FillsBothPathsInOnePass(t *testing.T) {
 func TestDirSource_RefusesArtworkBeforeCreatingCacheOrStartingRenderer(t *testing.T) {
 	dir := t.TempDir()
 	writeAt(t, filepath.Join(dir, "ad.mp4"), "video")
-	governor := storagegovernor.New(artworkCapacityMeter{measurement: storagegovernor.Measurement{
+	governor := storagegovernor.New(mediaassetfixture.CapacityMeter{Measurement: storagegovernor.Measurement{
 		ID: "clips", TotalBytes: 64 * storagegovernor.GiB, FreeBytes: 60 * storagegovernor.GiB,
 	}}, func(storagegovernor.Domain) storagegovernor.Policy {
 		return storagegovernor.Policy{SoftBudgetBytes: 1}
@@ -206,7 +195,7 @@ func TestDirSource_RefusesArtworkBeforeCreatingCacheOrStartingRenderer(t *testin
 func TestDirSource_StopsAndRemovesArtworkThatExceedsItsReservation(t *testing.T) {
 	dir := t.TempDir()
 	writeAt(t, filepath.Join(dir, "ad.mp4"), "video")
-	governor := storagegovernor.New(artworkCapacityMeter{measurement: storagegovernor.Measurement{
+	governor := storagegovernor.New(mediaassetfixture.CapacityMeter{Measurement: storagegovernor.Measurement{
 		ID: "clips", TotalBytes: 64 * storagegovernor.GiB, FreeBytes: 60 * storagegovernor.GiB,
 	}}, func(storagegovernor.Domain) storagegovernor.Policy {
 		return storagegovernor.Policy{SoftBudgetBytes: storagegovernor.GiB}
