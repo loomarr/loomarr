@@ -145,13 +145,19 @@ const Action: ForwardRefExoticComponent<ActionProps & RefAttributes<ActionRef>> 
             outlineWidth: 3,
           }
         : undefined;
-    // An unfilled control's ring is its own amber border, and the browser draws a second ring
-    // outside it, after a click too, unless the outline is spoken for. The outline is transparent
-    // rather than off: forced colours repaint it, and flatten the border that would otherwise tell
-    // the focused control apart.
-    const quietOutline =
-      isWeb && !filled && focused
-        ? { outlineColor: "transparent", outlineStyle: "solid" as const, outlineWidth: 2 }
+    // An unfilled control focuses with an amber border and, on pointer and touch, an amber ring
+    // just outside it. The ring is an outline, so it takes no room, and it is what tells a focused
+    // selected action, whose border only changes hue, from a selected one at rest. On TV the 3px
+    // amber border is the whole look, and the web outline there is transparent: spoken for, so the
+    // browser draws none of its own, and repainted by forced colours, which flatten the border.
+    const unfilledRing =
+      !filled && focused && (!tv || isWeb)
+        ? {
+            outlineColor: tv ? "transparent" : theme.actionFocus.val,
+            outlineOffset: tv ? 0 : 1,
+            outlineStyle: "solid" as const,
+            outlineWidth: 2,
+          }
         : undefined;
     // The suggest fill: brandChroma[4] under the dark theme's dark label. The light theme's label is
     // white, 4.1:1 on that magenta, so the light fill is its suggest accent (#A8246F, 6.6:1).
@@ -298,7 +304,7 @@ const Action: ForwardRefExoticComponent<ActionProps & RefAttributes<ActionRef>> 
       borderRadius: tv ? 8 : semanticRadius.control,
       borderStyle: "solid" as const,
       borderWidth,
-      ...quietOutline,
+      ...unfilledRing,
       ...focusRing,
       justifyContent: "center" as const,
       minHeight: tv && !iconOnly ? 0 : semanticTargets[density],

@@ -157,6 +157,27 @@ describe("Field", () => {
     expect(screen.getByRole("textbox", { name: "Bare" }).hasAttribute("aria-describedby")).toBe(false);
   });
 
+  // A field that showed its red while focused would show no focus at all.
+  it("turns a focused invalid field amber, and red again on blur", async () => {
+    render(
+      <LoomarrProvider theme="dark">
+        <Field error="Enter an HTTPS address." label="Server address" />
+      </LoomarrProvider>,
+    );
+    const input = screen.getByRole("textbox", { name: "Server address" });
+    const rest = input.style.borderTopColor;
+
+    await userEvent.click(input);
+    expect(input.style.borderTopColor).toBe("rgb(255, 176, 32)");
+    // Transparent, so only forced colours paint it.
+    expect(input.style.outlineColor).toBe("transparent");
+    expect(input.style.outlineWidth).toBe("2px");
+
+    await userEvent.tab();
+    expect(input.style.borderTopColor).toBe(rest);
+    expect(rest).not.toBe("rgb(255, 176, 32)");
+  });
+
   it("offers no reveal button on a plain field", () => {
     render(
       <LoomarrProvider theme="dark">

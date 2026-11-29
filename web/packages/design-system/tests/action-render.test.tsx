@@ -158,14 +158,28 @@ describe("Action selected vs focused (#1887)", () => {
       expect(button().style.backgroundColor).toBe(focusFill);
       expect(button().style.borderTopColor).toBe(foreground);
       expect(button().style.borderTopWidth).toBe("2px");
+      // Selected at rest draws no ring.
+      expect(button().style.outlineColor).not.toBe(amber);
 
       act(() => button().focus());
       expect(button().style.backgroundColor).toBe(focusFill);
       expect(button().style.borderTopColor).toBe(amber);
-      expect(button().style.borderTopWidth).toBe(density === "tv" ? "3px" : "2px");
+      // Focus is more than a hue change from selected: TV widens the border, and pointer and touch
+      // add an amber ring outside it.
+      if (density === "tv") {
+        expect(button().style.borderTopWidth).toBe("3px");
+        expect(button().style.outlineColor).toBe("transparent");
+      } else {
+        expect(button().style.borderTopWidth).toBe("2px");
+        expect(button().style.outlineColor).toBe(amber);
+        expect(button().style.outlineStyle).toBe("solid");
+        expect(Number.parseFloat(button().style.outlineWidth)).toBeGreaterThanOrEqual(2);
+        expect(Number.parseFloat(button().style.outlineOffset)).toBeGreaterThan(0);
+      }
 
       act(() => button().blur());
       expect(button().style.borderTopColor).toBe(foreground);
+      expect(button().style.outlineColor).not.toBe(amber);
     },
   );
 
@@ -343,7 +357,7 @@ describe("Action primary focus (WCAG 2.4.7)", () => {
     },
   );
 
-  it("keeps the amber focus border on a secondary action, with no second ring", () => {
+  it("draws an amber border and an amber ring on a focused secondary action", () => {
     act(() => {
       root.render(
         <LoomarrProvider>
@@ -353,10 +367,9 @@ describe("Action primary focus (WCAG 2.4.7)", () => {
     });
     act(() => button().focus());
     expect(button().style.borderTopColor).toBe("rgb(255, 176, 32)");
-    // The outline is spoken for, so the browser draws none, and transparent, so only forced colours
-    // paint it.
+    // The outline is ours, so the browser draws no ring of its own.
     expect(button().style.outlineStyle).toBe("solid");
-    expect(button().style.outlineColor).toBe("transparent");
+    expect(button().style.outlineColor).toBe("rgb(255, 176, 32)");
   });
 });
 

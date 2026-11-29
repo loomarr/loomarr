@@ -147,6 +147,19 @@ describe("a movie's Copies card", () => {
     cleanup();
   });
 
+  it("counts extras that nothing else tells apart", () => {
+    const unread = (name: string) => file(name, "extra", { ready: false });
+    const { removes, cleanup } = render(
+      movie([file("a", "plays", { picture: UHD }), unread("b"), unread("c")]),
+    );
+    const labels = removes().map((n) => n.getAttribute("aria-label"));
+    expect(labels).toEqual([
+      expect.stringMatching(/^Remove the extra copy, .*GB, copy 1 of 2$/),
+      expect.stringMatching(/^Remove the extra copy, .*GB, copy 2 of 2$/),
+    ]);
+    cleanup();
+  });
+
   it("names an extra's part on its Remove", () => {
     const { removes, cleanup } = render(
       movie([

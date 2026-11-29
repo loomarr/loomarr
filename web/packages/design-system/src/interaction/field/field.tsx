@@ -108,10 +108,11 @@ const Field = ({
   const describedBy = [callerDescribedBy, messageId].filter(Boolean).join(" ");
   const [revealed, setRevealed] = useState(false);
   const hasError = invalid || Boolean(error);
-  const borderColor = hasError
-    ? theme.stateDanger.val
-    : focused
-      ? theme.actionFocus.val
+  // Amber is focus, whatever else the field says: an invalid field shows its red again on blur.
+  const borderColor = focused
+    ? theme.actionFocus.val
+    : hasError
+      ? theme.stateDanger.val
       : theme.borderControl.val;
 
   return (
@@ -161,8 +162,11 @@ const Field = ({
               minHeight: semanticTargets[density],
               opacity: disabled ? 0.62 : 1,
               // The amber border is the focus look; the browser would add its own ring outside it.
+              // The focused outline is transparent: forced colours repaint it, where they flatten
+              // the border colour that otherwise tells the focused field apart.
+              outlineColor: "transparent",
               outlineStyle: "solid",
-              outlineWidth: 0,
+              outlineWidth: focused ? 2 : 0,
               paddingHorizontal: semanticSpace.control,
               paddingRight: secureTextEntry ? semanticTargets[density] : semanticSpace.control,
               // A multiline Field is a text area: the text starts at the top-left corner, inset as it
