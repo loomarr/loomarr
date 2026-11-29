@@ -29,7 +29,9 @@ import (
 
 // A builder takes a struct of the roles it hands on, not the aggregate store.Store: the struct says
 // what the builder can reach. Each is filled from the one store Build holds; a nil store leaves
-// every role nil, and the builder skips what needs persistence.
+// every role nil, and the builder skips what needs persistence. A struct holding nil roles still
+// satisfies an interface it embeds into, so a struct whose builder must skip carries present, set
+// by its constructor, and the builder checks that one flag.
 
 // playoutStores is what playout, its backend transition and its lifecycle reach.
 type playoutStores struct {
@@ -128,6 +130,7 @@ type recoverySource struct {
 
 // foundationStores is what boot reaches: settings, secrets, diagnostics and the language model.
 type foundationStores struct {
+	present       bool
 	counts        store.CountStore
 	rows          store.TableRowStore
 	interactive   store.InteractiveOperationStore
@@ -144,7 +147,7 @@ func newFoundationStores(st store.Store) foundationStores {
 		return foundationStores{}
 	}
 	return foundationStores{
-		counts: st, rows: st, interactive: st, holidays: st, settings: st, dataKeys: st,
+		present: true, counts: st, rows: st, interactive: st, holidays: st, settings: st, dataKeys: st,
 		diagnostics: st, clientCrashes: st, activity: st,
 	}
 }
@@ -169,16 +172,51 @@ type readyPipelineStore interface {
 	filler.ReadyRepository
 }
 
-// fillerStores is what the filler builders reach: curated source offers, the sync, the splitter
-// and the ingest pipeline with its rungs.
-type fillerStores struct {
-	sources       records.FillerSourceStore
-	sync          storeadapter.SyncStore
-	manifests     filler.AcquisitionManifestStore
-	inferior      filler.InferiorCopyStore
-	split         storeadapter.SplitStore
+// curatedStores is what offering the curated sources writes.
+type curatedStores struct {
+	present bool
+	sources records.FillerSourceStore
+}
+
+func newCuratedStores(st records.Store) curatedStores {
+	if st == nil {
+		return curatedStores{}
+	}
+	return curatedStores{present: true, sources: st}
+}
+
+// syncerStores is what the catalog sync reaches.
+type syncerStores struct {
+	sources   records.FillerSourceStore
+	sync      storeadapter.SyncStore
+	manifests filler.AcquisitionManifestStore
+	inferior  filler.InferiorCopyStore
+}
+
+func newSyncerStores(st records.Store) syncerStores {
+	if st == nil {
+		return syncerStores{}
+	}
+	return syncerStores{sources: st, sync: st, manifests: st, inferior: st}
+}
+
+// splitterStores is what the compilation splitter reaches.
+type splitterStores struct {
+	split storeadapter.SplitStore
+}
+
+func newSplitterStores(st records.Store) splitterStores {
+	if st == nil {
+		return splitterStores{}
+	}
+	return splitterStores{split: st}
+}
+
+// pipelineStores is what the ingest pipeline and its rungs reach.
+type pipelineStores struct {
 	pipeline      readyPipelineStore
 	pipelineClips storeadapter.PipelineClipStore
+	split         storeadapter.SplitStore
 	airing        storeadapter.AiringStore
 	rewind        storeadapter.RewindStore
 	defects       storeadapter.DefectStore
@@ -188,14 +226,13 @@ type fillerStores struct {
 	taxa          splitstage.TaxaLister
 }
 
-func newFillerStores(st records.Store) fillerStores {
+func newPipelineStores(st records.Store) pipelineStores {
 	if st == nil {
-		return fillerStores{}
+		return pipelineStores{}
 	}
-	return fillerStores{
-		sources: st, sync: st, manifests: st, inferior: st, split: st, pipeline: st,
-		pipelineClips: st, airing: st, rewind: st, defects: st, language: st, transcribe: st,
-		vision: st, taxa: st,
+	return pipelineStores{
+		pipeline: st, pipelineClips: st, split: st, airing: st, rewind: st, defects: st,
+		language: st, transcribe: st, vision: st, taxa: st,
 	}
 }
 

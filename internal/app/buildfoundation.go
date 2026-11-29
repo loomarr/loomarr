@@ -81,9 +81,9 @@ func buildFoundation(
 	if pool := db.pool; pool != nil {
 		databaseStats = pool.Stats
 	}
-	// A struct holding nil roles is a non-nil interface, so the source stays unset without a store.
+	// The source stays unset without a store.
 	var counts metrics.StoreCounts
-	if st.counts != nil {
+	if st.present {
 		counts = metricsSource{CountStore: st.counts, TableRowStore: st.rows}
 	}
 	result.metrics = metrics.New(metrics.Options{
@@ -99,7 +99,7 @@ func buildFoundation(
 			{Key: "database", Label: "Database", Required: true,
 				Mode: diagnostics.HealthCheckContinuous, FreshFor: 3 * time.Minute},
 		}, time.Now)
-		if st.settings == nil {
+		if !st.present {
 			result.startup.Complete("database", diagnostics.StartupFailed, "no store configured", "/settings/system/database", "")
 		} else if _, err := st.settings.GetSetting(context.Background(), "healthcheck_probe"); err != nil && !errors.Is(err, store.ErrNotFound) {
 			result.startup.Complete("database", diagnostics.StartupFailed, "store unreachable", "/settings/system/database", "")
@@ -113,7 +113,7 @@ func buildFoundation(
 	result.eventBus = events.NewBus()
 	result.emitter = &eventEmitter{bus: result.eventBus}
 	diagnosticEventsChanged, diagnosticProcessesChanged := diagnosticFramesFor(result.emitter)
-	if st.settings != nil {
+	if st.present {
 		// Startup retention is available as soon as the migrated store is available. Building it
 		// before settings means a later settings/generated-secret failure is still retained.
 		instanceID = instanceDeviceID(rootCtx, st.settings)
@@ -136,7 +136,7 @@ func buildFoundation(
 		owner.goRunAfterBuild(holidays.Run)
 		result.holidays, result.reloadHolidays = holidays.Current, holidays.Reload
 	}
-	if st.settings != nil {
+	if st.present {
 		protection, err := buildSecretProtection(rootCtx, st.dataKeys, db, overrides.DataDir, log)
 		if err != nil {
 			result.startup.Complete(diagnostics.StartupCheckGeneratedSecrets, diagnostics.StartupFailed,
@@ -221,7 +221,7 @@ func buildFoundation(
 	}
 	result.startup.SetHealthNotifier(result.emitter.HealthChanged)
 	result.jobs = jobs.NewRegistry()
-	if st.settings != nil {
+	if st.present {
 		// Dynamic secret redaction wraps the fan-out rather than only stdout. Both durable events
 		// and JSON output therefore receive the same scrubbed record, while the recorder failure
 		// hook above retains its permanently stdout-only logger.
