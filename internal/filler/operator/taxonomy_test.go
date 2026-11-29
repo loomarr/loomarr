@@ -154,7 +154,8 @@ func TestTaxonomyEditor_CommittedLineageChangeReconcilesTheRealChannelPool(t *te
 		ResolvePlayoutBackendContext: func(context.Context) (string, error) {
 			return schedule.PlayoutBackendInternal, nil
 		},
-	}, func() time.Time { return now }, slog.New(slog.DiscardHandler)).WithPods(pods)
+		Pods: pods,
+	}, func() time.Time { return now }, slog.New(slog.DiscardHandler))
 	if err := engine.Reconcile(t.Context(), channel.ID); err != nil {
 		t.Fatal(err)
 	}

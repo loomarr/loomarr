@@ -66,7 +66,7 @@ func TestReconcile_SwitchToTunarrClearsUpcoming(t *testing.T) {
 	backend := schedule.PlayoutBackendInternal
 	e := newEngineForBackend(st, tunarrtest.NewTunarr(), mapAvail{"movie:tmdb:90000001": "lib-1"}, &fakeGuide{},
 		func() string { return backend })
-	e.WithUpcomingIndex(storeUpcoming{st: st})
+	e.BindPlayout(channels.PlayoutHooks{Upcoming: storeUpcoming{st: st}})
 	seedChannel(t, st, "up-switch", 6, entry("movie:tmdb:90000001", "A"))
 	now := time.Unix(1_800_000_000, 0).UTC()
 
@@ -94,7 +94,7 @@ func TestReconcile_SwitchToTunarrClearsUpcomingWhenProjectionFails(t *testing.T)
 	tun := tunarrtest.NewTunarr()
 	e := newEngineForBackend(st, tun, mapAvail{"movie:tmdb:90000001": "lib-1"}, &fakeGuide{},
 		func() string { return backend })
-	e.WithUpcomingIndex(storeUpcoming{st: st})
+	e.BindPlayout(channels.PlayoutHooks{Upcoming: storeUpcoming{st: st}})
 	seedChannel(t, st, "up-switch-fails", 6, entry("movie:tmdb:90000001", "A"))
 	now := time.Unix(1_800_000_000, 0).UTC()
 
@@ -141,7 +141,7 @@ func TestReconcile_UpcomingIndexFailureClearsEarlierRows(t *testing.T) {
 	e := newEngineForBackend(st, nil, mapAvail{"movie:tmdb:90000001": "lib-1"}, &fakeGuide{},
 		func() string { return schedule.PlayoutBackendInternal })
 	index := &failingIndex{storeUpcoming: storeUpcoming{st: st}}
-	e.WithUpcomingIndex(index)
+	e.BindPlayout(channels.PlayoutHooks{Upcoming: index})
 	seedChannel(t, st, "up-walk-fails", 6, entry("movie:tmdb:90000001", "A"))
 	now := time.Unix(1_800_000_000, 0).UTC()
 
@@ -168,7 +168,7 @@ func TestReconcile_IndexesUpcomingAfterTheCommit(t *testing.T) {
 	e := newEngineForBackend(st, nil, mapAvail{"movie:tmdb:90000001": "lib-1"}, &fakeGuide{},
 		func() string { return schedule.PlayoutBackendInternal })
 	upcoming := &recordingUpcoming{}
-	e.WithUpcomingIndex(upcoming)
+	e.BindPlayout(channels.PlayoutHooks{Upcoming: upcoming})
 	seedChannel(t, st, "up-internal", 6, entry("movie:tmdb:90000001", "A"))
 
 	if err := e.Reconcile(context.Background(), "up-internal"); err != nil {
@@ -192,7 +192,7 @@ func TestReconcile_UpcomingIndexFailureDoesNotFailTheReconcile(t *testing.T) {
 	e := newEngineForBackend(st, nil, mapAvail{"movie:tmdb:90000001": "lib-1"}, &fakeGuide{},
 		func() string { return schedule.PlayoutBackendInternal })
 	upcoming := &recordingUpcoming{err: errors.New("store unavailable")}
-	e.WithUpcomingIndex(upcoming)
+	e.BindPlayout(channels.PlayoutHooks{Upcoming: upcoming})
 	seedChannel(t, st, "up-fails", 6, entry("movie:tmdb:90000001", "A"))
 
 	if err := e.Reconcile(context.Background(), "up-fails"); err != nil {
@@ -225,7 +225,7 @@ func TestReconcile_UpcomingIndexSkipsPausedAndDetached(t *testing.T) {
 			e := newEngineForBackend(st, nil, mapAvail{"movie:tmdb:90000001": "lib-1"}, &fakeGuide{},
 				func() string { return schedule.PlayoutBackendInternal })
 			upcoming := &recordingUpcoming{}
-			e.WithUpcomingIndex(upcoming)
+			e.BindPlayout(channels.PlayoutHooks{Upcoming: upcoming})
 			if err := e.Reconcile(context.Background(), "up-inactive"); err != nil {
 				t.Fatal(err)
 			}
@@ -242,7 +242,7 @@ func TestReconcile_UpcomingIndexSkipsTunarrChannels(t *testing.T) {
 	e := newEngineForBackend(st, tunarrtest.NewTunarr(), mapAvail{"movie:tmdb:90000001": "lib-1"}, &fakeGuide{},
 		func() string { return "tunarr" })
 	upcoming := &recordingUpcoming{}
-	e.WithUpcomingIndex(upcoming)
+	e.BindPlayout(channels.PlayoutHooks{Upcoming: upcoming})
 	seedChannel(t, st, "up-tunarr", 6, entry("movie:tmdb:90000001", "A"))
 
 	if err := e.Reconcile(context.Background(), "up-tunarr"); err != nil {
@@ -292,7 +292,7 @@ func TestReconcile_StaleAttemptDoesNotIndexUpcoming(t *testing.T) {
 	e := newEngineForBackend(st, nil, mapAvail{"movie:tmdb:90000001": "lib-1"}, &fakeGuide{},
 		func() string { return schedule.PlayoutBackendInternal })
 	upcoming := &recordingUpcoming{}
-	e.WithUpcomingIndex(upcoming)
+	e.BindPlayout(channels.PlayoutHooks{Upcoming: upcoming})
 
 	if err := e.Reconcile(context.Background(), "up-race"); err != nil {
 		t.Fatal(err)

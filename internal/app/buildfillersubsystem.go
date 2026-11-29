@@ -13,8 +13,6 @@ import (
 
 	fillerapi "github.com/loomarr/loomarr/internal/api/filler"
 	guideapi "github.com/loomarr/loomarr/internal/api/guide"
-	"github.com/loomarr/loomarr/internal/channels"
-	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/capability"
@@ -92,8 +90,8 @@ func buildFillerSubsystem(
 	playbackHeadroom filler.PlaybackHeadroom,
 	owner *generationLifecycle,
 	holidaysChanged func(context.Context),
-	calendar func() schedule.Calendar,
 	interactiveLLM *llm.InteractiveGate,
+	pods *pod.Adapter,
 ) fillerBuild {
 	var result fillerBuild
 	if st == nil {
@@ -174,15 +172,10 @@ func buildFillerSubsystem(
 		storageCleanup:   fetch.NewAcquisitionCleaner(layout.WatchDir(), st, time.Now),
 	}
 
-	pods := buildPodAdapter(st, set, calendar, log).WithMetrics(metricRecorder)
 	result.preview = operator.NewPodPreview(st, pods)
 	adapter.pool = result.preview.Pool
 	if playoutResolver != nil {
 		playoutResolver.SetPods(result.preview)
-	}
-	if engine, ok := channelService.(*channels.Engine); ok {
-		engine.WithPods(pods)
-		log.Info("filler pod assembler wired into the scheduler")
 	}
 
 	registry.Add(fillerSyncJob(syncer))

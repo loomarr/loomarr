@@ -69,7 +69,14 @@ func entry(key, title string) schedule.LineupEntry {
 }
 
 func newEngine(st store.Store, tun tunarr.Programmer, avail channels.Availability, guide channels.GuidePoker) *channels.Engine {
-	return channels.New(st, tun, avail, guide, channels.Config{ReconcileTTL: 10 * time.Minute},
+	return newEngineWith(st, tun, avail, guide, channels.Config{})
+}
+
+// newEngineWith is newEngine with collaborators: cfg carries them, and the reconcile TTL and
+// clock are newEngine's.
+func newEngineWith(st store.Store, tun tunarr.Programmer, avail channels.Availability, guide channels.GuidePoker, cfg channels.Config) *channels.Engine {
+	cfg.ReconcileTTL = 10 * time.Minute
+	return channels.New(st, tun, avail, guide, cfg,
 		func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, testkit.Logger())
 }
 
@@ -77,10 +84,16 @@ func newEngineForBackend(
 	st store.Store, tun tunarr.Programmer, avail channels.Availability, guide channels.GuidePoker,
 	backend func() string,
 ) *channels.Engine {
-	return channels.New(st, tun, avail, guide, channels.Config{
-		ReconcileTTL:                 10 * time.Minute,
-		ResolvePlayoutBackendContext: func(context.Context) (string, error) { return backend(), nil },
-	}, func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, testkit.Logger())
+	return newEngineForBackendWith(st, tun, avail, guide, backend, channels.Config{})
+}
+
+// newEngineForBackendWith is newEngineForBackend with collaborators carried by cfg.
+func newEngineForBackendWith(
+	st store.Store, tun tunarr.Programmer, avail channels.Availability, guide channels.GuidePoker,
+	backend func() string, cfg channels.Config,
+) *channels.Engine {
+	cfg.ResolvePlayoutBackendContext = func(context.Context) (string, error) { return backend(), nil }
+	return newEngineWith(st, tun, avail, guide, cfg)
 }
 
 type recordedChannelChange struct {
@@ -105,7 +118,7 @@ func TestReconcile_CreatesThenIdempotent(t *testing.T) {
 	tun := tunarrtest.NewTunarr()
 	avail := mapAvail{"movie:tmdb:90000001": "lib-1", "movie:tmdb:90000002": "lib-2"}
 	notifier := &recordingChannelNotifier{}
-	e := newEngine(st, tun, avail, nil).WithNotifier(notifier)
+	e := newEngineWith(st, tun, avail, nil, channels.Config{Notifier: notifier})
 	seedChannel(t, st, "c1", 5, entry("movie:tmdb:90000001", "A"), entry("movie:tmdb:90000002", "B"))
 
 	// First reconcile: creates the Tunarr channel + pushes the lineup.
@@ -153,7 +166,7 @@ func TestReconcile_LineupChangeOnALiveChannelEmitsAChannelFrame(t *testing.T) {
 	tun := tunarrtest.NewTunarr()
 	avail := mapAvail{"movie:tmdb:90000001": "lib-1", "movie:tmdb:90000002": "lib-2"}
 	notifier := &recordingChannelNotifier{}
-	e := newEngine(st, tun, avail, nil).WithNotifier(notifier)
+	e := newEngineWith(st, tun, avail, nil, channels.Config{Notifier: notifier})
 	seedChannel(t, st, "c1", 5, entry("movie:tmdb:90000001", "A"))
 	ctx := context.Background()
 	if err := e.Reconcile(ctx, "c1"); err != nil {
@@ -217,8 +230,8 @@ func TestReconcile_InternalMaterializesWithoutProgrammer(t *testing.T) {
 func TestReconcilePublishesOutcomeToGenerationMetrics(t *testing.T) {
 	st := newStore(t)
 	recorder := metrics.New(metrics.Options{})
-	engine := newEngineForBackend(st, nil, mapAvail{"movie:tmdb:90000001": "lib-1"}, nil,
-		func() string { return schedule.PlayoutBackendInternal }).WithMetrics(recorder)
+	engine := newEngineForBackendWith(st, nil, mapAvail{"movie:tmdb:90000001": "lib-1"}, nil,
+		func() string { return schedule.PlayoutBackendInternal }, channels.Config{Metrics: recorder})
 	seedChannel(t, st, "private-channel-id", 5, entry("movie:tmdb:90000001", "A"))
 
 	if err := engine.Reconcile(t.Context(), "private-channel-id"); err != nil {
@@ -259,9 +272,9 @@ func TestReconcileRecordsOnlyFirstLiveProposalSchedulingJourney(t *testing.T) {
 	}
 
 	sink := &testkit.QualityRecorder{}
-	engine := newEngineForBackend(st, nil, mapAvail{"movie:tmdb:90000001": "lib-1"}, nil,
-		func() string { return schedule.PlayoutBackendInternal }).
-		WithQualityRecorder(quality.NewSchedulingRecorder(sink, testkit.Logger()))
+	engine := newEngineForBackendWith(st, nil, mapAvail{"movie:tmdb:90000001": "lib-1"}, nil,
+		func() string { return schedule.PlayoutBackendInternal },
+		channels.Config{Quality: quality.NewSchedulingRecorder(sink, testkit.Logger())})
 	if err := engine.Reconcile(t.Context(), "quality-channel"); err != nil {
 		t.Fatal(err)
 	}
@@ -308,8 +321,8 @@ func TestReconcileRecordsFailureThenRecoveryBeforeFirstLive(t *testing.T) {
 			}
 			return schedule.PlayoutBackendInternal, nil
 		},
-	}, func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, testkit.Logger()).
-		WithQualityRecorder(quality.NewSchedulingRecorder(sink, testkit.Logger()))
+		Quality: quality.NewSchedulingRecorder(sink, testkit.Logger()),
+	}, func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, testkit.Logger())
 
 	if err := engine.Reconcile(t.Context(), "recovering-channel"); err == nil {
 		t.Fatal("first reconcile unexpectedly succeeded")
@@ -344,9 +357,9 @@ func TestReconcileDoesNotCallEmptyOrAlreadyLiveSchedulingQuality(t *testing.T) {
 		t.Fatal(err)
 	}
 	sink := &testkit.QualityRecorder{}
-	engine := newEngineForBackend(st, nil, mapAvail{}, nil,
-		func() string { return schedule.PlayoutBackendInternal }).
-		WithQualityRecorder(quality.NewSchedulingRecorder(sink, testkit.Logger()))
+	engine := newEngineForBackendWith(st, nil, mapAvail{}, nil,
+		func() string { return schedule.PlayoutBackendInternal },
+		channels.Config{Quality: quality.NewSchedulingRecorder(sink, testkit.Logger())})
 
 	if err := engine.Reconcile(t.Context(), "empty-quality-channel"); err != nil {
 		t.Fatal(err)
@@ -414,7 +427,7 @@ func TestReconcile_InternalDesiredChangeRefreshesGuide(t *testing.T) {
 	e := newEngineForBackend(st, nil, avail, guide,
 		func() string { return schedule.PlayoutBackendInternal })
 	playout := &originfixture.Playout{}
-	e.WithScheduleInvalidator(playout)
+	e.BindPlayout(channels.PlayoutHooks{Invalidator: playout})
 	seedChannel(t, st, "internal-change", 7,
 		entry("movie:tmdb:90000001", "A"), entry("movie:tmdb:90000002", "B"))
 
@@ -1154,8 +1167,8 @@ func TestReconcile_HealsUnratedEntryFromLibrary(t *testing.T) {
 	tun := tunarrtest.NewTunarr()
 	avail := mapAvail{"movie:tmdb:90000001": "lib-1"}
 	// The library rates it TV-Y7 — within the channel's kids ceiling.
-	e := newEngine(st, tun, avail, nil).
-		WithRatings(fakeRatings{"movie:tmdb:90000001": "TV-Y7"})
+	e := newEngineWith(st, tun, avail, nil,
+		channels.Config{Ratings: fakeRatings{"movie:tmdb:90000001": "TV-Y7"}})
 
 	// A channel whose approved entry has NO rating, under a TV-Y7 audience ceiling.
 	ch := channelstore.Channel{Lineup: []schedule.LineupEntry{
@@ -1203,7 +1216,7 @@ func TestReconcile_StampsBoxSetMembership(t *testing.T) {
 	tun := tunarrtest.NewTunarr()
 	avail := mapAvail{"movie:tmdb:90000001": "lib-1"}
 	res := &countingBoxSets{sets: map[provision.Key][]string{"movie:tmdb:90000001": {"juniper-vale"}}}
-	e := newEngine(st, tun, avail, nil).WithBoxSets(res)
+	e := newEngineWith(st, tun, avail, nil, channels.Config{BoxSets: res})
 
 	seedChannel(t, st, "box-sets", 8, entry("movie:tmdb:90000001", "A"))
 	if err := e.Reconcile(context.Background(), "box-sets"); err != nil {
@@ -1240,7 +1253,7 @@ func TestReconcile_BoxSetMembershipFollowsCollectionEdits(t *testing.T) {
 	}
 	coll.ID = vale
 	// A zero TTL, so the resolver reads the collection afresh on each lookup.
-	e := newEngine(st, tunarrtest.NewTunarr(), avail, nil).WithBoxSets(resolvers.NewBoxSets(st, 0))
+	e := newEngineWith(st, tunarrtest.NewTunarr(), avail, nil, channels.Config{BoxSets: resolvers.NewBoxSets(st, 0)})
 
 	seedChannel(t, st, "cbs2", 9, entry("movie:tmdb:90000001", "A"), entry("movie:tmdb:90000002", "B"))
 	ch, _ := st.GetChannel(ctx, "cbs2")
@@ -1291,14 +1304,16 @@ func TestReconcile_BoxSetLookupFailureKeepsTheLastStamp(t *testing.T) {
 	st := newStore(t)
 	avail := mapAvail{"movie:tmdb:90000001": "lib-1"}
 	res := &countingBoxSets{sets: map[provision.Key][]string{"movie:tmdb:90000001": {"juniper-vale"}}}
-	e := newEngine(st, tunarrtest.NewTunarr(), avail, nil).WithBoxSets(res)
+	tun := tunarrtest.NewTunarr()
+	e := newEngineWith(st, tun, avail, nil, channels.Config{BoxSets: res})
 	seedChannel(t, st, "cbs3", 10, entry("movie:tmdb:90000001", "A"))
 	if err := e.Reconcile(ctx, "cbs3"); err != nil {
 		t.Fatal(err)
 	}
 
-	e.WithBoxSets(failingBoxSets{})
-	if err := e.Reconcile(ctx, "cbs3"); err != nil {
+	// The same store and Tunarr, reconciled by an engine whose resolver cannot answer.
+	failing := newEngineWith(st, tun, avail, nil, channels.Config{BoxSets: failingBoxSets{}})
+	if err := failing.Reconcile(ctx, "cbs3"); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := st.GetChannel(ctx, "cbs3")
@@ -1326,7 +1341,7 @@ func TestReconcile_UnreadableCollectionsAreReadOncePerPass(t *testing.T) {
 	st := newStore(t)
 	avail := mapAvail{"movie:tmdb:90000001": "lib-1", "movie:tmdb:90000002": "lib-2"}
 	own := &unreadableCollections{}
-	e := newEngine(st, tunarrtest.NewTunarr(), avail, nil).WithBoxSets(resolvers.NewBoxSets(own, time.Hour))
+	e := newEngineWith(st, tunarrtest.NewTunarr(), avail, nil, channels.Config{BoxSets: resolvers.NewBoxSets(own, time.Hour)})
 	seedChannel(t, st, "cbs4", 11, entry("movie:tmdb:90000001", "A"), entry("movie:tmdb:90000002", "B"))
 
 	for pass := 1; pass <= 2; pass++ {
@@ -1664,8 +1679,8 @@ func TestReconcilePurgedOriginJobIsSilentlyNotEligibleForFirstLive(t *testing.T)
 		ResolvePlayoutBackendContext: func(context.Context) (string, error) {
 			return schedule.PlayoutBackendInternal, nil
 		},
-	}, func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, slog.New(slog.NewTextHandler(&logs, nil))).
-		WithQualityRecorder(quality.NewSchedulingRecorder(sink, testkit.Logger()))
+		Quality: quality.NewSchedulingRecorder(sink, testkit.Logger()),
+	}, func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, slog.New(slog.NewTextHandler(&logs, nil)))
 	if err := engine.Reconcile(t.Context(), "old-channel"); err != nil {
 		t.Fatal(err)
 	}

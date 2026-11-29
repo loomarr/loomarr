@@ -497,8 +497,8 @@ func (e *Engine) commitReconcile(ctx context.Context, plan *reconcilePlan, run *
 		onAirChanged = timeline.OnAirChanged(acceptedSlots, acceptedAnchor, ch.Desired, ch.PlayoutAnchor,
 			e.now(), e.now().Add(timeline.OnAirLookahead))
 	}
-	if playsInternally && onAirChanged && e.scheduleInvalidator != nil {
-		e.scheduleInvalidator.StopChannel(ch.ID)
+	if invalidator := e.playoutHooks().Invalidator; playsInternally && onAirChanged && invalidator != nil {
+		invalidator.StopChannel(ch.ID)
 	}
 	// Measure ahead (#1518): what this channel airs in the next two days is queued for the one
 	// low-priority worker, so its first airing already has a keyframe index and break candidates.

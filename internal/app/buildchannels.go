@@ -16,8 +16,10 @@ import (
 	"github.com/loomarr/loomarr/internal/channels/approval"
 	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
+	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/library/mediaserver"
 	"github.com/loomarr/loomarr/internal/library/resolvers"
+	"github.com/loomarr/loomarr/internal/library/tmdb"
 	"github.com/loomarr/loomarr/internal/platform/activity"
 	"github.com/loomarr/loomarr/internal/platform/diagnostics"
 	"github.com/loomarr/loomarr/internal/platform/events"
@@ -86,6 +88,10 @@ type channelsInput struct {
 	watermarks             *channelWatermarks
 	calendar               func() schedule.Calendar
 	subtitleDecoder        playout.SubtitleStillDecoder
+	// pods is the filler pod assembler the engine and the filler subsystem share; nil without
+	// persistence. tmdb backs franchise healing.
+	pods *pod.Adapter
+	tmdb *tmdb.Client
 }
 
 func buildChannels(in channelsInput) (channelBuild, error) {
@@ -252,7 +258,7 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 		// numbering that consulted the real client while the reconcile used the double would
 		// disagree about which numbers exist. Both must read the same Tunarr.
 		chanNumbers = tunarrNumbers{pusher}
-		channelEngine = channels.New(st, pusher, avail, transportFreshness, channels.Config{
+		engineCfg := channels.Config{
 			// Pending-slot policy is pod-fill (§9); backfill placement is stable and is handled
 			// inside the engine, not by the placeholder kind.
 			Policy:               schedule.PodFill,
@@ -279,26 +285,39 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 			Premeasure: func(ctx context.Context, libraryItemIDs []string) {
 				playoutRes.Premeasure(ctx, libraryItemIDs)
 			},
-		}, time.Now, log).WithMetrics(metricRecorder).WithQualityRecorder(quality.NewSchedulingRecorder(st, log))
-		// Heal an entry that reached the scheduler unrated once its title is in the
-		// library (§389 amendment): without this a fail-closed audience ceiling drops
-		// it and the channel plays nothing (§9). Uses the same library client the
-		// availability resolver does.
-		channelEngine.WithRatings(resolvers.NewRatings(st))
-		// Stamp household collection membership so scope.collections enforces with no library
-		// I/O on the scheduling path (programming-design §2.2). The resolver reads the
-		// collections into a reverse index cached behind a TTL.
-		channelEngine.WithBoxSets(resolvers.NewBoxSets(st, 15*time.Minute))
-		// Emit a `channel` SSE frame after each reconcile so the UI updates live — the
-		// "no manual rebuild" model (§9). The emitter already fans to the event bus.
-		channelEngine.WithNotifier(emitter)
+			// Heal an entry that reached the scheduler unrated once its title is in the
+			// library (§389 amendment): without this a fail-closed audience ceiling drops
+			// it and the channel plays nothing (§9). Uses the same library client the
+			// availability resolver does.
+			Ratings: resolvers.NewRatings(st),
+			// Stamp household collection membership so scope.collections enforces with no library
+			// I/O on the scheduling path (programming-design §2.2). The resolver reads the
+			// collections into a reverse index cached behind a TTL.
+			BoxSets: resolvers.NewBoxSets(st, 15*time.Minute),
+			// Emit a `channel` SSE frame after each reconcile so the UI updates live — the
+			// "no manual rebuild" model (§9). The emitter already fans to the event bus.
+			Notifier: emitter,
+			Metrics:  metricRecorder,
+			Quality:  quality.NewSchedulingRecorder(st, log),
+		}
 		// A reconcile that has to MOVE a channel because Tunarr already occupies its number is an
 		// operator-facing fact that must outlive a log line (§9 V54) — the number is what a viewer
 		// tunes to, and the log that recorded the original strand had already scrolled away by the
-		// time anyone asked what happened.
+		// time anyone asked what happened. Each optional pointer is assigned only when set, so a
+		// nil pointer stays a nil interface.
 		if activityRec != nil {
-			channelEngine.WithActivity(activityRec)
+			engineCfg.Activity = activityRec
 		}
+		// Filler pod assembly (§10); the filler subsystem previews pods through the same adapter.
+		if in.pods != nil {
+			engineCfg.Pods = in.pods
+			log.Info("filler pod assembler wired into the scheduler")
+		}
+		// Keep a franchise's films together, in release order (§5).
+		if in.tmdb != nil {
+			engineCfg.Franchises = resolvers.NewFranchises(in.tmdb)
+		}
+		channelEngine = channels.New(st, pusher, avail, transportFreshness, engineCfg, time.Now, log)
 		channelSvc = channelEngine
 
 		// Now that the scheduler engine exists, give the emitter its backfill

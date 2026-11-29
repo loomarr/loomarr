@@ -77,7 +77,8 @@ func TestReconcile_PlansTheNextWindowsBreaksBeforeItTurns(t *testing.T) {
 	e := channels.New(st, nil, avail, nil, channels.Config{
 		ReconcileTTL: 10 * time.Minute, DefaultWindow: 24 * time.Hour, BreaksPerHour: 2,
 		ResolvePlayoutBackendContext: func(context.Context) (string, error) { return schedule.PlayoutBackendInternal, nil },
-	}, func() time.Time { return now }, nil).WithPods(planner)
+		Pods:                         planner,
+	}, func() time.Time { return now }, nil)
 	seedShuffleChannel(t, st, "nw", entries)
 
 	first := reconcileDesired(t, e, st, "nw")

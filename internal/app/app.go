@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/people/notifications"
 	"github.com/loomarr/loomarr/internal/platform/currenthealth"
@@ -182,6 +183,13 @@ func buildHandler(
 	buildProvisioning(newProvisioningStores(st), set, libraryClient, emitter, jobReg, activityRec,
 		foundation.processDiagnostics, log, foundation.metrics)
 
+	// One filler pod assembler: the channel engine fills breaks with it and the filler subsystem
+	// previews pods through it. It reads nothing at construction.
+	var pods *pod.Adapter
+	if st != nil {
+		pods = buildPodAdapter(st, set, calendar, log).WithMetrics(foundation.metrics)
+	}
+
 	core := buildCore{
 		ctx: rootCtx, settings: set, overrides: ov, owner: owner,
 		libraryClient: libraryClient, secrets: secrets, readGeneratedSecret: readGeneratedSecret,
@@ -192,7 +200,7 @@ func buildHandler(
 		capturePlayoutResolver: capturePlayoutResolver, activity: activityRec,
 		fillerLayout: fillerLayout, processDiagnostics: foundation.processDiagnostics,
 		storageGovernor: foundation.storageGovernor, watermarks: watermarks, calendar: calendar,
-		subtitleDecoder: subtitleDecoder,
+		subtitleDecoder: subtitleDecoder, pods: pods, tmdb: tmdbClient,
 	})
 	if err != nil {
 		return nil, nil, nil, err
@@ -220,8 +228,8 @@ func buildHandler(
 	fillers := buildFillerSubsystem(
 		st, set, fillerLayout, log, libraryClient, eventBus, emitter, jobReg, playoutRes, channelSvc,
 		foundation.processDiagnostics, foundation.storageGovernor, foundation.metrics, suggestions.images,
-		playbackHeadroomFor(channelsBuilt.resourceBudget), owner, foundation.reloadHolidays, calendar,
-		interactiveLLM,
+		playbackHeadroomFor(channelsBuilt.resourceBudget), owner, foundation.reloadHolidays,
+		interactiveLLM, pods,
 	)
 	offerCuratedSources(rootCtx, st, log)
 	healthProbes := connectionTests(set, libraryClient, tmdbClient)

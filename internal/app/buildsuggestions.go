@@ -12,14 +12,12 @@ import (
 	libraryapi "github.com/loomarr/loomarr/internal/api/library"
 	proposalsapi "github.com/loomarr/loomarr/internal/api/proposals"
 	"github.com/loomarr/loomarr/internal/api/system"
-	"github.com/loomarr/loomarr/internal/channels"
 	"github.com/loomarr/loomarr/internal/channels/edit"
 	"github.com/loomarr/loomarr/internal/channels/growth"
 	"github.com/loomarr/loomarr/internal/channels/recurate"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/library/mediaserver"
-	"github.com/loomarr/loomarr/internal/library/resolvers"
 	"github.com/loomarr/loomarr/internal/library/titlesearch"
 	"github.com/loomarr/loomarr/internal/library/tmdb"
 	"github.com/loomarr/loomarr/internal/media/images"
@@ -103,9 +101,6 @@ func buildSuggestions(
 		rootCtx, registry, result.images, st, fillerLayout, set, activityRecorder, log,
 	)
 	result.timelineThumbs = resolve.NewTimelineThumbs(rootCtx, tmdbClient, result.images, result.imageFetcher, log)
-	if engine, ok := channelService.(*channels.Engine); ok {
-		engine.WithFranchises(resolvers.NewFranchises(tmdbClient))
-	}
 
 	catalogService := titlesearch.New(titlesearch.LibrarySearch{Titles: st, Facts: st}, tmdbClient).WithPresenceSource(func() titlesearch.LibraryPresence {
 		return titlesearch.LibraryOwnership{Titles: st}
