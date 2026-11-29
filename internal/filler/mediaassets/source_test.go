@@ -1,4 +1,4 @@
-package filler
+package mediaassets
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
+	"github.com/loomarr/loomarr/internal/testkit/mediaassetfixture"
 )
 
 func TestResolveSplitSourcePrefersEvidenceAndRejectsDrift(t *testing.T) {
@@ -31,14 +32,14 @@ func TestResolveSplitSourcePrefersEvidenceAndRejectsDrift(t *testing.T) {
 		Name: "ffmpeg", Version: "ffmpeg version fixture",
 		ExecutableSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 	}
-	evidence, err := buildMediaDerivative(context.Background(), mediaDerivativeRequest{
+	evidence, err := BuildDerivative(context.Background(), DerivativeRequest{
 		ClipDir: root, Source: master, Input: tools.Probed{DurationMs: 61_000, Height: 480},
 		Recipe: tools.EvidenceDerivativeRecipe(tools.DefaultMezzanine()), Tool: tool,
 		Probe: func(context.Context, string) (tools.Probed, error) {
 			return tools.Probed{DurationMs: 61_000, Height: 480}, nil
 		},
 		Verify: func(_ context.Context, _, _ string, durationMs int64, keyframeSeconds int, hadAudio bool, targetLUFS float64) (tools.DerivativeQC, error) {
-			return fixtureDerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
+			return mediaassetfixture.DerivativeQC(durationMs, keyframeSeconds, hadAudio, targetLUFS), nil
 		},
 		Transcode: func(_ context.Context, request tools.TranscodeRequest, _ func(int)) (tools.MediaQuality, error) {
 			return tools.MediaQuality{DurationMs: 61_000}, os.WriteFile(request.Out, []byte("evidence derivative bytes"), 0o600)
@@ -67,7 +68,7 @@ func TestResolveSplitSourcePrefersEvidenceAndRejectsDrift(t *testing.T) {
 	}
 	clip := clipstore.Clip{Clip: clips.Clip{Hash: playableHash, Path: playableRel, DurationMs: 61_000}}
 
-	bound, gotPath, err := resolveSplitSource(context.Background(), root, clip, split.SourceAsset{})
+	bound, gotPath, err := ResolveSplitSource(context.Background(), root, clip, split.SourceAsset{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,14 +83,14 @@ func TestResolveSplitSourcePrefersEvidenceAndRejectsDrift(t *testing.T) {
 	if err := os.WriteFile(playable, []byte("new playback recipe bytes"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got, path, err := resolveSplitSource(context.Background(), root, clip, bound); err != nil || got != bound || path != wantPath {
+	if got, path, err := ResolveSplitSource(context.Background(), root, clip, bound); err != nil || got != bound || path != wantPath {
 		t.Fatalf("bound evidence after playback change = (%+v, %q, %v)", got, path, err)
 	}
 
 	if err := os.WriteFile(wantPath, []byte("mutated evidence derivative"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := resolveSplitSource(context.Background(), root, clip, bound); err == nil {
+	if _, _, err := ResolveSplitSource(context.Background(), root, clip, bound); err == nil {
 		t.Fatal("mutated evidence derivative still satisfied the bound split proposal")
 	}
 }

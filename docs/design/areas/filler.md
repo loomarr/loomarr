@@ -8,17 +8,17 @@ One area of the [package map](../package-map.md#start-here).
 
 ## Imports from other areas
 
-- **platform** · 39 imports — the store that records sources, pulls and the catalog, the language models that screen and enrich clips, the storage governor, the diagnostics process manager, and the OpenRouter clients
-- **media** · 31 imports — ffmpeg, Whisper and the encoder for fetching and cutting clips, and the picture, sound and creative-identity checks every clip passes
+- **platform** · 42 imports — the store that records sources, pulls and the catalog, the language models that screen and enrich clips, the storage governor, the diagnostics process manager, and the OpenRouter clients
+- **media** · 33 imports — ffmpeg, Whisper and the encoder for fetching and cutting clips, and the picture, sound and creative-identity checks every clip passes
 - **channels** · 3 imports — the holiday season and filler selection a channel's `channels/schedule` asks for
 
 ## Packages
 
-- **`filler`** · 13 importers · → `filler/acquisition`, `filler/asset`, `filler/cliplibrary`, `filler/clips`, `filler/language`, `filler/pipelinestate`, `filler/pod`, `filler/research`, `filler/split`, `filler/structure`, `filler/taxonomy`, `filler/visiongrounding`, `media/creative`, `media/defects`, `media/encode`, `media/measure`, `media/tools`, `platform/diagnostics`, `platform/llm`, `platform/logchange`, `platform/storagegovernor`, `platform/store/clipstore`
+- **`filler`** · 13 importers · → `filler/acquisition`, `filler/asset`, `filler/cliplibrary`, `filler/clips`, `filler/language`, `filler/mediaassets`, `filler/pipelinestate`, `filler/pod`, `filler/research`, `filler/split`, `filler/structure`, `filler/taxonomy`, `filler/visiongrounding`, `media/creative`, `media/defects`, `media/encode`, `media/measure`, `media/tools`, `platform/diagnostics`, `platform/llm`, `platform/logchange`, `platform/storagegovernor`, `platform/store/clipstore`
   Commercials & filler domain (design §10): the clip catalog model; pod assembly lives in filler/pod.
 - **`filler/acquisition`** · 11 importers · → `filler/cliplibrary`, `filler/clips`, `filler/language`, `filler/pipelinestate`, `filler/pod`, `filler/source`, `filler/split`
   How filler decides what to fetch and keeps the record of it: the intent a source is searched with, the plan that selects candidates, the durable download manifests and their repair, the per-pass Fetcher, and the gates that keep a compilation or an unlisted source out.
-- **`filler/asset`** · 15 importers · → `filler/clips`, `filler/split`, `media/tools`, `platform/storagegovernor`
+- **`filler/asset`** · 16 importers · → `filler/clips`, `filler/split`, `media/tools`, `platform/storagegovernor`
   The byte-level identity and ownership primitives of retained media: the sparse content hash a clip is catalogued by, the full-file digest, the exact comparison of two ownership-boundary artifacts, and the bounded snapshot copy.
 - **`filler/capability`** · 1 importer · → `filler`, `filler/asset`, `filler/defectfloor`, `filler/enrichment`, `filler/pod`, `filler/records`, `filler/research`, `filler/station`, `filler/taxonomy`, `filler/transcribestage`, `filler/visionstage`, `media/defects`, `platform/httpx`, `platform/llm`, `platform/metrics`, `platform/openroutermedia`, `platform/settings`, `platform/store/clipstore`
   Resolves what this install can do for the filler detail work right now: which text model, speech-to-text and vision endpoint the settings name, the versions those choices stamp on the observations they produce, and the executors and signal loaders that run them.
@@ -40,6 +40,8 @@ One area of the [package map](../package-map.md#start-here).
   Pipeline's language rung: it hears a clip and refuses one speaking a language no channel airs.
 - **`filler/location`** · 3 importers
   Owns Loomarr's offline place search and location resolution.
+- **`filler/mediaassets`** · 1 importer · → `filler/asset`, `filler/split`, `media/encode`, `media/tools`, `platform/diagnostics`, `platform/storagegovernor`, `platform/store/clipstore`
+  Builds, resolves and publishes the media files a filler clip folder retains beside its playable file, for both the transcode and the split stages.
 - **`filler/operator`** · 2 importers · → `channels`, `channels/schedule`, `filler`, `filler/acquisition`, `filler/clips`, `filler/fetch`, `filler/pipelinestate`, `filler/pod`, `filler/records`, `filler/source`, `filler/split`, `filler/storeadapter`, `platform/storagegovernor`, `platform/store`, `platform/store/channelstore`, `platform/store/clipstore`, `platform/store/operationstore`
   Runs what a filler operator asks for: downloading clips into the drop folder, splitting a compilation, rewinding a clip's ladder, syncing the catalog, and reporting the readiness of the whole filler pipeline.
 - **`filler/pipelinestate`** · 14 importers
@@ -64,7 +66,7 @@ One area of the [package map](../package-map.md#start-here).
   Archive.org source provider: a collection the operator registers, listed through archive.org's search API and searched inside for the call signs of nearby stations.
 - **`filler/source/youtube`** · 1 importer · → `filler/acquisition`, `filler/fetch`, `filler/source`
   YouTube source provider: a channel or playlist the operator registers, listed newest-first through yt-dlp's flat-playlist mode.
-- **`filler/split`** · 13 importers · → `filler/clips`, `filler/structure`, `media/tools`
+- **`filler/split`** · 14 importers · → `filler/clips`, `filler/structure`, `media/tools`
   The filler source-structure planner and the split model it plans over: the exact source asset, the proposed segments, the detector checkpoint, and the deterministic reduction of independent observations into one complete-timeline assessment.
 - **`filler/station`** · 7 importers · → `filler/location`, `filler/research`
   Owns the directory of over-the-air TV stations a filler clip can name (#2059): each station's community of license and the dated call signs it has held.

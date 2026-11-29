@@ -8,6 +8,7 @@ import (
 	"reflect"
 
 	"github.com/loomarr/loomarr/internal/filler/asset"
+	"github.com/loomarr/loomarr/internal/filler/mediaassets"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
@@ -78,7 +79,7 @@ func (s *TranscodeStage) prepareConditioning(ctx context.Context, c clipstore.Cl
 		default:
 			return review("conditioning parent asset role is invalid")
 		}
-		resolvedParent, resolvedPath, err := resolveSplitSource(ctx, s.clipDir, parent, parentSource)
+		resolvedParent, resolvedPath, err := mediaassets.ResolveSplitSource(ctx, s.clipDir, parent, parentSource)
 		if err != nil {
 			return review("conditioning parent asset changed")
 		}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/clips"
+	"github.com/loomarr/loomarr/internal/filler/mediaassets"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/media/tools"
 )
@@ -109,7 +110,7 @@ func (p *splitPublication) publish(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := publishStagedMedia(cut.staged, cut.final); err != nil {
+		if err := mediaassets.PublishStagedMedia(cut.staged, cut.final); err != nil {
 			return fmt.Errorf("split confirm: publish segment %d: %w", i, err)
 		}
 	}

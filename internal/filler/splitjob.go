@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/language"
+	"github.com/loomarr/loomarr/internal/filler/mediaassets"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/research"
 	"github.com/loomarr/loomarr/internal/filler/split"
@@ -235,7 +236,7 @@ func (sp *Splitter) prepareArtwork(ctx context.Context, p SplitProposal) (SplitP
 	if !found {
 		return p, 0, fmt.Errorf("clip %s not found", p.ClipHash)
 	}
-	_, file, err := resolveSplitSource(ctx, sp.dropDir, clip, p.Source)
+	_, file, err := mediaassets.ResolveSplitSource(ctx, sp.dropDir, clip, p.Source)
 	if err != nil {
 		return p, 0, err
 	}
@@ -530,7 +531,7 @@ func (sp *Splitter) advanceProposal(ctx context.Context, clipHash string, p *Spl
 	if p != nil {
 		boundSource = p.Source
 	}
-	source, file, err := resolveSplitSource(ctx, sp.dropDir, clip, boundSource)
+	source, file, err := mediaassets.ResolveSplitSource(ctx, sp.dropDir, clip, boundSource)
 	if err != nil {
 		return p, false, err
 	}
