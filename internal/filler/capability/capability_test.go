@@ -14,6 +14,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/station"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
+	"github.com/loomarr/loomarr/internal/filler/visionstage"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 	"github.com/loomarr/loomarr/internal/testkit"
 )
@@ -27,10 +28,10 @@ func (s *recordingTranscriptObserver) Observe(_ context.Context, clip clipstore.
 
 type recordingVisionObserver struct {
 	clip        clipstore.Clip
-	observation filler.VisionObservation
+	observation visionstage.Observation
 }
 
-func (s *recordingVisionObserver) Observe(_ context.Context, clip clipstore.Clip) (filler.StageResult, filler.VisionObservation, error) {
+func (s *recordingVisionObserver) Observe(_ context.Context, clip clipstore.Clip) (filler.StageResult, visionstage.Observation, error) {
 	s.clip = clip
 	return filler.StageResult{Clip: clip, Verdict: pipelinestate.VerdictContinue}, s.observation, nil
 }
@@ -153,7 +154,7 @@ func TestFillerEnrichmentVisionPassCommitsObservationWithoutReplacingOperatorAns
 			t.Fatalf("apply operator state = changed %v, err %v", changed, err)
 		}
 	}
-	observer := &recordingVisionObserver{observation: filler.VisionObservation{
+	observer := &recordingVisionObserver{observation: visionstage.Observation{
 		Brand: "Model Brand", VisibleText: "MODEL BRAND 1999 CANDY", Era: 1999, Tags: []string{"candy"},
 	}}
 	runner := enrichment.NewCapabilityRunner(

@@ -119,7 +119,7 @@ func (a Transcribe) ListClips(ctx context.Context, f filler.ClipQuery) ([]clipst
 	return listWorkClips(ctx, a.st, f)
 }
 
-// Vision bridges the store → filler.VisionClipStore (§10 V44). Same list polarity as
+// Vision bridges the store → visionstage.ClipStore (§10 V44). Same list polarity as
 // the transcribe adapter — held candidates in, removed clips out.
 type Vision struct {
 	visionRows

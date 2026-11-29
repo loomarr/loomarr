@@ -11,7 +11,6 @@ import (
 
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
-	"github.com/loomarr/loomarr/internal/platform/httpx"
 	"github.com/loomarr/loomarr/internal/platform/logchange"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -331,16 +330,6 @@ var ErrAIUnavailable = errors.New("filler pipeline: the AI backend is unavailabl
 
 // aiHoldWait is how long a rung whose AI backend was unavailable waits before asking again.
 const aiHoldWait = 15 * time.Minute
-
-// aiCallError marks a failed call to an AI backend as ErrAIUnavailable when the backend is the
-// cause: unreachable, busy (429), failing (5xx) or past a call's time budget. Any other failure, such as a
-// refused request, is returned as it is, since asking again cannot change the answer.
-func aiCallError(err error) error {
-	if httpx.Classify(err) == httpx.ClassTransient {
-		return fmt.Errorf("%w: %w", ErrAIUnavailable, err)
-	}
-	return err
-}
 
 // RunOnce is the cron driver: enrol anything new, then advance as much due work as the budget
 // allows.

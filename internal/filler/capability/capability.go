@@ -18,6 +18,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/station"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
 	"github.com/loomarr/loomarr/internal/filler/transcribestage"
+	"github.com/loomarr/loomarr/internal/filler/visionstage"
 	"github.com/loomarr/loomarr/internal/platform/llm"
 	"github.com/loomarr/loomarr/internal/platform/settings"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -85,7 +86,7 @@ func VisionCapability(set settings.Reader, selection llm.Selection) enrichment.C
 		identity = wiring.provider
 	}
 	return enrichment.CapabilitySelection{Available: true, Producer: "vision:" + identity,
-		ProducerVersion: capabilityVersion(filler.VisionPromptVersion,
+		ProducerVersion: capabilityVersion(visionstage.PromptVersion,
 			identity, wiring.url, wiring.model)}
 }
 
@@ -96,7 +97,7 @@ type TranscriptObserver interface {
 
 // VisionObserver is the vision rung's read-only side.
 type VisionObserver interface {
-	Observe(context.Context, clipstore.Clip) (filler.StageResult, filler.VisionObservation, error)
+	Observe(context.Context, clipstore.Clip) (filler.StageResult, visionstage.Observation, error)
 }
 
 // MediaStore is the slice of the filler store a media executor reads.

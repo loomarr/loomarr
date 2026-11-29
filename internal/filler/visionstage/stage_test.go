@@ -1,4 +1,4 @@
-package filler_test
+package visionstage_test
 
 import (
 	"context"
@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/language"
 	"github.com/loomarr/loomarr/internal/filler/research"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
+	"github.com/loomarr/loomarr/internal/filler/visionstage"
 	"github.com/loomarr/loomarr/internal/media/creative"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/llm"
@@ -184,15 +184,15 @@ func fullyTagged(c clipstore.Clip) clipstore.Clip {
 }
 
 // newVisionStage wires the rung with a scripted store/tools/provider, always ENABLED.
-func newVisionStage(st filler.VisionClipStore, tools tools.MediaTools, provider llm.VisionProvider) *filler.VisionStage {
-	return filler.NewVisionStage(tools, provider, st, "/filler",
+func newVisionStage(st visionstage.ClipStore, tools tools.MediaTools, provider llm.VisionProvider) *visionstage.Stage {
+	return visionstage.New(tools, provider, st, "/filler",
 		func() bool { return true },
 		func() time.Time { return time.Unix(1_800_000_000, 0).UTC() })
 }
 
 // runVision applies + runs, failing the test on an unexpected error. It returns the applied flag so
 // a test can assert "did not run" by COST rather than by outcome.
-func runVision(t *testing.T, s *filler.VisionStage, c clipstore.Clip) bool {
+func runVision(t *testing.T, s *visionstage.Stage, c clipstore.Clip) bool {
 	t.Helper()
 	if applies, _ := s.Applies(context.Background(), c); !applies {
 		return false
@@ -534,7 +534,7 @@ func TestVisionStage_OffStatesAreInapplicableWithAReason(t *testing.T) {
 		{"nil enabled", &scriptedProvider{answer: answer}, nil},
 	} {
 		tools := &scriptedVision{frames: oneFrame}
-		s := filler.NewVisionStage(tools, tc.provider, newFakeVisionStore(), "/filler", tc.enabled, now)
+		s := visionstage.New(tools, tc.provider, newFakeVisionStore(), "/filler", tc.enabled, now)
 		applies, note := s.Applies(context.Background(), wordless(visionClip("a.mp4")))
 		if applies {
 			t.Errorf("%s: applies, want not", tc.name)
