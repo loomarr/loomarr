@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, renderUi } from "@loomarr/test-support";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LibraryShelf, type LibraryShelfProps } from "../index";
@@ -28,6 +29,26 @@ const shelf = (overrides: Partial<LibraryShelfProps> = {}): LibraryShelfProps =>
   onOpenTitle: vi.fn(),
   ...overrides,
 });
+
+// A shelf whose caller applies the tab it is given, as the app's page does.
+const Chosen = (props: LibraryShelfProps) => {
+  const [filter, setFilter] = useState(props.filter);
+  return (
+    <LibraryShelf
+      {...props}
+      filter={filter}
+      onFilterChange={(next, fromKeys) => {
+        props.onFilterChange(next, fromKeys);
+        setFilter(next);
+      }}
+    />
+  );
+};
+
+const press = (key: string) =>
+  act(() => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key }));
+  });
 
 const button = (name: string) => {
   const found = [...document.querySelectorAll<HTMLElement>("button, [role=button]")].find(
@@ -59,16 +80,24 @@ describe("the Library toolbar from a tablet up", () => {
 
   it("reaches the Movies tab from the current one with an arrow key and chooses it", () => {
     const props = shelf();
-    renderUi(<LibraryShelf {...props} />);
+    renderUi(<Chosen {...props} />);
     const [all, movies] = [...document.querySelectorAll<HTMLElement>("[role=tab]")];
     // The current tab is the list's one stop in the tab order.
     expect([all?.tabIndex, movies?.tabIndex]).toEqual([0, -1]);
     act(() => all?.focus());
-    act(() => {
-      all?.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" }));
-    });
+    press("ArrowRight");
     expect(document.activeElement).toBe(movies);
-    expect(props.onFilterChange).toHaveBeenCalledWith("movie");
+    expect(props.onFilterChange).toHaveBeenCalledWith("movie", true);
+  });
+
+  it("keeps focus on the same tab as the search comes and goes with Collections", () => {
+    renderUi(<Chosen {...shelf({ filter: "series" })} />);
+    const [, , shows, collections] = [...document.querySelectorAll<HTMLElement>("[role=tab]")];
+    act(() => shows?.focus());
+    press("ArrowRight");
+    expect(document.activeElement).toBe(collections);
+    press("ArrowLeft");
+    expect(document.activeElement).toBe(shows);
   });
 
   it("reads count, order and genre in order, after the tabs and the search", () => {

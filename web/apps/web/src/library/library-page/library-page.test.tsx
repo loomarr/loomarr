@@ -26,6 +26,7 @@ import { LibraryPage } from "./library-page";
 const mocks = vi.hoisted(() => ({ navigate: vi.fn(), width: 1440 }));
 // The cards' links are the real router's in library-page-links.test.tsx; here a card only has to draw.
 vi.mock("@tanstack/react-router", () => ({
+  useLocation: () => undefined,
   useNavigate: () => mocks.navigate,
   Link: ({ params, to, ...rest }: { params: { id: string }; to: string; children?: ReactNode }) => (
     <a {...rest} href={to.replace("$id", params.id)} />

@@ -257,9 +257,10 @@ const UnderlineTabs = <Value extends string>({
       options.findIndex((option) => option.value === from),
       count,
     );
-    const next = Array.from({ length: count }, (_, i) => options[(start + i * step + 2 * count) % count]).find(
-      (option) => option && !option.disabled,
-    )?.value;
+    const next = Array.from(
+      { length: count },
+      (_, i) => options[(start + i * step + 2 * count) % count],
+    ).find((option) => option && !option.disabled)?.value;
     if (next === undefined || next === from) return;
     if (next === value) focusTab(nodes.current.get(next));
     else onValueChange(next, true);

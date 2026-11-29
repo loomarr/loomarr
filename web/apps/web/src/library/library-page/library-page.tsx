@@ -13,7 +13,7 @@ import {
   type LibrarySort,
 } from "@loomarr/ui";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/auth/use-auth";
 import { useHouseholdTimeZone } from "@/channels/use-household-time-zone";
@@ -149,6 +149,15 @@ interface LibraryPageProps {
 
 const NO_FILTERS: LibraryUrlFilters = {};
 
+// A tab chosen with the keys can change route, which builds the page again: the history entry
+// says to put focus back on the tab.
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    focusTabs?: boolean;
+  }
+}
+const FOCUS_TABS = { state: { focusTabs: true } };
+
 const LibraryPage = ({
   filter,
   genre,
@@ -158,6 +167,7 @@ const LibraryPage = ({
   view = "titles",
 }: LibraryPageProps) => {
   const navigate = useNavigate();
+  const focusTabs = useLocation({ select: (location) => location.state.focusTabs });
   const queryClient = useQueryClient();
   const timeZone = useHouseholdTimeZone();
   const { isAdmin, isLoading: authLoading } = useAuth();
@@ -245,8 +255,15 @@ const LibraryPage = ({
   const offline = (unwrap(roots.data)?.roots ?? []).filter((f) => f.inUse && !f.readable).map((f) => f.path);
 
   const openTitle = (id: string) => void navigate({ to: "/library/$id", params: { id } });
-  const showWall = (next: LibraryUrlFilters & { kind?: typeof kind; sort?: typeof recent; genre?: string }) =>
-    void navigate({ to: "/library", search: { ...next, q: settled || undefined } });
+  const showWall = (
+    next: LibraryUrlFilters & { kind?: typeof kind; sort?: typeof recent; genre?: string },
+    fromKeys?: boolean,
+  ) =>
+    void navigate({
+      to: "/library",
+      search: { ...next, q: settled || undefined },
+      ...(fromKeys ? FOCUS_TABS : {}),
+    });
   const shown = { ...filters, kind, sort: recent, genre };
 
   return (
@@ -301,10 +318,11 @@ const LibraryPage = ({
         letters={recent ? undefined : letters}
         loading={items.isPending}
         onEndReached={loadMore}
-        onFilterChange={(next) =>
+        focusTabs={focusTabs}
+        onFilterChange={(next, fromKeys) =>
           next === "collections"
-            ? void navigate({ to: "/library/collections" })
-            : showWall({ ...shown, kind: next === "all" ? undefined : next })
+            ? void navigate({ to: "/library/collections", ...(fromKeys ? FOCUS_TABS : {}) })
+            : showWall({ ...shown, kind: next === "all" ? undefined : next }, fromKeys)
         }
         filtering={{
           ...filtering,

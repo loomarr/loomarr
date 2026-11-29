@@ -713,43 +713,45 @@ const Controls = ({
         </Line>
         {/* Collections keeps this wrapper without the search and the sentence: the tabs hold one
             place in the tree, so they are not remounted and keep focus. */}
-        {showSearch ? <Sentence>
-          {shown === undefined ? null : (
-            <Text textRole="compact" tone="secondary">
-              {titlesWord(shown)}
-            </Text>
-          )}
-          <PhraseMenu
-            label="order"
-            onValueChange={onSortChange}
-            options={ORDER_OPTIONS}
-            value={sort}
-            words={ORDER_OPTIONS.find((o) => o.value === sort)?.label ?? ""}
-          />
-          <PhraseMenu
-            label="genre"
-            onValueChange={(next) => onGenreChange(next === ALL_GENRES ? undefined : next)}
-            options={genreOptions(genres ?? [], chosen)}
-            value={chosen ?? ALL_GENRES}
-            words={chosen ?? EVERY_GENRE}
-          />
-          {filtering ? (
-            <Action
-              aria-expanded={open}
-              density={PHRASE_DENSITY}
-              icon={open ? "channelUp" : "channelDown"}
-              iconPlacement="end"
-              onPress={() => setOpen(!open)}
-              ref={(node) => {
-                moreNode.current = node as FocusTarget | null;
-                moreRef(node);
-              }}
-              variant="ghost"
-            >
-              {on > 0 ? `More filters (${on})` : "More filters"}
-            </Action>
-          ) : null}
-        </Sentence> : null}
+        {showSearch ? (
+          <Sentence>
+            {shown === undefined ? null : (
+              <Text textRole="compact" tone="secondary">
+                {titlesWord(shown)}
+              </Text>
+            )}
+            <PhraseMenu
+              label="order"
+              onValueChange={onSortChange}
+              options={ORDER_OPTIONS}
+              value={sort}
+              words={ORDER_OPTIONS.find((o) => o.value === sort)?.label ?? ""}
+            />
+            <PhraseMenu
+              label="genre"
+              onValueChange={(next) => onGenreChange(next === ALL_GENRES ? undefined : next)}
+              options={genreOptions(genres ?? [], chosen)}
+              value={chosen ?? ALL_GENRES}
+              words={chosen ?? EVERY_GENRE}
+            />
+            {filtering ? (
+              <Action
+                aria-expanded={open}
+                density={PHRASE_DENSITY}
+                icon={open ? "channelUp" : "channelDown"}
+                iconPlacement="end"
+                onPress={() => setOpen(!open)}
+                ref={(node) => {
+                  moreNode.current = node as FocusTarget | null;
+                  moreRef(node);
+                }}
+                variant="ghost"
+              >
+                {on > 0 ? `More filters (${on})` : "More filters"}
+              </Action>
+            ) : null}
+          </Sentence>
+        ) : null}
         {showSearch && filtering && open ? <FilterPanel filtering={filtering} /> : null}
       </Stack>
     );

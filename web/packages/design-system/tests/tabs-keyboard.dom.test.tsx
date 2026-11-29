@@ -94,8 +94,47 @@ describe("Tabs, underline appearance, from the keyboard", () => {
   it("leaves a modified arrow and the vertical arrows to the browser", async () => {
     const { onChange, user } = await setup("movies");
     await user.keyboard("{Alt>}{ArrowLeft}{/Alt}{Control>}{ArrowRight}{/Control}{Meta>}{ArrowLeft}{/Meta}");
-    await user.keyboard("{ArrowUp}{ArrowDown}");
+    await user.keyboard("{ArrowUp}{ArrowDown}{Shift>}{ArrowRight}{/Shift}");
     expect(onChange).not.toHaveBeenCalled();
     expectChosen("Movies");
+  });
+
+  const fixed = (value: Section, options: Parameters<typeof Tabs>[0]["options"] = OPTIONS) => (
+    <LoomarrProvider>
+      <Tabs
+        appearance="underline"
+        label="Library sections"
+        onValueChange={() => {}}
+        options={options as typeof OPTIONS}
+        value={value}
+      />
+    </LoomarrProvider>
+  );
+
+  it("keeps focus on the selected tab when the parent ignores the change", async () => {
+    const user = userEvent.setup();
+    render(fixed("all"));
+    await user.tab();
+    await user.keyboard("{ArrowRight}");
+    expectChosen("All");
+  });
+
+  it("puts the tab stop on the first enabled tab when the selected one is disabled", () => {
+    render(fixed("collections"));
+    expect(screen.getAllByRole("tab").map((node) => node.getAttribute("tabindex"))).toEqual([
+      "0",
+      "-1",
+      "-1",
+      "-1",
+    ]);
+  });
+
+  it("walks from the focused tab when that tab is disabled", async () => {
+    const user = userEvent.setup();
+    render(fixed("shows"));
+    // A disabled tab still takes a script's focus; the next one along is the selected tab.
+    tab("Collections").focus();
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(tab("Shows"));
   });
 });
