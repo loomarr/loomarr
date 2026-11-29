@@ -1,5 +1,6 @@
 import type { ClipDTO } from "@loomarr/api/models/clipDTO";
 import { getListTaxonomyMockHandler, getTagFillerClipMockHandler } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -7,7 +8,6 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { ClipDetailsEditor } from "./clip-details-editor";
 
 const clip: ClipDTO = {
@@ -55,7 +55,7 @@ describe("optional clip detail correction", () => {
         return clip;
       }),
     );
-    render(<ClipDetailsEditor clip={clip} onClose={onClose} />, { wrapper });
+    renderUi(<ClipDetailsEditor clip={clip} onClose={onClose} />, { wrapper });
     expect(screen.getByRole("region", { name: "Edit details: Ready clip" })).toHaveFocus();
     expect(screen.getByText("Location and broadcast details").closest("details")).not.toHaveAttribute("open");
     expect(screen.getByText("Topics and tags").closest("details")).not.toHaveAttribute("open");
@@ -75,7 +75,7 @@ describe("optional clip detail correction", () => {
         return clip;
       }),
     );
-    render(<ClipDetailsEditor clip={clip} onSaved={onSaved} />, { wrapper });
+    renderUi(<ClipDetailsEditor clip={clip} onSaved={onSaved} />, { wrapper });
     await userEvent.clear(screen.getByLabelText("Advertiser"));
     await userEvent.type(screen.getByLabelText("Advertiser"), "New advertiser");
     expect(payload).toBeUndefined();
@@ -103,7 +103,7 @@ describe("optional clip detail correction", () => {
         return clip;
       }),
     );
-    render(<ClipDetailsEditor clip={{ ...clip, name: " Ready clip " }} onSaved={onSaved} />, { wrapper });
+    renderUi(<ClipDetailsEditor clip={{ ...clip, name: " Ready clip " }} onSaved={onSaved} />, { wrapper });
     await userEvent.click(screen.getByRole("button", { name: "Save details" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(payload).not.toHaveProperty("name");
@@ -118,7 +118,7 @@ describe("optional clip detail correction", () => {
         return { ...clip, name: "Fizzbolt Summer Sale" };
       }),
     );
-    render(<ClipDetailsEditor clip={clip} onSaved={onSaved} />, { wrapper });
+    renderUi(<ClipDetailsEditor clip={clip} onSaved={onSaved} />, { wrapper });
     const name = screen.getByLabelText("Name");
     expect(name).toHaveValue("Ready clip");
     await userEvent.clear(name);
@@ -144,7 +144,7 @@ describe("optional clip detail correction", () => {
       stationCallSign: "WQXT",
       stationLabel: "WQXT · Harborview, OH",
     };
-    render(<ClipDetailsEditor clip={local} onSaved={onSaved} />, { wrapper });
+    renderUi(<ClipDetailsEditor clip={local} onSaved={onSaved} />, { wrapper });
     const station = screen.getByLabelText("Station call sign");
     expect(station).toHaveValue("WQXT");
     await userEvent.clear(station);
@@ -170,7 +170,7 @@ describe("optional clip detail correction", () => {
       stationCallSign: "WQXT",
       stationLabel: "WQXT · Harborview, OH",
     };
-    render(<ClipDetailsEditor clip={credited} onSaved={onSaved} />, { wrapper });
+    renderUi(<ClipDetailsEditor clip={credited} onSaved={onSaved} />, { wrapper });
     expect(screen.getByLabelText("Station call sign (optional)")).toHaveValue("WQXT");
     await userEvent.clear(screen.getByLabelText("Advertiser"));
     await userEvent.type(screen.getByLabelText("Advertiser"), "Fizzbolt");
@@ -192,7 +192,7 @@ describe("optional clip detail correction", () => {
         ),
       ),
     );
-    render(<ClipDetailsEditor clip={{ ...clip, geographicScope: "local" }} />, { wrapper });
+    renderUi(<ClipDetailsEditor clip={{ ...clip, geographicScope: "local" }} />, { wrapper });
     await userEvent.type(screen.getByLabelText("Station call sign"), "WZZB-TV");
     await userEvent.click(screen.getByRole("button", { name: "Save details" }));
     expect(await screen.findByText(/No station is called WZZB-TV/)).toBeInTheDocument();

@@ -7,6 +7,7 @@ import {
   getListLibraryNeedsMockHandler,
   getMeMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -22,7 +23,6 @@ import { describe, expect, it } from "vitest";
 import { libraryStatus } from "@/test/fixtures/library";
 import { me } from "@/test/fixtures/users";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { LibraryPage } from "./library-page";
 
 const alpha = { id: "90000001", kind: "movie" as const, name: "Alpha", year: 2001, ready: true };
@@ -55,7 +55,7 @@ describe("LibraryPage's cards", () => {
       history: createMemoryHistory({ initialEntries: ["/library"] }),
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
+    renderUi(
       <QueryClientProvider client={client}>
         <RouterProvider router={router as never} />
       </QueryClientProvider>,

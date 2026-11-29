@@ -1,8 +1,8 @@
 import type { SessionBody } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { SessionList } from "./session-list";
 
 // A fixed clock, so "3d ago" is an assertion rather than a race with the wall clock.
@@ -28,19 +28,19 @@ const freeze = () => {
 
 describe("SessionList", () => {
   it("says plainly that nobody is signed in", () => {
-    render(<SessionList userName="Ada" sessions={[]} />);
+    renderUi(<SessionList userName="Ada" sessions={[]} />);
     expect(screen.getByText(/ada has no active sessions/i)).toBeInTheDocument();
   });
 
   it("agrees with the count at one", () => {
     freeze();
-    render(<SessionList userName="Ada" sessions={[session()]} now={NOW} />);
+    renderUi(<SessionList userName="Ada" sessions={[session()]} now={NOW} />);
     expect(screen.getByText(/1 active session for Ada/)).toBeInTheDocument();
   });
 
   it("shows when each session started and when it lapses", () => {
     freeze();
-    render(<SessionList userName="Ada" sessions={[session()]} now={NOW} />);
+    renderUi(<SessionList userName="Ada" sessions={[session()]} now={NOW} />);
     expect(screen.getByText(/signed in 2h ago/i)).toBeInTheDocument();
     expect(screen.getByText(/expires in 2d/i)).toBeInTheDocument();
   });
@@ -49,7 +49,7 @@ describe("SessionList", () => {
   // session, and the label is what stops them signing themselves out by accident.
   it("marks the caller's own session and names the consequence", () => {
     freeze();
-    render(<SessionList userName="Ada" sessions={[session({ current: true })]} now={NOW} />);
+    renderUi(<SessionList userName="Ada" sessions={[session({ current: true })]} now={NOW} />);
     expect(screen.getByText("This device")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /sign out \(this device\)/i })).toBeInTheDocument();
   });
@@ -59,7 +59,7 @@ describe("SessionList", () => {
   // the handle, not on formatted time, so real timers are the simpler correct choice.
   it("revokes by the opaque handle the API returned", async () => {
     const onRevoke = vi.fn();
-    render(<SessionList userName="Ada" sessions={[session({ id: "hash-xyz" })]} onRevoke={onRevoke} />);
+    renderUi(<SessionList userName="Ada" sessions={[session({ id: "hash-xyz" })]} onRevoke={onRevoke} />);
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
     // The first press only asks: signing a session out can't be taken back.
     expect(onRevoke).not.toHaveBeenCalled();
@@ -70,7 +70,7 @@ describe("SessionList", () => {
 
   it("lets the operator back out of signing a session out", async () => {
     const onRevoke = vi.fn();
-    render(<SessionList userName="Ada" sessions={[session()]} onRevoke={onRevoke} />);
+    renderUi(<SessionList userName="Ada" sessions={[session()]} onRevoke={onRevoke} />);
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onRevoke).not.toHaveBeenCalled();
@@ -79,7 +79,7 @@ describe("SessionList", () => {
 
   it("asks before signing out everywhere", async () => {
     const onRevokeAll = vi.fn();
-    render(<SessionList userName="Ada" sessions={[session()]} onRevokeAll={onRevokeAll} />);
+    renderUi(<SessionList userName="Ada" sessions={[session()]} onRevokeAll={onRevokeAll} />);
     await userEvent.click(screen.getByRole("button", { name: "Sign out everywhere" }));
     expect(onRevokeAll).not.toHaveBeenCalled();
     expect(screen.getByText(/sign ada out of every device/i)).toBeInTheDocument();
@@ -89,7 +89,7 @@ describe("SessionList", () => {
 
   it("spins only the row being revoked", () => {
     freeze();
-    render(
+    renderUi(
       <SessionList
         userName="Ada"
         sessions={[session({ id: "a" }), session({ id: "b" })]}

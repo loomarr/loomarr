@@ -1,13 +1,13 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { RunButton } from "./run-button";
 
 describe("RunButton", () => {
   it("runs on click when idle", async () => {
     const onRun = vi.fn();
-    render(<RunButton busy={false} onRun={onRun} />);
+    renderUi(<RunButton busy={false} onRun={onRun} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Run now" }));
     expect(onRun).toHaveBeenCalledOnce();
@@ -18,7 +18,7 @@ describe("RunButton", () => {
   // and a second click must not queue a second run.
   it("announces itself busy, not merely unavailable", async () => {
     const onRun = vi.fn();
-    render(<RunButton busy onRun={onRun} />);
+    renderUi(<RunButton busy onRun={onRun} />);
 
     const button = screen.getByRole("button", { name: "Running…" });
     expect(button).toHaveAttribute("aria-busy", "true");
@@ -30,7 +30,9 @@ describe("RunButton", () => {
   });
 
   it("takes custom labels for both states", () => {
-    const { rerender } = render(<RunButton busy={false} onRun={vi.fn()} label="Sync" busyLabel="Syncing…" />);
+    const { rerender } = renderUi(
+      <RunButton busy={false} onRun={vi.fn()} label="Sync" busyLabel="Syncing…" />,
+    );
     expect(screen.getByRole("button", { name: "Sync" })).toBeInTheDocument();
 
     rerender(<RunButton busy onRun={vi.fn()} label="Sync" busyLabel="Syncing…" />);
@@ -42,7 +44,7 @@ describe("RunButton", () => {
   // clickable the moment its run finishes.
   it("stays disabled for the caller's own reason while idle", async () => {
     const onRun = vi.fn();
-    render(<RunButton busy={false} disabled onRun={onRun} />);
+    renderUi(<RunButton busy={false} disabled onRun={onRun} />);
 
     const button = screen.getByRole("button", { name: "Run now" });
     expect(button).toBeDisabled();

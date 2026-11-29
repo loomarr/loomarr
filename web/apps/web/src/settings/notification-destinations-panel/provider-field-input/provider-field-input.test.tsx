@@ -1,8 +1,8 @@
 import type { NotificationProviderFieldDTO } from "@loomarr/api/models/notificationProviderFieldDTO";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { ProviderFieldInput } from "./provider-field-input";
 
 const field = (over: Partial<NotificationProviderFieldDTO>): NotificationProviderFieldDTO => ({
@@ -20,7 +20,7 @@ const draw = (
 ) => {
   const onChange = vi.fn();
   const onClear = vi.fn();
-  render(
+  renderUi(
     <ProviderFieldInput
       cleared={false}
       configured={false}

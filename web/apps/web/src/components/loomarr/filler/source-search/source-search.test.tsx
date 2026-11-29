@@ -1,9 +1,9 @@
 import type { DiscoveredClip } from "@loomarr/api";
 import { discoveredClips } from "@loomarr/fixtures";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { SourceSearch } from "./source-search";
 
 const noop = () => {};
@@ -19,7 +19,7 @@ describe("SourceSearch", () => {
   // The mock's row: `date · duration · quality`. Only `date` is free — the other two cost a
   // per-item metadata call — so this asserts they actually arrive rather than that a line renders.
   it("renders date, duration and quality for a fully-described result", () => {
-    render(<SourceSearch {...base} />);
+    renderUi(<SourceSearch {...base} />);
 
     // 1989 · 10.8s · 720p — the year alone, not the full RFC3339 timestamp.
     expect(screen.getByText("1989 · 11s · 720p")).toBeInTheDocument();
@@ -32,7 +32,7 @@ describe("SourceSearch", () => {
   // it matched "720p" and "11s" on the fully-described rows — passing or failing for reasons
   // having nothing to do with the property.
   it("omits duration and quality it does not know, rather than showing zero", () => {
-    render(<SourceSearch {...base} />);
+    renderUi(<SourceSearch {...base} />);
 
     const row = screen.getByText("1980s cereal commercial compilation").closest("li");
     expect(row).not.toBeNull();
@@ -44,7 +44,7 @@ describe("SourceSearch", () => {
 
   // A compilation runs to hours, where the clip formatter would read "183m 52s".
   it("reads long compilations in hours, not hundreds of minutes", () => {
-    render(<SourceSearch {...base} />);
+    renderUi(<SourceSearch {...base} />);
 
     expect(screen.getByText(/3h 4m/)).toBeInTheDocument();
     expect(screen.queryByText(/183m/)).not.toBeInTheDocument();
@@ -52,7 +52,7 @@ describe("SourceSearch", () => {
 
   // A row with no date at all still renders its other facts — every part is independently optional.
   it("renders a row that has no date", () => {
-    render(<SourceSearch {...base} />);
+    renderUi(<SourceSearch {...base} />);
 
     const row = screen.getByText("Saturday Morning Block Vol. 7 (full block)").closest("li");
     expect(row).not.toBeNull();
@@ -62,7 +62,7 @@ describe("SourceSearch", () => {
   // ⚠ Searching downloads nothing; queueing is the only path that fetches. The footnote is a
   // behaviour claim, so it is asserted rather than left as decoration.
   it("explains when browsing becomes a download", () => {
-    render(<SourceSearch {...base} />);
+    renderUi(<SourceSearch {...base} />);
 
     expect(screen.getByText(/searching doesn’t download anything/i)).toBeInTheDocument();
     expect(screen.getByText(/choose queue download/i)).toBeInTheDocument();
@@ -70,7 +70,7 @@ describe("SourceSearch", () => {
 
   it("queues the clip that was clicked", async () => {
     const onQueue = vi.fn();
-    render(<SourceSearch {...base} onQueue={onQueue} />);
+    renderUi(<SourceSearch {...base} onQueue={onQueue} />);
 
     await userEvent.click(screen.getByRole("button", { name: /Queue download: Crunchlings Cereal/ }));
 
@@ -81,7 +81,7 @@ describe("SourceSearch", () => {
   it("previews the clip that was clicked without queueing it", async () => {
     const onPreview = vi.fn();
     const onQueue = vi.fn();
-    render(<SourceSearch {...base} onPreview={onPreview} onQueue={onQueue} />);
+    renderUi(<SourceSearch {...base} onPreview={onPreview} onQueue={onQueue} />);
 
     await userEvent.click(screen.getByRole("button", { name: /Preview: Crunchlings Cereal/ }));
 
@@ -93,7 +93,7 @@ describe("SourceSearch", () => {
   // ⚠ Every row's button would otherwise be named "Queue download", so a screen-reader user
   // hears an undifferentiated list and cannot tell which one they are on.
   it("names what each queue button acts on", () => {
-    render(<SourceSearch {...base} />);
+    renderUi(<SourceSearch {...base} />);
 
     const names = screen
       .getAllByRole("button", { name: /Queue download:/ })
@@ -102,7 +102,7 @@ describe("SourceSearch", () => {
   });
 
   it("reports the durable post-download handoff instead of a permanent queued label", () => {
-    render(<SourceSearch {...base} queueStatus={{ "crunchlings-1989": "success" }} />);
+    renderUi(<SourceSearch {...base} queueStatus={{ "crunchlings-1989": "success" }} />);
 
     expect(screen.getByText("Added · being checked")).toBeInTheDocument();
     expect(
@@ -114,7 +114,7 @@ describe("SourceSearch", () => {
   // broken, and it is a form precisely so this works.
   it("searches on Enter", async () => {
     const onSearch = vi.fn();
-    render(<SourceSearch {...base} onSearch={onSearch} />);
+    renderUi(<SourceSearch {...base} onSearch={onSearch} />);
 
     await userEvent.type(screen.getByRole("textbox", { name: "Search this source" }), "{Enter}");
 
@@ -132,7 +132,7 @@ describe("SourceSearch", () => {
         title: `Clip ${i}`,
       }),
     );
-    render(<SourceSearch {...base} results={results} total={3000} />);
+    renderUi(<SourceSearch {...base} results={results} total={3000} />);
 
     expect(screen.getByText("Showing 8 of 3000 matches")).toBeInTheDocument();
   });
@@ -146,7 +146,7 @@ describe("SourceSearch", () => {
         title: `Clip ${i + 1}`,
       }),
     );
-    render(<SourceSearch {...base} results={results} total={20} />);
+    renderUi(<SourceSearch {...base} results={results} total={20} />);
 
     expect(screen.getAllByRole("listitem")).toHaveLength(8);
     await userEvent.click(screen.getByRole("button", { name: "Show 8 more" }));
@@ -157,7 +157,7 @@ describe("SourceSearch", () => {
   });
 
   it("does not search on a query too short to be useful", () => {
-    render(<SourceSearch {...base} query="a" />);
+    renderUi(<SourceSearch {...base} query="a" />);
 
     expect(screen.getByRole("button", { name: /Search/ })).toBeDisabled();
   });
@@ -169,7 +169,7 @@ describe("SourceSearch", () => {
   // jsdom has no IntersectionObserver, so this also covers the documented fallback.
   it("reports its rows so the caller can fetch their stats", () => {
     const onVisible = vi.fn();
-    render(<SourceSearch {...base} onVisible={onVisible} />);
+    renderUi(<SourceSearch {...base} onVisible={onVisible} />);
 
     expect(onVisible).toHaveBeenCalled();
     const reported = onVisible.mock.calls.at(-1)?.[0];
@@ -185,7 +185,7 @@ describe("SourceSearch", () => {
         disconnect = () => {};
       },
     );
-    render(<SourceSearch {...base} onVisible={vi.fn()} />);
+    renderUi(<SourceSearch {...base} onVisible={vi.fn()} />);
     vi.unstubAllGlobals();
 
     expect(observed).toEqual(discoveredClips.slice(0, 8).map((c) => c.id));
@@ -194,7 +194,7 @@ describe("SourceSearch", () => {
   // The whole point of the split: a row paints from the search, then gains its runtime.
   it("renders a runtime that arrived after the search", () => {
     const clip = discoveredClips[2] as DiscoveredClip; // the row that knows only its date
-    render(
+    renderUi(
       <SourceSearch {...base} results={[clip]} stats={{ [clip.id]: { durationMs: 45_000, height: 480 } }} />,
     );
 
@@ -205,7 +205,7 @@ describe("SourceSearch", () => {
   // nothing — a permanent spinner promises a value that is never coming.
   it("says it is checking only while the request is in flight", () => {
     const clip = discoveredClips[2] as DiscoveredClip;
-    const { rerender } = render(<SourceSearch {...base} results={[clip]} loadingStats={[clip.id]} />);
+    const { rerender } = renderUi(<SourceSearch {...base} results={[clip]} loadingStats={[clip.id]} />);
     expect(screen.getByText(/checking…/)).toBeInTheDocument();
 
     // It answered, and knew nothing. The row must NOT keep saying "checking…".
@@ -222,7 +222,7 @@ describe("SourceSearch", () => {
   // must not render a zero it somehow receives as "0:00" either.
   it("does not render a zero runtime that arrives in stats", () => {
     const clip = discoveredClips[2] as DiscoveredClip;
-    render(<SourceSearch {...base} results={[clip]} stats={{ [clip.id]: { durationMs: 0, height: 0 } }} />);
+    renderUi(<SourceSearch {...base} results={[clip]} stats={{ [clip.id]: { durationMs: 0, height: 0 } }} />);
 
     const row = screen.getByText("1980s cereal commercial compilation").closest("li");
     expect(row?.textContent).not.toMatch(/\b0s\b|\b0p\b|0:00/);

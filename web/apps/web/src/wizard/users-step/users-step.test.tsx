@@ -1,4 +1,5 @@
 import { getImportCandidatesMockHandler, getImportUsersMockHandler } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -6,7 +7,6 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { UsersStep } from "./users-step";
 
 const CANDIDATES = [
@@ -50,7 +50,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 describe("UsersStep", () => {
   it("lists candidates by name and locks the already-imported", async () => {
     stubUsers();
-    render(<UsersStep />, { wrapper });
+    renderUi(<UsersStep />, { wrapper });
 
     expect(await screen.findByRole("checkbox", { name: "Ada" })).not.toHaveAttribute("aria-disabled");
     // Imported people stay visible but locked — "where did they go?" is worse.
@@ -61,7 +61,7 @@ describe("UsersStep", () => {
 
   it("imports only the people the admin picked", async () => {
     const { imports } = stubUsers();
-    render(<UsersStep />, { wrapper });
+    renderUi(<UsersStep />, { wrapper });
 
     await userEvent.click(await screen.findByRole("checkbox", { name: "Ada" }));
     await userEvent.click(screen.getByRole("button", { name: /import/i }));
@@ -72,14 +72,14 @@ describe("UsersStep", () => {
 
   it("cannot import nobody", async () => {
     stubUsers();
-    render(<UsersStep />, { wrapper });
+    renderUi(<UsersStep />, { wrapper });
     await screen.findByRole("checkbox", { name: "Ada" });
     expect(screen.getByRole("button", { name: /import/i })).toBeDisabled();
   });
 
   it("treats no-media-server as a reason to skip, not a wall", async () => {
     server.use(noMediaServer());
-    render(<UsersStep />, { wrapper });
+    renderUi(<UsersStep />, { wrapper });
     expect(await screen.findByText(/skip this and import people later/i)).toBeInTheDocument();
   });
 });

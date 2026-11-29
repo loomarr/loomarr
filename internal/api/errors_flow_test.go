@@ -6,6 +6,10 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/loomarr/loomarr/internal/api/httpcore"
 )
 
 // The error-copy + correlation contract (§7), asserted over real HTTP so it exercises the
@@ -71,6 +75,33 @@ func TestLoginError_IsFriendlyAndCorrelated(t *testing.T) {
 	if strings.Contains(low, "no such user") || strings.Contains(low, "unknown user") ||
 		strings.Contains(low, "wrong password") || strings.Contains(low, "user not found") {
 		t.Errorf("login error leaks which field was wrong: %q / %q", p.Title, p.Detail)
+	}
+}
+
+// huma's own validation refusal, which no handler builds, has the same problem body.
+func TestValidationRefusal_IsAProblemBody(t *testing.T) {
+	srv := newAuthFlowHarness(t).Server
+
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/v1/auth/login", strings.NewReader(`{"username":7}`))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422", resp.StatusCode)
+	}
+	p := decodeProblem(t, resp.Body)
+	if p.Status != http.StatusUnprocessableEntity || p.Title == "" || p.Detail == "" {
+		t.Errorf("problem = %+v, want status, title and detail", p)
+	}
+	if p.Instance == "" || p.Instance != resp.Header.Get("X-Request-Id") {
+		t.Errorf("instance %q should equal X-Request-Id %q", p.Instance, resp.Header.Get("X-Request-Id"))
+	}
+	if _, ok := huma.NewError(http.StatusUnprocessableEntity, "validation failed").(*httpcore.ProblemDetail); !ok {
+		t.Error("building the router did not install ProblemDetail as huma's error body")
 	}
 }
 

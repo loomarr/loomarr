@@ -1,7 +1,7 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { SecretsPanel } from "./secrets-panel";
 import type { SecretRow } from "./secrets-panel.type";
 
@@ -21,7 +21,7 @@ const SECRETS: SecretRow[] = [
 ];
 
 const render_ = (over = {}) =>
-  render(
+  renderUi(
     <SecretsPanel secrets={SECRETS} revealed={{}} onReveal={vi.fn()} onRegenerate={vi.fn()} {...over} />,
   );
 

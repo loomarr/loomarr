@@ -1,4 +1,4 @@
-package filler_test
+package transcribestage_test
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
+	"github.com/loomarr/loomarr/internal/filler/transcribestage"
 	"github.com/loomarr/loomarr/internal/media/creative"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -97,8 +98,8 @@ func tagged(c clipstore.Clip) clipstore.Clip {
 }
 
 // newTranscribeStage wires the rung with scripted tools and a sidecar FS, always ENABLED.
-func newTranscribeStage(st filler.TranscribeClipStore, tools tools.MediaTools, drop fstest.MapFS) *filler.TranscribeStage {
-	return filler.NewTranscribeStage(tools, st, "/filler", drop,
+func newTranscribeStage(st transcribestage.ClipStore, tools tools.MediaTools, drop fstest.MapFS) *transcribestage.Stage {
+	return transcribestage.New(tools, st, "/filler", drop,
 		func() bool { return true },
 		func() time.Time { return time.Unix(1_800_000_000, 0).UTC() })
 }
@@ -248,7 +249,7 @@ func TestTranscribeStage_OffStatesAreInapplicableWithAReason(t *testing.T) {
 		{"switched off", func() bool { return false }},
 		{"never opted in", nil},
 	} {
-		s := filler.NewTranscribeStage(tools, newFakeTranscribeStore(), "/filler", fstest.MapFS{},
+		s := transcribestage.New(tools, newFakeTranscribeStore(), "/filler", fstest.MapFS{},
 			tc.enabled, func() time.Time { return time.Unix(1, 0) })
 		applies, note := s.Applies(context.Background(), transcribeClip("a.mp4", ""))
 		if applies {

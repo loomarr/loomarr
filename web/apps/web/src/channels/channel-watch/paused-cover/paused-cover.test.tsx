@@ -1,10 +1,10 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { PausedCover } from "./paused-cover";
 
 const draw = (isAdmin: boolean) =>
-  render(
+  renderUi(
     <PausedCover
       channelLabel="CH 7 · Cartoons"
       channelName="Cartoons"

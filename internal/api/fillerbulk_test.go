@@ -95,6 +95,66 @@ func TestBulkTagFiller_CountsMissingRatherThanFailing(t *testing.T) {
 	}
 }
 
+// Each clip's edit is all or nothing. A batch that fails on its second clip keeps the whole of the
+// first clip's edit and none of the second's.
+func TestBulkTagFiller_AFailingClipIsLeftUntouched(t *testing.T) {
+	srv, st, _ := newFillerServer(t)
+	ctx := context.Background()
+	for _, path := range []string{"a.mp4", "b.mp4"} {
+		putClip(t, st, clips.Clip{
+			Path: path, Name: path, Role: clips.Commercial, DurationMs: 30_000,
+			Era: 1992, Audience: clips.General, Category: "cars",
+		})
+	}
+	first, second := clipHashFor("a.mp4"), clipHashFor("b.mp4")
+	// The audience evidence is written after the second clip's tags, classification and era evidence.
+	if _, err := store.HandleOf(st).ExecContext(ctx,
+		`CREATE TRIGGER fail_audience BEFORE INSERT ON filler_enrichment_axes
+		 WHEN NEW.clip_hash = '`+second+`' AND NEW.axis = 'audience'
+		 BEGIN SELECT RAISE(ABORT, 'injected'); END`); err != nil {
+		t.Fatal(err)
+	}
+
+	res, _ := postBulk(t, srv.URL, "/v1/filler/bulk/tag",
+		`{"hashes":["`+first+`","`+second+`"],"era":1995,"audience":"kids","tags":["toys"]}`, adminToken)
+	if res.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", res.StatusCode)
+	}
+
+	for _, want := range []struct {
+		hash     string
+		era      int
+		audience clips.Audience
+		category string
+		evidence int
+	}{
+		// Era, audience and one state for each taxonomy axis.
+		{first, 1995, clips.Kids, "toys", 2 + len(enrichment.TaxonomyAxes())},
+		{second, 1992, clips.General, "cars", 0},
+	} {
+		got, err := st.GetClip(ctx, want.hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Era != want.era || got.Audience != want.audience || got.Category != want.category {
+			t.Errorf("%s = %d/%q/%q, want %d/%q/%q", got.Path, got.Era, got.Audience, got.Category,
+				want.era, want.audience, want.category)
+		}
+		states, err := st.ListFillerEnrichment(ctx, want.hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(states) != want.evidence {
+			t.Errorf("%s has %d evidence rows, want %d: %+v", got.Path, len(states), want.evidence, states)
+		}
+		for _, state := range states {
+			if state.Evidence.Reference != "operator.bulk_clip_edit" {
+				t.Errorf("%s evidence reference = %q", got.Path, state.Evidence.Reference)
+			}
+		}
+	}
+}
+
 // Removing hides the clip from the catalog. The file is NOT touched — nothing in Loomarr deletes
 // an operator's media — and the row survives so a restore can put it back.
 func TestBulkRemoveFiller_HidesTheClipButKeepsTheRow(t *testing.T) {

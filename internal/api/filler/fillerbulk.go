@@ -9,9 +9,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/loomarr/loomarr/internal/api/httpcore"
 	"github.com/loomarr/loomarr/internal/filler/clips"
-	"github.com/loomarr/loomarr/internal/filler/enrichment"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
-	"github.com/loomarr/loomarr/internal/filler/taxonomy"
+	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
@@ -87,15 +86,15 @@ func (s *Handlers) bulkTagFiller(ctx context.Context, in *bulkTagFillerInput) (*
 
 	// Ground the requested tag set ONCE against the live taxonomy (§10 V45a) — an unknown slug 422s
 	// the whole batch before any clip is touched (all-or-nothing on a bad request, like the single
-	// PATCH). `leaves` is the grounded, canonical, de-duplicated set applied to every selected clip;
-	// nil `Tags` means "leave each clip's tags alone".
-	var leaves []string
-	var forest *taxonomy.Forest
+	// PATCH). `tags` holds the grounded, canonical, de-duplicated set applied to every selected clip;
+	// nil means "leave each clip's tags alone".
+	var tags *records.OperatorTags
 	if in.Body.Tags != nil {
-		var err error
-		if leaves, forest, err = s.groundOperatorTags(ctx, *in.Body.Tags); err != nil {
+		leaves, forest, err := s.groundOperatorTags(ctx, *in.Body.Tags)
+		if err != nil {
 			return nil, err
 		}
+		tags = &records.OperatorTags{Leaves: leaves, Forest: forest}
 	}
 
 	for _, hash := range in.Body.Hashes {
@@ -107,44 +106,16 @@ func (s *Handlers) bulkTagFiller(ctx context.Context, in *bulkTagFillerInput) (*
 			continue
 		}
 		snapshots = append(snapshots, clip.Clip)
-		era, audience := clip.Era, clip.Audience
-		if in.Body.Era != nil {
-			era = *in.Body.Era
-		}
-		if in.Body.Audience != nil {
-			audience = clips.Audience(*in.Body.Audience)
-		}
-		// Tags: the store persists the grounded set and derives category from it against the current
-		// graph in one transaction. Without Tags, both taxonomy fields remain untouched.
-		if in.Body.Tags != nil {
-			if err := s.store.SetClipTags(ctx, clip.Hash, leaves); err != nil {
-				if errors.Is(err, clipstore.ErrTaxonConflict) {
-					return nil, httpcore.Conflict("Taxonomy changed", "The tag vocabulary changed while these clips were being edited. Review the tags and try again.")
-				}
-				return nil, huma.Error500InternalServerError("retag clips", err)
+		// The single-clip PATCH writes through the same method: only the fields the request sets,
+		// all or nothing for this clip. A failure stops the batch; earlier clips stay edited.
+		if err := s.store.ApplyOperatorClipEdit(ctx, records.OperatorClipEdit{
+			Hash: clip.Hash, At: now, Reference: "operator.bulk_clip_edit",
+			Era: in.Body.Era, Audience: in.Body.Audience, Tags: tags,
+		}); err != nil {
+			if errors.Is(err, clipstore.ErrTaxonConflict) {
+				return nil, httpcore.Conflict("Taxonomy changed", "The tag vocabulary changed while these clips were being edited. Review the tags and try again.")
 			}
-		}
-
-		// Routed through the same store method as the single-clip edit, so the two cannot
-		// disagree about what an era edit means.
-		if err := s.store.UpdateClipClassification(ctx, clip.Hash, era, string(audience), now); err != nil {
 			return nil, huma.Error500InternalServerError("retag clips", err)
-		}
-		evidence := operatorEvidence{s: s, clipHash: clip.Hash, reference: "operator.bulk_clip_edit", at: now}
-		if in.Body.Era != nil {
-			if err := evidence.record(ctx, enrichment.AxisEra, enrichment.Value{Year: era}); err != nil {
-				return nil, huma.Error500InternalServerError("record era evidence", err)
-			}
-		}
-		if in.Body.Audience != nil {
-			if err := evidence.record(ctx, enrichment.AxisAudience, enrichment.Value{Text: string(audience)}); err != nil {
-				return nil, huma.Error500InternalServerError("record audience evidence", err)
-			}
-		}
-		if in.Body.Tags != nil {
-			if err := evidence.recordTags(ctx, forest, leaves); err != nil {
-				return nil, huma.Error500InternalServerError("record taxonomy evidence", err)
-			}
 		}
 		if changed, err := s.store.GetClip(ctx, clip.Hash); err == nil {
 			snapshots = append(snapshots, changed.Clip)

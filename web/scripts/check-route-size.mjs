@@ -13,9 +13,9 @@ const ledgerPath = join(appRoot, "route-size.json");
 const NOTE =
   "Route files over 60 lines, maintained by web/scripts/check-route-size.mjs. Counts may only fall: `pnpm route-size:update` shrinks them. Never raise one to pass the check.";
 
-// The same files check-route-loaders.mjs treats as routes.
-const isRouteFile = (name) =>
-  /\.tsx?$/.test(name) && !name.startsWith("-") && !/\.(?:test|stories)\./.test(name);
+// Every source file under routes/, including the `-` files TanStack Router leaves out of the route
+// tree: a page body parked beside its route is still a page body in routes/.
+const isRouteFile = (name) => /\.tsx?$/.test(name) && !/\.(?:test|stories)\./.test(name);
 
 const routeFiles = (directory) =>
   readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -73,4 +73,4 @@ const main = () => {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
 
-export { LIMIT, lineCount, shrink, violations };
+export { isRouteFile, LIMIT, lineCount, shrink, violations };

@@ -2,6 +2,7 @@ import {
   getGetDiagnosticVerboseCaptureMockHandler,
   getListDiagnosticEventsMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,7 +10,6 @@ import { HttpResponse, http } from "msw";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { setWindowWidth } from "@/test/window-width";
 import { DEFAULT_APPLICATION_FILTERS } from "../application-filters";
 import { ApplicationDiagnostics } from "./application-diagnostics";
@@ -77,7 +77,7 @@ describe("ApplicationDiagnostics", () => {
         />
       );
     };
-    render(
+    renderUi(
       <QueryClientProvider client={client}>
         <Harness />
       </QueryClientProvider>,
@@ -173,7 +173,7 @@ describe("ApplicationDiagnostics", () => {
       }),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
+    renderUi(
       <QueryClientProvider client={client}>
         <ApplicationDiagnostics filters={DEFAULT_APPLICATION_FILTERS} onFiltersChange={vi.fn()} />
       </QueryClientProvider>,

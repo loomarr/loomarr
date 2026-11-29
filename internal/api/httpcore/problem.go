@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
+	"sync"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -55,8 +56,12 @@ type ProblemCode string
 // ProblemChannelChanged is a channel save made from a stale revision: refetch and retry.
 const ProblemChannelChanged ProblemCode = "channel_changed"
 
+// problemCodes lists every ProblemCode constant.
+var problemCodes = []ProblemCode{ProblemChannelChanged}
+
 // ProblemDetail is the problem body every refusal carries: RFC 7807 plus an optional code. The
-// spec names its schema ErrorModel (see SchemaName). A new code is added to the enum tag too.
+// spec names its schema ErrorModel (see SchemaName). A new code is added to problemCodes and to
+// the enum tag too.
 type ProblemDetail struct {
 	huma.ErrorModel
 	Code ProblemCode `json:"code,omitempty" enum:"channel_changed" doc:"Machine-readable reason, set only where a client handles this refusal differently"`
@@ -82,17 +87,26 @@ func SchemaName(t reflect.Type, hint string) string {
 	return huma.DefaultSchemaNamer(t, hint)
 }
 
-// huma builds its own refusals (validation, huma.WriteErr) through NewError and derives the
-// spec's error schema from what it returns, so it returns a ProblemDetail as well.
-func init() {
-	build := huma.NewError
-	huma.NewError = func(status int, msg string, errs ...error) huma.StatusError {
-		m, ok := build(status, msg, errs...).(*huma.ErrorModel)
-		if !ok {
-			return build(status, msg, errs...)
+// installOnce keeps the write to huma.NewError single: API configs are built in parallel, and a
+// second install would wrap the first.
+var installOnce sync.Once
+
+// InstallProblemErrors makes huma build its own refusals (validation, huma.WriteErr) and derive the
+// spec's error schema as ProblemDetail, through huma's customisation point, the process-wide
+// huma.NewError. Call it before registering operations: until then those are a bare ErrorModel, and
+// ProblemWithCause drops its causes.
+func InstallProblemErrors() {
+	installOnce.Do(func() {
+		build := huma.NewError
+		huma.NewError = func(status int, msg string, errs ...error) huma.StatusError {
+			built := build(status, msg, errs...)
+			m, ok := built.(*huma.ErrorModel)
+			if !ok {
+				return built
+			}
+			return &ProblemDetail{ErrorModel: *m}
 		}
-		return &ProblemDetail{ErrorModel: *m}
-	}
+	})
 }
 
 // ProblemWithCause is Problem for a call that has an underlying cause to record. The cause is

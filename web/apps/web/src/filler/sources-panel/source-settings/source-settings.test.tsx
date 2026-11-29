@@ -1,9 +1,9 @@
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { fillerSource } from "@/test/fixtures/filler";
-import { render } from "@/test/render";
 import type { SourceActions } from "../use-source-actions";
 import { SourceSettings } from "./source-settings";
 
@@ -19,7 +19,7 @@ const actionsWith = (over: Partial<SourceActions> = {}) =>
   }) as unknown as SourceActions;
 
 const renderSettings = (source: ReturnType<typeof fillerSource>, actions = actionsWith()) =>
-  render(
+  renderUi(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <SourceSettings source={source} actions={actions} />
     </QueryClientProvider>,

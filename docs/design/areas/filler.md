@@ -8,23 +8,23 @@ One area of the [package map](../package-map.md#start-here).
 
 ## Imports from other areas
 
-- **platform** · 34 imports — the store that records sources, pulls and the catalog, the language models that screen and enrich clips, the storage governor, the diagnostics process manager, and the OpenRouter clients
-- **media** · 28 imports — ffmpeg, Whisper and the encoder for fetching and cutting clips, and the picture, sound and creative-identity checks every clip passes
+- **platform** · 37 imports — the store that records sources, pulls and the catalog, the language models that screen and enrich clips, the storage governor, the diagnostics process manager, and the OpenRouter clients
+- **media** · 30 imports — ffmpeg, Whisper and the encoder for fetching and cutting clips, and the picture, sound and creative-identity checks every clip passes
 - **channels** · 3 imports — the holiday season and filler selection a channel's `channels/schedule` asks for
 
 ## Packages
 
-- **`filler`** · 9 importers · → `filler/acquisition`, `filler/asset`, `filler/cliplibrary`, `filler/clips`, `filler/language`, `filler/pipelinestate`, `filler/pod`, `filler/research`, `filler/split`, `filler/structure`, `filler/taxonomy`, `media/creative`, `media/defects`, `media/encode`, `media/measure`, `media/tools`, `platform/diagnostics`, `platform/httpx`, `platform/llm`, `platform/logchange`, `platform/storagegovernor`, `platform/store/clipstore`
+- **`filler`** · 12 importers · → `filler/acquisition`, `filler/asset`, `filler/cliplibrary`, `filler/clips`, `filler/language`, `filler/pipelinestate`, `filler/pod`, `filler/research`, `filler/split`, `filler/structure`, `filler/taxonomy`, `media/creative`, `media/defects`, `media/encode`, `media/measure`, `media/tools`, `platform/diagnostics`, `platform/httpx`, `platform/llm`, `platform/logchange`, `platform/storagegovernor`, `platform/store/clipstore`
   Commercials & filler domain (design §10): the clip catalog model; pod assembly lives in filler/pod.
 - **`filler/acquisition`** · 11 importers · → `filler/cliplibrary`, `filler/clips`, `filler/language`, `filler/pipelinestate`, `filler/pod`, `filler/source`, `filler/split`
   How filler decides what to fetch and keeps the record of it: the intent a source is searched with, the plan that selects candidates, the durable download manifests and their repair, the per-pass Fetcher, and the gates that keep a compilation or an unlisted source out.
-- **`filler/asset`** · 13 importers · → `filler/clips`, `filler/split`, `media/tools`, `platform/storagegovernor`
+- **`filler/asset`** · 15 importers · → `filler/clips`, `filler/split`, `media/tools`, `platform/storagegovernor`
   The byte-level identity and ownership primitives of retained media: the sparse content hash a clip is catalogued by, the full-file digest, the exact comparison of two ownership-boundary artifacts, and the bounded snapshot copy.
-- **`filler/capability`** · 1 importer · → `filler`, `filler/asset`, `filler/defectfloor`, `filler/enrichment`, `filler/pod`, `filler/records`, `filler/research`, `filler/station`, `filler/taxonomy`, `media/defects`, `platform/httpx`, `platform/llm`, `platform/metrics`, `platform/openroutermedia`, `platform/settings`, `platform/store/clipstore`
+- **`filler/capability`** · 1 importer · → `filler`, `filler/asset`, `filler/defectfloor`, `filler/enrichment`, `filler/pod`, `filler/records`, `filler/research`, `filler/station`, `filler/taxonomy`, `filler/transcribestage`, `media/defects`, `platform/httpx`, `platform/llm`, `platform/metrics`, `platform/openroutermedia`, `platform/settings`, `platform/store/clipstore`
   Resolves what this install can do for the filler detail work right now: which text model, speech-to-text and vision endpoint the settings name, the versions those choices stamp on the observations they produce, and the executors and signal loaders that run them.
-- **`filler/cliplibrary`** · 13 importers · → `filler/asset`, `filler/clips`, `filler/pod`, `filler/split`, `media/bgexec`, `media/tools`, `platform/storagegovernor`
+- **`filler/cliplibrary`** · 14 importers · → `filler/asset`, `filler/clips`, `filler/pod`, `filler/split`, `media/bgexec`, `media/tools`, `platform/storagegovernor`
   On-disk clip library: the clip folder's layout, the one intake route every clip takes into it, the folder and library scans that find clips, the names derived for them, and the thumbnail and preview artwork rendered from them.
-- **`filler/clips`** · 17 importers
+- **`filler/clips`** · 18 importers
   Clip catalog's value model (design §10): what a clip is, where it may be placed, who it suits, its broadcast geography, and its airing aggregates.
 - **`filler/defectfloor`** · 5 importers · → `filler`, `filler/asset`, `filler/cliplibrary`, `filler/clips`, `filler/identity`, `filler/pipelinestate`, `media/creative`, `media/defects`, `media/tools`, `platform/llm`, `platform/store/clipstore`
   Filler defect floor (#2034, #2036): it measures every published ad copy for picture and sound defects against an era-relative bar (the pure checks live in internal/media/defects), asks a vision model to rule on the borderline ones within a spend ceiling, records each verdict, and retires a copy that definitively fails once its fingerprint is saved.
@@ -34,16 +34,20 @@ One area of the [package map](../package-map.md#start-here).
   Downloads filler clips into the drop-folder (design §10, §16).
 - **`filler/identity`** · 4 importers · → `filler/asset`, `filler/cliplibrary`, `filler/clips`, `media/creative`, `media/defects`, `media/tools`, `platform/store/clipstore`
   Merges copies of the same advert: it fingerprints the catalog's clips, picks the best copy of each, retires the inferior ones and re-points everything that referenced them.
-- **`filler/language`** · 6 importers · → `media/bgexec`, `media/tools`, `platform/langcode`
+- **`filler/language`** · 8 importers · → `media/bgexec`, `media/tools`, `platform/langcode`
   Detects the spoken language of a filler clip for the quality gate (§10 V40).
+- **`filler/languagestage`** · 1 importer · → `filler`, `filler/language`, `filler/pipelinestate`, `platform/store/clipstore`
+  Pipeline's language rung: it hears a clip and refuses one speaking a language no channel airs.
 - **`filler/location`** · 3 importers
   Owns Loomarr's offline place search and location resolution.
 - **`filler/operator`** · 2 importers · → `channels`, `channels/schedule`, `filler`, `filler/acquisition`, `filler/clips`, `filler/fetch`, `filler/pipelinestate`, `filler/pod`, `filler/records`, `filler/source`, `filler/split`, `filler/storeadapter`, `platform/storagegovernor`, `platform/store`, `platform/store/channelstore`, `platform/store/clipstore`, `platform/store/operationstore`
   Runs what a filler operator asks for: downloading clips into the drop folder, splitting a compilation, rewinding a clip's ladder, syncing the catalog, and reporting the readiness of the whole filler pipeline.
-- **`filler/pipelinestate`** · 10 importers
+- **`filler/pipelinestate`** · 13 importers
   Vocabulary and persisted state machine of the per-clip ingest pipeline: which stage a clip is at, how that stage is going, what the clip's outcome was, why it was refused, and the lifecycle classification clients read.
 - **`filler/pod`** · 14 importers · → `channels/schedule`, `filler/clips`, `filler/language`
   Assembles a commercial break (§10): which clips fill a pod, in what order, under the channel's language, era, geography, season and audience rules, with household-wide rotation and the quality ladder deciding between them.
+- **`filler/probestage`** · 1 importer · → `filler`, `filler/asset`, `filler/cliplibrary`, `filler/pipelinestate`, `media/tools`, `platform/store/clipstore`
+  Pipeline's probe rung: it measures a clip's file and refuses the ones that are not clips.
 - **`filler/quarantine`** · 1 importer · → `filler/split`
   Where filler files Loomarr deletes on its own wait a day before their bytes go (#3855, "The goal is a 9" in #3838).
 - **`filler/records`** · 8 importers · → `filler`, `filler/acquisition`, `filler/asset`, `filler/clips`, `filler/enrichment`, `filler/pipelinestate`, `filler/pod`, `filler/research`, `filler/screening`, `filler/source`, `filler/split`, `filler/structure`, `filler/structure/window`, `filler/taxonomy`, `platform/store`, `platform/store/clipstore`, `platform/store/storedb`
@@ -76,5 +80,7 @@ One area of the [package map](../package-map.md#start-here).
   Owns the complete-coverage plan used to assess long filler reels without pretending that independently processed windows are independent model votes.
 - **`filler/taxonomy`** · 8 importers
   Clip tag vocabulary (§10 V45a): a forest of taxa on independent AXES (product / format / seasonal / audience-cue / presentation), the graph that turns a leaf tag like `beer` into its rollups (`alcohol`, `drinks`), and the resolve-or-drop grounding that keeps a model's output on the vocabulary.
+- **`filler/transcribestage`** · 2 importers · → `filler`, `filler/asset`, `filler/clips`, `filler/language`, `filler/pipelinestate`, `media/tools`, `platform/store/clipstore`
+  Pipeline's transcribe rung: it records what a clip says, for the tagger to ground against.
 - **`filler/upkeep`** · 1 importer · → `filler/acquisition`, `filler/asset`, `filler/cliplibrary`, `filler/identity`, `filler/pipelinestate`, `media/tools`, `platform/store/clipstore`
   Standing job that lets filler go of what it no longer needs, so storage never fills with work that already failed (#3855, step 1 of #3838).

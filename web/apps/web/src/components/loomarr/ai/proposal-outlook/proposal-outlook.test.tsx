@@ -1,14 +1,14 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { outlook } from "@/test/fixtures/outlook";
-import { render } from "@/test/render";
 import { ProposalOutlook } from "./proposal-outlook";
 
 describe("ProposalOutlook", () => {
   it("shows one useful schedule sentence and keeps implementation detail secondary", async () => {
     const user = userEvent.setup();
-    render(<ProposalOutlook assessment={outlook()} />);
+    renderUi(<ProposalOutlook assessment={outlook()} />);
     expect(screen.getByText("About 4 hours before this lineup repeats.")).toBeInTheDocument();
     expect(screen.queryByText("Ready to start")).not.toBeInTheDocument();
     expect(screen.getByText("What can play now")).not.toBeVisible();
@@ -21,7 +21,7 @@ describe("ProposalOutlook", () => {
   });
 
   it("does not invent runway while acquisitions are missing", () => {
-    render(
+    renderUi(
       <ProposalOutlook
         assessment={outlook({
           state: "waiting",
@@ -39,7 +39,7 @@ describe("ProposalOutlook", () => {
   });
 
   it("expresses a short rotation once without creating another edit workflow", () => {
-    render(
+    renderUi(
       <ProposalOutlook
         assessment={outlook({
           thin: true,
@@ -55,7 +55,7 @@ describe("ProposalOutlook", () => {
 
   it("keeps partial launch dependencies in details rather than repeating the review summary", async () => {
     const user = userEvent.setup();
-    render(
+    renderUi(
       <ProposalOutlook
         assessment={outlook({
           missingAcquisitions: 1,
@@ -73,13 +73,13 @@ describe("ProposalOutlook", () => {
   });
 
   it("hides previous estimates while a newer observation is pending", () => {
-    render(<ProposalOutlook pending assessment={outlook()} />);
+    renderUi(<ProposalOutlook pending assessment={outlook()} />);
     expect(screen.getByRole("status")).toHaveTextContent("Checking this lineup");
     expect(screen.queryByText("Ready to start")).not.toBeInTheDocument();
   });
 
   it("distinguishes missing media from unconfirmed availability and labels a partial preview", async () => {
-    render(
+    renderUi(
       <ProposalOutlook assessment={outlook({ missingLibrary: 1, unknownTitles: 2, windowLimited: true })} />,
     );
     await userEvent.click(screen.getByText("Schedule details"));

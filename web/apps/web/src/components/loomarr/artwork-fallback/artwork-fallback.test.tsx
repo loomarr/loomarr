@@ -1,32 +1,32 @@
 import { CHANNEL_IDENT_HUES } from "@loomarr/core/guide";
 import { channelIdentColors } from "@loomarr/design-system";
 import { compositeTint, contrast, staticScale } from "@loomarr/design-system/web-theme";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import { ArtworkFallback } from "./artwork-fallback";
 
 describe("ArtworkFallback", () => {
   it("is a tinted wash, never hatched", () => {
-    render(<ArtworkFallback label="Night Train" />);
+    renderUi(<ArtworkFallback label="Night Train" />);
     const el = screen.getByRole("presentation");
     expect(el.style.backgroundImage).toContain("linear-gradient");
     expect(el.style.backgroundImage).not.toContain("repeating");
   });
 
   it("is never blank for a title with no channel: it sets the title's letters", () => {
-    render(<ArtworkFallback label="Night Train" />);
+    renderUi(<ArtworkFallback label="Night Train" />);
     expect(screen.getByText("NT")).toBeInTheDocument();
   });
 
   it("shows the channel's monogram, tinted by its identity hue", () => {
-    render(<ArtworkFallback channel={{ name: "Field Notes", number: 7 }} />);
+    renderUi(<ArtworkFallback channel={{ name: "Field Notes", number: 7 }} />);
     expect(screen.getByText("FN").style.color).toBe("var(--color-signal)");
   });
 
   // The full pink fails on its own wash; its on-tint stop is the `-300` (#3011).
   it("derives a different hue for a different channel number, lettered in its on-tint stop", () => {
-    render(<ArtworkFallback channel={{ name: "Night Owl", number: 1 }} />);
+    renderUi(<ArtworkFallback channel={{ name: "Night Owl", number: 1 }} />);
     expect(screen.getByText("NO").style.color).toBe("var(--color-suggest-300)");
   });
 
@@ -34,7 +34,7 @@ describe("ArtworkFallback", () => {
   // strongest. The design system's ident contrast test proves the stops themselves (#3011).
   it("keeps every hue's letters at large-text AA where the wash is strongest", () => {
     for (const hue of CHANNEL_IDENT_HUES) {
-      const { unmount } = render(
+      const { unmount } = renderUi(
         <ArtworkFallback channel={{ name: "Night Owl", number: CHANNEL_IDENT_HUES.indexOf(hue) }} />,
       );
       const peak = Number(
@@ -48,12 +48,12 @@ describe("ArtworkFallback", () => {
   });
 
   it("prefers the channel's letters over a label", () => {
-    render(<ArtworkFallback channel={{ name: "Night Owl", number: 1 }} label="Other Thing" />);
+    renderUi(<ArtworkFallback channel={{ name: "Night Owl", number: 1 }} label="Other Thing" />);
     expect(screen.queryByText("OT")).not.toBeInTheDocument();
   });
 
   it("fills its frame", () => {
-    render(<ArtworkFallback />);
+    renderUi(<ArtworkFallback />);
     const el = screen.getByRole("presentation");
     expect(getComputedStyle(el).width).toBe("100%");
     expect(getComputedStyle(el).height).toBe("100%");

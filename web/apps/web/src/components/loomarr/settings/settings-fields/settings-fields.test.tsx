@@ -1,8 +1,8 @@
 import type { SettingEntry } from "@loomarr/api";
 import { SettingEntryApply } from "@loomarr/api/models/settingEntryApply";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { SettingsFields } from "./settings-fields";
 
 const entry = (over: Partial<SettingEntry> & Pick<SettingEntry, "key" | "kind">): SettingEntry => ({
@@ -42,7 +42,7 @@ const aiEntries = (): SettingEntry[] => [
 
 describe("SettingsFields — conditional fields (ShowWhen)", () => {
   it("hides url + key for Ollama (they only apply to a hosted service)", () => {
-    render(<SettingsFields entries={aiEntries()} values={{}} onChange={vi.fn()} />);
+    renderUi(<SettingsFields entries={aiEntries()} values={{}} onChange={vi.fn()} />);
     expect(screen.getByLabelText("LLM provider")).toBeInTheDocument();
     expect(screen.getByLabelText("LLM model")).toBeInTheDocument();
     expect(screen.queryByLabelText("LLM URL")).not.toBeInTheDocument();
@@ -52,13 +52,13 @@ describe("SettingsFields — conditional fields (ShowWhen)", () => {
 
   it("shows url + key when the stored provider is openai", () => {
     const entries = aiEntries().map((e) => (e.key === "llm.provider" ? { ...e, value: "openai" } : e));
-    render(<SettingsFields entries={entries} values={{}} onChange={vi.fn()} />);
+    renderUi(<SettingsFields entries={entries} values={{}} onChange={vi.fn()} />);
     expect(screen.getByLabelText("LLM URL")).toBeInTheDocument();
   });
 
   it("reveals url + key live when the provider edit switches to openai (before saving)", async () => {
     // An unsaved edit in `values` must drive visibility, not just the stored value.
-    const { rerender } = render(<SettingsFields entries={aiEntries()} values={{}} onChange={vi.fn()} />);
+    const { rerender } = renderUi(<SettingsFields entries={aiEntries()} values={{}} onChange={vi.fn()} />);
     expect(screen.queryByLabelText("LLM URL")).not.toBeInTheDocument();
 
     // Simulate the parent recording the provider edit.
@@ -69,7 +69,7 @@ describe("SettingsFields — conditional fields (ShowWhen)", () => {
   });
 
   it("a field with no ShowWhen is always visible", () => {
-    render(<SettingsFields entries={aiEntries()} values={{}} onChange={vi.fn()} />);
+    renderUi(<SettingsFields entries={aiEntries()} values={{}} onChange={vi.fn()} />);
     expect(screen.getByLabelText("LLM model")).toBeInTheDocument();
   });
 });

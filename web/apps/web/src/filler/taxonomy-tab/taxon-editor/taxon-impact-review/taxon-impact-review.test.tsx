@@ -1,7 +1,7 @@
 import type { TaxonomyImpactDTO } from "@loomarr/api/models/taxonomyImpactDTO";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import { TaxonImpactReview } from "./taxon-impact-review";
 
 const impact = (over: Partial<TaxonomyImpactDTO> = {}): TaxonomyImpactDTO => ({
@@ -19,7 +19,7 @@ const impact = (over: Partial<TaxonomyImpactDTO> = {}): TaxonomyImpactDTO => ({
 
 describe("TaxonImpactReview", () => {
   it("says plainly when nothing changes", () => {
-    render(<TaxonImpactReview impact={impact()} />);
+    renderUi(<TaxonImpactReview impact={impact()} />);
     expect(screen.getByRole("heading", { name: "Review the impact" })).toBeInTheDocument();
     expect(screen.getByText("No stored clip classifications will change.")).toBeInTheDocument();
     expect(screen.getByText("No playable clips need channel eligibility checks.")).toBeInTheDocument();
@@ -30,7 +30,7 @@ describe("TaxonImpactReview", () => {
   });
 
   it("counts the affected clips, Channels, descendants and wording", () => {
-    render(
+    renderUi(
       <TaxonImpactReview
         impact={impact({
           directStoredClips: 2,
@@ -60,7 +60,7 @@ describe("TaxonImpactReview", () => {
   });
 
   it("explains a blocked removal", () => {
-    render(<TaxonImpactReview impact={impact({ deleteBlocked: true, directStoredClips: 3 })} />);
+    renderUi(<TaxonImpactReview impact={impact({ deleteBlocked: true, directStoredClips: 3 })} />);
     expect(
       screen.getByText(/retag 3 directly assigned stored clips before removing this tag/i),
     ).toBeInTheDocument();

@@ -10,6 +10,7 @@ import {
   getSystemLlmStatusMockHandler,
   getTunarrConnectMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -22,7 +23,6 @@ import { setting } from "@/test/fixtures/settings";
 import { me } from "@/test/fixtures/users";
 import { appHandlers } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 
 afterEach(() => window.sessionStorage.clear());
 
@@ -168,7 +168,7 @@ const renderAt = (path: string) => {
     context: { queryClient },
     history: createMemoryHistory({ initialEntries: [path] }),
   });
-  return render(
+  return renderUi(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,

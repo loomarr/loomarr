@@ -1,7 +1,7 @@
+import { renderUi } from "@loomarr/test-support";
 import { LibraryCollectionEditor, type LibraryCollectionEditorProps } from "@loomarr/ui";
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { SORTABLE } from "./collection-sortable";
 
 const props = (onMove: LibraryCollectionEditorProps["onMove"]): LibraryCollectionEditorProps => ({
@@ -31,7 +31,7 @@ const props = (onMove: LibraryCollectionEditorProps["onMove"]): LibraryCollectio
 // pick up, named for its title.
 describe("collection sortable", () => {
   it("gives every row a grip named for its title that a keyboard can pick up", () => {
-    render(<LibraryCollectionEditor {...props(vi.fn())} />);
+    renderUi(<LibraryCollectionEditor {...props(vi.fn())} />);
 
     const grip = screen.getByRole("button", { name: "Move Paper Kites" });
     expect(grip).toHaveAttribute("aria-roledescription", "sortable");
@@ -40,7 +40,7 @@ describe("collection sortable", () => {
 
   it("doesn't move a row that's picked up and dropped where it was", () => {
     const onMove = vi.fn();
-    render(<LibraryCollectionEditor {...props(onMove)} />);
+    renderUi(<LibraryCollectionEditor {...props(onMove)} />);
 
     const grip = screen.getByRole("button", { name: "Move Paper Kites" });
     fireEvent.keyDown(grip, { code: "Space", key: " " });

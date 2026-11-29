@@ -6,6 +6,7 @@ import {
   getSystemLlmSelectMockHandler,
   getSystemLlmStatusMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -15,7 +16,6 @@ import { AiModelSettings } from "@/settings/ai-model-settings";
 import { SecretsSettings } from "@/settings/secrets-settings";
 import { useSettingsEdits } from "@/settings/settings-edits";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 
 // config-design §5 names FOUR inline-commit exceptions, and they are all verbs: select a model,
 // pull a model, regenerate a secret, run a job now. Each commits immediately and deliberately
@@ -33,7 +33,7 @@ const mount = (ui: ReactNode) => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return renderUi(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 };
 
 describe("the inline-commit exceptions stay out of the save bar", () => {
@@ -42,7 +42,7 @@ describe("the inline-commit exceptions stay out of the save bar", () => {
       useSettingsEdits();
       return null;
     };
-    expect(() => render(<ReadsBuffer />)).toThrow(/SettingsEditsProvider/);
+    expect(() => renderUi(<ReadsBuffer />)).toThrow(/SettingsEditsProvider/);
   });
 
   it("regenerating a secret commits immediately", async () => {

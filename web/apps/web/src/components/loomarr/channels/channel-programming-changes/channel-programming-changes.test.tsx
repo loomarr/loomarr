@@ -1,10 +1,10 @@
 import type { PreviewProgrammingChangesOutputBody } from "@loomarr/api/models/previewProgrammingChangesOutputBody";
 import type { ProgrammingChangeDTO } from "@loomarr/api/models/programmingChangeDTO";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PREVIEW_DEBOUNCE_MS } from "@/channels/use-channel-rules-draft";
-import { render } from "@/test/render";
 import { ChannelProgrammingChanges } from "./channel-programming-changes";
 
 // Most tests drive the mutation's returned shape, not the wire. The last block swaps the real
@@ -75,7 +75,7 @@ beforeEach(() => mutate.mockReset());
 // A result only counts once its draft's request has been sent, so render past the debounce.
 const settled = (ui: React.ReactElement) => {
   vi.useFakeTimers();
-  const view = render(ui);
+  const view = renderUi(ui);
   act(() => vi.advanceTimersByTime(PREVIEW_DEBOUNCE_MS));
   return view;
 };
@@ -88,7 +88,7 @@ describe("ChannelProgrammingChanges", () => {
   it("sends nothing and says why when nothing is unsaved", () => {
     vi.useFakeTimers();
     mockUseChanges.mockReturnValue(state({}));
-    render(<ChannelProgrammingChanges channelId="ch-1" />);
+    renderUi(<ChannelProgrammingChanges channelId="ch-1" />);
     act(() => vi.advanceTimersByTime(PREVIEW_DEBOUNCE_MS * 2));
     expect(mutate).not.toHaveBeenCalled();
     expect(screen.getByText(/edit the rules above/i)).toBeInTheDocument();
@@ -97,7 +97,7 @@ describe("ChannelProgrammingChanges", () => {
   it("posts the draft after the debounce, leaving `from` to the server", () => {
     vi.useFakeTimers();
     mockUseChanges.mockReturnValue(state({}));
-    render(<ChannelProgrammingChanges channelId="ch-1" draftPolicy={draft} />);
+    renderUi(<ChannelProgrammingChanges channelId="ch-1" draftPolicy={draft} />);
     expect(mutate).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(PREVIEW_DEBOUNCE_MS));
     expect(mutate).toHaveBeenCalledWith({ id: "ch-1", data: { policy: draft } });
@@ -196,7 +196,7 @@ describe("ChannelProgrammingChanges request timing", () => {
         <ChannelProgrammingChanges channelId="ch-1" draftPolicy={policy} timeZone="UTC" />
       </QueryClientProvider>
     );
-    const view = render(ui(draftPolicy));
+    const view = renderUi(ui(draftPolicy));
     return { rerender: (policy?: typeof draft) => view.rerender(ui(policy)) };
   };
 

@@ -1,5 +1,6 @@
 import type { LibraryItemFileDTO } from "@loomarr/api/models/libraryItemFileDTO";
 import { getGetLibraryItemMockHandler, getMeMockHandler } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppToaster } from "@/components/loomarr/feedback/app-toaster";
 import { me } from "@/test/fixtures/users";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { LibraryTitlePage } from "./library-title-page";
 
 const mocks = vi.hoisted(() => ({ navigate: vi.fn(), back: vi.fn(), canGoBack: vi.fn(() => false) }));
@@ -65,7 +65,7 @@ const echo = {
 
 const renderPage = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  return renderUi(
     <QueryClientProvider client={client}>
       <LibraryTitlePage id="90000003" />
     </QueryClientProvider>,
@@ -387,7 +387,7 @@ describe("LibraryTitlePage", () => {
       }),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
+    renderUi(
       <QueryClientProvider client={client}>
         <LibraryTitlePage id="90000003" />
         <AppToaster />
@@ -458,7 +458,7 @@ describe("LibraryTitlePage", () => {
     );
     // A cache that would otherwise hand the same answer back.
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
-    render(
+    renderUi(
       <QueryClientProvider client={client}>
         <LibraryTitlePage id="90000003" />
       </QueryClientProvider>,

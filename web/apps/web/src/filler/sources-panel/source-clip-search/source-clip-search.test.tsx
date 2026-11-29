@@ -3,6 +3,7 @@ import {
   getListFillerProvidersMockHandler,
   getMeMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -10,7 +11,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { fillerProviders, fillerSource } from "@/test/fixtures/filler";
 import { me } from "@/test/fixtures/users";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { SourceClipSearch } from "./source-clip-search";
 
 const archive = fillerSource({
@@ -23,7 +23,7 @@ const archive = fillerSource({
 });
 
 const renderSearch = () =>
-  render(
+  renderUi(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
     >

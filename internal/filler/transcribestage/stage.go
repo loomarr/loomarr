@@ -1,4 +1,6 @@
-package filler
+// Package transcribestage is the pipeline's transcribe rung: it records what a clip says, for the
+// tagger to ground against.
+package transcribestage
 
 import (
 	"context"
@@ -7,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/language"
@@ -39,17 +42,17 @@ const TranscriptionPassVersion = "filler-transcription-v1"
 // empty sidecar (the common drop-folder case) is trivially below it.
 const ThinSourceRunes = 40
 
-// TranscribeClipStore is the slice of the store the transcribe stage writes through.
-type TranscribeClipStore interface {
+// ClipStore is the slice of the store the transcribe stage writes through.
+type ClipStore interface {
 	// SetClipTranscript records what the clip says — for EVERY outcome, including the
 	// TranscriptNone sentinel for a wordless one.
 	SetClipTranscript(ctx context.Context, path, transcript string, at time.Time) error
 }
 
-// TranscribeStage turns speech into the tagger's richest input.
-type TranscribeStage struct {
+// Stage turns speech into the tagger's richest input.
+type Stage struct {
 	tools   tools.MediaTools
-	store   TranscribeClipStore
+	store   ClipStore
 	clipDir string
 	// drop is FILLER_DIR as an fs.FS, for reading the sidecar that decides whether a clip's source
 	// text is thin. nil ⇒ every clip reads as thin, which only ever transcribes MORE — the safe
@@ -59,19 +62,19 @@ type TranscribeStage struct {
 	now     func() time.Time
 }
 
-// NewTranscribeStage builds the stage.
-func NewTranscribeStage(tools tools.MediaTools, store TranscribeClipStore, clipDir string, drop fs.FS, enabled func() bool, now func() time.Time) *TranscribeStage {
+// New builds the stage.
+func New(tools tools.MediaTools, store ClipStore, clipDir string, drop fs.FS, enabled func() bool, now func() time.Time) *Stage {
 	if now == nil {
 		now = time.Now
 	}
-	return &TranscribeStage{tools: tools, store: store, clipDir: clipDir, drop: drop, enabled: enabled, now: now}
+	return &Stage{tools: tools, store: store, clipDir: clipDir, drop: drop, enabled: enabled, now: now}
 }
 
-func (s *TranscribeStage) ID() pipelinestate.StageID { return pipelinestate.StageTranscribe }
-func (s *TranscribeStage) Cost() StageCost           { return CostWhisper }
+func (s *Stage) ID() pipelinestate.StageID { return pipelinestate.StageTranscribe }
+func (s *Stage) Cost() filler.StageCost    { return filler.CostWhisper }
 
 // Applies when transcription is on, the clip has not been heard, and it stands to gain.
-func (s *TranscribeStage) Applies(_ context.Context, c clipstore.Clip) (bool, string) {
+func (s *Stage) Applies(_ context.Context, c clipstore.Clip) (bool, string) {
 	if s.tools == nil {
 		return false, "no transcription backend is configured"
 	}
@@ -92,7 +95,7 @@ func (s *TranscribeStage) Applies(_ context.Context, c clipstore.Clip) (bool, st
 
 // Observe transcribes without persisting. Progressive catch-up uses this half so the transcript,
 // accepted facts, and completion identity can commit atomically in its own store transaction.
-func (s *TranscribeStage) Observe(ctx context.Context, c clipstore.Clip) (StageResult, string, error) {
+func (s *Stage) Observe(ctx context.Context, c clipstore.Clip) (filler.StageResult, string, error) {
 	start, end := language.Span(c.DurationMs)
 	file := filepath.Join(s.clipDir, filepath.FromSlash(c.Path))
 
@@ -101,11 +104,11 @@ func (s *TranscribeStage) Observe(ctx context.Context, c clipstore.Clip) (StageR
 		// Not recorded: a backend failure says nothing about the clip, so the runner retries and
 		// then skips. ⚠ A missing transcript must never strand a clip — `transcribe` is not in
 		// `fatalStages` for exactly this reason.
-		return StageResult{}, "", fmt.Errorf("transcribe %s: %w", c.Path, err)
+		return filler.StageResult{}, "", fmt.Errorf("transcribe %s: %w", c.Path, err)
 	}
 	pipelinestate.ReportProgress(ctx, pipelinestate.StageTranscribe, 100)
 
-	text := TranscriptText(segs)
+	text := filler.TranscriptText(segs)
 	wordless := text == ""
 	if wordless {
 		// ⚠ The NON-EMPTY sentinel, never a literal "". See TranscriptNone: `""`-vs-`""` is not a
@@ -116,20 +119,20 @@ func (s *TranscribeStage) Observe(ctx context.Context, c clipstore.Clip) (StageR
 	updated := c
 	updated.Transcript = text
 	if wordless {
-		return StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue, Note: "no speech in it"}, text, nil
+		return filler.StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue, Note: "no speech in it"}, text, nil
 	}
-	return StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue}, text, nil
+	return filler.StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue}, text, nil
 }
 
 // Run is the readiness-stage adapter around Observe.
-func (s *TranscribeStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, error) {
+func (s *Stage) Run(ctx context.Context, c clipstore.Clip) (filler.StageResult, error) {
 	result, transcript, err := s.Observe(ctx, c)
 	if err != nil {
-		return StageResult{}, err
+		return filler.StageResult{}, err
 	}
 	if s.store != nil && c.Path != "" {
 		if err := s.store.SetClipTranscript(ctx, c.Path, transcript, s.now().UTC()); err != nil {
-			return StageResult{}, err
+			return filler.StageResult{}, err
 		}
 	}
 	return result, nil
@@ -143,7 +146,7 @@ func (s *TranscribeStage) Run(ctx context.Context, c clipstore.Clip) (StageResul
 // A clip with a RICH description that is nonetheless still UNTAGGED is also a candidate — the
 // description did not carry what the tagger needed, so the spoken text is the next signal to try.
 // Only a clip that is BOTH richly-described AND already tagged has nothing to gain.
-func (s *TranscribeStage) needsTranscription(c clipstore.Clip) bool {
+func (s *Stage) needsTranscription(c clipstore.Clip) bool {
 	if s.sourceTextThin(c) {
 		return true
 	}
@@ -154,7 +157,7 @@ func (s *TranscribeStage) needsTranscription(c clipstore.Clip) bool {
 //
 // ⚠ Reads the sidecar via `SidecarText`, the SAME signal the tagger reads, so "thin" here means
 // exactly "thin to the tagger".
-func (s *TranscribeStage) sourceTextThin(c clipstore.Clip) bool {
+func (s *Stage) sourceTextThin(c clipstore.Clip) bool {
 	if s.drop == nil || c.Path == "" {
 		return true
 	}

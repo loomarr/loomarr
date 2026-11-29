@@ -1,7 +1,7 @@
+import { renderUi } from "@loomarr/test-support";
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import { setWindowWidth } from "@/test/window-width";
 import { DiagnosticsSplitPane } from "./diagnostics-split-pane";
 
@@ -10,7 +10,7 @@ describe("DiagnosticsSplitPane", () => {
   afterEach(() => setWindowWidth(0));
 
   it("sizes a growing pane from its content, so a short column does not clip the list", () => {
-    const { container } = render(
+    const { container } = renderUi(
       <DiagnosticsSplitPane
         storageKey="test-basis"
         primary={<p>Evidence list</p>}
@@ -27,7 +27,7 @@ describe("DiagnosticsSplitPane", () => {
   });
 
   it("resizes accessibly and remembers the detail width for this session", () => {
-    render(
+    renderUi(
       <DiagnosticsSplitPane
         storageKey="test-details"
         primary={<p>Evidence list</p>}
@@ -45,7 +45,7 @@ describe("DiagnosticsSplitPane", () => {
   });
 
   it("collapses and restores the detail pane without removing the primary evidence", async () => {
-    render(
+    renderUi(
       <DiagnosticsSplitPane
         storageKey="test-collapse"
         primary={<p>Evidence list</p>}
@@ -63,7 +63,7 @@ describe("DiagnosticsSplitPane", () => {
   });
 
   it("restores details when the caller selects new evidence", async () => {
-    const view = render(
+    const view = renderUi(
       <DiagnosticsSplitPane
         storageKey="test-selection"
         primary={<p>Evidence list</p>}

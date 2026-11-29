@@ -1,7 +1,7 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { ChannelDangerZone } from "./channel-danger-zone";
 
 const base = {
@@ -14,14 +14,14 @@ const base = {
 
 describe("ChannelDangerZone", () => {
   it("shows Pause with the off-air copy for a non-paused channel", () => {
-    render(<ChannelDangerZone {...base} />);
+    renderUi(<ChannelDangerZone {...base} />);
     expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Resume" })).not.toBeInTheDocument();
     expect(screen.getByText("Take this channel off air without deleting it.")).toBeInTheDocument();
   });
 
   it("shows Resume with the paused copy when status is paused", () => {
-    render(<ChannelDangerZone {...base} status="paused" />);
+    renderUi(<ChannelDangerZone {...base} status="paused" />);
     expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pause" })).not.toBeInTheDocument();
     expect(screen.getByText("Paused: off air but kept.")).toBeInTheDocument();
@@ -29,18 +29,18 @@ describe("ChannelDangerZone", () => {
 
   it("calls onPause / onResume from the respective control", async () => {
     const onPause = vi.fn();
-    render(<ChannelDangerZone {...base} onPause={onPause} />);
+    renderUi(<ChannelDangerZone {...base} onPause={onPause} />);
     await userEvent.click(screen.getByRole("button", { name: "Pause" }));
     expect(onPause).toHaveBeenCalledTimes(1);
 
     const onResume = vi.fn();
-    render(<ChannelDangerZone {...base} status="paused" onResume={onResume} />);
+    renderUi(<ChannelDangerZone {...base} status="paused" onResume={onResume} />);
     await userEvent.click(screen.getByRole("button", { name: "Resume" }));
     expect(onResume).toHaveBeenCalledTimes(1);
   });
 
   it("offers separate stop-managing and permanent-delete actions with honest consequences", () => {
-    render(<ChannelDangerZone {...base} />);
+    renderUi(<ChannelDangerZone {...base} />);
 
     expect(screen.getByRole("button", { name: "Stop updating" })).toBeInTheDocument();
     expect(
@@ -54,7 +54,7 @@ describe("ChannelDangerZone", () => {
 
   it("confirms stop-managing separately and sends purge:false", async () => {
     const onDelete = vi.fn();
-    render(<ChannelDangerZone {...base} onDelete={onDelete} />);
+    renderUi(<ChannelDangerZone {...base} onDelete={onDelete} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Stop updating" }));
     expect(
@@ -70,7 +70,7 @@ describe("ChannelDangerZone", () => {
 
   it("confirms permanent deletion separately and sends purge:true", async () => {
     const onDelete = vi.fn();
-    render(<ChannelDangerZone {...base} onDelete={onDelete} />);
+    renderUi(<ChannelDangerZone {...base} onDelete={onDelete} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Delete channel" }));
     expect(
@@ -82,7 +82,7 @@ describe("ChannelDangerZone", () => {
   });
 
   it("cancel returns to both choices", async () => {
-    render(<ChannelDangerZone {...base} />);
+    renderUi(<ChannelDangerZone {...base} />);
     await userEvent.click(screen.getByRole("button", { name: "Delete channel" }));
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
@@ -91,7 +91,7 @@ describe("ChannelDangerZone", () => {
   });
 
   it("disables every control while busy", () => {
-    render(<ChannelDangerZone {...base} busy />);
+    renderUi(<ChannelDangerZone {...base} busy />);
     expect(screen.getByRole("button", { name: "Pause" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Stop updating" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Delete channel" })).toBeDisabled();

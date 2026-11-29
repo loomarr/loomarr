@@ -14,6 +14,7 @@ import {
   getSubmitProposalMockHandler,
 } from "@loomarr/api/msw";
 import { LoomarrProvider } from "@loomarr/design-system";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { act, screen, waitFor } from "@testing-library/react";
@@ -25,7 +26,6 @@ import { FakeEventSource } from "@/test/fake-event-source";
 import { outlook } from "@/test/fixtures/outlook";
 import { me } from "@/test/fixtures/users";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { RouterHarness } from "@/test/story-utils";
 import { parseOriginationSearch } from "../origination-flow";
 import { useOriginationFlow } from "../use-origination-flow";
@@ -192,7 +192,7 @@ const renderPanel = (onCreated: (id: string) => void) => {
       }
     />
   );
-  const view = render(panel());
+  const view = renderUi(panel());
   return { ...view, rerenderPanel: () => view.rerender(panel()) };
 };
 
@@ -335,7 +335,7 @@ describe("ChannelSuggestPanel", () => {
       }),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
+    renderUi(
       <RouterHarness
         initialPath="/requests/new?manual=1"
         content={

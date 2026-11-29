@@ -1,4 +1,5 @@
 import type { NotificationProviderDTO } from "@loomarr/api/models/notificationProviderDTO";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -6,7 +7,6 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { ProviderRow } from "./provider-row";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
@@ -35,7 +35,7 @@ const provider: NotificationProviderDTO = {
 };
 
 const draw = (over: Partial<NotificationProviderDTO> = {}) =>
-  render(
+  renderUi(
     <ul>
       <ProviderRow provider={{ ...provider, ...over }} />
     </ul>,

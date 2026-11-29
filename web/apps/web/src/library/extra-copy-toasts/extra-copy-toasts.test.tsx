@@ -1,16 +1,16 @@
+import { renderUi } from "@loomarr/test-support";
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppToaster } from "@/components/loomarr/feedback/app-toaster";
-import { render } from "@/test/render";
 import { toastRemoved, toastRestoreFailed, toastRestoreRefused } from "./extra-copy-toasts";
 
 // jsdom has no pointer capture, which a toast asks for when its button is pressed.
 Element.prototype.setPointerCapture ??= () => {};
 
 const show = (say: () => void) => {
-  render(<AppToaster />);
+  renderUi(<AppToaster />);
   act(say);
 };
 

@@ -1,9 +1,9 @@
 import type { CoverageDTO } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_ROLES } from "@/test/fixtures/filler";
-import { render } from "@/test/render";
 import { RouterHarness } from "@/test/story-utils";
 import { CoverageMeter } from "./coverage-meter";
 
@@ -17,7 +17,7 @@ import { CoverageMeter } from "./coverage-meter";
 //   2. It mounts ASYNC, so the FIRST query in each test must be findBy*. A synchronous
 //      getByText runs before the router has rendered and fails with "unable to find", which
 //      looks like a component bug and is not one. connection-block's tests record the same.
-const renderMeter = (ui: ReactElement) => render(<RouterHarness content={ui} initialPath="/guide" />);
+const renderMeter = (ui: ReactElement) => renderUi(<RouterHarness content={ui} initialPath="/guide" />);
 
 // ⚠ Every CoverageDTO carries the per-setting breakdown (V51f). Most tests here are about the
 // RUNG rendering, so they use a HEALTHY breakdown — nothing at zero — which keeps the diagnosis

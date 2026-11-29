@@ -1,4 +1,6 @@
-package filler
+// Package probestage is the pipeline's probe rung: it measures a clip's file and refuses the ones
+// that are not clips.
+package probestage
 
 import (
 	"context"
@@ -6,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
@@ -23,17 +26,17 @@ import (
 // clips catalogued before a floor was configured and for anything that arrives another way. They
 // are not redundant: one prevents a row, the other explains one.
 
-// ProbeClipStore is the slice of the store the probe stage writes through.
-type ProbeClipStore interface {
+// ClipStore is the slice of the store the probe stage writes through.
+type ClipStore interface {
 	UpsertClip(ctx context.Context, c clipstore.Clip) error
 	// SetClipComposite marks a clip as a CONTAINER of adverts rather than one (§10 V45).
 	SetClipComposite(ctx context.Context, hash string, composite bool, at time.Time) error
 }
 
-// ProbeStage measures a clip and applies the hard rejects.
-type ProbeStage struct {
+// Stage measures a clip and applies the hard rejects.
+type Stage struct {
 	probe   tools.Prober
-	store   ProbeClipStore
+	store   ClipStore
 	clipDir string
 	// minDurationMs is the floor below which a file is not a usable clip. A closure so a settings
 	// change hot-applies.
@@ -45,31 +48,31 @@ type ProbeStage struct {
 	now           func() time.Time
 }
 
-// NewProbeStage builds the stage. A nil prober defaults to the real ffprobe.
-func NewProbeStage(probe tools.Prober, store ProbeClipStore, clipDir string, minDurationMs func() int64, compositeOver func() time.Duration, now func() time.Time) *ProbeStage {
+// New builds the stage. A nil prober defaults to the real ffprobe.
+func New(probe tools.Prober, store ClipStore, clipDir string, minDurationMs func() int64, compositeOver func() time.Duration, now func() time.Time) *Stage {
 	if probe == nil {
 		probe = cliplibrary.FFprobe
 	}
 	if now == nil {
 		now = time.Now
 	}
-	return &ProbeStage{
+	return &Stage{
 		probe: probe, store: store, clipDir: clipDir, minDurationMs: minDurationMs,
 		compositeOver: compositeOver, now: now,
 	}
 }
 
-func (s *ProbeStage) ID() pipelinestate.StageID { return pipelinestate.StageProbe }
-func (s *ProbeStage) Cost() StageCost           { return CostCheap }
+func (s *Stage) ID() pipelinestate.StageID { return pipelinestate.StageProbe }
+func (s *Stage) Cost() filler.StageCost    { return filler.CostCheap }
 
 // Applies: always. Every clip is measured, including one that already has a duration — the file
 // may have been replaced under a stable path, and re-probing is one cheap exec.
-func (s *ProbeStage) Applies(context.Context, clipstore.Clip) (bool, string) { return true, "" }
+func (s *Stage) Applies(context.Context, clipstore.Clip) (bool, string) { return true, "" }
 
 // Run measures the clip and either updates it or refuses it.
-func (s *ProbeStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, error) {
+func (s *Stage) Run(ctx context.Context, c clipstore.Clip) (filler.StageResult, error) {
 	if c.Path == "" {
-		return StageResult{}, fmt.Errorf("clip %s has no location to probe", c.Hash)
+		return filler.StageResult{}, fmt.Errorf("clip %s has no location to probe", c.Hash)
 	}
 	file := filepath.Join(s.clipDir, c.Path)
 
@@ -79,20 +82,20 @@ func (s *ProbeStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, er
 	// clips that are merely mid-download.
 	pr, err := s.probe(ctx, file)
 	if err != nil {
-		return StageResult{}, fmt.Errorf("probe %s: %w", c.Path, err)
+		return filler.StageResult{}, fmt.Errorf("probe %s: %w", c.Path, err)
 	}
 	pipelinestate.ReportProgress(ctx, pipelinestate.StageProbe, 100)
 
 	if v, reason, detail := s.verdict(pr); v == pipelinestate.VerdictReject {
-		return StageResult{Verdict: pipelinestate.VerdictReject, Reason: reason, Detail: detail}, nil
+		return filler.StageResult{Verdict: pipelinestate.VerdictReject, Reason: reason, Detail: detail}, nil
 	}
 	// A catalog rebuild loses pipeline state but not sidecar evidence. Re-apply a prior content
 	// quality decision here so a near-total-black clip cannot become airable merely because the
 	// database was recreated; first-time clips have no report yet and continue to transcode.
 	if tags, ok := asset.ReadSidecarTags(file); ok && tags.MediaQuality != nil {
 		// A reel's quality review is the split's to settle, so only a single clip is doubtful here.
-		if v, reason, detail := EvaluateMediaQuality(*tags.MediaQuality); v != pipelinestate.VerdictContinue {
-			out := StageResult{Verdict: v, Reason: reason, Detail: detail}
+		if v, reason, detail := filler.EvaluateMediaQuality(*tags.MediaQuality); v != pipelinestate.VerdictContinue {
+			out := filler.StageResult{Verdict: v, Reason: reason, Detail: detail}
 			if v == pipelinestate.VerdictReview {
 				out.Note, out.Detail, out.Doubt = detail, "", !c.IsComposite
 			}
@@ -110,7 +113,7 @@ func (s *ProbeStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, er
 	updated.UpdatedAt = s.now().UTC()
 	if s.store != nil && (c.DurationMs != updated.DurationMs || c.Quality != updated.Quality) {
 		if err := s.store.UpsertClip(ctx, updated); err != nil {
-			return StageResult{}, err
+			return filler.StageResult{}, err
 		}
 	}
 
@@ -118,14 +121,14 @@ func (s *ProbeStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, er
 	if composite && !updated.IsComposite {
 		if s.store != nil {
 			if err := s.store.SetClipComposite(ctx, updated.Hash, true, s.now().UTC()); err != nil {
-				return StageResult{}, err
+				return filler.StageResult{}, err
 			}
 		}
 		updated.IsComposite = true
-		return StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue,
+		return filler.StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue,
 			Note: "this is a recording of several adverts, not one"}, nil
 	}
-	return StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue}, nil
+	return filler.StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue}, nil
 }
 
 // looksComposite decides whether a clip is a CONTAINER of adverts (§10 V45).
@@ -142,7 +145,7 @@ func (s *ProbeStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, er
 // the exact bug §10 V45 describes. At probe time the default-off `IncludeComposites` filter
 // excludes it immediately, so the worst case is a long recording sitting out of rotation until
 // its cuts are reviewed, rather than sixteen minutes of unrelated adverts airing as one break.
-func (s *ProbeStage) looksComposite(c clipstore.Clip) bool {
+func (s *Stage) looksComposite(c clipstore.Clip) bool {
 	if c.IsComposite {
 		return true // already marked; nothing to re-measure
 	}
@@ -160,7 +163,7 @@ func (s *ProbeStage) looksComposite(c clipstore.Clip) bool {
 // video-only file plays as dead air mid-break (which reads as the stream dropping), and a file
 // with no video stream is not something a channel can show. Offering a human a button here would
 // be offering a control that cannot work.
-func (s *ProbeStage) verdict(pr tools.Probed) (pipelinestate.Verdict, pipelinestate.RejectReason, string) {
+func (s *Stage) verdict(pr tools.Probed) (pipelinestate.Verdict, pipelinestate.RejectReason, string) {
 	floor := int64(0)
 	if s.minDurationMs != nil {
 		floor = s.minDurationMs()

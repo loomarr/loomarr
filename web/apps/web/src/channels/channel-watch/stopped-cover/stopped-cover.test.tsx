@@ -1,13 +1,13 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { StoppedCover } from "./stopped-cover";
 
 const draw = (failureCause: Parameters<typeof StoppedCover>[0]["failureCause"]) => {
   const onLeave = vi.fn();
   const onRetry = vi.fn();
-  render(
+  renderUi(
     <StoppedCover
       channelLabel="CH 7 · Cartoons"
       density="pointer"
