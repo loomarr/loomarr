@@ -1,128 +1,26 @@
 import type { ChannelDTOStrategy } from "@loomarr/api/models/channelDTOStrategy";
-import { tidyGoDuration } from "@loomarr/core/format";
-import { Action, CompactSelect, Grid, GridItem, Stack, Text } from "@loomarr/design-system";
-import { CommitField, normalizeYearRanges, YearRangeListField } from "@loomarr/ui";
-import { useState } from "react";
-import { eraDates, eraOf } from "@/lib/era-dates";
+import { CompactSelect, Grid, Text } from "@loomarr/design-system";
+import { CommitField } from "@loomarr/ui";
 import { describePlayOrder, INHERIT_PLAY_ORDER_LABEL, PLAY_ORDER_LABEL } from "@/lib/play-order-copy";
-import {
-  datesMode,
-  isOverridden,
-  type PolicyField as PolicyFieldName,
-  resetField,
-} from "@/lib/policy-overrides";
-import { FieldHelp } from "../../feedback";
-import { PolicyFieldSource } from "../policy-field-source";
+import { isOverridden, type PolicyField as PolicyFieldName, resetField } from "@/lib/policy-overrides";
 import type { ChannelPolicyFieldsProps } from "./channel-policy-fields.type";
+import { DatesFields } from "./dates-fields";
+import { PolicyField } from "./policy-field";
+import { SpacingFields } from "./spacing-fields";
 
-// What the number boxes take. A blank always passes (it clears the override); anything else that is
-// not the box's kind of number is held back with the reason, never sent as NaN (which the wire
-// spells null, silently clearing the limit).
+// What the number box takes. A blank always passes (it clears the override); anything else that is
+// not minutes is held back with the reason, never sent as NaN (which the wire spells null,
+// silently clearing the limit).
 const asMinutes = (text: string) =>
   text.trim() === "" || (Number.isFinite(Number(text)) && Number(text) >= 0)
     ? undefined
     : "Enter minutes as a number, like 90";
-const asCount = (text: string) =>
-  text.trim() === "" || /^\d+$/.test(text.trim()) ? undefined : "Enter a whole number, like 3";
-const asYear = (text: string) =>
-  text.trim() === "" || /^\d{4}$/.test(text.trim()) ? undefined : "Enter a year, like 1985";
-
-// One date axis: its title over the shared range list.
-const DateAxisEditor = ({
-  label,
-  ranges,
-  onChange,
-}: {
-  label: string;
-  ranges: { from: number; to: number }[];
-  onChange: (next: { from: number; to: number }[]) => void;
-}) => (
-  <Stack borderColor="borderDecorative" borderRadius={6} borderWidth={1} gap="inline" padding={12}>
-    <Stack align="center" direction="row" gap="control" justify="between">
-      <Text textRole="label">{label}</Text>
-    </Stack>
-    <YearRangeListField emptyText="No date requirement." label={label} onChange={onChange} ranges={ranges} />
-  </Stack>
-);
-
-// PolicyField — one defaultable field (#1817 item 4): its label and (i) help on the left, where
-// the value comes from and a Reset on the right, the control below. The (i) icon replaces the
-// old permanent helper `<p>` under every control, so the guidance is on hover, not always on
-// screen. `htmlFor` ties the label to a single control; a field with several inputs leaves it
-// out and labels its group by `labelId` instead.
-const PolicyField = ({
-  id,
-  htmlFor,
-  label,
-  help,
-  overridden,
-  onReset,
-  wide,
-  children,
-}: {
-  id: string;
-  htmlFor?: string;
-  label: string;
-  help: string;
-  overridden: boolean;
-  onReset: () => void;
-  wide?: boolean;
-  children: React.ReactNode;
-}) => {
-  const labelId = `${id}-label`;
-  return (
-    <GridItem span={wide ? { base: 1, sm: "full" } : 1}>
-      <Stack gap="1.5">
-        <Stack align="center" direction="row" gap="inline" justify="between" wrap>
-          <Stack align="center" direction="row" gap="1.5">
-            <Text as="label" htmlFor={htmlFor} id={labelId} textRole="label">
-              {label}
-            </Text>
-            <FieldHelp label={label}>{help}</FieldHelp>
-          </Stack>
-          <PolicyFieldSource overridden={overridden} onReset={onReset} label={label} />
-        </Stack>
-        {children}
-      </Stack>
-    </GridItem>
-  );
-};
 
 // ChannelPolicyFields — a ChannelPolicy as plain-language editable chips (programming-design
 // §8). Controlled: the parent holds `policy` and persists whatever this calls `onChange`
 // with. What the scheduler had to ease is the channel's read-only `findings`, not policy, so
 // nothing here renders or edits it. A field left blank
 // clears the authored override; its effective behavior is field-specific and named below.
-
-// On save: pass the typed duration straight through (the backend accepts "24h"/"168h"),
-// or undefined for blank — undefined returns to Loomarr's built-in spacing. Whitespace-only
-// is treated as blank.
-const durationOrUndefined = (v: string): string | undefined => {
-  const trimmed = v.trim();
-  return trimmed === "" ? undefined : trimmed;
-};
-
-// The three separation windows, each a Go-duration string whose blank means built-in spacing.
-const DURATION_FIELDS = [
-  {
-    field: "movieNoRepeat",
-    id: "policy-movie-norepeat",
-    label: "Repeat spacing · same movie",
-    help: "Minimum time before a movie repeats. Leave blank to use Loomarr's built-in spacing.",
-  },
-  {
-    field: "episodeNoRepeat",
-    id: "policy-episode-norepeat",
-    label: "Repeat spacing · same episode",
-    help: "Minimum time before an episode repeats. Leave blank to use Loomarr's built-in spacing.",
-  },
-  {
-    field: "seriesMinGap",
-    id: "policy-series-gap",
-    label: "Repeat spacing · same series",
-    help: "Minimum gap for another episode of the same series. Leave blank to use Loomarr's built-in spacing.",
-  },
-] as const satisfies readonly { field: PolicyFieldName; id: string; label: string; help: string }[];
 
 // Keyed on the generated enum, so a strategy the server adds fails to compile until it is named.
 const STRATEGY_LABELS: Record<ChannelDTOStrategy, string> = {
@@ -169,21 +67,10 @@ const ChannelPolicyFields = ({ policy, onChange, show, strategy, cycle }: Channe
   // what the scheduler resolved for "use channel strategy" (cycle.ordering), else the strategy.
   const effectiveOrdering = policy.ordering || cycle?.ordering || strategy || "";
   const orderConsequence = describePlayOrder(effectiveOrdering, cycle);
-  // The era is read back from era-shaped dates: the backend stores and returns only `dates`.
-  const dates = policy.scope?.dates;
-  const era = eraOf(dates);
-  const separation = policy.separation;
   // Split for the Programming surface's blocks (§12): scope = audience ceiling + dates ("What
   // plays"); ordering = ordering + spacing ("How it's ordered"). Omitted = show everything.
   const showScope = show !== "ordering";
   const showOrdering = show !== "scope";
-
-  // Era is the simple mode of the dates editor (#1877 decision 2): shown whenever the dates are
-  // era-shaped or empty. Anything an era cannot express needs the per-axis editor. The operator
-  // can also open the per-axis editor on purpose; a reset to default returns to Era.
-  const [axesRequested, setAxesRequested] = useState(false);
-  const eraShaped = datesMode(dates) === "era";
-  const showAxes = !eraShaped || axesRequested;
 
   // Every field reads its source and resets through the same sentinel table the summary counts.
   const source = (field: PolicyFieldName) => ({
@@ -285,137 +172,7 @@ const ChannelPolicyFields = ({ policy, onChange, show, strategy, cycle }: Channe
         </PolicyField>
       )}
 
-      {/* Dates — ONE stored scope (#1883). Era mode is two commit-on-blur year inputs (blank on
-          either side means unbounded, not 0) written to all three axes; the per-axis editor
-          holds anything an era cannot express. Spans both columns. */}
-      {showScope && !showAxes && (
-        <PolicyField
-          id="policy-dates"
-          label="Era"
-          help="Restrict content to titles released in this range. Leave blank for no restriction."
-          wide
-          {...source("dates")}
-        >
-          <Stack
-            align="end"
-            aria-labelledby="policy-dates-label"
-            direction="row"
-            gap="control"
-            role="group"
-            wrap
-          >
-            {/* Keyed on the stored value: a reset or any outside change re-seeds the box instead
-                of leaving the old year on screen. */}
-            <CommitField
-              id="policy-era-from"
-              initial={String(era?.from ?? "")}
-              key={`from-${era?.from ?? ""}`}
-              keyboardType="number-pad"
-              label="From year"
-              maxLength={4}
-              validate={asYear}
-              onCommit={(text) => {
-                const next = text.trim() === "" ? undefined : Number(text);
-                if (next === era?.from) return;
-                const { dates: _dates, ...scope } = policy.scope ?? {};
-                const nextDates = eraDates({ ...era, from: next });
-                onChange({
-                  ...policy,
-                  scope: { ...scope, ...(nextDates ? { dates: nextDates } : {}) },
-                });
-              }}
-              placeholder="Any"
-              width={112}
-            />
-            <CommitField
-              id="policy-era-to"
-              initial={String(era?.to ?? "")}
-              key={`to-${era?.to ?? ""}`}
-              keyboardType="number-pad"
-              label="To year"
-              maxLength={4}
-              validate={asYear}
-              onCommit={(text) => {
-                const next = text.trim() === "" ? undefined : Number(text);
-                if (next === era?.to) return;
-                const { dates: _dates, ...scope } = policy.scope ?? {};
-                const nextDates = eraDates({ ...era, to: next });
-                onChange({
-                  ...policy,
-                  scope: { ...scope, ...(nextDates ? { dates: nextDates } : {}) },
-                });
-              }}
-              placeholder="Any"
-              width={112}
-            />
-            {/* Lifted 10 px so the line sits level with the year boxes' text, not their bottom edge. */}
-            <Action
-              layout="text"
-              onPress={() => setAxesRequested(true)}
-              style={{ marginBottom: 10 }}
-              variant="ghost"
-            >
-              Use separate date windows
-            </Action>
-          </Stack>
-        </PolicyField>
-      )}
-
-      {showScope && showAxes && (
-        <PolicyField
-          id="policy-dates"
-          label="Programming dates"
-          help="Separate movie-release, series-premiere and episode-airing windows. Ranges are inclusive and never fill a gap between them."
-          wide
-          overridden={isOverridden(policy, "dates")}
-          onReset={() => {
-            setAxesRequested(false);
-            onChange(resetField(policy, "dates"));
-          }}
-        >
-          <Text as="p" textRole="hint" tone="secondary">
-            Movie release and series premiere filter titles; episode airing filters individual episodes.
-          </Text>
-          {(
-            [
-              ["Movie release", "movieRelease"],
-              ["Series premiere", "seriesPremiere"],
-              ["Episode airing", "seriesAiring"],
-            ] as const
-          ).map(([label, axis]) => (
-            <DateAxisEditor
-              key={axis}
-              label={label}
-              ranges={normalizeYearRanges(dates?.[axis])}
-              onChange={(nextAxis) => {
-                const nextDates = { ...dates, [axis]: nextAxis.length ? nextAxis : undefined };
-                const hasDates = Object.values(nextDates).some(
-                  (ranges) => Array.isArray(ranges) && ranges.length > 0,
-                );
-                const { dates: _dates, ...scope } = policy.scope ?? {};
-                // Editing an axis keeps this editor open even if the windows happen to line up
-                // again, so the field does not swap under the operator mid-edit.
-                setAxesRequested(true);
-                onChange({
-                  ...policy,
-                  scope: { ...scope, ...(hasDates ? { dates: nextDates } : {}) },
-                });
-              }}
-            />
-          ))}
-          {/* Back to Era only while that loses nothing: the windows are identical or empty. */}
-          {eraShaped && (
-            <Action
-              layout="text"
-              onPress={() => setAxesRequested(false)}
-              alignSelf="flex-start"
-              variant="ghost"
-            >
-              Use a single era
-            </Action>
-          )}
-        </PolicyField>
-      )}
+      {showScope && <DatesFields onChange={onChange} policy={policy} />}
 
       {/* Longest programme — the backend filters on runtimeMax, and this is the field that
           sets it. Useful for a channel
@@ -452,56 +209,7 @@ const ChannelPolicyFields = ({ policy, onChange, show, strategy, cycle }: Channe
         </PolicyField>
       )}
 
-      {/* Repeat spacing — commit-on-blur duration strings, one field per window so each shows
-          its own source and Reset. Series gap + block cap are the OTHER half of separation
-          (§3). The relaxation ladder narrates them in Diagnostics ("series gap was 2h"), and
-          these fields are what set them. */}
-      {showOrdering &&
-        DURATION_FIELDS.map(({ field, id, label, help }) => (
-          <PolicyField key={field} id={id} htmlFor={id} label={label} help={help} {...source(field)}>
-            <CommitField
-              autoCapitalize="none"
-              id={id}
-              initial={tidyGoDuration(separation?.[field])}
-              key={separation?.[field] ?? ""}
-              placeholder="Use built-in"
-              width={160}
-              onCommit={(text) => {
-                const next = durationOrUndefined(text);
-                if (next === tidyGoDuration(separation?.[field]) || next === separation?.[field]) return;
-                onChange({ ...policy, separation: { ...separation, [field]: next } });
-              }}
-            />
-          </PolicyField>
-        ))}
-
-      {showOrdering && (
-        <PolicyField
-          id="policy-block-max"
-          htmlFor="policy-block-max"
-          label="Max from one series"
-          help="How many in a row the same series may hold. Leave blank to use Loomarr's built-in limit."
-          {...source("blockMax")}
-        >
-          <CommitField
-            id="policy-block-max"
-            initial={String(separation?.blockMax ?? "")}
-            key={separation?.blockMax ?? ""}
-            keyboardType="number-pad"
-            placeholder="Use built-in"
-            validate={asCount}
-            width={160}
-            onCommit={(text) => {
-              // Blank clears the authored cap and returns to the built-in limit. `0` is
-              // also resolved as built-in here, so there is no separate no-limit state.
-              const raw = text.trim();
-              const next = raw === "" ? undefined : Number(raw);
-              if (next === separation?.blockMax) return;
-              onChange({ ...policy, separation: { ...separation, blockMax: next } });
-            }}
-          />
-        </PolicyField>
-      )}
+      {showOrdering && <SpacingFields onChange={onChange} policy={policy} />}
     </Grid>
   );
 };

@@ -52,7 +52,7 @@
     "apps/web/src/components/loomarr/channels/channel-lineup-editor/channel-lineup-editor.tsx": {
       "inlineStyle": 1
     },
-    "apps/web/src/components/loomarr/channels/channel-policy-fields/channel-policy-fields.tsx": {
+    "apps/web/src/components/loomarr/channels/channel-policy-fields/dates-fields/dates-fields.tsx": {
       "inlineStyle": 1
     },
     "apps/web/src/components/loomarr/channels/channel-programming-changes/channel-programming-changes.tsx": {
