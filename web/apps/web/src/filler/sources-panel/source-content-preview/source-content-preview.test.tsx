@@ -1,7 +1,7 @@
 import type { FillerProviderDescriptionDTO } from "@loomarr/api/models/fillerProviderDescriptionDTO";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import { SourceContentPreview } from "./source-content-preview";
 
 const provider: FillerProviderDescriptionDTO = {
@@ -18,7 +18,7 @@ const provider: FillerProviderDescriptionDTO = {
 
 describe("SourceContentPreview", () => {
   it("holds the example section in place while its three preview links load", () => {
-    const { rerender } = render(
+    const { rerender } = renderUi(
       <SourceContentPreview provider={provider} canonicalUrl="https://example.test/channel/videos" loading />,
     );
 

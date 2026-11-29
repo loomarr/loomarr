@@ -1,3 +1,4 @@
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -5,7 +6,6 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { NotificationDestinationsPanel } from "./notification-destinations-panel";
 
 // The Provider select opens inline as a radio list under its "Provider, <current>" button.
@@ -130,7 +130,7 @@ describe("NotificationDestinationsPanel", () => {
       }),
     );
 
-    render(<NotificationDestinationsPanel />, { wrapper });
+    renderUi(<NotificationDestinationsPanel />, { wrapper });
 
     expect(await screen.findByText("Operations Slack")).toBeInTheDocument();
     expect(screen.getByText(/2 queued · 1 failed/i)).toBeInTheDocument();
@@ -148,7 +148,7 @@ describe("NotificationDestinationsPanel", () => {
       providerTypeHandler,
       http.get("*/v1/notifications/providers", () => HttpResponse.json({ providers: [] })),
     );
-    render(<NotificationDestinationsPanel />, { wrapper });
+    renderUi(<NotificationDestinationsPanel />, { wrapper });
 
     const empty = (await screen.findByText("No notification providers yet")).closest(
       "section",
@@ -180,7 +180,7 @@ describe("NotificationDestinationsPanel", () => {
         );
       }),
     );
-    render(<NotificationDestinationsPanel />, { wrapper });
+    renderUi(<NotificationDestinationsPanel />, { wrapper });
 
     await userEvent.click(await screen.findByRole("button", { name: "Add provider" }));
     await chooseProvider("Slack");
@@ -214,7 +214,7 @@ describe("NotificationDestinationsPanel", () => {
         return HttpResponse.json({ ...provider, ...created, id: "mqtt-1", settings: [] }, { status: 201 });
       }),
     );
-    render(<NotificationDestinationsPanel />, { wrapper });
+    renderUi(<NotificationDestinationsPanel />, { wrapper });
 
     await userEvent.click(await screen.findByRole("button", { name: "Add provider" }));
     await chooseProvider("MQTT");
@@ -254,7 +254,7 @@ describe("NotificationDestinationsPanel", () => {
         return HttpResponse.json({ unsubscribeCurrentBrowser: false });
       }),
     );
-    render(<NotificationDestinationsPanel />, { wrapper });
+    renderUi(<NotificationDestinationsPanel />, { wrapper });
 
     await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
     await userEvent.clear(screen.getByLabelText("Label *"));
@@ -278,7 +278,7 @@ describe("NotificationDestinationsPanel", () => {
       providerTypeHandler,
       http.get("*/v1/notifications/providers", () => HttpResponse.json({ providers: [provider] })),
     );
-    render(<NotificationDestinationsPanel />, { wrapper });
+    renderUi(<NotificationDestinationsPanel />, { wrapper });
 
     await userEvent.click(await screen.findByRole("button", { name: "Add provider" }));
     await chooseProvider("Slack");
@@ -307,7 +307,7 @@ describe("NotificationDestinationsPanel", () => {
         ),
       ),
     );
-    render(<NotificationDestinationsPanel />, { wrapper });
+    renderUi(<NotificationDestinationsPanel />, { wrapper });
 
     await userEvent.click(await screen.findByRole("button", { name: "Add provider" }));
     await chooseProvider("Slack");
@@ -351,7 +351,7 @@ describe("NotificationDestinationsPanel", () => {
         return HttpResponse.json({ ...provider, ...created, id: "browser-1", settings: [] }, { status: 201 });
       }),
     );
-    render(<NotificationDestinationsPanel />, { wrapper });
+    renderUi(<NotificationDestinationsPanel />, { wrapper });
 
     await userEvent.click(await screen.findByRole("button", { name: "Add provider" }));
     await chooseProvider("Browser Push");
@@ -412,7 +412,7 @@ describe("NotificationDestinationsPanel", () => {
           return HttpResponse.json({ unsubscribeCurrentBrowser: selectedBrowserIsCurrent });
         }),
       );
-      render(<NotificationDestinationsPanel />, { wrapper });
+      renderUi(<NotificationDestinationsPanel />, { wrapper });
 
       await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
       await userEvent.type(

@@ -5,6 +5,7 @@ import {
   getListFillerSourcesMockHandler,
   getMeMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
@@ -12,7 +13,6 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fillerProviders } from "@/test/fixtures/filler";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { SourcesTab } from "./sources-tab";
 
 // SourcesTab is a thin wrapper: it owns the one query the Sources tab needs so the shell no
@@ -105,7 +105,7 @@ beforeEach(() => {
 describe("SourcesTab", () => {
   it("fetches the source list itself rather than being handed it", async () => {
     const wasListed = stubSources();
-    render(<SourcesTab onSelectSource={() => {}} onCloseSource={() => {}} />, { wrapper: makeWrapper() });
+    renderUi(<SourcesTab onSelectSource={() => {}} onCloseSource={() => {}} />, { wrapper: makeWrapper() });
 
     await waitFor(() => expect(wasListed()).toBe(true));
   });
@@ -137,7 +137,7 @@ describe("SourcesTab", () => {
       ],
       total: 12,
     });
-    render(<SourcesTab onSelectSource={() => {}} onCloseSource={() => {}} />, { wrapper: makeWrapper() });
+    renderUi(<SourcesTab onSelectSource={() => {}} onCloseSource={() => {}} />, { wrapper: makeWrapper() });
 
     expect(await screen.findByText("/data/filler")).toBeInTheDocument();
   });
@@ -145,7 +145,7 @@ describe("SourcesTab", () => {
   it("returns a stale source bookmark to the source index", async () => {
     stubSources();
     const closeSource = vi.fn();
-    render(
+    renderUi(
       <SourcesTab selectedSourceID="archive:removed" onSelectSource={() => {}} onCloseSource={closeSource} />,
       { wrapper: makeWrapper() },
     );
@@ -160,7 +160,7 @@ describe("SourcesTab", () => {
   // local-source affordance survives — the operator can still act.
   it("stays renderable when the source list fails", async () => {
     server.use(getMeMockHandler({ ...ADMIN }), healthyReadiness(), sourcesFail());
-    render(<SourcesTab onSelectSource={() => {}} onCloseSource={() => {}} />, { wrapper: makeWrapper() });
+    renderUi(<SourcesTab onSelectSource={() => {}} onCloseSource={() => {}} />, { wrapper: makeWrapper() });
 
     expect(await screen.findByText(/add a folder or library/i)).toBeInTheDocument();
   });

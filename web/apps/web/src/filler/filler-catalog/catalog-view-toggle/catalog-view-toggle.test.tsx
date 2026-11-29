@@ -1,12 +1,12 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { CatalogViewToggle } from "./catalog-view-toggle";
 
 describe("CatalogViewToggle", () => {
   it("is one radio group with the current view checked and the only tab stop", () => {
-    render(<CatalogViewToggle view="grid" phone={false} onChange={vi.fn()} />);
+    renderUi(<CatalogViewToggle view="grid" phone={false} onChange={vi.fn()} />);
 
     expect(screen.getByRole("radiogroup", { name: "Clip view" })).toBeVisible();
     expect(screen.getByRole("radio", { name: "Grid" })).toBeChecked();
@@ -17,7 +17,7 @@ describe("CatalogViewToggle", () => {
 
   it("chooses a view by click", async () => {
     const onChange = vi.fn();
-    render(<CatalogViewToggle view="grid" phone={false} onChange={onChange} />);
+    renderUi(<CatalogViewToggle view="grid" phone={false} onChange={onChange} />);
 
     await userEvent.click(screen.getByRole("radio", { name: "List" }));
 
@@ -26,7 +26,7 @@ describe("CatalogViewToggle", () => {
 
   it("moves the choice and focus with the arrow keys, wrapping at the ends", async () => {
     const onChange = vi.fn();
-    render(<CatalogViewToggle view="grid" phone={false} onChange={onChange} />);
+    renderUi(<CatalogViewToggle view="grid" phone={false} onChange={onChange} />);
     screen.getByRole("radio", { name: "Grid" }).focus();
 
     await userEvent.keyboard("{ArrowRight}");
@@ -48,7 +48,7 @@ describe("CatalogViewToggle", () => {
 
   it("ignores other keys", async () => {
     const onChange = vi.fn();
-    render(<CatalogViewToggle view="grid" phone={false} onChange={onChange} />);
+    renderUi(<CatalogViewToggle view="grid" phone={false} onChange={onChange} />);
     screen.getByRole("radio", { name: "Grid" }).focus();
 
     await userEvent.keyboard("a");
@@ -57,7 +57,7 @@ describe("CatalogViewToggle", () => {
   });
 
   it("shows icons only on a phone, keeping the accessible names", () => {
-    render(<CatalogViewToggle view="list" phone onChange={vi.fn()} />);
+    renderUi(<CatalogViewToggle view="list" phone onChange={vi.fn()} />);
 
     expect(screen.getByRole("radio", { name: "List" })).toBeChecked();
     expect(screen.queryByText("List")).not.toBeInTheDocument();
