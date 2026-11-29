@@ -455,7 +455,7 @@ func ffprobeWith(ctx context.Context, bin, path string) (tools.Probed, error) {
 		}
 	}
 	// A missing height is not a probe error, because the caller owns the policy decision. ScanDir
-	// and ProbeStage both reject it as an audio-only file; keeping that decision out of FFprobe
+	// and probestage.Stage both reject it as an audio-only file; keeping that decision out of FFprobe
 	// also lets callers distinguish "valid media with no video" from "could not inspect media".
 	result.Silent, result.NoVideo = !hasAudio, !hasVideo
 	return result, nil

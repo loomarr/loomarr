@@ -15,6 +15,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/fetch"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/pod"
+	"github.com/loomarr/loomarr/internal/filler/probestage"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/source"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
@@ -95,7 +96,7 @@ printf 'retro-toy\t"%s"\n' "$stage/retro-toy.mp4" >> "$result"
 	newPipeline := func(database records.Combined, probe tools.Prober) *filler.Pipeline {
 		clipStore := storeadapter.NewPipelineClips(database)
 		return filler.NewPipeline(database, clipStore, []filler.Stage{
-			filler.NewProbeStage(probe, clipStore, layout.ClipDir(), func() int64 { return 10_000 }, nil, func() time.Time { return clock }),
+			probestage.New(probe, clipStore, layout.ClipDir(), func() int64 { return 10_000 }, nil, func() time.Time { return clock }),
 			filler.NewFinishStage(),
 		}, testFillerBudget(), nil, func() time.Time { return clock }, nil).
 			WithRewind(storeadapter.NewRewind(database), layout.ClipDir())

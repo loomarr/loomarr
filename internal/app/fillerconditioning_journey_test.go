@@ -14,6 +14,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
+	"github.com/loomarr/loomarr/internal/filler/probestage"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
@@ -254,7 +255,7 @@ func TestFillerConditioningJourney_ConfirmedChildBecomesAdmissionReady(t *testin
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}
 	parentTranscodeCalls := 0
-	parentProbe := filler.NewProbeStage(probe, storeadapter.NewPipelineClips(st), drop, nil,
+	parentProbe := probestage.New(probe, storeadapter.NewPipelineClips(st), drop, nil,
 		func() time.Duration { return 45 * time.Second }, time.Now)
 	parentTranscode := filler.NewTranscodeStage(storeadapter.NewPipelineClips(st), probe, drop,
 		tools.DefaultMezzanine(), func() string { parentTranscodeCalls++; return ffmpeg },
@@ -321,7 +322,7 @@ func TestFillerConditioningJourney_ConfirmedChildBecomesAdmissionReady(t *testin
 		return measurement, nil
 	})
 	pipeline := filler.NewPipeline(st, storeadapter.NewPipelineClips(st), []filler.Stage{
-		filler.NewProbeStage(probe, storeadapter.NewPipelineClips(st), drop, nil,
+		probestage.New(probe, storeadapter.NewPipelineClips(st), drop, nil,
 			func() time.Duration { return 45 * time.Second }, time.Now),
 		transcode,
 		filler.NewFinishStage(),

@@ -13,6 +13,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/languagestage"
 	"github.com/loomarr/loomarr/internal/filler/operator"
 	"github.com/loomarr/loomarr/internal/filler/pod"
+	"github.com/loomarr/loomarr/internal/filler/probestage"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/filler/transcribestage"
@@ -361,7 +362,7 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 		WithEncodeHost(encodeHost).
 		WithAiringReplacement(storeadapter.NewPipelineClips(st), checkReplacement)
 	pipelineStages := []filler.Stage{
-		filler.NewProbeStage(
+		probestage.New(
 			cliplibrary.FFprobeNextTo(settings.PlayoutFFmpegPath.Get(set)), storeadapter.NewPipelineClips(st), clipDir,
 			func() int64 { return settings.FillerMinDuration.Get(set).Milliseconds() },
 			func() time.Duration { return settings.FillerAutosplitMaxDuration.Get(set) }, time.Now),
