@@ -218,6 +218,24 @@ func TestReplaceAiring_AFailedSwitchTakesTheReplacementDown(t *testing.T) {
 	}
 }
 
+// The pipeline stops a re-encode by cancelling its context when playback starts, so the
+// cancellation survives the stage's wrapping and nothing switches.
+func TestReplaceAiring_ACancelledCheckReportsTheCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_, stage, store, airing := airingFixture(t, func(ctx context.Context, _ clipstore.Clip, _ string) (defects.Record, error) {
+		cancel()
+		return defects.Record{}, ctx.Err()
+	})
+
+	if _, err := stage.ReplaceAiring(ctx, airing); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if store.calls != 0 {
+		t.Fatalf("switch calls = %d, want none", store.calls)
+	}
+}
+
 // Only an airing top-level clip with an original to encode from, under another profile, on a
 // hardware host, is replaced.
 func TestNeedsReencode_OnlyAiringOriginalsUnderAnotherProfileOnHardware(t *testing.T) {

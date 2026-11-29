@@ -10,7 +10,6 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/media/tools"
-	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 )
 
 // ScanDir drives the real folder scanner over dir with the given prober and no watch folder, as
@@ -61,16 +60,4 @@ func writeContentAddressedClip(t *testing.T, dir string, body []byte, ext string
 		t.Fatal(err)
 	}
 	return hash
-}
-
-type intakeCapacityMeter struct {
-	measurement storagegovernor.Measurement
-}
-
-func (m intakeCapacityMeter) Measure(context.Context, string) (storagegovernor.Measurement, error) {
-	return m.measurement, nil
-}
-
-func (intakeCapacityMeter) ManagedBytes(context.Context, string, storagegovernor.Domain) (int64, error) {
-	return 0, nil
 }

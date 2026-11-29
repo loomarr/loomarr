@@ -87,12 +87,11 @@ func TestPipelineReencode_YieldsToPlaybackButBacksOffAFailure(t *testing.T) {
 			if !tuned {
 				tuned = true
 				head.startPlayback()
-				head.playing = false
+				head.playing = false // the tune ends before the next pass
 				return ctx.Err()
 			}
 			return nil
 		})
-
 		pipe := newPipe(newPipeMemStore(), nil, filler.DefaultBudget()).
 			WithLibraryReencode(stage, airingList{airing}).
 			WithPlaybackHeadroom(head, filler.DefaultPlaybackYield())
@@ -111,7 +110,6 @@ func TestPipelineReencode_YieldsToPlaybackButBacksOffAFailure(t *testing.T) {
 			checks++
 			return errors.New("decoder rejected the stream")
 		})
-
 		pipe := newPipe(newPipeMemStore(), nil, filler.DefaultBudget()).WithLibraryReencode(stage, airingList{airing})
 		for range 2 {
 			if _, err := pipe.RunOnce(context.Background()); err != nil {
