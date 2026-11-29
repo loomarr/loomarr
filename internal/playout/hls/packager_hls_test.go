@@ -641,13 +641,18 @@ func TestPackagerHLSAdmitsForTheFirstItemBeforeAnyEncoder(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(m.Stop)
+	var launches, slates atomic.Int32
+	m.onPackagerLaunch = func() { launches.Add(1) }
+	m.onSlateEncode = func() { slates.Add(1) }
 
 	if _, err := m.acquirePlaylist("ch", false, ""); !errors.Is(err, admission.ErrAtCapacity) {
 		t.Fatalf("4K HDR first item on a nearly full host: err = %v, want ErrAtCapacity", err)
 	}
-	time.Sleep(200 * time.Millisecond)
-	if _, err := os.Stat(ran); err == nil {
-		t.Fatal("an encoder started for a refused channel")
+	// Every encoder is started by a launched packager or a slate encode, and both are announced
+	// before acquirePlaylist returns.
+	if _, err := os.Stat(ran); err == nil || launches.Load() != 0 || slates.Load() != 0 {
+		t.Fatalf("an encoder started for a refused channel (ran %v, packagers %d, slates %d)",
+			err == nil, launches.Load(), slates.Load())
 	}
 
 	held.Release()
@@ -657,6 +662,9 @@ func TestPackagerHLSAdmitsForTheFirstItemBeforeAnyEncoder(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer lease.release()
+	if n := launches.Load(); n != 1 {
+		t.Fatalf("admitted channel announced %d packager launches, want 1", n)
+	}
 	if use := budget.Snapshot().InUse; use.CPUCores < 3.42-1e-9 || use.CPUCores > 3.42+1e-9 {
 		t.Fatalf("ledger at admission = %+v, want the HDR item's rung-1 price (3.42) before it encodes", use)
 	}
@@ -970,13 +978,18 @@ func TestPackagerHLSDropsPremiumThatDoesNotFit(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(m.Stop)
+			var launches, slates atomic.Int32
+			m.onPackagerLaunch = func() { launches.Add(1) }
+			m.onSlateEncode = func() { slates.Add(1) }
 
 			if _, _, err := m.MediaPlaylist(t.Context(), "ch", "4k-hevc-hdr.m3u8", false); !errors.Is(err, admission.ErrAtCapacity) {
 				t.Fatalf("premium play err = %v, want ErrAtCapacity", err)
 			}
-			time.Sleep(200 * time.Millisecond)
-			if _, err := os.Stat(ran); err == nil {
-				t.Fatal("an encoder started for a refused premium")
+			// Every encoder is started by a launched packager or a slate encode, and both are
+			// announced before MediaPlaylist returns.
+			if _, err := os.Stat(ran); err == nil || launches.Load() != 0 || slates.Load() != 0 {
+				t.Fatalf("an encoder started for a refused premium (ran %v, packagers %d, slates %d)",
+					err == nil, launches.Load(), slates.Load())
 			}
 			if v := m.premiumVariant(t.Context(), "ch", playout.Format4KHDR); v != nil {
 				t.Fatalf("master offers %+v, want the premium dropped", *v)

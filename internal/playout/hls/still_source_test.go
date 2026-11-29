@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -133,6 +134,10 @@ func TestOriginStill_NothingAiringIsAMiss(t *testing.T) {
 // once. Past the decode bound a source still waits for a slot instead of missing, because a cold
 // channel has no older frame to stand in and a miss leaves the viewer a blank card.
 func TestOriginStill_SourceStillsWaitForADecodeSlot(t *testing.T) {
+	synctest.Test(t, sourceStillsWaitForADecodeSlot)
+}
+
+func sourceStillsWaitForADecodeSlot(t *testing.T) {
 	release := make(chan struct{})
 	var running, peak atomic.Int32
 	extract := func(_ context.Context, source StillSource, _ time.Duration) ([]byte, error) {
@@ -161,7 +166,10 @@ func TestOriginStill_SourceStillsWaitForADecodeSlot(t *testing.T) {
 			results[i] = string(got.JPEG)
 		})
 	}
-	time.Sleep(50 * time.Millisecond) // let all three reach the bound
+	synctest.Wait() // all three are blocked, decoding or waiting for a slot
+	if n := running.Load(); n != stillDecodeLimit {
+		t.Errorf("%d decodes running with every caller blocked, want %d", n, stillDecodeLimit)
+	}
 	close(release)
 	wg.Wait()
 

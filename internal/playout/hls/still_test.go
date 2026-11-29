@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -168,6 +169,10 @@ func (g *gatedExtractor) extract(_ context.Context, media io.Reader) ([]byte, er
 }
 
 func TestOriginStill_ConcurrentMissesShareOneDecode(t *testing.T) {
+	synctest.Test(t, concurrentMissesShareOneDecode)
+}
+
+func concurrentMissesShareOneDecode(t *testing.T) {
 	gate := newGatedExtractor()
 	o := newOrigin(nil, nil)
 	o.stillSources = []stillSource{&fakeStillSource{ok: true, seg: segment("seg-1", "one", time.Unix(100, 0))}}
@@ -187,8 +192,11 @@ func TestOriginStill_ConcurrentMissesShareOneDecode(t *testing.T) {
 			results[i] = string(got.JPEG)
 		}()
 	}
-	<-gate.started // the one decode is running; the rest must be waiting on it, not spawning
-	time.Sleep(50 * time.Millisecond)
+	<-gate.started  // the one decode is running; the rest must be waiting on it, not spawning
+	synctest.Wait() // every request is now blocked, on the decode or on a decode of its own
+	if n := gate.calls.Load(); n != 1 {
+		t.Errorf("%d decodes started while the first was held, want 1", n)
+	}
 	close(gate.release)
 	wg.Wait()
 

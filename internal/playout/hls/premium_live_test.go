@@ -21,6 +21,7 @@ import (
 	"github.com/loomarr/loomarr/internal/playout"
 	"github.com/loomarr/loomarr/internal/playout/media"
 	"github.com/loomarr/loomarr/internal/playout/packager"
+	"github.com/loomarr/loomarr/internal/testkit/waitfor"
 )
 
 func ffprobeBin(t *testing.T) string {
@@ -191,7 +192,8 @@ func TestLivePremium_PackagerServesHDR10(t *testing.T) {
 	var stream bytes.Buffer
 	seen := map[string]bool{}
 	var seconds float64
-	for seconds < 30 {
+	// A real ffmpeg produces the media, so the playlist is polled as a player does.
+	waitfor.Eventually(t, 2*time.Minute, "30 s of premium media", func() bool {
 		pl, ok, err := o.OpenAsset(ctx, "ch", "4k-hevc-hdr.m3u8", false)
 		if err != nil || !ok {
 			t.Fatalf("premium playlist: ok %v err %v", ok, err)
@@ -223,8 +225,8 @@ func TestLivePremium_PackagerServesHDR10(t *testing.T) {
 				seconds += extinf
 			}
 		}
-		time.Sleep(500 * time.Millisecond)
-	}
+		return seconds >= 30
+	})
 	file := filepath.Join(t.TempDir(), "premium.mp4")
 	if err := os.WriteFile(file, stream.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
