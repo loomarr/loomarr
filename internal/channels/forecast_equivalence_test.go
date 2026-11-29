@@ -122,7 +122,8 @@ func runEquivalenceCell(t *testing.T, c equivalenceCell) equivalenceRun {
 		ResolvePlayoutBackendContext: func(context.Context) (string, error) {
 			return c.backend, nil
 		},
-	}, func() time.Time { return now }, testkit.Logger()).WithPods(pods)
+		Pods: pods,
+	}, func() time.Time { return now }, testkit.Logger())
 	// Six hours of programmes outlast the bounded window, so a bounded deal is a slice of the deck
 	// and its window turns before the last step.
 	seeded := channelstore.Channel{CreatedAt: equivalenceStart}
@@ -228,7 +229,8 @@ func TestForecastDoesNotCountPodAssembly(t *testing.T) {
 	e := channels.New(st, tunarrtest.NewTunarr(), avail, nil, channels.Config{
 		ReconcileTTL: 10 * time.Minute, BreaksPerHour: 2, BreakDuration: time.Minute,
 		ResolvePlayoutBackendContext: func(context.Context) (string, error) { return schedule.PlayoutBackendTunarr, nil },
-	}, func() time.Time { return equivalenceStart }, testkit.Logger()).WithPods(pods)
+		Pods:                         pods,
+	}, func() time.Time { return equivalenceStart }, testkit.Logger())
 	seedChannel(t, st, "metric", 9, entry("movie:tmdb:90000001", "A"), entry("movie:tmdb:90000002", "B"))
 
 	for range 3 {

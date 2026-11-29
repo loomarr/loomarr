@@ -155,7 +155,8 @@ func reconcileKeepsForecastKey(t *testing.T, backend string) {
 	}, nil, channels.Config{
 		ReconcileTTL:                 time.Minute,
 		ResolvePlayoutBackendContext: func(context.Context) (string, error) { return backend, nil },
-	}, func() time.Time { return now }, testkit.Logger()).WithPods(&fakePods{ids: []string{"clip-a"}})
+		Pods:                         &fakePods{ids: []string{"clip-a"}},
+	}, func() time.Time { return now }, testkit.Logger())
 	seedChannel(t, st, "c1", 5, entry("movie:tmdb:90000001", "A"), entry("movie:tmdb:90000002", "B"))
 	if err := e.Reconcile(ctx, "c1"); err != nil {
 		t.Fatal(err)

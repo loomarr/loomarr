@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
@@ -101,12 +102,10 @@ type Engine struct {
 	// (unit tests, no-events path). A local interface so this package needn't import
 	// internal/platform/events — same accept-interfaces style as GuidePoker/RatingResolver.
 	notify ChannelNotifier
-	// scheduleInvalidator cuts over process-local internal playout after a newly
-	// committed Desired cycle differs from the one an active encoder may be using.
-	// Optional: nil when internal playout is not wired.
-	scheduleInvalidator ScheduleInvalidator
-	// upcoming stores each committed internal-playout channel's next two days (#4476). Optional/nil-safe.
-	upcoming UpcomingIndexer
+	// playout holds internal playout's collaborators. Internal playout is built from this
+	// engine, so they exist only after New returns: BindPlayout stores them once, and an
+	// atomic pointer makes that store safe against a reconcile already running. nil until bound.
+	playout atomic.Pointer[PlayoutHooks]
 	// acts records operator-facing facts that must outlive a log line (§9 V54) — currently the
 	// automatic renumber when Tunarr already occupies a channel's number. Optional/nil-safe.
 	acts    ActivityRecorder
@@ -178,6 +177,24 @@ type Config struct {
 	// Premeasure queues the library items an internal channel airs within PremeasureHorizon for
 	// the one low-priority measure worker (#1518). It must not block. Nil = measure at first play.
 	Premeasure func(ctx context.Context, libraryItemIDs []string)
+
+	// Pods assembles ad pods for filler gaps (§10). Nil leaves filler slots as flex.
+	Pods PodFiller
+	// Ratings heals an approved entry that reached the scheduler unrated (§389). Nil: no heal.
+	Ratings RatingResolver
+	// Franchises heals a movie entry's franchise CollectionID (§5). Nil: no franchise grouping.
+	Franchises FranchiseResolver
+	// BoxSets stamps a title's household collection membership (§2.2). Nil: membership never
+	// resolves, so scope.collections admits everything (boxSetOK's fail-open rule).
+	BoxSets BoxSetResolver
+	// Notifier emits the `channel` SSE frame after a reconcile changes a channel (§9). Nil: no emit.
+	Notifier ChannelNotifier
+	// Activity is the durable operator feed (§9 V54). Nil: the log line is the only record.
+	Activity ActivityRecorder
+	// Metrics receives one application generation's bounded reconcile facts. Nil: none.
+	Metrics MetricsObserver
+	// Quality records the first-live Proposal scheduling journey. Nil: none.
+	Quality SchedulingQuality
 }
 
 // New builds an Engine. guide may be nil (no guide poke). now defaults to
@@ -225,6 +242,14 @@ func New(st EngineStore, prog tunarr.Programmer, avail Availability, guide Guide
 		playoutBackendFor: cfg.ResolvePlayoutBackendContext,
 		naturalBreaks:     cfg.NaturalBreaks,
 		premeasure:        cfg.Premeasure,
+		pods:              cfg.Pods,
+		ratings:           cfg.Ratings,
+		franchises:        cfg.Franchises,
+		boxSets:           cfg.BoxSets,
+		notify:            cfg.Notifier,
+		acts:              cfg.Activity,
+		metrics:           cfg.Metrics,
+		quality:           cfg.Quality,
 		now:               now,
 		locks:             map[string]*sync.Mutex{},
 	}
@@ -238,13 +263,6 @@ type RatingResolver interface {
 	Rating(ctx context.Context, key provision.Key) (rating string, ok bool, err error)
 }
 
-// WithRatings wires the heal-unrated-entries resolver (§389 amendment). Returns the
-// engine for chaining; keeps New's signature stable.
-func (e *Engine) WithRatings(r RatingResolver) *Engine {
-	e.ratings = r
-	return e
-}
-
 // FranchiseResolver returns the TMDB collection (franchise) id a MOVIE belongs to (§5
 // franchise ordering), so the scheduler can keep a franchise's films together in release
 // order. id 0 = standalone (no collection) — a legitimate resolved answer, distinct from
@@ -252,13 +270,6 @@ func (e *Engine) WithRatings(r RatingResolver) *Engine {
 // next pass. Implemented by a composition-root adapter over the tmdb.Client.
 type FranchiseResolver interface {
 	Collection(ctx context.Context, key provision.Key) (collectionID int, ok bool, err error)
-}
-
-// WithFranchises wires the resolver that heals a movie entry's franchise CollectionID at
-// reconcile (§5). Optional (nil ⇒ no franchise grouping). Returns the engine for chaining.
-func (e *Engine) WithFranchises(r FranchiseResolver) *Engine {
-	e.franchises = r
-	return e
 }
 
 // BoxSetResolver returns the household collections (library_collections) a title belongs to,
@@ -270,22 +281,6 @@ func (e *Engine) WithFranchises(r FranchiseResolver) *Engine {
 // Same word, different namespaces (programming-design §2.2).
 type BoxSetResolver interface {
 	BoxSets(ctx context.Context, key provision.Key) (boxSetIDs []string, ok bool, err error)
-}
-
-// WithBoxSets wires the resolver that stamps a title's household collection membership
-// at reconcile (§2.2). Optional (nil ⇒ membership never resolves, and scope.collections
-// consequently admits everything rather than emptying a lineup — see boxSetOK's fail-open
-// rule). Returns the engine for chaining.
-func (e *Engine) WithBoxSets(r BoxSetResolver) *Engine {
-	e.boxSets = r
-	return e
-}
-
-// WithPods enables ad-pod assembly for filler gaps (§10). Without it the engine
-// leaves filler slots as flex. Returns the engine for chaining.
-func (e *Engine) WithPods(p PodFiller) *Engine {
-	e.pods = p
-	return e
 }
 
 // ChannelNotifier publishes a UI-facing "channel changed" signal (an SSE `channel`
@@ -303,11 +298,29 @@ type ScheduleInvalidator interface {
 	StopChannel(channelID string)
 }
 
-// WithScheduleInvalidator wires internal playout's process-local session manager.
-// Postgres durable invalidations perform the same cutover on peer replicas.
-func (e *Engine) WithScheduleInvalidator(invalidator ScheduleInvalidator) *Engine {
-	e.scheduleInvalidator = invalidator
-	return e
+// PlayoutHooks are internal playout's collaborators of the engine. Each is optional.
+type PlayoutHooks struct {
+	// Invalidator is internal playout's process-local session manager. It cuts over after a
+	// newly committed Desired cycle differs from the one an active encoder may be using.
+	// Postgres durable invalidations perform the same cutover on peer replicas.
+	Invalidator ScheduleInvalidator
+	// Upcoming stores each committed internal-playout channel's next two days (#4476).
+	Upcoming UpcomingIndexer
+}
+
+// BindPlayout stores internal playout's collaborators. Internal playout is built from the
+// engine, so the composition root binds them after New; the store is atomic, and a reconcile
+// sees either no hooks or all of them.
+func (e *Engine) BindPlayout(hooks PlayoutHooks) {
+	e.playout.Store(&hooks)
+}
+
+// playoutHooks returns the bound hooks, or none before BindPlayout.
+func (e *Engine) playoutHooks() PlayoutHooks {
+	if h := e.playout.Load(); h != nil {
+		return *h
+	}
+	return PlayoutHooks{}
 }
 
 // UpcomingIndexer stores what an internal-playout channel airs over [from, to), as the guide
@@ -319,22 +332,16 @@ type UpcomingIndexer interface {
 	ClearUpcoming(ctx context.Context, ch channelstore.Channel) error
 }
 
-// WithUpcomingIndex wires the upcoming-airings writer that runs after each committed reconcile of
-// an internal-playout channel. Optional; nil ⇒ nothing is stored.
-func (e *Engine) WithUpcomingIndex(indexer UpcomingIndexer) *Engine {
-	e.upcoming = indexer
-	return e
-}
-
 // indexUpcoming stores the channel's programmes for the next PremeasureHorizon. Best-effort: a
 // failure is logged and the reconcile stands. A failure also clears the channel's rows at the
 // committed revision, because the read cannot tell an earlier revision's rows from fresh ones.
 func (e *Engine) indexUpcoming(ctx context.Context, ch channelstore.Channel) {
-	if e.upcoming == nil {
+	upcoming := e.playoutHooks().Upcoming
+	if upcoming == nil {
 		return
 	}
 	now := e.now()
-	if err := e.upcoming.IndexUpcoming(ctx, ch, now, now.Add(PremeasureHorizon)); err != nil {
+	if err := upcoming.IndexUpcoming(ctx, ch, now, now.Add(PremeasureHorizon)); err != nil {
 		e.log.Warn("upcoming airings: not stored", "channel", ch.ID, "err", err)
 		e.clearUpcoming(ctx, ch)
 	}
@@ -343,44 +350,19 @@ func (e *Engine) indexUpcoming(ctx context.Context, ch channelstore.Channel) {
 // clearUpcoming removes the channel's stored airings at ch's revision. Best-effort, like
 // indexUpcoming.
 func (e *Engine) clearUpcoming(ctx context.Context, ch channelstore.Channel) {
-	if e.upcoming == nil {
+	upcoming := e.playoutHooks().Upcoming
+	if upcoming == nil {
 		return
 	}
-	if err := e.upcoming.ClearUpcoming(ctx, ch); err != nil {
+	if err := upcoming.ClearUpcoming(ctx, ch); err != nil {
 		e.log.Warn("upcoming airings: not cleared", "channel", ch.ID, "err", err)
 	}
-}
-
-// WithNotifier wires the `channel` SSE emitter so a reconcile that changes a channel
-// updates the UI live (the "no manual rebuild" model, §9). Optional; nil ⇒ no emit.
-func (e *Engine) WithNotifier(n ChannelNotifier) *Engine {
-	e.notify = n
-	return e
 }
 
 // ActivityRecorder is the durable operator-facing feed (§12). A local interface so this package
 // needn't import internal/platform/activity — the same accept-interfaces style as ChannelNotifier above.
 type ActivityRecorder interface {
 	Warn(ctx context.Context, kind, subjectID, text string)
-}
-
-// WithActivity wires the durable feed. Optional; nil ⇒ the log line is the only record, which is
-// exactly the gap that made a stranded channel take source-reading to diagnose (§9 V54).
-func (e *Engine) WithActivity(a ActivityRecorder) *Engine {
-	e.acts = a
-	return e
-}
-
-// WithMetrics binds one application generation's bounded reconcile observer.
-func (e *Engine) WithMetrics(observer MetricsObserver) *Engine {
-	e.metrics = observer
-	return e
-}
-
-// WithQualityRecorder wires the first-live Proposal scheduling journey.
-func (e *Engine) WithQualityRecorder(recorder SchedulingQuality) *Engine {
-	e.quality = recorder
-	return e
 }
 
 // lockFor returns the per-channel mutex, creating it on first use (§18).

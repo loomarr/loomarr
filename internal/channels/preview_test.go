@@ -97,8 +97,8 @@ func TestCyclePreview_ReadsLiveChannelDefaults(t *testing.T) {
 	e := channels.New(st, tun, avail, nil, channels.Config{
 		ResolveDefaultWindow: func() time.Duration { return window },
 		ResolveBreaksPerHour: func() int { return breaks },
-	}, func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, testkit.Logger()).
-		WithPods(&fakePods{ids: []string{"clip-a"}})
+		Pods:                 &fakePods{ids: []string{"clip-a"}},
+	}, func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, testkit.Logger())
 	seedChannel(t, st, "c1", 5, entry("movie:tmdb:90000001", "A"), entry("movie:tmdb:90000002", "B"))
 
 	_, slots, _, gotWindow, err := e.CyclePreview(context.Background(), "c1", time.Time{})

@@ -276,7 +276,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	})
 	// Each committed reconcile of an internal-playout channel stores its next two days from the
 	// guide's own walk, so a title's next airing is one indexed read (#4476).
-	channelEngine.WithUpcomingIndex(upcomingIndex{guide: playoutRes, store: st, log: log})
+	engineHooks := channels.PlayoutHooks{Upcoming: upcomingIndex{guide: playoutRes, store: st, log: log}}
 	// One measurement worker, tied to the app's lifetime.
 	owner.goRun(playoutRes.RunMeasurer)
 	owner.goRun(subtitleReader.Run)
@@ -371,7 +371,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 		// A committed internal Desired-cycle change retires the packager reading the previous
 		// cycle; the next tune starts from the new wall-clock position. Peer Postgres replicas
 		// receive the same cutover through durable invalidations.
-		channelEngine.WithScheduleInvalidator(packagedHLS)
+		engineHooks.Invalidator = packagedHLS
 		// A packager starting or stopping is a structural change the dashboard sees at once over
 		// the SSE bus (§8); GET /v1/playout/sessions stays the truth. The payload is the count.
 		packagedHLS.OnChange(func() {
@@ -384,6 +384,8 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 			return nil
 		})
 	}
+	// Playout is built from the engine, so its collaborators bind after the engine exists.
+	channelEngine.BindPlayout(engineHooks)
 	origin := hls.NewOrigin(hls.OriginDependencies{
 		Packager: packagedHLS,
 		Available: func() bool {

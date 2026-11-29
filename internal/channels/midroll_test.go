@@ -56,8 +56,8 @@ func TestReconcile_MidRollSplitsAtMeasuredFadesUnlessSwitchedOff(t *testing.T) {
 					asked++
 					return fades
 				},
-			}, func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, testkit.Logger()).
-				WithPods(&fakePods{ids: []string{"clip"}, duration: 30_000})
+				Pods: &fakePods{ids: []string{"clip"}, duration: 30_000},
+			}, func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, testkit.Logger())
 			ch := channelstore.Channel{Lineup: []schedule.LineupEntry{entry("movie:tmdb:90000001", "Film"), entry("movie:tmdb:90000002", "Other")}}
 			ch.ID, ch.Name, ch.Number, ch.Strategy, ch.Status = "mid", "Mid", 7, schedule.Sequential, schedule.StatusBuilding
 			ch.Policy.MidRoll = tc.midRoll
@@ -106,7 +106,8 @@ func TestReconcile_MidRollNeverReSplitsAProgrammeOnAir(t *testing.T) {
 		ReconcileTTL: 10 * time.Minute, BreaksPerHour: 4,
 		ResolvePlayoutBackendContext: func(context.Context) (string, error) { return schedule.PlayoutBackendInternal, nil },
 		NaturalBreaks:                func(context.Context) schedule.NaturalBreakSource { return source },
-	}, func() time.Time { return now }, testkit.Logger()).WithPods(&fakePods{ids: []string{"clip"}, duration: 30_000})
+		Pods:                         &fakePods{ids: []string{"clip"}, duration: 30_000},
+	}, func() time.Time { return now }, testkit.Logger())
 	seedChannel(t, st, "on-air", 8, entry("movie:tmdb:90000001", "First"), entry("movie:tmdb:90000002", "Second"))
 	if err := e.Reconcile(context.Background(), "on-air"); err != nil {
 		t.Fatal(err)

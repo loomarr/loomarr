@@ -87,7 +87,7 @@ func TestReconcile_PodsBuildAndAttachFillerList(t *testing.T) {
 	tun := tunarrtest.NewTunarr()
 	avail := mapAvail{"movie:tmdb:90000001": "lib-1"}
 	pods := &fakePods{ids: []string{"clip-a", "clip-b"}}
-	e := newEngine(st, tun, avail, nil).WithPods(pods)
+	e := newEngineWith(st, tun, avail, nil, channels.Config{Pods: pods})
 	seedChannel(t, st, "c1", 5, entry("movie:tmdb:90000001", "A"), entry("movie:tmdb:90000002", "B"))
 
 	if err := e.Reconcile(context.Background(), "c1"); err != nil {
@@ -125,10 +125,10 @@ func TestReconcile_UnclassifiedClipCannotProjectCommercialBreak(t *testing.T) {
 	}}, nil, func() pod.Policy {
 		return pod.Policy{PodMax: 4, BreakDurationMs: 30_000}
 	}, testkit.Logger())
-	e := newEngine(st, tun, mapAvail{
+	e := newEngineWith(st, tun, mapAvail{
 		"movie:tmdb:90000001": "lib-1",
 		"movie:tmdb:90000002": "lib-2",
-	}, nil).WithPods(pods)
+	}, nil, channels.Config{Pods: pods})
 	seedChannel(t, st, "unclassified", 5,
 		entry("movie:tmdb:90000001", "A"), entry("movie:tmdb:90000002", "B"))
 
@@ -155,7 +155,7 @@ func TestReconcileFillerChange_TargetsOnlyCompatibleChannels(t *testing.T) {
 	seedChannel(t, st, "fits", 5, entry("movie:tmdb:90000001", "A"))
 	seedChannel(t, st, "does-not-fit", 6, entry("movie:tmdb:90000001", "A"))
 	pods := &fakePods{ids: []string{"clip-a"}, fitChannels: map[string]bool{"fits": true}}
-	e := newEngine(st, tun, mapAvail{"movie:tmdb:90000001": "lib-1"}, nil).WithPods(pods)
+	e := newEngineWith(st, tun, mapAvail{"movie:tmdb:90000001": "lib-1"}, nil, channels.Config{Pods: pods})
 
 	if err := e.ReconcileFillerChange(context.Background(), []clips.Clip{{Hash: "clip-a", Role: clips.Commercial}}); err != nil {
 		t.Fatal(err)
@@ -182,7 +182,8 @@ func TestReconcile_InternalUsesBackendIndependentFillerPool(t *testing.T) {
 		ResolvePlayoutBackendContext: func(context.Context) (string, error) {
 			return schedule.PlayoutBackendInternal, nil
 		},
-	}, func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, testkit.Logger()).WithPods(pods)
+		Pods: pods,
+	}, func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, testkit.Logger())
 	seedChannel(t, st, "internal-pods", 5,
 		entry("movie:tmdb:90000001", "A"), entry("movie:tmdb:90000002", "B"))
 
@@ -221,7 +222,8 @@ func TestReconcile_InternalBreakEndsWhenItsPodIsExhausted(t *testing.T) {
 		ResolvePlayoutBackendContext: func(context.Context) (string, error) {
 			return schedule.PlayoutBackendInternal, nil
 		},
-	}, func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, testkit.Logger()).WithPods(pods)
+		Pods: pods,
+	}, func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, testkit.Logger())
 	seedChannel(t, st, "underfilled", 5,
 		entry("movie:tmdb:90000001", "A"), entry("movie:tmdb:90000002", "B"))
 
@@ -266,7 +268,7 @@ func TestReconcile_FillerListIdempotent(t *testing.T) {
 	st := newStore(t)
 	tun := tunarrtest.NewTunarr()
 	pods := &fakePods{ids: []string{"clip-a", "clip-b"}}
-	e := newEngine(st, tun, mapAvail{}, nil).WithPods(pods)
+	e := newEngineWith(st, tun, mapAvail{}, nil, channels.Config{Pods: pods})
 	seedChannel(t, st, "c1", 5, entry("movie:tmdb:90000002", "B"))
 
 	_ = e.Reconcile(context.Background(), "c1")
@@ -287,7 +289,7 @@ func TestReconcile_EmptyCatalogNoFillerList(t *testing.T) {
 	st := newStore(t)
 	tun := tunarrtest.NewTunarr()
 	pods := &fakePods{} // ids nil → ok=false
-	e := newEngine(st, tun, mapAvail{}, nil).WithPods(pods)
+	e := newEngineWith(st, tun, mapAvail{}, nil, channels.Config{Pods: pods})
 	seedChannel(t, st, "c1", 5, entry("movie:tmdb:90000002", "B"))
 
 	if err := e.Reconcile(context.Background(), "c1"); err != nil {
@@ -325,13 +327,12 @@ func TestReconcile_NoBreaksWhenNoFillerPool(t *testing.T) {
 	}
 	avail := mapAvail{"movie:tmdb:90000001": "lib-1", "movie:tmdb:90000002": "lib-2"}
 	breaks := func(st store.Store, tun *tunarrtest.Tunarr, pods *fakePods) *channels.Engine {
-		e := channels.New(st, tun, avail, nil,
-			channels.Config{ReconcileTTL: 10 * time.Minute, BreaksPerHour: 30}, // 30/hr → a break between hour-scale gaps
-			func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, testkit.Logger())
+		cfg := channels.Config{ReconcileTTL: 10 * time.Minute, BreaksPerHour: 30} // 30/hr → a break between hour-scale gaps
 		if pods != nil {
-			e = e.WithPods(pods)
+			cfg.Pods = pods
 		}
-		return e
+		return channels.New(st, tun, avail, nil, cfg,
+			func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, testkit.Logger())
 	}
 	countBreaks := func(ch channelstore.Channel) int {
 		n := 0
@@ -380,7 +381,7 @@ func TestReconcile_NoBreaksWhenNoFillerPool(t *testing.T) {
 func TestReconcile_NoPodFillerLeavesFlex(t *testing.T) {
 	st := newStore(t)
 	tun := tunarrtest.NewTunarr()
-	e := newEngine(st, tun, mapAvail{}, nil) // no .WithPods
+	e := newEngine(st, tun, mapAvail{}, nil) // no Pods
 	seedChannel(t, st, "c1", 5, entry("movie:tmdb:90000002", "B"))
 
 	if err := e.Reconcile(context.Background(), "c1"); err != nil {
