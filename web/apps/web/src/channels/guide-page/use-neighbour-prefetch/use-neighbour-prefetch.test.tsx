@@ -1,7 +1,9 @@
+import { getChannelGuideQueryOptions } from "@loomarr/api/endpoints/channels";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { guideWindow } from "../../guide-window";
 import { useNeighbourPrefetch } from "./use-neighbour-prefetch";
 
 const run = (enabled: boolean, dayOffset = 0) => {
@@ -29,7 +31,19 @@ const run = (enabled: boolean, dayOffset = 0) => {
 
 describe("useNeighbourPrefetch", () => {
   it("warms an hour either side and the next day", () => {
-    expect(run(true)).toHaveBeenCalledTimes(3);
+    const warmed = run(true).mock.calls.map(([options]) => options.queryKey);
+    const key = (hourShift: number, dayOffset: number) =>
+      getChannelGuideQueryOptions(
+        guideWindow({
+          at: Date.UTC(2026, 6, 25, 20),
+          windowMinutes: 240,
+          startHour: null,
+          timeZone: "UTC",
+          hourShift,
+          dayOffset,
+        }),
+      ).queryKey;
+    expect(warmed).toEqual([key(-1, 0), key(1, 0), key(0, 1)]);
   });
 
   it("stops at the last forward day", () => {
