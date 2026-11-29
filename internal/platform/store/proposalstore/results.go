@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
+	"github.com/loomarr/loomarr/internal/proposals"
 )
 
 // CommitSuggestionSuccess is the generation-success persistence boundary. A
@@ -22,7 +23,7 @@ func (s *Store) CommitSuggestionSuccess(
 	if p.JobID != jobID {
 		return fmt.Errorf("complete suggestion job %s: proposal belongs to job %s", jobID, p.JobID)
 	}
-	if p.Status != "submitted" {
+	if p.Status != proposals.Submitted {
 		return fmt.Errorf("complete suggestion job %s: proposal status is %q", jobID, p.Status)
 	}
 
@@ -132,13 +133,13 @@ func (s *Store) ReviseSubmittedProposal(
 	defer func() { _ = tx.Rollback() }()
 
 	lockQuery := storedb.LockRows(s.h.Dialect(), `SELECT status FROM proposal_jobs WHERE id = ?`)
-	var status string
+	var status proposals.JobStatus
 	if err := tx.QueryRowContext(ctx, s.h.Rebind(lockQuery), jobID).Scan(&status); errors.Is(err, sql.ErrNoRows) {
 		return storedb.ErrNotFound
 	} else if err != nil {
 		return fmt.Errorf("revise proposal %s: lock job: %w", proposalID, err)
 	}
-	if status != "done" && status != "failed" {
+	if status != proposals.JobDone && status != proposals.JobFailed {
 		return ErrProposalNotRevisable
 	}
 
@@ -242,10 +243,10 @@ func (s *Store) CommitSuggestionFailure(
 // submitted proposal, in one transaction. It is CloneSuggestionSuccess without a cache source, so
 // the request reads exactly like a generated one to the queue, the journey and the approver.
 func (s *Store) CreateSuggestionResult(ctx context.Context, job Job, p Proposal) error {
-	if job.Status != "done" {
+	if job.Status != proposals.JobDone {
 		return fmt.Errorf("record suggestion job %s: status is %q", job.ID, job.Status)
 	}
-	if p.JobID != job.ID || p.CreatedBy != job.CreatedBy || p.Status != "submitted" {
+	if p.JobID != job.ID || p.CreatedBy != job.CreatedBy || p.Status != proposals.Submitted {
 		return fmt.Errorf("record suggestion job %s: proposal %s must be the job's own submitted proposal", job.ID, p.ID)
 	}
 
@@ -290,7 +291,7 @@ func (s *Store) CloneSuggestionSuccess(
 	job Job,
 	proposalID string,
 ) (Proposal, error) {
-	if job.Status != "done" {
+	if job.Status != proposals.JobDone {
 		return Proposal{}, fmt.Errorf("clone suggestion job %s: new status is %q", job.ID, job.Status)
 	}
 
@@ -339,7 +340,7 @@ func (s *Store) CloneSuggestionSuccess(
 		return Proposal{}, fmt.Errorf("clone suggestion job %s: %w", job.ID, err)
 	}
 	p := Proposal{
-		ID: proposalID, JobID: job.ID, Status: "submitted", CreatedBy: job.CreatedBy,
+		ID: proposalID, JobID: job.ID, Status: proposals.Submitted, CreatedBy: job.CreatedBy,
 		Body: body, CreatedAt: job.CreatedAt, UpdatedAt: job.UpdatedAt,
 	}
 	if err := insertProposalTx(ctx, tx, s, p); err != nil {

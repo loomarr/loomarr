@@ -195,7 +195,7 @@ func (s *Service) Submit(ctx context.Context, intent proposals.Intent, createdBy
 		s.settleSubmitted(ctx, proposalstore.Job{
 			ID: submission.JobID, Kind: jobKindSuggest, CreatedBy: createdBy,
 		}, proposalstore.Proposal{
-			ID: submission.CachedProposal.ID, JobID: submission.JobID, Status: "submitted",
+			ID: submission.CachedProposal.ID, JobID: submission.JobID, Status: proposals.Submitted,
 			CreatedBy: createdBy, Body: submission.CachedProposal.Proposal,
 			CreatedAt: submission.CachedProposal.CreatedAt, UpdatedAt: submission.CachedProposal.CreatedAt,
 		})
@@ -223,7 +223,7 @@ func (s *Service) SubmitBuilt(ctx context.Context, intent proposals.Intent, buil
 		return "", err
 	}
 	row := proposalstore.Proposal{
-		ID: recorded.ID, JobID: recorded.JobID, Status: "submitted", CreatedBy: createdBy,
+		ID: recorded.ID, JobID: recorded.JobID, Status: proposals.Submitted, CreatedBy: createdBy,
 		Body: recorded.Proposal, CreatedAt: recorded.CreatedAt, UpdatedAt: recorded.CreatedAt,
 	}
 	s.settleSubmitted(ctx, proposalstore.Job{ID: recorded.JobID, Kind: jobKindSuggest, CreatedBy: createdBy, Attempts: 1}, row)
@@ -344,7 +344,7 @@ func (s *Service) runWorkflow(ctx context.Context, work workflow.Work) {
 	defer s.emitPhase(work.JobID, PhaseDone, 0)
 	s.recordSuggestionQuality(ctx, work.JobID, work.Attempt, duration, completed.Proposal, nil)
 	row := proposalstore.Proposal{
-		ID: completed.ID, JobID: completed.JobID, Status: "submitted", CreatedBy: completed.CreatedBy,
+		ID: completed.ID, JobID: completed.JobID, Status: proposals.Submitted, CreatedBy: completed.CreatedBy,
 		Body: completed.Proposal, CreatedAt: completed.CreatedAt, UpdatedAt: completed.CreatedAt,
 	}
 	s.settleSubmitted(ctx, proposalstore.Job{

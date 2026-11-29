@@ -709,7 +709,7 @@ func testCloneSuggestionSuccess(t *testing.T, newStore NewStoreFunc) {
 
 	for _, tc := range []struct {
 		name   string
-		status string
+		status proposals.JobStatus
 		kind   string
 		hash   string
 	}{
@@ -977,7 +977,7 @@ func testProposalQueues(t *testing.T, newStore NewStoreFunc) {
 	s := newStore(t)
 	ctx := context.Background()
 	now := time.Unix(1_800_000_000, 0).UTC()
-	mk := func(id, status, creator string) proposalstore.Proposal {
+	mk := func(id string, status proposals.Status, creator string) proposalstore.Proposal {
 		return proposalstore.Proposal{ID: id, JobID: "job-" + id, Status: status, CreatedBy: creator,
 			Body: proposals.Proposal{Lineup: []proposals.ProposalItem{}}, CreatedAt: now, UpdatedAt: now}
 	}

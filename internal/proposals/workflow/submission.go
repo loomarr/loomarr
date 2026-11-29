@@ -98,7 +98,7 @@ func (w *Workflow) Revise(ctx context.Context, viewer Viewer, jobID string, inte
 	if err != nil {
 		return err
 	}
-	if journey.Proposal == nil || journey.Proposal.Status != ProposalSubmitted {
+	if journey.Proposal == nil || journey.Proposal.Status != proposals.Submitted {
 		return ErrNotRevisable
 	}
 	if err := w.repository.ReviseIntent(ctx, jobID, journey.Proposal.ID, len(journey.Attempts), intent); err != nil {
@@ -119,12 +119,12 @@ func (r *storeRepository) SubmitIntent(
 	}
 	now := r.now()
 	job := proposalstore.Job{
-		ID: r.newID(), Kind: jobKindSuggest, Status: "queued", IntentJSON: string(blob),
+		ID: r.newID(), Kind: jobKindSuggest, Status: proposals.JobQueued, IntentJSON: string(blob),
 		IntentHash: r.intentHash(intent), CreatedBy: createdBy,
 		WorkflowVersion: WorkflowVersion1, Deadline: now, CreatedAt: now, UpdatedAt: now,
 	}
-	if cached, findErr := r.store.FindJobByIntentHash(ctx, job.IntentHash, cacheSince); findErr == nil && cached.Status == "done" {
-		job.Status = "done"
+	if cached, findErr := r.store.FindJobByIntentHash(ctx, job.IntentHash, cacheSince); findErr == nil && cached.Status == proposals.JobDone {
+		job.Status = proposals.JobDone
 		cloned, cloneErr := r.store.CloneSuggestionSuccess(ctx, cached.ID, job, r.newID())
 		if cloneErr == nil {
 			return Submission{JobID: job.ID, CachedProposal: &CommittedProposal{
@@ -134,7 +134,7 @@ func (r *storeRepository) SubmitIntent(
 		if !errors.Is(cloneErr, store.ErrNotFound) {
 			return Submission{}, cloneErr
 		}
-		job.Status = "queued"
+		job.Status = proposals.JobQueued
 	}
 	if err := r.store.CreateJob(ctx, job); err != nil {
 		return Submission{}, err
@@ -155,12 +155,12 @@ func (r *storeRepository) RecordProposal(
 	}
 	now := r.now()
 	job := proposalstore.Job{
-		ID: r.newID(), Kind: jobKindSuggest, Status: "done", IntentJSON: string(intentBlob),
+		ID: r.newID(), Kind: jobKindSuggest, Status: proposals.JobDone, IntentJSON: string(intentBlob),
 		IntentHash: r.intentHash(intent), CreatedBy: createdBy,
 		WorkflowVersion: WorkflowVersion1, Deadline: now, CreatedAt: now, UpdatedAt: now,
 	}
 	row := proposalstore.Proposal{
-		ID: r.newID(), JobID: job.ID, Status: "submitted", CreatedBy: createdBy,
+		ID: r.newID(), JobID: job.ID, Status: proposals.Submitted, CreatedBy: createdBy,
 		Body: prop, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := r.store.CreateSuggestionResult(ctx, job, row); err != nil {
@@ -184,12 +184,12 @@ func (r *storeRepository) RecordChannelProposal(
 	}
 	now := r.now()
 	job := proposalstore.Job{
-		ID: r.newID(), Kind: jobKindRecurate, Status: "done", IntentJSON: string(intentBlob),
+		ID: r.newID(), Kind: jobKindRecurate, Status: proposals.JobDone, IntentJSON: string(intentBlob),
 		IntentHash: r.intentHash(intent), ChannelID: channelID,
 		WorkflowVersion: WorkflowVersion1, Deadline: now, CreatedAt: now, UpdatedAt: now,
 	}
 	row := proposalstore.Proposal{
-		ID: r.newID(), JobID: job.ID, Status: "submitted", Body: prop, CreatedAt: now, UpdatedAt: now,
+		ID: r.newID(), JobID: job.ID, Status: proposals.Submitted, Body: prop, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := r.store.CreateSuggestionResult(ctx, job, row); err != nil {
 		return CommittedProposal{}, err
@@ -209,7 +209,7 @@ func (r *storeRepository) SubmitChannelIntent(
 	}
 	now := r.now()
 	job := proposalstore.Job{
-		ID: r.newID(), Kind: kind, Status: "queued", IntentJSON: string(blob),
+		ID: r.newID(), Kind: kind, Status: proposals.JobQueued, IntentJSON: string(blob),
 		IntentHash: r.intentHash(intent), CreatedBy: createdBy, ChannelID: channelID,
 		WorkflowVersion: WorkflowVersion1, Deadline: now, CreatedAt: now, UpdatedAt: now,
 	}

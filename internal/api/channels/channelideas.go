@@ -196,7 +196,7 @@ func (s *Handlers) buildChannelIdeas(ctx context.Context, userID string) ([]idea
 // that request's job. Once an admin decides it, the idea is requestable again: approved, its
 // titles are on a channel; denied, the person may ask again.
 func (s *Handlers) requestedIdeas(ctx context.Context, userID string) (map[string]string, error) {
-	waiting, err := s.store.ListProposalsByStatus(ctx, "submitted")
+	waiting, err := s.store.ListProposalsByStatus(ctx, proposals.Submitted)
 	if err != nil {
 		return nil, err
 	}

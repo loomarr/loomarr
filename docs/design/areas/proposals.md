@@ -14,7 +14,7 @@ One area of the [package map](../package-map.md#start-here).
 
 ## Packages
 
-- **`proposals`** · 15 importers · → `channels/schedule`, `library/provision`, `platform/storagegovernor`
+- **`proposals`** · 16 importers · → `channels/schedule`, `library/provision`, `platform/storagegovernor`
   The value types of a channel proposal: the request that asked for a channel (Intent), the grounded lineup the suggester answered with (Proposal, ProposalItem) and the evidence that travels with it (Scores, DecisionTrace).
 - **`proposals/accept`** · 8 importers · → `library/provision`, `library/titlesearch`, `platform/holidayvocab`, `platform/rating`, `platform/store`, `platform/store/channelstore`, `platform/store/proposalstore`, `proposals`, `proposals/suggest`
   How a proposal becomes a channel: a person's approval (with optional edits), the per-user auto-approve grant, and the pending-acquisition quota that bounds the grant.

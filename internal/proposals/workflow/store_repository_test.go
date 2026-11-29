@@ -135,7 +135,7 @@ func TestStoreWorkflowRecordsAGroundedProposalAwaitingApproval(t *testing.T) {
 	}
 	journey, err := workflow.Inspect(ctx, Viewer{UserID: "member-1"}, recorded.JobID)
 	if err != nil || journey.Milestone != MilestoneAwaitingApproval || journey.Proposal == nil ||
-		journey.Proposal.ID != recorded.ID || journey.Proposal.Status != ProposalSubmitted {
+		journey.Proposal.ID != recorded.ID || journey.Proposal.Status != proposals.Submitted {
 		t.Fatalf("recorded Journey = %+v, %v", journey, err)
 	}
 	if work, err := workflow.Claim(ctx, now.Add(time.Hour), time.Minute, 5); err != nil || len(work) != 0 {

@@ -20,7 +20,7 @@ import (
 // chokepoint. It is deliberately not derived from a decision trace: only this
 // branch knows that otherwise grounded identities were rejected solely because
 // the named-set membership proof was absent.
-var errNamedSetMembershipUnproven = errors.New("suggester: named-set membership unproven")
+var errNamedSetMembershipUnproven = errors.New("suggest: named-set membership unproven")
 
 // buildProposal turns the model's picks into a validated, grounded, scored
 // Proposal. This is the grounding chokepoint: a pick survives ONLY if it matches

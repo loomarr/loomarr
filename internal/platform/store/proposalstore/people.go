@@ -4,6 +4,7 @@ import (
 	"database/sql"
 
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
+	"github.com/loomarr/loomarr/internal/proposals"
 )
 
 // AutoApprovedBy is the ApprovedBy of a proposal the grant, not a person, approved (§11:
@@ -29,7 +30,7 @@ func DecisionArgs(p Proposal) (decidedBy storedb.OptionalID, decidedVia any) {
 	switch {
 	case p.ApprovedBy == AutoApprovedBy || p.ApprovedBy == AutoCuratedBy:
 		return "", p.ApprovedBy
-	case p.Status == "approved" || p.Status == "denied":
+	case p.Status == proposals.Approved || p.Status == proposals.Denied:
 		return storedb.OptionalID(p.ApprovedBy), "person"
 	default:
 		return storedb.OptionalID(p.ApprovedBy), nil

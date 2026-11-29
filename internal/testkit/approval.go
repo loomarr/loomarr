@@ -10,6 +10,7 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 	"github.com/loomarr/loomarr/internal/platform/store/proposalstore"
+	"github.com/loomarr/loomarr/internal/proposals"
 )
 
 // ApprovalStore is the shared scripted persistence double for approval-coordinator tests.
@@ -33,7 +34,7 @@ func (*ApprovalStore) GetTitle(context.Context, provision.Key) (provision.Record
 	return provision.Record{}, store.ErrNotFound
 }
 
-func (s *ApprovalStore) NewestProposalByStatusForJob(context.Context, string, string) (proposalstore.Proposal, error) {
+func (s *ApprovalStore) NewestProposalByStatusForJob(context.Context, string, proposals.Status) (proposalstore.Proposal, error) {
 	s.LatestCalls++
 	if s.LatestFunc != nil {
 		return s.LatestFunc(s.LatestCalls)

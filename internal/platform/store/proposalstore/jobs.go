@@ -72,7 +72,7 @@ func New(h storedb.Handle, channels *channelstore.Store) *Store {
 type Job struct {
 	ID         string
 	Kind       string // "suggest" (human/user flow) or "recurate" (scheduled channel grant)
-	Status     string // queued | running | done | failed
+	Status     proposals.JobStatus
 	IntentJSON string // "" is stored as the column's default, the empty intent {}
 	IntentHash string
 	CreatedBy  string
@@ -124,7 +124,7 @@ type ProposalJob struct {
 type Proposal struct {
 	ID         string
 	JobID      string
-	Status     string // submitted | approved | denied
+	Status     proposals.Status
 	CreatedBy  string
 	ApprovedBy string
 	DenyReason string
@@ -270,7 +270,7 @@ func (s *Store) GetProposalJob(ctx context.Context, id string) (ProposalJob, err
 			return ProposalJob{}, fmt.Errorf("get proposal job %s: %w", id, err)
 		}
 		out.Proposal = &Proposal{
-			ID: pID.String, JobID: pJobID.String, Status: pStatus.String, CreatedBy: string(pCreatedBy),
+			ID: pID.String, JobID: pJobID.String, Status: proposals.Status(pStatus.String), CreatedBy: string(pCreatedBy),
 			ApprovedBy: approvedBy(pDecidedBy, pDecidedVia), DenyReason: pDenyReason.String, ModSummary: pModSummary.String,
 			Note: pNote.String, Body: body,
 			ApprovedAt: storedb.FromEpoch(pApprovedAt.Int64), CreatedAt: storedb.FromEpoch(pCreatedAt.Int64),
@@ -335,7 +335,7 @@ func (s *Store) ClaimDueJobs(ctx context.Context, now time.Time, lease time.Dura
 
 	for i := range jobs {
 		job := &jobs[i]
-		if job.WorkflowVersion == ProposalWorkflowVersion && job.Status == "running" {
+		if job.WorkflowVersion == ProposalWorkflowVersion && job.Status == proposals.JobRunning {
 			result, err := tx.ExecContext(ctx, s.h.Rebind(
 				`UPDATE proposal_job_attempts
 				    SET status='interrupted', completed_at=?
@@ -373,7 +373,7 @@ func (s *Store) ClaimDueJobs(ctx context.Context, now time.Time, lease time.Dura
 			job.ID, nextAttempt, ProposalWorkflowVersion, storedb.Epoch(now)); err != nil {
 			return nil, fmt.Errorf("claim due jobs: create %s Attempt %d: %w", job.ID, nextAttempt, err)
 		}
-		job.Status = "running"
+		job.Status = proposals.JobRunning
 		job.WorkflowVersion = ProposalWorkflowVersion
 		job.Attempts = nextAttempt
 		job.Deadline = now.Add(lease)
@@ -515,7 +515,7 @@ func (s *Store) GetProposal(ctx context.Context, id string) (Proposal, error) {
 	return scanProposal(s.h.QueryRowContext(ctx, s.h.Rebind(ProposalSelect+` WHERE id = ?`), id))
 }
 
-func (s *Store) ListProposalsByStatus(ctx context.Context, status string) ([]Proposal, error) {
+func (s *Store) ListProposalsByStatus(ctx context.Context, status proposals.Status) ([]Proposal, error) {
 	rows, err := s.h.QueryContext(ctx, s.h.Rebind(ProposalSelect+` WHERE status = ? ORDER BY created_at DESC`), status)
 	if err != nil {
 		return nil, err
@@ -537,7 +537,7 @@ func (s *Store) ListProposalsByStatus(ctx context.Context, status string) ([]Pro
 // APPROVED proposals — they are the audit trail — so the table this scanned grows monotonically
 // for the life of the install while denied ones are swept. Measured: 0.38ms at 100 rows, 3.45ms
 // at 1k, 19.4ms at 5k, linear, on every bind including every scheduled auto-curate cycle.
-func (s *Store) NewestProposalByStatusForJob(ctx context.Context, jobID, status string) (Proposal, error) {
+func (s *Store) NewestProposalByStatusForJob(ctx context.Context, jobID string, status proposals.Status) (Proposal, error) {
 	row := s.h.QueryRowContext(ctx, s.h.Rebind(
 		ProposalSelect+` WHERE job_id = ? AND status = ? ORDER BY created_at DESC, id DESC LIMIT 1`),
 		jobID, status)

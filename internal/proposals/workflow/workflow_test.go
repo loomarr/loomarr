@@ -19,7 +19,7 @@ func TestWorkflowInspectGeneratingIsAuthoritativeAndCallerScoped(t *testing.T) {
 		Version: WorkflowVersion1,
 		JobID:   "job-1",
 		OwnerID: "member-1",
-		Status:  JobRunning,
+		Status:  proposals.JobRunning,
 		Intent:  proposals.Intent{Description: "Saturday morning cartoons"},
 		Attempts: []Attempt{{
 			Version: WorkflowVersion1, Number: 1, Status: AttemptRunning, StartedAt: started,
@@ -139,7 +139,7 @@ func TestWorkflowInspectFailedMapsAllowlistedTerminals(t *testing.T) {
 				t.Fatalf("trace must be valid: %v", err)
 			}
 			workflow := newWorkflow(&recordingRepository{record: Record{
-				Version: WorkflowVersion1, JobID: "job-failed", OwnerID: "member-1", Status: JobFailed,
+				Version: WorkflowVersion1, JobID: "job-failed", OwnerID: "member-1", Status: proposals.JobFailed,
 				FailureCode: FailureBudgetExhausted, FailureTrace: trace,
 				Attempts: []Attempt{{Version: WorkflowVersion1, Number: 1, Status: AttemptFailed, Failure: &Failure{Code: FailureBudgetExhausted, Trace: trace}}},
 			}})
@@ -163,7 +163,7 @@ func TestWorkflowInspectCatalogFailureDoesNotSendAdminToAISettings(t *testing.T)
 
 	trace := proposals.DecisionTrace{Version: proposals.DecisionTraceVersion, Terminal: proposals.TerminalRetrievalFailure}
 	workflow := newWorkflow(&recordingRepository{record: Record{
-		Version: WorkflowVersion1, JobID: "job-catalog-failed", OwnerID: "admin-1", Status: JobFailed,
+		Version: WorkflowVersion1, JobID: "job-catalog-failed", OwnerID: "admin-1", Status: proposals.JobFailed,
 		FailureCode: FailureGenerationFailed, FailureTrace: trace,
 		Attempts: []Attempt{{Version: WorkflowVersion1, Number: 1, Status: AttemptFailed, Failure: &Failure{Code: FailureGenerationFailed, Trace: trace}}},
 	}})
@@ -184,7 +184,7 @@ func TestWorkflowInspectProviderFailureOffersAdminAISettings(t *testing.T) {
 
 	trace := proposals.DecisionTrace{Version: proposals.DecisionTraceVersion, Terminal: proposals.TerminalProviderFailure}
 	workflow := newWorkflow(&recordingRepository{record: Record{
-		Version: WorkflowVersion1, JobID: "job-provider-failed", OwnerID: "admin-1", Status: JobFailed,
+		Version: WorkflowVersion1, JobID: "job-provider-failed", OwnerID: "admin-1", Status: proposals.JobFailed,
 		FailureCode: FailureGenerationFailed, FailureTrace: trace,
 		Attempts: []Attempt{{Version: WorkflowVersion1, Number: 1, Status: AttemptFailed, Failure: &Failure{Code: FailureGenerationFailed, Trace: trace}}},
 	}})
@@ -218,12 +218,12 @@ func TestWorkflowInspectAwaitingApprovalDerivesRoleSafeActions(t *testing.T) {
 		Version: WorkflowVersion1,
 		JobID:   "job-review",
 		OwnerID: "member-1",
-		Status:  JobDone,
+		Status:  proposals.JobDone,
 		Intent:  proposals.Intent{Description: "Cozy mysteries"},
 		Attempts: []Attempt{{
 			Version: WorkflowVersion1, Number: 1, Status: AttemptSucceeded,
 		}},
-		Proposal: &ProposalRef{ID: "proposal-1", Status: ProposalSubmitted},
+		Proposal: &ProposalRef{ID: "proposal-1", Status: proposals.Submitted},
 	}}
 	workflow := newWorkflow(repo)
 
@@ -257,12 +257,12 @@ func TestWorkflowInspectDeniedPreservesRecoveryActions(t *testing.T) {
 		Version: WorkflowVersion1,
 		JobID:   "job-denied",
 		OwnerID: "member-1",
-		Status:  JobDone,
+		Status:  proposals.JobDone,
 		Intent:  proposals.Intent{Description: "Late-night creature features"},
 		Attempts: []Attempt{{
 			Version: WorkflowVersion1, Number: 1, Status: AttemptSucceeded,
 		}},
-		Proposal: &ProposalRef{ID: "proposal-denied", Status: ProposalDenied},
+		Proposal: &ProposalRef{ID: "proposal-denied", Status: proposals.Denied},
 	}})
 
 	journey, err := workflow.Inspect(context.Background(), Viewer{UserID: "member-1"}, "job-denied")
@@ -313,12 +313,12 @@ func TestWorkflowInspectApprovedTracksFirstLiveSeparatelyFromCurrentChannelStatu
 				Version: WorkflowVersion1,
 				JobID:   "job-approved",
 				OwnerID: "member-1",
-				Status:  JobDone,
+				Status:  proposals.JobDone,
 				Attempts: []Attempt{{
 					Version: WorkflowVersion1, Number: 1, Status: AttemptSucceeded,
 				}},
 				Proposal: &ProposalRef{
-					ID: "proposal-approved", Status: ProposalApproved,
+					ID: "proposal-approved", Status: proposals.Approved,
 				},
 				Channel:     &tt.channel,
 				ReachedLive: tt.reachedLive,
@@ -351,16 +351,16 @@ func TestWorkflowInspectApprovedWithoutChannelExplainsMissingChannel(t *testing.
 		Version:  WorkflowVersion1,
 		JobID:    "job-orphaned",
 		OwnerID:  "member-1",
-		Status:   JobDone,
+		Status:   proposals.JobDone,
 		Attempts: []Attempt{{Version: WorkflowVersion1, Number: 1, Status: AttemptSucceeded}},
-		Proposal: &ProposalRef{ID: "proposal-approved", Status: ProposalApproved},
+		Proposal: &ProposalRef{ID: "proposal-approved", Status: proposals.Approved},
 	}})
 
 	journey, err := workflow.Inspect(context.Background(), Viewer{UserID: "member-1"}, "job-orphaned")
 	if err != nil {
 		t.Fatalf("Inspect approved Journey without Channel: %v", err)
 	}
-	if journey.Milestone != MilestoneFailed || journey.Channel != nil || journey.Proposal == nil || journey.Proposal.Status != ProposalApproved {
+	if journey.Milestone != MilestoneFailed || journey.Channel != nil || journey.Proposal == nil || journey.Proposal.Status != proposals.Approved {
 		t.Fatalf("Journey = %+v, want failed milestone keeping the approved Proposal and no Channel", journey)
 	}
 	if journey.Failure == nil || !strings.Contains(journey.Failure.Message, "channel") || journey.Failure.Guidance == "" {
@@ -377,28 +377,28 @@ func TestWorkflowInspectRejectsStructurallyImpossibleAttemptHistory(t *testing.T
 	tests := []Record{
 		{
 			Version: WorkflowVersion1, JobID: "running-without-attempt", OwnerID: "member-1",
-			Status: JobRunning,
+			Status: proposals.JobRunning,
 		},
 		{
 			Version: WorkflowVersion1, JobID: "done-with-running-attempt", OwnerID: "member-1",
-			Status: JobDone, Attempts: []Attempt{{Version: WorkflowVersion1, Number: 1, Status: AttemptRunning}},
-			Proposal: &ProposalRef{ID: "proposal-1", Status: ProposalSubmitted},
+			Status: proposals.JobDone, Attempts: []Attempt{{Version: WorkflowVersion1, Number: 1, Status: AttemptRunning}},
+			Proposal: &ProposalRef{ID: "proposal-1", Status: proposals.Submitted},
 		},
 		{
 			Version: WorkflowVersion1, JobID: "failed-with-succeeded-attempt", OwnerID: "member-1",
-			Status: JobFailed, Attempts: []Attempt{{Version: WorkflowVersion1, Number: 1, Status: AttemptSucceeded}},
+			Status: proposals.JobFailed, Attempts: []Attempt{{Version: WorkflowVersion1, Number: 1, Status: AttemptSucceeded}},
 			FailureCode: FailureGenerationFailed,
 		},
 		{
 			Version: WorkflowVersion1, JobID: "non-monotonic-attempts", OwnerID: "member-1",
-			Status: JobRunning, Attempts: []Attempt{
+			Status: proposals.JobRunning, Attempts: []Attempt{
 				{Version: WorkflowVersion1, Number: 1, Status: AttemptFailed},
 				{Version: WorkflowVersion1, Number: 3, Status: AttemptRunning},
 			},
 		},
 		{
 			Version: WorkflowVersion1, JobID: "future-attempt-version", OwnerID: "member-1",
-			Status: JobRunning, Attempts: []Attempt{{
+			Status: proposals.JobRunning, Attempts: []Attempt{{
 				Version: WorkflowVersion1 + 1, Number: 1, Status: AttemptRunning,
 			}},
 		},
@@ -422,8 +422,8 @@ func TestWorkflowInspectRejectsAnyOtherWorkflowVersion(t *testing.T) {
 
 	for _, version := range []int{0, WorkflowVersion1 + 1} {
 		workflow := newWorkflow(&recordingRepository{record: Record{
-			Version: version, JobID: "job-other", OwnerID: "member-1", Status: JobDone,
-			Proposal: &ProposalRef{ID: "proposal-other", Status: ProposalSubmitted},
+			Version: version, JobID: "job-other", OwnerID: "member-1", Status: proposals.JobDone,
+			Proposal: &ProposalRef{ID: "proposal-other", Status: proposals.Submitted},
 		}})
 		_, err := workflow.Inspect(context.Background(), Viewer{UserID: "member-1"}, "job-other")
 		if !errors.Is(err, ErrInvalidState) {
@@ -482,7 +482,7 @@ func TestWorkflowInspectFailureReturnsSafeGuidanceAndRoleActions(t *testing.T) {
 				Version: WorkflowVersion1,
 				JobID:   "job-failed",
 				OwnerID: "member-1",
-				Status:  JobFailed,
+				Status:  proposals.JobFailed,
 				Attempts: []Attempt{{
 					Version: WorkflowVersion1, Number: 1, Status: AttemptFailed,
 				}},

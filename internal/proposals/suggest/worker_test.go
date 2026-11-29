@@ -804,7 +804,7 @@ func TestWorker_RecordsCommittedDiscoveryQualityStages(t *testing.T) {
 	tests := []struct {
 		name      string
 		model     *testkit.LLM
-		wantJob   string
+		wantJob   proposals.JobStatus
 		want      map[quality.Stage]quality.Outcome
 		wantCands bool
 	}{

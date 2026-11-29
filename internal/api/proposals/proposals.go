@@ -183,7 +183,7 @@ func proposalToDTO(p proposalstore.Proposal, holidays holidayvocab.Vocabulary) P
 	payload := p.Body
 	raise, _ := accept.AudienceToAdmitRefused(payload)
 	return ProposalDTO{
-		ID: p.ID, JobID: p.JobID, Status: p.Status, CreatedBy: p.CreatedBy,
+		ID: p.ID, JobID: p.JobID, Status: string(p.Status), CreatedBy: p.CreatedBy,
 		ApprovedBy: p.ApprovedBy, DenyReason: p.DenyReason,
 		ModSummary: p.ModSummary, Note: p.Note, ApprovedAt: rfc3339OrEmpty(p.ApprovedAt),
 		Proposal: payload, EpisodeSelectionPreview: suggest.EpisodeSelectionForIntent(payload.Intent, holidays),
@@ -235,9 +235,9 @@ type listProposalsOutput struct {
 }
 
 func (s *Handlers) listProposals(ctx context.Context, in *listProposalsInput) (*listProposalsOutput, error) {
-	status := in.Status
+	status := proposals.Status(in.Status)
 	if status == "" {
-		status = "submitted"
+		status = proposals.Submitted
 	}
 
 	var props []proposalstore.Proposal
@@ -393,7 +393,7 @@ func (s *Handlers) approveProposal(ctx context.Context, in *approveInput) (*appr
 	if err != nil {
 		return nil, err
 	}
-	if p.Status != "submitted" {
+	if p.Status != proposals.Submitted {
 		return nil, httpcore.Conflict("Already handled", "This suggestion has already been approved or dismissed.")
 	}
 
@@ -429,7 +429,7 @@ func (s *Handlers) approveProposal(ctx context.Context, in *approveInput) (*appr
 		return nil, err
 	}
 	out := &approveOutput{}
-	out.Body.Status = "approved"
+	out.Body.Status = string(proposals.Approved)
 	out.Body.Enqueued = result.Enqueued
 	out.Body.ChannelID = result.ChannelID
 
@@ -534,7 +534,7 @@ func (s *Handlers) denyProposal(ctx context.Context, in *denyInput) (*denyOutput
 	if err != nil {
 		return nil, err
 	}
-	p.Status = "denied"
+	p.Status = proposals.Denied
 	p.ApprovedBy = httpcore.UserIDFrom(ctx)
 	p.DenyReason = in.Body.Reason
 	p.UpdatedAt = time.Now()
@@ -555,7 +555,7 @@ func (s *Handlers) denyProposal(ctx context.Context, in *denyInput) (*denyOutput
 		s.proposalNotifications.ProposalDenied(ctx, p)
 	}
 	out := &denyOutput{}
-	out.Body.Status = "denied"
+	out.Body.Status = string(proposals.Denied)
 	return out, nil
 }
 
@@ -583,7 +583,7 @@ func (s *Handlers) getProposalOutlook(ctx context.Context, in *approveInput) (*s
 	if err != nil {
 		return nil, err
 	}
-	if p.Status != "submitted" {
+	if p.Status != proposals.Submitted {
 		return nil, httpcore.Conflict("Already handled", "Only pending suggestions have a pre-approval outlook.")
 	}
 	if s.proposalOutlook == nil {

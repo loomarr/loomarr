@@ -52,7 +52,7 @@ func (a *AutoApprover) Consider(ctx context.Context, p proposalstore.Proposal) (
 		return proposals.AutoDecision{Reason: "no requester"}, nil
 	}
 	if a.approver == nil {
-		return proposals.AutoDecision{Reason: "approval unavailable"}, errors.New("auto-approve: approval gate is not configured")
+		return proposals.AutoDecision{Reason: "approval unavailable"}, errors.New("accept: approval gate is not configured")
 	}
 
 	decision := proposals.AutoDecision{}
