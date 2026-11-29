@@ -92,8 +92,8 @@ type Resolver struct {
 	probeFormat media.FormatProber
 
 	// audioLanguage is the operator's preferred audio track language (§9.1, `eng` by default),
-	// read live like every other setting. Empty ⇒ the file's first track, which is how a
-	// channel once played a film in Russian.
+	// read live like every other setting. Empty ⇒ the file's first track, which in a
+	// multi-language file can be a language the viewer does not speak.
 	audioLanguage func() string
 	// measurer records first-play stream facts and queues background analysis (keyframes, loudness,
 	// break candidates) per source revision. Nil ⇒ playout probes each time and stores nothing.
