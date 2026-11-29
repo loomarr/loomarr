@@ -13,7 +13,6 @@
     "src/components/loomarr/settings/setting-field/setting-field.tsx": 529,
     "src/components/loomarr/shell/app-shell/app-shell.tsx": 431,
     "src/diagnostics/application-diagnostics/application-diagnostics.tsx": 461,
-    "src/diagnostics/playout-diagnostics/playout-diagnostics.tsx": 587,
     "src/filler/channel-filler/channel-filler.tsx": 561,
     "src/filler/channel-filler/filler-criteria/filler-criteria.tsx": 492,
     "src/filler/clip-details-editor/clip-details-editor.tsx": 404,
