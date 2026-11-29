@@ -9,8 +9,10 @@ interface WizardSubItem {
   label: string;
 }
 
-interface WizardStep {
-  id: string;
+// `Id` is the caller's step vocabulary, so a caller with a closed set of steps keeps it through
+// every callback the shell hands back.
+interface WizardStep<Id extends string = string> {
+  id: Id;
   title: string;
   optional?: boolean;
   // Second-level items shown indented under this step in the rail when it is current
@@ -18,18 +20,18 @@ interface WizardStep {
   subItems?: WizardSubItem[];
 }
 
-interface WizardShellProps {
-  steps: WizardStep[];
-  currentId: string;
-  statusById: Record<string, WizardStepStatus>;
+interface WizardShellProps<Id extends string = string> {
+  steps: WizardStep<Id>[];
+  currentId: NoInfer<Id>;
+  statusById: Partial<Record<NoInfer<Id>, WizardStepStatus>>;
   // The sub-item the current step has focused, and the click handler — the rail and the
   // step body share this so clicking a sub-item reveals its section (§13 delight).
   activeSubItem?: string;
   onSubItem?: (id: string) => void;
   // The rail's steps are buttons, as the mock draws them, but only the steps in `reachable`
   // (the ones the operator has reached) go anywhere. The current step and the rest stay text.
-  reachable?: ReadonlySet<string>;
-  onStep?: (id: string) => void;
+  reachable?: ReadonlySet<NoInfer<Id>>;
+  onStep?: (id: NoInfer<Id>) => void;
   // Heading + lede for the step being shown.
   title: string;
   description?: string;

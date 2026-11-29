@@ -8,6 +8,24 @@ type PlayoutBackend = "internal" | "tunarr";
 const PLAYOUT_INTERNAL: PlayoutBackend = "internal";
 const PLAYOUT_TUNARR: PlayoutBackend = "tunarr";
 
+// Every step either backend can show. The wizard is client-side, so the API declares no enum for
+// these: they are the `?step=` values and the keys of the step copy and rules.
+const WIZARD_STEP_IDS = [
+  "bootstrap",
+  "playout",
+  "location",
+  "checklist",
+  "media",
+  "library",
+  "users",
+  "channel",
+] as const;
+
+type WizardStepId = (typeof WIZARD_STEP_IDS)[number];
+
+const isWizardStepId = (id: unknown): id is WizardStepId =>
+  (WIZARD_STEP_IDS as readonly unknown[]).includes(id);
+
 // ⚠ THE STEP LIST IS DERIVED, NOT CONSTANT (design §13, config-design §6).
 //
 // §9.1 makes internal playout the default, so the steps depend on the playout choice: a
@@ -23,8 +41,8 @@ const PLAYOUT_TUNARR: PlayoutBackend = "tunarr";
 // There is NO standalone "TV guide" step on either path: saving the Tunarr connection
 // auto-wires Live TV into the media server's guide (config-design §6), so a separate step
 // would only re-run the same no-op — the `livetv` outcome surfaces on that connection instead.
-const wizardSteps = (backend: PlayoutBackend): WizardStep[] => {
-  const connections: WizardStep = {
+const wizardSteps = (backend: PlayoutBackend): WizardStep<WizardStepId>[] => {
+  const connections: WizardStep<WizardStepId> = {
     id: "checklist",
     title: "Connections",
     // The individual connections show as sub-items under this step; picking one reveals
@@ -50,7 +68,7 @@ const wizardSteps = (backend: PlayoutBackend): WizardStep[] => {
     // Wiring Tunarr's library exists only where Tunarr plays: internal playout reads the
     // library directly, so there is no equivalent to do. `library` keeps its id so old
     // `?step=library` links still land here.
-    ...(backend === PLAYOUT_TUNARR ? [{ id: "library", title: "Tunarr library" }] : []),
+    ...(backend === PLAYOUT_TUNARR ? [{ id: "library" as const, title: "Tunarr library" }] : []),
     { id: "users", title: "Users", optional: true },
     { id: "channel", title: "First channel" },
   ];
@@ -70,7 +88,7 @@ const requiredChecks = (backend: PlayoutBackend): string[] =>
 // The wiring checks each own a later step, so the Connections step doesn't double-count
 // them (§6 step→group mapping). `livetv` has no step of its own — it's auto-wired on the
 // Tunarr save and reflected on that connection, not gated behind a wizard step.
-const WIRING_CHECK_BY_STEP: Record<string, string> = {
+const WIRING_CHECK_BY_STEP: Partial<Record<WizardStepId, string>> = {
   library: "tunarr_library",
 };
 
@@ -97,7 +115,7 @@ const backendOf = (ctx: StepContext): PlayoutBackend => ctx.backend ?? PLAYOUT_I
 // Resume-safety lives here: completion is derived from server truth (GET /v1/setup/status
 // + whether an admin session exists), never from client-side wizard progress. A refresh —
 // or finishing setup from another browser — lands the operator in the right place.
-const isStepDone = (id: string, ctx: StepContext): boolean => {
+const isStepDone = (id: WizardStepId, ctx: StepContext): boolean => {
   if (id === "bootstrap") return ctx.isAuthenticated;
   // The registry always resolves a backend (internal by default), but that alone is not a
   // complete internal-playout answer: the media server also needs Loomarr's machine-reachable
@@ -114,9 +132,9 @@ const isStepDone = (id: string, ctx: StepContext): boolean => {
 };
 
 const deriveStepStatuses = (
-  ctx: StepContext & { currentId: string; skipped?: ReadonlySet<string> },
-): Record<string, WizardStepStatus> => {
-  const statuses: Record<string, WizardStepStatus> = {};
+  ctx: StepContext & { currentId: WizardStepId; skipped?: ReadonlySet<WizardStepId> },
+): Partial<Record<WizardStepId, WizardStepStatus>> => {
+  const statuses: Partial<Record<WizardStepId, WizardStepStatus>> = {};
   // Iterates the DERIVED list, so a step the chosen backend removes gets no status at all
   // rather than a "pending" the rail would render as outstanding work.
   for (const step of wizardSteps(backendOf(ctx))) {
@@ -129,7 +147,7 @@ const deriveStepStatuses = (
 };
 
 // The first step that still needs the operator — where a resumed wizard opens.
-const firstIncompleteStep = (ctx: StepContext): string =>
+const firstIncompleteStep = (ctx: StepContext): WizardStepId =>
   wizardSteps(backendOf(ctx)).find((s) => !s.optional && !isStepDone(s.id, ctx))?.id ?? "channel";
 
 // Where a `?step=` link actually lands (§13 deep links).
@@ -150,14 +168,12 @@ const firstIncompleteStep = (ctx: StepContext): string =>
 // Resolved against the DERIVED list: a link naming a step this backend does not have
 // (`?step=library` on an internal install) is as unreal as one naming a step that never
 // existed, and falls through to the frontier the same way.
-const resolveStep = (requested: string | undefined, ctx: StepContext): string => {
+const resolveStep = (requested: string | undefined, ctx: StepContext): WizardStepId => {
   const steps = wizardSteps(backendOf(ctx));
   const frontier = firstIncompleteStep(ctx);
-  if (!requested) return frontier;
   const wanted = steps.findIndex((s) => s.id === requested);
-  if (wanted === -1) return frontier;
   const limit = steps.findIndex((s) => s.id === frontier);
-  return wanted <= limit ? requested : frontier;
+  return wanted <= limit ? (steps[wanted]?.id ?? frontier) : frontier;
 };
 
 // The connection sub-item a `?conn=` link may reveal (§13). Constrained to the Connections
@@ -171,15 +187,17 @@ const isConnectionId = (id: string | undefined, backend?: PlayoutBackend): boole
     .find((s) => s.id === "checklist")
     ?.subItems?.some((i) => i.id === id) ?? false;
 
-export type { PlayoutBackend, StepContext };
+export type { PlayoutBackend, StepContext, WizardStepId };
 export {
   deriveStepStatuses,
   firstIncompleteStep,
   isConnectionId,
   isStepDone,
+  isWizardStepId,
   PLAYOUT_INTERNAL,
   PLAYOUT_TUNARR,
   requiredChecks,
   resolveStep,
+  WIZARD_STEP_IDS,
   wizardSteps,
 };

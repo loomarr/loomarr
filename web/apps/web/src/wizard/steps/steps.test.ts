@@ -5,10 +5,12 @@ import {
   firstIncompleteStep,
   isConnectionId,
   isStepDone,
+  isWizardStepId,
   PLAYOUT_INTERNAL,
   PLAYOUT_TUNARR,
   requiredChecks,
   resolveStep,
+  WIZARD_STEP_IDS,
   wizardSteps,
 } from "./steps";
 
@@ -177,6 +179,15 @@ describe("the playout choice reshapes the wizard", () => {
     expect(isStepDone("checklist", { checks: [check("media_server", true)], isAuthenticated: true })).toBe(
       true,
     );
+  });
+
+  // The `?step=` narrowing accepts exactly what some backend can show.
+  it("knows exactly the steps the two backends can show", () => {
+    const shown = [...wizardSteps(PLAYOUT_INTERNAL), ...wizardSteps(PLAYOUT_TUNARR)].map((s) => s.id);
+    expect(new Set(shown)).toEqual(new Set(WIZARD_STEP_IDS));
+    expect(isWizardStepId("library")).toBe(true);
+    expect(isWizardStepId("tunarr")).toBe(false);
+    expect(isWizardStepId(undefined)).toBe(false);
   });
 
   // A link to a step this backend does not have is as unreal as one to a step that never

@@ -38,7 +38,7 @@ const MARKER_TONE: Record<WizardStepStatus, "primary" | "secondary" | "success">
   skipped: "secondary",
 };
 
-const WizardShell = ({
+const WizardShell = <Id extends string>({
   steps,
   currentId,
   statusById,
@@ -55,7 +55,7 @@ const WizardShell = ({
   nextLabel = "Continue",
   nextDisabled = false,
   busy = false,
-}: WizardShellProps) => {
+}: WizardShellProps<Id>) => {
   // The rail stacks above the content on a phone, so its hairline moves from its side to its foot.
   const phoneWidth = usePhoneWidth();
   return (

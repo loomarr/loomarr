@@ -3,7 +3,7 @@ import * as settingsApi from "@loomarr/api/endpoints/settings";
 import * as setupApi from "@loomarr/api/endpoints/setup";
 import { createFileRoute } from "@tanstack/react-router";
 import { meQueryOptions } from "@/auth/me-query";
-import { isConnectionId, PLAYOUT_INTERNAL, PLAYOUT_TUNARR, wizardSteps } from "@/wizard/steps";
+import { isConnectionId, isWizardStepId, PLAYOUT_INTERNAL, PLAYOUT_TUNARR } from "@/wizard/steps";
 import { WizardPage, type WizardSearch } from "@/wizard/wizard-page";
 
 const Route = createFileRoute("/wizard")({
@@ -19,12 +19,10 @@ const Route = createFileRoute("/wizard")({
   // `?step=library` and `?conn=tunarr` on a Tunarr install, turning a valid deep link into
   // a fall-through. resolveStep does the backend-aware clamp once the answer is in hand.
   validateSearch: (search: Record<string, unknown>): WizardSearch => {
-    const known = (id: unknown) =>
-      [...wizardSteps(PLAYOUT_INTERNAL), ...wizardSteps(PLAYOUT_TUNARR)].some((s) => s.id === id);
     const knownConn = (id: string | undefined) =>
       isConnectionId(id, PLAYOUT_INTERNAL) || isConnectionId(id, PLAYOUT_TUNARR);
     return {
-      step: known(search.step) ? (search.step as string) : undefined,
+      step: isWizardStepId(search.step) ? search.step : undefined,
       conn: knownConn(search.conn as string | undefined) ? (search.conn as string) : undefined,
     };
   },
