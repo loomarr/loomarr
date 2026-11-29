@@ -243,7 +243,7 @@ var areas = []area{
 			"testkit/originfixture", "testkit/playoutstreamfixture", "testkit/postgresimage", "testkit/recordfixture",
 			"testkit/channeljourney", "testkit/libraryfixture", "testkit/outlookfixture",
 			"testkit/catalogfixture", "testkit/moviecollectionsfixture", "testkit/imagetestkit",
-			"testkit/mediatool", "testkit/mediaassetfixture", "testkit/waitfor",
+			"testkit/mediatool", "testkit/mediaassetfixture", "testkit/waitfor", "testkit/fillerfixture",
 			"platform/store/storetest",
 			"demolibrary", "library/tmdb/tmdbstandin", "integration", "eval",
 		},

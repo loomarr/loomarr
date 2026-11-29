@@ -7,7 +7,10 @@ import (
 
 	"github.com/loomarr/loomarr/internal/channels"
 	"github.com/loomarr/loomarr/internal/channels/approval"
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/records"
+	"github.com/loomarr/loomarr/internal/filler/splitstage"
+	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/library/inventory"
 	"github.com/loomarr/loomarr/internal/library/resolvers"
 	"github.com/loomarr/loomarr/internal/people/contact"
@@ -157,6 +160,43 @@ func newArtworkStores(st store.Store) artworkStores {
 		return artworkStores{}
 	}
 	return artworkStores{images: st, clips: st}
+}
+
+// readyPipelineStore is the ingest pipeline's table. filler.NewPipeline finds terminal readiness
+// by asserting on the value it is given, so the role names it for the compiler to check.
+type readyPipelineStore interface {
+	filler.PipelineStore
+	filler.ReadyRepository
+}
+
+// fillerStores is what the filler builders reach: curated source offers, the sync, the splitter
+// and the ingest pipeline with its rungs.
+type fillerStores struct {
+	sources       records.FillerSourceStore
+	sync          storeadapter.SyncStore
+	manifests     filler.AcquisitionManifestStore
+	inferior      filler.InferiorCopyStore
+	split         storeadapter.SplitStore
+	pipeline      readyPipelineStore
+	pipelineClips storeadapter.PipelineClipStore
+	airing        storeadapter.AiringStore
+	rewind        storeadapter.RewindStore
+	defects       storeadapter.DefectStore
+	language      storeadapter.LanguageStore
+	transcribe    storeadapter.TranscribeStore
+	vision        storeadapter.VisionStore
+	taxa          splitstage.TaxaLister
+}
+
+func newFillerStores(st records.Store) fillerStores {
+	if st == nil {
+		return fillerStores{}
+	}
+	return fillerStores{
+		sources: st, sync: st, manifests: st, inferior: st, split: st, pipeline: st,
+		pipelineClips: st, airing: st, rewind: st, defects: st, language: st, transcribe: st,
+		vision: st, taxa: st,
+	}
 }
 
 // podStores is what pod assembly reads.

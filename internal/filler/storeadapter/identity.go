@@ -5,24 +5,26 @@ import (
 	"errors"
 
 	"github.com/loomarr/loomarr/internal/filler/identity"
-	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
 // Identity bridges the store → identity.Store (#2033). It translates the
 // catalog listing, which carries admission time, and the merge record; the rest passes through.
-type Identity struct{ records.Store }
+type Identity struct {
+	identityRows
+	st IdentityStore
+}
 
 // NewIdentity returns the identity job's store over st.
-func NewIdentity(st records.Store) Identity { return Identity{Store: st} }
+func NewIdentity(st IdentityStore) Identity { return Identity{identityRows: st, st: st} }
 
 func (a Identity) ListIdentityClips(ctx context.Context) ([]identity.IdentityClip, error) {
-	clips, err := a.ListClips(ctx, clipstore.ClipFilter{IncludeHeld: true, IncludeComposites: true, IncludeRemoved: true})
+	clips, err := a.st.ListClips(ctx, clipstore.ClipFilter{IncludeHeld: true, IncludeComposites: true, IncludeRemoved: true})
 	if err != nil {
 		return nil, err
 	}
 	// A corrupt defect row is omitted and that copy ranks as unmeasured; the rest still rank.
-	records, err := a.ListClipDefects(ctx)
+	records, err := a.st.ListClipDefects(ctx)
 	if err != nil && !errors.Is(err, clipstore.ErrCorruptClipDefects) {
 		return nil, err
 	}
@@ -37,7 +39,7 @@ func (a Identity) ListIdentityClips(ctx context.Context) ([]identity.IdentityCli
 }
 
 func (a Identity) ListWantedCopies(ctx context.Context) ([]identity.WantedCopy, error) {
-	wanted, err := a.Store.ListWantedCopies(ctx)
+	wanted, err := a.st.ListWantedCopies(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +50,7 @@ func (a Identity) ListWantedCopies(ctx context.Context) ([]identity.WantedCopy, 
 	return out, nil
 }
 func (a Identity) MergeInferiorCopy(ctx context.Context, c identity.InferiorCopy) error {
-	return a.Store.MergeInferiorCopy(ctx, clipstore.InferiorCopy{
+	return a.st.MergeInferiorCopy(ctx, clipstore.InferiorCopy{
 		ClipHash: c.ClipHash, SourceHash: c.SourceHash, SurvivorHash: c.SurvivorHash, DecidedAt: c.DecidedAt,
 	})
 }

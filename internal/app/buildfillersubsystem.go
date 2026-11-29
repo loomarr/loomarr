@@ -141,13 +141,14 @@ func buildFillerSubsystem(
 	fillerProgrammer := tunarr.NewDynamicObserved(set.tunarrConfig(), metricRecorder)
 	wake := operator.NewChannelWake(st, channelService, log)
 	result.taxonomy = operator.NewTaxonomyEditor(st, wake, holidaysChanged)
-	syncer := buildSyncer(st, st, set, layout, log, fillerProgrammer, libraryClient, storageGovernor)
+	stores := newFillerStores(st)
+	syncer := buildSyncer(stores, st, set, layout, log, fillerProgrammer, libraryClient, storageGovernor)
 	fetcher := buildFetcher(set, layout, log, st, storageGovernor)
 	if fetcher != nil {
 		// A download that fails or waits is remembered per item, so it retries on its own.
 		fetcher.WithLedger(st)
 	}
-	splitter := buildSplitter(st, set, layout, log, wake, metricRecorder, storageGovernor, imageService)
+	splitter := buildSplitter(stores, set, layout, log, wake, metricRecorder, storageGovernor, imageService)
 	ytDlpPath := resolveTool(settings.IngestYtdlpPath.Get(set), "yt-dlp")
 	// Each Archive.org runtime is read once and kept beside the clips (#1773); with no filler
 	// folder there is nothing to download into, and the cache lives in memory only.
@@ -196,7 +197,7 @@ func buildFillerSubsystem(
 			return defectTools.Fingerprint(ctx, file, 0, durationMs)
 		}, defectJudge, layout.ClipDir(), time.Now, log,
 	)
-	pipeline, transcribeStage, visionStage := buildPipeline(st, st, set, layout, log, emitter, splitter, wake,
+	pipeline, transcribeStage, visionStage := buildPipeline(stores, st, set, layout, log, emitter, splitter, wake,
 		processDiagnostics, storageGovernor, metricRecorder, playbackHeadroom, playoutResolver,
 		defectFloor.CheckReplacement, interactiveLLM)
 	stations := station.NewLazy(st.ListBroadcastStations)

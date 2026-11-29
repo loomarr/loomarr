@@ -33,19 +33,8 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 	"github.com/loomarr/loomarr/internal/testkit"
+	"github.com/loomarr/loomarr/internal/testkit/mediaassetfixture"
 )
-
-type splitCapacityMeter struct {
-	measurement storagegovernor.Measurement
-}
-
-func (m splitCapacityMeter) Measure(context.Context, string) (storagegovernor.Measurement, error) {
-	return m.measurement, nil
-}
-
-func (splitCapacityMeter) ManagedBytes(context.Context, string, storagegovernor.Domain) (int64, error) {
-	return 0, nil
-}
 
 // fakeTools scripts MediaTools per test (§19 — unit tests never exec a binary).
 type fakeTools struct {
@@ -1968,7 +1957,7 @@ func TestConfirm_RefusesHostCapacityBeforeCreatingSplitStaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	governor := storagegovernor.New(splitCapacityMeter{measurement: storagegovernor.Measurement{
+	governor := storagegovernor.New(mediaassetfixture.CapacityMeter{Measurement: storagegovernor.Measurement{
 		ID: "clips", TotalBytes: 64 * storagegovernor.GiB, FreeBytes: 2 * storagegovernor.GiB,
 	}}, nil)
 	sp.WithStorageGovernor(governor)
@@ -2016,7 +2005,7 @@ func TestConfirm_StopsAndPublishesNothingWhenSplitOutputExceedsReservation(t *te
 		}
 		return os.Truncate(out, budget.ReservationBytes+1)
 	}
-	sp.WithStorageGovernor(storagegovernor.New(splitCapacityMeter{measurement: storagegovernor.Measurement{
+	sp.WithStorageGovernor(storagegovernor.New(mediaassetfixture.CapacityMeter{Measurement: storagegovernor.Measurement{
 		ID: "clips", TotalBytes: 64 * storagegovernor.GiB, FreeBytes: 60 * storagegovernor.GiB,
 	}}, func(storagegovernor.Domain) storagegovernor.Policy {
 		return storagegovernor.Policy{SoftBudgetBytes: storagegovernor.GiB}

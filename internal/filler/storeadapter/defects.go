@@ -8,7 +8,6 @@ import (
 
 	"github.com/loomarr/loomarr/internal/filler/defectfloor"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
-	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/media/defects"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -18,11 +17,11 @@ import (
 // (#2036). Held clips are listed: admission waits at the defects rung for their verdict.
 type Defects struct {
 	fingerprintRows
-	st records.Store
+	st DefectStore
 }
 
 // NewDefects returns the defect floor's store over st.
-func NewDefects(st records.Store) Defects { return Defects{fingerprintRows: st, st: st} }
+func NewDefects(st DefectStore) Defects { return Defects{fingerprintRows: st, st: st} }
 
 func (a Defects) RetireDefectiveCopy(ctx context.Context, hash string, at time.Time) error {
 	err := a.st.RetireDefectiveCopy(ctx, hash, at)
@@ -37,7 +36,12 @@ func (a Defects) GetClip(ctx context.Context, hash string) (clipstore.Clip, bool
 }
 
 func (a Defects) ListClipPaths(ctx context.Context) ([]string, error) {
-	clips, err := a.st.ListClips(ctx, clipstore.ClipFilter{IncludeHeld: true, IncludeComposites: true, IncludeRemoved: true})
+	return listClipPaths(ctx, a.st)
+}
+
+// listClipPaths is every catalogued path, held, composite and removed clips included.
+func listClipPaths(ctx context.Context, st clipLister) ([]string, error) {
+	clips, err := st.ListClips(ctx, clipstore.ClipFilter{IncludeHeld: true, IncludeComposites: true, IncludeRemoved: true})
 	if err != nil {
 		return nil, err
 	}
