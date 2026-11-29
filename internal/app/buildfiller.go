@@ -16,6 +16,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/probestage"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
+	"github.com/loomarr/loomarr/internal/filler/transcodestage"
 	"github.com/loomarr/loomarr/internal/filler/transcribestage"
 	"github.com/loomarr/loomarr/internal/filler/visionstage"
 	"github.com/loomarr/loomarr/internal/media/tools"
@@ -269,7 +270,7 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 	splitter *filler.Splitter, wake *operator.ChannelWake,
 	processDiagnostics *diagnostics.ProcessManager, storageGovernor *storagegovernor.Governor,
 	recorder *metrics.Recorder, headroom filler.PlaybackHeadroom,
-	playoutRes *resolve.Resolver, checkReplacement filler.ReplacementCheck,
+	playoutRes *resolve.Resolver, checkReplacement transcodestage.ReplacementCheck,
 	interactiveLLM *llm.InteractiveGate) (*filler.Pipeline, *transcribestage.Stage, *visionstage.Stage) {
 	// Filler encodes on the channels' own hardware (#2121), asked per encode: detection settles
 	// after boot.
@@ -343,7 +344,7 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 		func() bool { return settings.FillerTranscribeEnabled.Get(set) }, time.Now)
 	visionStage := visionstage.New(fillerTools, visionProvider, storeadapter.NewVision(st), clipDir,
 		func() bool { return settings.FillerVisionEnabled.Get(set) }, time.Now)
-	transcodeStage := filler.NewTranscodeStage(
+	transcodeStage := transcodestage.New(
 		storeadapter.NewPipelineClips(st), cliplibrary.FFprobeNextTo(settings.PlayoutFFmpegPath.Get(set)),
 		clipDir, tools.DefaultMezzanine(),
 		func() string { return settings.PlayoutFFmpegPath.Get(set) },

@@ -1,4 +1,4 @@
-package filler
+package transcodestage
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 )
 
-func (s *TranscodeStage) prepareEvidenceDerivative(ctx context.Context, source asset.Identity, input tools.Probed, ffmpeg string, enc encodeTarget, storage *storagegovernor.WriteTracker) (*asset.DerivativeLineage, tools.MediaToolIdentity, error) {
+func (s *Stage) prepareEvidenceDerivative(ctx context.Context, source asset.Identity, input tools.Probed, ffmpeg string, enc encodeTarget, storage *storagegovernor.WriteTracker) (*asset.DerivativeLineage, tools.MediaToolIdentity, error) {
 	if s.evidenceTranscode == nil {
 		return nil, tools.MediaToolIdentity{}, nil
 	}

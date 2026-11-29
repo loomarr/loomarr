@@ -3,11 +3,37 @@ package filler_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/loomarr/loomarr/internal/filler"
+	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
+
+// reencoder is an AiringReencoder over one clip on air. Each replacement calls check, and one
+// that check passes switches.
+type reencoder struct {
+	check    func(ctx context.Context) error
+	switches int
+}
+
+func (r *reencoder) NeedsReencode(clipstore.Clip) bool { return true }
+
+func (r *reencoder) ReplaceAiring(ctx context.Context, c clipstore.Clip) (clipstore.Clip, error) {
+	if err := r.check(ctx); err != nil {
+		return clipstore.Clip{}, fmt.Errorf("check the re-encode of %s: %w", c.Path, err)
+	}
+	r.switches++
+	return c, nil
+}
+
+// airingFixture is a clip on air and its re-encoder; switches counts the commits.
+func airingFixture(check func(ctx context.Context) error) (*reencoder, clipstore.Clip, func() int) {
+	stage := &reencoder{check: check}
+	airing := clipstore.Clip{Clip: clips.Clip{Hash: "airing", Path: "airing.mp4"}}
+	return stage, airing, func() int { return stage.switches }
+}
 
 // airingList is the catalog's clips on air.
 type airingList []clipstore.Clip
@@ -22,7 +48,7 @@ func TestPipelineReencode_TakesOnlyIdlePasses(t *testing.T) {
 	pass := func(context.Context) error { return nil }
 
 	t.Run("idle", func(t *testing.T) {
-		stage, airing, switches := filler.AiringReencodeFixture(t, pass)
+		stage, airing, switches := airingFixture(pass)
 		res, err := newPipe(newPipeMemStore(), nil, filler.DefaultBudget()).
 			WithLibraryReencode(stage, airingList{airing}).RunOnce(context.Background())
 		if err != nil || res.Reencoded != 1 || switches() != 1 {
@@ -30,7 +56,7 @@ func TestPipelineReencode_TakesOnlyIdlePasses(t *testing.T) {
 		}
 	})
 	t.Run("a new arrival is due", func(t *testing.T) {
-		stage, airing, switches := filler.AiringReencodeFixture(t, pass)
+		stage, airing, switches := airingFixture(pass)
 		st := newPipeMemStore()
 		seedEnrolled(st, "c1")
 		res, err := newPipe(st, asSlice(allStages()), filler.DefaultBudget()).
@@ -40,7 +66,7 @@ func TestPipelineReencode_TakesOnlyIdlePasses(t *testing.T) {
 		}
 	})
 	t.Run("playback is busy", func(t *testing.T) {
-		stage, airing, switches := filler.AiringReencodeFixture(t, pass)
+		stage, airing, switches := airingFixture(pass)
 		res, err := newPipe(newPipeMemStore(), nil, filler.DefaultBudget()).
 			WithLibraryReencode(stage, airingList{airing}).
 			WithPlaybackHeadroom(&scriptedHeadroom{playing: true}, filler.DefaultPlaybackYield()).
@@ -57,7 +83,7 @@ func TestPipelineReencode_YieldsToPlaybackButBacksOffAFailure(t *testing.T) {
 	t.Run("a tune stops it", func(t *testing.T) {
 		head := &scriptedHeadroom{}
 		tuned := false
-		stage, airing, switches := filler.AiringReencodeFixture(t, func(ctx context.Context) error {
+		stage, airing, switches := airingFixture(func(ctx context.Context) error {
 			if !tuned {
 				tuned = true
 				head.startPlayback()
@@ -80,7 +106,7 @@ func TestPipelineReencode_YieldsToPlaybackButBacksOffAFailure(t *testing.T) {
 	})
 	t.Run("a failure backs off", func(t *testing.T) {
 		checks := 0
-		stage, airing, switches := filler.AiringReencodeFixture(t, func(context.Context) error {
+		stage, airing, switches := airingFixture(func(context.Context) error {
 			checks++
 			return errors.New("decoder rejected the stream")
 		})

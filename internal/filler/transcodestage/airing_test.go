@@ -1,4 +1,4 @@
-package filler
+package transcodestage
 
 import (
 	"bytes"
@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/clips"
@@ -40,12 +41,12 @@ func (s *airingStore) ReplaceAiringClip(_ context.Context, oldHash string, c cli
 }
 
 // derivativeStage is a transcode stage whose one encode writes body, on host when one is given.
-func derivativeStage(t *testing.T, dir string, host *encode.HostProfile, body string) *TranscodeStage {
+func derivativeStage(t *testing.T, dir string, host *encode.HostProfile, body string) *Stage {
 	t.Helper()
 	probe := func(context.Context, string) (tools.Probed, error) {
 		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
 	}
-	stage := NewTranscodeStage(&transcodeStore{}, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now).WithMediaDerivatives()
+	stage := New(&transcodeStore{}, probe, dir, tools.DefaultMezzanine(), nil, nil, time.Now).WithMediaDerivatives()
 	if host != nil {
 		stage.WithEncodeHost(func() encode.HostProfile { return *host })
 	}
@@ -69,7 +70,7 @@ var nvencHost = encode.HostProfile{Family: encode.FamilyNVENC, Encoder: encode.E
 
 // airingFixture is a clip on air whose playback was encoded from its retained master under the
 // software profile, and a stage on an NVENC host that re-encodes it, gated by check.
-func airingFixture(t *testing.T, check ReplacementCheck) (string, *TranscodeStage, *airingStore, clipstore.Clip) {
+func airingFixture(t *testing.T, check ReplacementCheck) (string, *Stage, *airingStore, clipstore.Clip) {
 	t.Helper()
 	dir := t.TempDir()
 	hash := writeContentAddressedClip(t, dir, []byte("the airing clip's source master"), ".mkv")
@@ -167,10 +168,10 @@ func TestReplaceAiring_ARefusedReplacementLeavesTheClipAiring(t *testing.T) {
 	}{
 		{"defect floor fails it", func(_ context.Context, c clipstore.Clip, _ string) (defects.Record, error) {
 			return defects.Record{ClipHash: c.Hash, Verdict: defects.VerdictFail, VerdictReason: "detectors"}, nil
-		}, ErrReplacementRefused},
+		}, filler.ErrReplacementRefused},
 		{"judge has not ruled", func(_ context.Context, c clipstore.Clip, _ string) (defects.Record, error) {
 			return defects.Record{ClipHash: c.Hash, Verdict: defects.VerdictPending, VerdictReason: "waiting for the judge"}, nil
-		}, ErrReplacementRefused},
+		}, filler.ErrReplacementRefused},
 		{"floor could not measure it", func(context.Context, clipstore.Clip, string) (defects.Record, error) {
 			return defects.Record{}, errors.New("decoder rejected the stream")
 		}, nil},
@@ -214,6 +215,24 @@ func TestReplaceAiring_AFailedSwitchTakesTheReplacementDown(t *testing.T) {
 	}
 	if raw, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(airing.Path))); err != nil || string(raw) != "software derivative" {
 		t.Fatalf("airing file = %q, %v", raw, err)
+	}
+}
+
+// The pipeline stops a re-encode by cancelling its context when playback starts, so the
+// cancellation survives the stage's wrapping and nothing switches.
+func TestReplaceAiring_ACancelledCheckReportsTheCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_, stage, store, airing := airingFixture(t, func(ctx context.Context, _ clipstore.Clip, _ string) (defects.Record, error) {
+		cancel()
+		return defects.Record{}, ctx.Err()
+	})
+
+	if _, err := stage.ReplaceAiring(ctx, airing); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if store.calls != 0 {
+		t.Fatalf("switch calls = %d, want none", store.calls)
 	}
 }
 
