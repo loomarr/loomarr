@@ -285,7 +285,8 @@ type UserStore interface {
 	SetDeviceCodeMode(ctx context.Context, tokenHash, userID string, on bool) (bool, error)
 }
 
-// ClipStore is the filler clip catalog (§10).
+// ClipStore is the filler clip catalog (§10) together with its artwork, taxonomy, variant and
+// defect roles. A consumer that reaches only one of those takes that role instead.
 type ClipStore interface {
 	UpsertClip(ctx context.Context, c clipstore.Clip) error
 	// ReplaceClipIdentity atomically moves every durable reference when an internal transform
@@ -367,14 +368,51 @@ type ClipStore interface {
 	// the ONLY writer of `air_start_ms`/`air_end_ms`; UpsertClip leaves them alone.
 	ClipsWithoutAirWindow(ctx context.Context) ([]clipstore.Clip, error)
 	SetClipAirWindow(ctx context.Context, hash string, startMs, endMs int64, at time.Time) error
-	// SetClipArtworkImages records the image-service identities of a clip's still and hover loop
-	// (§22, V52 phase 6). Sole writer of those columns — they are omitted from UpsertClip's
-	// DO UPDATE so a folder re-sync cannot blank them.
+	// HoldClips can only remove content from rotation. Releasing playable content belongs to the
+	// terminal-ready transaction; confirmed non-airable parents use ReleaseCompositeHolds.
+	HoldClips(ctx context.Context, paths []string, at time.Time) (int, error)
+	ReleaseCompositeHolds(ctx context.Context, paths []string, at time.Time) (int, error)
+	// UpdateClipClassification edits the non-taxonomy classifier facts — the tag editor (§10).
+	// Taxonomy writes exclusively own category. Returns ErrNotFound if absent.
+	UpdateClipClassification(ctx context.Context, libraryItemID string, era int, audience string, updatedAt time.Time) error
+	// DeleteClipsNotIn removes clips whose id isn't in the given set — the sync's
+	// prune step (a clip removed from the media server's filler library is gone).
+	DeleteClipsNotIn(ctx context.Context, keepIDs []string) (int, error)
+	// LiveClipPaths maps each clip DeleteClipsNotIn can delete to its location under the clip
+	// folder, so the sync can weigh a listing against the catalog before it prunes (#2673).
+	LiveClipPaths(ctx context.Context) (map[string]string, error)
+	// DeleteClip removes ONE clip by identity — the split-confirm path drops the
+	// compilation row it just cut into segments (§10 V34). ErrNotFound if absent.
+	DeleteClip(ctx context.Context, libraryItemID string) error
+	// MarkClipReaped records that a composite's recording was reclaimed. The row survives so
+	// `parent_hash` keeps resolving; `DeleteClipsNotIn` skips it.
+	MarkClipReaped(ctx context.Context, hash string, at time.Time) error
+	// ClearClipVisibleText forgets the on-screen text vision read, for a Rewind to the vision rung
+	// (§10 V51b). ⚠ It does NOT clear brand/era/category — those are shared with the text tagger
+	// and nothing records which tier wrote them. See the implementation for why that asymmetry is
+	// the safe one.
+	ClearClipVisibleText(ctx context.Context, path string, at time.Time) error
+
+	ClipArtworkStore
+	ClipTaxonomyStore
+	ClipVariantStore
+	ClipDefectStore
+}
+
+// ClipArtworkStore is a clip's rendered artwork as the image service knows it (§22, V52 phase 6).
+type ClipArtworkStore interface {
+	// SetClipArtworkImages records the image-service identities of a clip's still and hover loop.
+	// Sole writer of those columns — they are omitted from UpsertClip's DO UPDATE so a folder
+	// re-sync cannot blank them.
 	SetClipArtworkImages(ctx context.Context, hash, thumbHash, hoverHash string, at time.Time) error
 	// ListClipsPendingArtworkAdoption is the adoption job's work list: clips with rendered
 	// artwork but no image-service identity for it yet. Paths are relative to the artwork cache.
 	ListClipsPendingArtworkAdoption(ctx context.Context, limit int) ([]clipstore.ClipArtworkPending, error)
-	// --- Taxonomy (§10 V45a): the operator-editable tag vocabulary + a clip's denormalised tags. ---
+}
+
+// ClipTaxonomyStore is the operator-editable tag vocabulary and each clip's denormalised tags
+// (§10 V45a), with the holiday and broadcast-station directories that share it.
+type ClipTaxonomyStore interface {
 	// ListTaxa returns the whole taxonomy graph (axis-then-slug order).
 	ListTaxa(ctx context.Context) ([]taxonomy.Taxon, error)
 	// ApplyTaxonomyEdit is the ONE operator-edit path. It validates the prospective graph and commits
@@ -399,37 +437,27 @@ type ClipStore interface {
 	// TaxonomyUsage is the library-accounting read model: playable overall/per-axis coverage plus
 	// direct and descendant counts for every taxon. It is computed over the whole catalog, never a UI page.
 	TaxonomyUsage(ctx context.Context) (clipstore.TaxonomyUsage, error)
-	// HoldClips can only remove content from rotation. Releasing playable content belongs to the
-	// terminal-ready transaction; confirmed non-airable parents use ReleaseCompositeHolds.
-	HoldClips(ctx context.Context, paths []string, at time.Time) (int, error)
-	ReleaseCompositeHolds(ctx context.Context, paths []string, at time.Time) (int, error)
-	// UpdateClipClassification edits the non-taxonomy classifier facts — the tag editor (§10).
-	// Taxonomy writes exclusively own category. Returns ErrNotFound if absent.
-	UpdateClipClassification(ctx context.Context, libraryItemID string, era int, audience string, updatedAt time.Time) error
-	// DeleteClipsNotIn removes clips whose id isn't in the given set — the sync's
-	// prune step (a clip removed from the media server's filler library is gone).
-	DeleteClipsNotIn(ctx context.Context, keepIDs []string) (int, error)
-	// LiveClipPaths maps each clip DeleteClipsNotIn can delete to its location under the clip
-	// folder, so the sync can weigh a listing against the catalog before it prunes (#2673).
-	LiveClipPaths(ctx context.Context) (map[string]string, error)
-	// DeleteClip removes ONE clip by identity — the split-confirm path drops the
-	// compilation row it just cut into segments (§10 V34). ErrNotFound if absent.
-	DeleteClip(ctx context.Context, libraryItemID string) error
-	// ListClipFingerprints/UpsertClipFingerprint own the persisted creative-fingerprint cache used
-	// by creative identity and compilation de-duplication (#2033). Reads batch the catalog by exact
-	// algorithm; corrupt rows are omitted with an error so valid siblings remain reusable and the
-	// bad row is recomputed.
+}
+
+// ClipVariantStore is creative identity's durable state (#2033): the persisted fingerprints, the
+// copies folded into their survivor, linked variants, and the identities of copies that lost.
+type ClipVariantStore interface {
+	// ListClipFingerprints/UpsertClipFingerprint own the creative-fingerprint cache used by creative
+	// identity and compilation de-duplication. Reads batch the catalog by exact algorithm; corrupt
+	// rows are omitted with an error so valid siblings remain reusable and the bad row is recomputed.
 	ListClipFingerprints(ctx context.Context, algorithm string) (map[string]creative.Fingerprint, error)
 	UpsertClipFingerprint(ctx context.Context, clipHash, algorithm string, fp creative.Fingerprint) error
-	// MergeInferiorCopy, LinkClipVariants, ListClipVariants and InferiorCopyHashes own creative
-	// identity's durable state (#2033): copies folded into their survivor, linked variants, and
-	// the identities of copies that lost.
 	MergeInferiorCopy(ctx context.Context, c clipstore.InferiorCopy) error
 	LinkClipVariants(ctx context.Context, a, b string) error
 	ListClipVariants(ctx context.Context) (map[string][]string, error)
 	InferiorCopyHashes(ctx context.Context) (map[string]bool, error)
-	// UpsertClipDefects/ListClipDefects own the defect floor's per-clip record (#2034): the latest
-	// measurement and its verdict. Corrupt rows are omitted with an error so they are measured again.
+}
+
+// ClipDefectStore is the defect floor's state (#2034, #2036): each clip's latest measurement and
+// verdict, the maintainer's labels on them, and the enforcement that retires a failing copy.
+type ClipDefectStore interface {
+	// UpsertClipDefects/ListClipDefects own the per-clip record. Corrupt rows are omitted with an
+	// error so they are measured again.
 	UpsertClipDefects(ctx context.Context, r clipstore.ClipDefectRecord) error
 	ListClipDefects(ctx context.Context) (map[string]clipstore.ClipDefectRecord, error)
 	GetClipDefects(ctx context.Context, clipHash string) (clipstore.ClipDefectRecord, bool, error)
@@ -442,14 +470,6 @@ type ClipStore interface {
 	// tombstoned and reaped, and the reaped failures are the ads wanting a better copy.
 	RetireDefectiveCopy(ctx context.Context, hash string, at time.Time) error
 	ListWantedCopies(ctx context.Context) ([]clipstore.WantedCopy, error)
-	// MarkClipReaped records that a composite's recording was reclaimed. The row survives so
-	// `parent_hash` keeps resolving; `DeleteClipsNotIn` skips it.
-	MarkClipReaped(ctx context.Context, hash string, at time.Time) error
-	// ClearClipVisibleText forgets the on-screen text vision read, for a Rewind to the vision rung
-	// (§10 V51b). ⚠ It does NOT clear brand/era/category — those are shared with the text tagger
-	// and nothing records which tier wrote them. See the implementation for why that asymmetry is
-	// the safe one.
-	ClearClipVisibleText(ctx context.Context, path string, at time.Time) error
 }
 
 // InteractiveOperationStore is the reconnect truth for request-launched asynchronous work. It

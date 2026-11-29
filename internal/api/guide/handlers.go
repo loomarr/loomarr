@@ -15,6 +15,7 @@ import (
 	"github.com/loomarr/loomarr/internal/media/images"
 	"github.com/loomarr/loomarr/internal/platform/settings"
 	"github.com/loomarr/loomarr/internal/platform/store"
+	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 	"github.com/loomarr/loomarr/internal/playout/timeline"
 )
@@ -22,7 +23,8 @@ import (
 // Store is the slice of the aggregate store these routes read.
 type Store interface {
 	store.ChannelStore
-	store.ClipStore
+	// ListClips names the filler clips a timeline airs, by hash.
+	ListClips(ctx context.Context, filter clipstore.ClipFilter) ([]clipstore.Clip, error)
 	librarystore.LibraryArtReader
 }
 
