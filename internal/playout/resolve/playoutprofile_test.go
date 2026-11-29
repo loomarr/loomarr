@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,42 +25,6 @@ type staticChannelReader struct{ channel channelstore.Channel }
 
 func (s staticChannelReader) GetChannel(context.Context, string) (channelstore.Channel, error) {
 	return s.channel, nil
-}
-
-func TestPlayoutResolver_ProfileUsesMatchingEvidenceBeforeAsyncValidation(t *testing.T) {
-	loadCalls := 0
-	validationStarted := make(chan struct{})
-	validationRelease := make(chan struct{})
-	r := &Resolver{
-		tier: func() string { return "balanced" }, encoder: func() string { return "" },
-		loadCapabilityEvidence: func(context.Context) (playout.Capacity, bool) {
-			loadCalls++
-			return playout.Capacity{Chosen: encode.EncoderNVENC, MaxChannels: 4}, true
-		},
-		ffmpegPath: func() string {
-			close(validationStarted)
-			<-validationRelease
-			return "/nonexistent/ffmpeg"
-		},
-	}
-
-	before := time.Now()
-	profile := r.Profile(t.Context(), 0)
-	if elapsed := time.Since(before); elapsed > 100*time.Millisecond {
-		t.Fatalf("Profile waited %s for asynchronous capability validation", elapsed)
-	}
-	if profile.Encoder != encode.EncoderNVENC || loadCalls != 1 ||
-		r.maxChannels.Load() != 4 || !r.detectReady.Load() {
-		t.Fatalf("first Profile = %+v, load calls=%d max=%d ready=%v; want matching NVENC evidence",
-			profile, loadCalls, r.maxChannels.Load(), r.detectReady.Load())
-	}
-	select {
-	case <-validationStarted:
-	case <-time.After(time.Second):
-		t.Fatal("Profile did not start evidence validation in the background")
-	}
-	close(validationRelease)
-	_ = r.detectedEncoder(t.Context())
 }
 
 func TestPlayoutResolver_AudioTrackHonoursChannelOverride(t *testing.T) {
@@ -227,51 +190,6 @@ func (f libraryAudioPanics) LibraryAudioTracks(context.Context, string, int64, i
 	return nil, false, nil
 }
 
-// ⚠ **THE QUALITY LADDER'S DEPENDENCIES ARE CALLED UNGUARDED.**
-//
-// `Profile` reaches `r.tier()` and `r.encoder()` with no nil checks, so either one missing is
-// a panic on the LIVE playout path — when a viewer tunes in, which is the worst place to find
-// out. (The rung is the session's ResourceBudget lease, passed in; it has no resolver input.)
-func TestPlayoutResolver_ProfileNeedsEveryLadderInput(t *testing.T) {
-	// A resolver wired the way Build wires it — every ladder input present.
-	full := func() *Resolver {
-		return &Resolver{
-			tier:    func() string { return "720p" },
-			encoder: func() string { return "libx264" },
-		}
-	}
-
-	// The positive case first, so the negatives below are proven to be panics rather than a
-	// resolver that never works.
-	if got := full().Profile(context.Background(), 0); got.Encoder == "" {
-		t.Fatalf("Profile with every input wired returned %+v, want a usable profile", got)
-	}
-
-	// ⚠ Each input removed IN TURN must panic rather than silently degrade. A zero value
-	// here would be worse than a crash: the ladder would quietly pick the wrong quality and
-	// nobody would know which input was missing.
-	for _, tc := range []struct {
-		name string
-		bust func(*Resolver)
-	}{
-		{"tier", func(r *Resolver) { r.tier = nil }},
-		{"encoder", func(r *Resolver) { r.encoder = nil }},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := full()
-			tc.bust(r)
-			defer func() {
-				if recover() == nil {
-					t.Errorf("Profile with %s unset did NOT panic — it is called unguarded, "+
-						"so an unset input must fail loudly rather than resolve a wrong quality",
-						tc.name)
-				}
-			}()
-			_ = r.Profile(context.Background(), 0)
-		})
-	}
-}
-
 // A source that has never been measured is probed ONCE at first play, its facts are recorded, and
 // the builder then receives them: the minimal probe flags appear only because facts exist. The
 // second tune reads the stored facts and asks nothing of ffprobe.
@@ -414,32 +332,4 @@ func TestPlayoutResolver_FirstPlayWithRealFFprobeActivatesMinimalProbeAndStoresA
 	if err != nil || !ok || len(a.Keyframes) != 4 || a.IntegratedLUFS == nil {
 		t.Fatalf("stored analysis = %+v ok %v err %v; want 4 keyframes and loudness", a, ok, err)
 	}
-}
-
-// The host fingerprint behind the persisted encoder evidence cost a cold first tune 0.2 s live
-// (#1512 G2). Warmed at boot, the first Profile reads the loaded evidence and loads nothing.
-func TestPlayoutResolver_WarmProfileTakesTheEvidenceOffTheFirstTune(t *testing.T) {
-	var loadCalls atomic.Int32
-	r := &Resolver{
-		tier: func() string { return "balanced" }, encoder: func() string { return "" },
-		goDetect: func(run func(context.Context)) bool { go run(t.Context()); return true },
-		loadCapabilityEvidence: func(context.Context) (playout.Capacity, bool) {
-			loadCalls.Add(1)
-			time.Sleep(200 * time.Millisecond)
-			return playout.Capacity{Chosen: encode.EncoderNVENC, MaxChannels: 4}, true
-		},
-		ffmpegPath: func() string { return "/nonexistent/ffmpeg" },
-	}
-	r.WarmProfile(t.Context())
-
-	before := time.Now()
-	profile := r.Profile(t.Context(), 0)
-	if elapsed := time.Since(before); elapsed > 50*time.Millisecond || loadCalls.Load() != 1 {
-		t.Fatalf("first Profile after WarmProfile took %s with %d evidence loads; want no load on the tune",
-			elapsed, loadCalls.Load())
-	}
-	if profile.Encoder != encode.EncoderNVENC {
-		t.Fatalf("first Profile encoder %q, want the warmed NVENC evidence", profile.Encoder)
-	}
-	_ = r.detectedEncoder(t.Context())
 }

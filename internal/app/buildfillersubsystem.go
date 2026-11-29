@@ -46,6 +46,7 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/metrics"
 	"github.com/loomarr/loomarr/internal/platform/settings"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
+	hostcapability "github.com/loomarr/loomarr/internal/playout/capability"
 	"github.com/loomarr/loomarr/internal/playout/resolve"
 	"github.com/loomarr/loomarr/internal/playout/tunarr"
 )
@@ -82,6 +83,7 @@ func buildFillerSubsystem(
 	emitter *eventEmitter,
 	registry *jobs.Registry,
 	playoutResolver *resolve.Resolver,
+	playoutHost *hostcapability.Host,
 	playoutGuide fillerRoomTimeline,
 	channelService guideapi.ChannelService,
 	processDiagnostics *diagnostics.ProcessManager,
@@ -198,7 +200,7 @@ func buildFillerSubsystem(
 		}, defectJudge, layout.ClipDir(), time.Now, log,
 	)
 	pipeline, transcribeStage, visionStage := buildPipeline(stores, st, set, layout, log, emitter, splitter, wake,
-		processDiagnostics, storageGovernor, metricRecorder, playbackHeadroom, playoutResolver,
+		processDiagnostics, storageGovernor, metricRecorder, playbackHeadroom, playoutHost,
 		defectFloor.CheckReplacement, interactiveLLM)
 	stations := station.NewLazy(st.ListBroadcastStations)
 	enrichmentSignals := capability.NewEnrichmentSignals(st, layout.FS(), stations)
@@ -341,7 +343,7 @@ func buildFillerSubsystem(
 		// detection that fell back to software on a host that encoded in hardware this week is not
 		// settled: its GPU may only be late.
 		return settings.PlayoutEncoder.Get(set) != "" ||
-			playoutResolver != nil && playoutResolver.DetectReady() && !playoutResolver.HardwareMissing()
+			playoutHost != nil && playoutHost.DetectReady() && !playoutHost.HardwareMissing()
 	}).WithRoom(fillerRoom(storageGovernor, layout.ClipDir(), st, operator.NewPodPreview(st, pods), playoutGuide,
 		func() time.Duration { return time.Duration(settings.FillerCooldownSeconds.Get(set)) * time.Second },
 		time.Now))))

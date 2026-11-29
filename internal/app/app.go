@@ -20,6 +20,7 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/settings"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
+	hostcapability "github.com/loomarr/loomarr/internal/playout/capability"
 	"github.com/loomarr/loomarr/internal/playout/classprobe"
 	"github.com/loomarr/loomarr/internal/playout/resolve"
 	"github.com/loomarr/loomarr/internal/playout/tunarr"
@@ -154,7 +155,7 @@ func buildHandler(
 	log *slog.Logger,
 	ov Overrides,
 	owner *generationLifecycle,
-	capturePlayoutResolver func(*resolve.Resolver),
+	capturePlayoutResolver func(*resolve.Resolver, *hostcapability.Host),
 ) (http.Handler, *slog.Logger, func() string, error) {
 	foundation, err := buildFoundation(rootCtx, newFoundationStores(st), databaseOf(st), log, ov, owner)
 	if err != nil {
@@ -226,7 +227,7 @@ func buildHandler(
 	watermarks.withOriginals(suggestions.images)
 	subtitleDecoder.bind(suggestions.imageWorker)
 	fillers := buildFillerSubsystem(
-		st, set, fillerLayout, log, libraryClient, eventBus, emitter, jobReg, playoutRes, channelsBuilt.playoutGuide, channelSvc,
+		st, set, fillerLayout, log, libraryClient, eventBus, emitter, jobReg, playoutRes, channelsBuilt.playoutHost, channelsBuilt.playoutGuide, channelSvc,
 		foundation.processDiagnostics, foundation.storageGovernor, foundation.metrics, suggestions.images,
 		playbackHeadroomFor(channelsBuilt.resourceBudget), owner, foundation.reloadHolidays,
 		interactiveLLM, pods,

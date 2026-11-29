@@ -1,4 +1,4 @@
-package resolve
+package capability
 
 import (
 	"fmt"
@@ -14,11 +14,11 @@ import (
 // the detected one applies only once detection has settled, and until then (or with no playout at
 // all) the encode is software rather than a guess.
 func TestFileEncodeHost_PinnedThenDetectedThenSoftware(t *testing.T) {
-	var none *Resolver
+	var none *Host
 	if got := none.FileEncodeHost(""); got.Family != encode.FamilySoftware {
 		t.Errorf("no playout: family %s, want software", got.Family)
 	}
-	r := &Resolver{detected: encode.EncoderNVENC}
+	r := &Host{detected: encode.EncoderNVENC}
 	if got := r.FileEncodeHost(""); got.Family != encode.FamilySoftware {
 		t.Errorf("before detection settles: family %s, want software", got.Family)
 	}
@@ -36,7 +36,7 @@ func TestFileEncodeHost_PinnedThenDetectedThenSoftware(t *testing.T) {
 // or one that found it again, is not.
 func TestHardwareMissing_SoftwareAfterAHardwareWeek(t *testing.T) {
 	root := t.TempDir()
-	r := &Resolver{capabilityRoot: func() string { return root }, detected: encode.EncoderSoftware}
+	r := &Host{capabilityRoot: func() string { return root }, detected: encode.EncoderSoftware}
 	r.detectReady.Store(true)
 	if r.HardwareMissing() {
 		t.Fatal("a host that never measured hardware is missing it")

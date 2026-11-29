@@ -62,15 +62,12 @@ func TestBuild_WiresMeasuredCapacityToAdmissionAndQuality(t *testing.T) {
 	}
 }
 
-// ⚠ **THE ASSERTION THAT WAS MISSING.** The resolver's own test pins the invariant (an unset ladder
-// input panics); this pins that Build actually satisfies it.
+// ⚠ playout/capability's own test pins the invariant (an unset ladder input panics); this pins that
+// Build actually satisfies it. Both are needed: an input left unwired passes every unit test while a
+// viewer tuning in panics.
 //
-// Both are needed, and the gap between them is exactly where the original defect lived:
-// `activeChannels` was back-patched after construction, and deleting the assignment left
-// every test green while a viewer tuning in would panic.
-//
-// Reads the resolver Build really constructed rather than one assembled here, since
-// a test-built resolver only proves the test knows how to fill a struct.
+// Reads the capability host Build really constructed rather than one assembled here, since
+// a test-built host only proves the test knows how to fill a struct.
 func TestBuild_WiresEveryLadderInput(t *testing.T) {
 	st := testkit.MigratedSQLiteStore(t)
 	// Playout is only wired on the internal backend; without this the resolver is nil and
@@ -84,13 +81,13 @@ func TestBuild_WiresEveryLadderInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = application.Shutdown(context.Background()) })
-	r := application.playoutResolver
-	if r == nil {
+	host := application.playoutHost
+	if application.playoutResolver == nil || host == nil {
 		t.Fatal("Build wired no playout resolver on the internal backend — " +
 			"this test can no longer see what it is meant to guard")
 	}
 
-	for _, name := range r.MissingLadderInputs() {
+	for _, name := range host.MissingLadderInputs() {
 		t.Errorf("Build left %s unset — Profile calls it unguarded, so a viewer "+
 			"tuning in would panic", name)
 	}

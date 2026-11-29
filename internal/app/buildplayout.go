@@ -25,6 +25,7 @@ import (
 	"github.com/loomarr/loomarr/internal/playout"
 	"github.com/loomarr/loomarr/internal/playout/admission"
 	"github.com/loomarr/loomarr/internal/playout/backendtransition"
+	hostcapability "github.com/loomarr/loomarr/internal/playout/capability"
 	"github.com/loomarr/loomarr/internal/playout/classprobe"
 	playoutguide "github.com/loomarr/loomarr/internal/playout/guide"
 	"github.com/loomarr/loomarr/internal/playout/hls"
@@ -43,6 +44,7 @@ type playoutBuild struct {
 	resolverService   playoutapi.PlayoutResolver
 	guide             playoutapi.PlayoutGuide
 	resolver          *resolve.Resolver
+	host              *hostcapability.Host
 	backendController *backendtransition.Controller
 	setResidentVRAM   func(func(context.Context) (float64, string))
 	// budget is the one admission ledger; filler's media work waits on it (playbackHeadroomFor).
@@ -58,7 +60,7 @@ type playoutDeps struct {
 	invalidations         invalidationHandle
 	settings              resolved
 	owner                 *generationLifecycle
-	captureResolver       func(*resolve.Resolver)
+	captureResolver       func(*resolve.Resolver, *hostcapability.Host)
 	secrets               *settings.Secrets
 	readSecret            func(context.Context, settings.GeneratedSecret) (string, error)
 	events                *events.Bus
@@ -100,6 +102,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	var playoutResolverSvc playoutapi.PlayoutResolver
 	var playoutGuideSvc playoutapi.PlayoutGuide
 	var playoutRes *resolve.Resolver
+	var playoutHost *hostcapability.Host
 	var backendController *backendtransition.Controller
 	var residentVRAM func(context.Context) (float64, string)
 	// Internal playout (§9.1): Loomarr serves its own channels. Wired here because this is
@@ -112,7 +115,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	// playoutBudget is the DYNAMIC admission budget: concurrent VIDEO transcodes this box can
 	// sustain right now (§9.1 V49). Composed from three live sources, re-read on every admission:
 	//   1. MEASURED capacity — what Detect's lazy encoder trial found this box sustains
-	//      (playoutRes.MaxChannels). The source of truth for "how many encodes fit"; until the first
+	//      (playoutHost.MaxChannels). The source of truth for "how many encodes fit"; until the first
 	//      trial completes, EffectiveCapacity deliberately permits one conservative transcode.
 	//   2. OPERATOR SAFETY CAP — playout.max_channels, applied as a HARD CAP (min): an operator may
 	//      only LOWER below the measurement (a safety throttle), never claim more than the hardware
@@ -131,8 +134,8 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	}
 	playoutBudget := func() int {
 		measured := 0
-		if playoutRes != nil {
-			measured = playoutRes.MaxChannels() // published once by the lazy Detect trial
+		if playoutHost != nil {
+			measured = playoutHost.MaxChannels() // published once by the lazy Detect trial
 		}
 		return effectivePlayoutCapacity(measured)
 	}
@@ -140,22 +143,22 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	// prepared pool. Its facts are re-read per admission: the cgroup quota or CPU count, the CPU
 	// allowance settings, and the measured capacity above (operator cap and VRAM shading included).
 	resourceBudget := admission.NewResourceBudget(func() admission.BudgetFacts {
-		hardware := playoutRes != nil && playoutRes.DetectReady() &&
-			!encode.IsSoftware(playoutRes.PublishedEncoder())
+		hardware := playoutHost != nil && playoutHost.DetectReady() &&
+			!encode.IsSoftware(playoutHost.PublishedEncoder())
 		var costs *classprobe.MeasuredCosts
-		if playoutRes != nil {
+		if playoutHost != nil {
 			enc := encode.Encoder(settings.PlayoutEncoder.Get(set))
 			if enc == "" {
-				enc = playoutRes.PublishedEncoder()
+				enc = playoutHost.PublishedEncoder()
 			}
-			costs = playoutRes.CostsFor(enc)
+			costs = playoutHost.CostsFor(enc)
 		}
 		facts := playoutBudgetFacts(
 			admission.ReadHostCPU(os.DirFS("/"), runtime.NumCPU()), hardware, playoutBudget(), costs,
 			effectivePlayoutCapacity, playout.TierFor(settings.PlayoutQualityTier.Get(set)),
 			settings.PlayoutGPUCPUMillicores.Get(set), settings.PlayoutAppReserveMillicores.Get(set),
 		)
-		facts.ToneCurve = playoutRes.ToneCurve() // HDR capacity follows the operator's curve
+		facts.ToneCurve = playoutHost.ToneCurve() // HDR capacity follows the operator's curve
 		return facts
 	}).WithLog(log)
 	// The channel packager is built after the resolver it reads the schedule through.
@@ -214,26 +217,52 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 		Now:       time.Now,
 		Log:       log,
 	})
+	// What this host can encode: detection, its evidence and the class probe. The budget above reads
+	// it and the resolver plays through it.
+	playoutHost = hostcapability.New(hostcapability.Config{
+		// The capacity probe's tone-map self-check reports to Current Health.
+		OnTonemap: func(check classprobe.TonemapCheck) {
+			if obs, ok := hostcapability.TonemapObservation(check); ok {
+				deps.startup.Observe(diagnostics.StartupCheckPlayoutTonemap, obs)
+			}
+		},
+		InitialMaxChannels:   deps.initialMaxChannels,
+		InitialMeasuredCosts: deps.initialMeasuredCosts,
+		GoDetect:             owner.goOnDemand,
+		Tier:                 func() string { return settings.PlayoutQualityTier.Get(set) },
+		Encoder:              func() string { return settings.PlayoutEncoder.Get(set) },
+		// The operator's HDR curve: the probe measures it and the budget prices HDR by it.
+		ToneCurve: func() string { return settings.PlayoutToneCurve.Get(set) },
+		// The capability probe runs lazily on the first program that needs it, when
+		// playout.encoder is unset — so a box with a working GPU uses it instead of
+		// silently falling back to software.
+		FFmpegPath:     func() string { return settings.PlayoutFFmpegPath.Get(set) },
+		CapabilityRoot: func() string { return stateDir },
+		// GPU name for the encoder chooser's vendor-native hint (Detect). Read via the LLM
+		// package's thin nvidia-smi wrapper — the same GPU signal the rest of the app probes —
+		// so playout picks NVENC on an NVIDIA card rather than young cross-vendor Vulkan. Called
+		// once, lazily, inside the memoised capability probe; "" (unknown GPU) is a fine default.
+		// Bound the external identity command because this cheap check can run on the first tune.
+		GPUName: func() string {
+			ctx, cancel := context.WithTimeout(rootCtx, playoutGPUIdentityTimeout)
+			defer cancel()
+			return llm.GPUName(ctx)
+		},
+		ProcessDiagnostics: deps.processDiagnostics,
+		Log:                log,
+	})
 	playoutRes = resolve.New(resolve.Config{
 		// Loomarr measures each source itself, once per revision, so playout never asks the media
 		// server or re-probes a file at airtime (beta.8 G7). Sources are read directly through the
 		// path map, never through Emby.
-		Analyses:     st.analyses,
-		MeasureTools: measure.DefaultTools(ffmpegBin, playout.FFprobeBeside(ffmpegBin)),
-		// The capacity probe's tone-map self-check reports to Current Health.
-		OnTonemap: func(check classprobe.TonemapCheck) {
-			if obs, ok := resolve.TonemapObservation(check); ok {
-				deps.startup.Observe(diagnostics.StartupCheckPlayoutTonemap, obs)
-			}
-		},
-		Subtitles:            st.subtitles,
-		SubtitleCues:         subtitleReader,
-		SubtitleBurns:        burns,
-		InitialMaxChannels:   deps.initialMaxChannels,
-		InitialMeasuredCosts: deps.initialMeasuredCosts,
-		Engine:               channelEngine, Now: time.Now,
+		Analyses:      st.analyses,
+		MeasureTools:  measure.DefaultTools(ffmpegBin, playout.FFprobeBeside(ffmpegBin)),
+		Subtitles:     st.subtitles,
+		SubtitleCues:  subtitleReader,
+		SubtitleBurns: burns,
+		Engine:        channelEngine, Now: time.Now,
 		Metrics:  deps.metrics,
-		GoDetect: owner.goOnDemand,
+		Encoders: playoutHost,
 		// The store, narrowed to the one write the resolver legitimately makes: counting
 		// a filler clip as having aired (V28).
 		ClipPlays: st.clipPlays,
@@ -250,39 +279,19 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 		LibraryAudio: st.audio,
 		LibraryFile:  st.files,
 		LibraryVideo: st.video,
-		Tier:         func() string { return settings.PlayoutQualityTier.Get(set) },
-		Encoder:      func() string { return settings.PlayoutEncoder.Get(set) },
-		// The operator's HDR curve: the probe measures it and the budget prices HDR by it.
-		ToneCurve: func() string { return settings.PlayoutToneCurve.Get(set) },
 		// FillerDir belongs to the immutable generation layout. Changing storage roots
 		// is applied only after the generation drains and rebuilds (§10); the pod assembler
 		// is attached (SetPods) once the filler subsystem has built it over this resolver.
 		FillerDir: fillerLayout.ClipDir(),
-		// The capability probe runs lazily on the first program that needs it, when
-		// playout.encoder is unset — so a box with a working GPU uses it instead of
-		// silently falling back to software.
-		FFmpegPath:     func() string { return settings.PlayoutFFmpegPath.Get(set) },
-		CapabilityRoot: func() string { return stateDir },
-		// GPU name for the encoder chooser's vendor-native hint (Detect). Read via the LLM
-		// package's thin nvidia-smi wrapper — the same GPU signal the rest of the app probes —
-		// so playout picks NVENC on an NVIDIA card rather than young cross-vendor Vulkan. Called
-		// once, lazily, inside the memoised capability probe; "" (unknown GPU) is a fine default.
-		// Bound the external identity command because this cheap check can run on the first tune.
-		GPUName: func() string {
-			ctx, cancel := context.WithTimeout(rootCtx, playoutGPUIdentityTimeout)
-			defer cancel()
-			return llm.GPUName(ctx)
-		},
 		// Preferred audio language (§9.1), read live so a Settings change applies to the
 		// next programme rather than the next restart. The prober derives ffprobe from the
 		// ffmpeg path — the two ship together, so an operator who moved one moved both.
-		AudioLanguage:      func() string { return settings.PlayoutAudioLanguage.Get(set) },
-		Inventory:          inventory.New(st.inventory),
-		ProbeSource:        playout.FFprobeSourceNextTo(settings.PlayoutFFmpegPath.Get(set), deps.processDiagnostics),
-		ProbeTracks:        playout.FFprobeTracksNextTo(settings.PlayoutFFmpegPath.Get(set), deps.processDiagnostics),
-		ProbeFormat:        playout.FFprobeFormatNextTo(settings.PlayoutFFmpegPath.Get(set), deps.processDiagnostics),
-		ProcessDiagnostics: deps.processDiagnostics,
-		Log:                log,
+		AudioLanguage: func() string { return settings.PlayoutAudioLanguage.Get(set) },
+		Inventory:     inventory.New(st.inventory),
+		ProbeSource:   playout.FFprobeSourceNextTo(settings.PlayoutFFmpegPath.Get(set), deps.processDiagnostics),
+		ProbeTracks:   playout.FFprobeTracksNextTo(settings.PlayoutFFmpegPath.Get(set), deps.processDiagnostics),
+		ProbeFormat:   playout.FFprobeFormatNextTo(settings.PlayoutFFmpegPath.Get(set), deps.processDiagnostics),
+		Log:           log,
 	})
 	// Each committed reconcile of an internal-playout channel stores its next two days from the
 	// guide's own walk, so a title's next airing is one indexed read (#4476).
@@ -330,7 +339,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 		admission.HostMemAvailable,
 		func() int { return settings.PlayoutMemoryReserveMb.Get(set) },
 		func() int { return settings.PlayoutEncodeMemoryMb.Get(set) },
-		playoutRes.EncodeHostBytes,
+		playoutHost.EncodeHostBytes,
 	))
 
 	// The capacity probe (#1512 G5/G11) runs at boot, off the critical path: until it publishes, the
@@ -339,7 +348,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 		deps.startup.Complete(diagnostics.StartupCheckPlayoutTonemap, diagnostics.StartupSkipped,
 			"checked by Current Health once the capacity probe finishes", "/settings/system/playback", "")
 		// Background work: the probe yields to a viewer the moment a live transcode is admitted.
-		owner.goRun(func(ctx context.Context) { playoutRes.ProbeCapacity(ctx, resourceBudget) })
+		owner.goRun(func(ctx context.Context) { playoutHost.ProbeCapacity(ctx, resourceBudget) })
 	} else {
 		deps.startup.Complete(diagnostics.StartupCheckPlayoutTonemap, diagnostics.StartupSkipped,
 			"capacity probe disabled", "", "")
@@ -447,7 +456,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	// invoked by the packager for each channel it starts. Build captures the concrete resolver
 	// on the returned generation, which lets package tests assert the real wiring without
 	// mutable package state crossing concurrent builds.
-	capturePlayoutResolver(playoutRes)
+	capturePlayoutResolver(playoutRes, playoutHost)
 	playoutGuideSvc = playoutGuide
 	log.Info("internal playout registered",
 		"ffmpeg", settings.PlayoutFFmpegPath.Get(set), "max_channels_cap", settings.PlayoutMaxChannels.Get(set))
@@ -463,10 +472,10 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	}
 
 	return playoutBuild{
-		observer: playoutObserver, capability: playoutRes.PublishedCapability,
+		observer: playoutObserver, capability: playoutHost.PublishedCapability,
 		service:         playoutSvc,
 		resolverService: playoutResolverSvc, guide: playoutGuideSvc,
-		resolver: playoutRes, backendController: backendController,
+		resolver: playoutRes, host: playoutHost, backendController: backendController,
 		setResidentVRAM: func(probe func(context.Context) (float64, string)) { residentVRAM = probe },
 		budget:          resourceBudget,
 		watched:         watched,
