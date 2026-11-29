@@ -14,7 +14,7 @@ One area of the [package map](../package-map.md#start-here).
 
 ## Packages
 
-- **`filler`** · 12 importers · → `filler/acquisition`, `filler/asset`, `filler/cliplibrary`, `filler/clips`, `filler/language`, `filler/pipelinestate`, `filler/pod`, `filler/research`, `filler/split`, `filler/structure`, `filler/taxonomy`, `media/creative`, `media/defects`, `media/encode`, `media/measure`, `media/tools`, `platform/diagnostics`, `platform/httpx`, `platform/llm`, `platform/logchange`, `platform/storagegovernor`, `platform/store/clipstore`
+- **`filler`** · 12 importers · → `filler/acquisition`, `filler/asset`, `filler/cliplibrary`, `filler/clips`, `filler/language`, `filler/pipelinestate`, `filler/pod`, `filler/research`, `filler/split`, `filler/structure`, `filler/taxonomy`, `filler/visiongrounding`, `media/creative`, `media/defects`, `media/encode`, `media/measure`, `media/tools`, `platform/diagnostics`, `platform/httpx`, `platform/llm`, `platform/logchange`, `platform/storagegovernor`, `platform/store/clipstore`
   Commercials & filler domain (design §10): the clip catalog model; pod assembly lives in filler/pod.
 - **`filler/acquisition`** · 11 importers · → `filler/cliplibrary`, `filler/clips`, `filler/language`, `filler/pipelinestate`, `filler/pod`, `filler/source`, `filler/split`
   How filler decides what to fetch and keeps the record of it: the intent a source is searched with, the plan that selects candidates, the durable download manifests and their repair, the per-pass Fetcher, and the gates that keep a compilation or an unlisted source out.
@@ -78,9 +78,11 @@ One area of the [package map](../package-map.md#start-here).
   Owns the exact media contract shared by complete-timeline structure qualification and production assessment.
 - **`filler/structure/window`** · 2 importers · → `filler/structure`, `filler/structure/cut`
   Owns the complete-coverage plan used to assess long filler reels without pretending that independently processed windows are independent model votes.
-- **`filler/taxonomy`** · 8 importers
+- **`filler/taxonomy`** · 9 importers
   Clip tag vocabulary (§10 V45a): a forest of taxa on independent AXES (product / format / seasonal / audience-cue / presentation), the graph that turns a leaf tag like `beer` into its rollups (`alcohol`, `drinks`), and the resolve-or-drop grounding that keeps a model's output on the vocabulary.
 - **`filler/transcribestage`** · 2 importers · → `filler`, `filler/asset`, `filler/clips`, `filler/language`, `filler/pipelinestate`, `media/tools`, `platform/store/clipstore`
   Pipeline's transcribe rung: it records what a clip says, for the tagger to ground against.
 - **`filler/upkeep`** · 1 importer · → `filler/acquisition`, `filler/asset`, `filler/cliplibrary`, `filler/identity`, `filler/pipelinestate`, `media/tools`, `platform/store/clipstore`
   Standing job that lets filler go of what it no longer needs, so storage never fills with work that already failed (#3855, step 1 of #3838).
+- **`filler/visiongrounding`** · 1 importer · → `filler/taxonomy`
+  Vocabulary both frame-reading tiers share (§10 V44): the prompt a multimodal model is asked, the raw answer it returns, and the grounding pass that keeps only what the frames support.

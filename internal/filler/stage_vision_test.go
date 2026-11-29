@@ -223,7 +223,7 @@ func TestVisionStage_PersistsBrandGroundedInVisibleText(t *testing.T) {
 
 // ⚠ THE load-bearing grounding test: a brand the model returns but that is NOT in the visibleText
 // is an INFERENCE (it "feels like a Sparkra ad"), and it is DROPPED — the era rule applied to pixels.
-// This goes RED if groundVisionTags stops checking the brand against the visible text.
+// This goes RED if visiongrounding.Ground stops checking the brand against the visible text.
 func TestVisionStage_DropsBrandNotInVisibleText(t *testing.T) {
 	st := newFakeVisionStore()
 	// visibleText spells out something else entirely — "Sparkra-Cola" appears nowhere the model claims
