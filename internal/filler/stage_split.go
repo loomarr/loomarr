@@ -12,6 +12,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
+	"github.com/loomarr/loomarr/internal/filler/visiongrounding"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/llm"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -89,7 +90,7 @@ func (s *SplitStage) WithAutoConfirm(pol AutoSplitPolicy, minClipDuration func()
 // ⚠ **It grounds from PIXELS, not from the segment's name, and that is the whole difference.** The
 // removed classifier read `"… part 7"` and grounded nothing, which is why speeding it up would not
 // have helped. Frames from the segment's own span exist at split time and carry a real signal — the
-// same signal the `vision` rung reads, through the same prompt and the same `groundVisionTags`, so
+// same signal the `vision` rung reads, through the same prompt and the same `visiongrounding.Ground`, so
 // the gate is fed by the vocabulary that judges it.
 //
 // nil ⇒ propose only, exactly as a nil `autoConfirm` does. A missing grounder must never mean
@@ -259,7 +260,7 @@ func (s *SplitStage) groundAt(ctx context.Context, c clipstore.Clip, file string
 			}
 			continue
 		}
-		prompt := splitVisionPrompt(forest)
+		prompt := visiongrounding.SplitPrompt(forest)
 		resp, err := s.vision.Provider.AskAboutImages(llm.WithCallSite(ctx, "filler.split_vision"), prompt, frames)
 		if err != nil {
 			// A separately routed direct-video model may still settle the temporal role. Only a
@@ -288,7 +289,7 @@ func (s *SplitStage) groundAt(ctx context.Context, c clipstore.Clip, file string
 			break
 		}
 		segs[i].Looked, looked = true, looked+1
-		var out visionOutput
+		var out visiongrounding.Output
 		parsed := json.Unmarshal([]byte(llm.ExtractJSONObject(resp.Content)), &out) == nil
 		if !parsed {
 			unreadable++
@@ -296,11 +297,11 @@ func (s *SplitStage) groundAt(ctx context.Context, c clipstore.Clip, file string
 		// An unreadable answer parses as WholeUnsure: doubt never cuts.
 		segs[i].Whole = split.ParseWholeCut(out.Whole)
 		segs[i].LookedRole = split.LookRole(out.Role)
-		v := groundVisionTags(out, forest)
+		v := visiongrounding.Ground(out, forest)
 		var roleEvidence *split.RoleEvidence
 		var roleErr error
 		if parsed {
-			roleEvidence, roleErr = structureRoleEvidenceFromVision(source, segs[i], splitVisionPromptVersion, prompt, frames, resp, out, s.structureAssessedAt())
+			roleEvidence, roleErr = structureRoleEvidenceFromVision(source, segs[i], visiongrounding.SplitPromptVersion, prompt, frames, resp, out, s.structureAssessedAt())
 		}
 		if roleEvidence == nil {
 			if evidence, attempted, escalationErr := s.escalateSegmentRole(ctx, source, file, segs[i]); attempted {
@@ -324,7 +325,7 @@ func (s *SplitStage) groundAt(ctx context.Context, c clipstore.Clip, file string
 		if len(v.Tags) > 0 || v.Era > 0 || roleEvidence != nil {
 			learned++
 		}
-		segs[i].Tags = unionLeaves(segs[i].Tags, v.Tags)
+		segs[i].Tags = taxonomy.UnionLeaves(segs[i].Tags, v.Tags)
 		segs[i].Category = v.Category
 		segs[i].Era = v.Era
 		if segs[i].NameOrigin == SplitNameFallback {
@@ -385,7 +386,7 @@ func (s *SplitStage) groundSkipped(ctx context.Context, c clipstore.Clip, why st
 // ⚠ **The `learned == 0` case is the one this exists for, and it is not an error anywhere.** A
 // model can answer every single call, parse cleanly, and still ground nothing — `llava:7b`
 // (measured) echoes the prompt's own placeholder list back as its answer, so
-// `"category":"toys|cereal|cars|..."` arrived as well-formed JSON and `groundVisionTags` correctly
+// `"category":"toys|cereal|cars|..."` arrived as well-formed JSON and `visiongrounding.Ground` correctly
 // dropped every field. Thirty-seven segments, thirty-seven successful calls, one usable category,
 // and the reel refused as untagged. Every counter along that path says "fine": no provider error,
 // no parse error, `Looked` incremented 37 times. Only `learned` tells the truth, and only by being

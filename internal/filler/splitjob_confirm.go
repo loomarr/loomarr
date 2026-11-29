@@ -15,6 +15,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/research"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/taxonomy"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -421,7 +422,7 @@ func (sp *Splitter) publishConfirmedSegments(ctx context.Context, proposalID str
 			if err != nil {
 				return nil, err
 			}
-			if err := sp.store.SetClipTags(ctx, c.hash, unionLeaves(existing, segmentTags)); err != nil {
+			if err := sp.store.SetClipTags(ctx, c.hash, taxonomy.UnionLeaves(existing, segmentTags)); err != nil {
 				return nil, err
 			}
 		}

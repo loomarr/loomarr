@@ -74,8 +74,8 @@ func (p *Pipeline) WithRewind(store RewindStore, clipDir string) *Pipeline {
 // Rewind resets a clip's ladder from `from` onward and invalidates what those rungs own.
 //
 // ⚠ **`tag` clears NOTHING, and "reset means clear" is the intuitive-and-wrong reading.** The
-// tagger's rule is add-knowledge-never-replace (`unionLeaves`, and the scalars gap-fill), so a
-// re-tag that first blanked the clip would silently destroy the operator's hand-edits and their
+// tagger's rule is add-knowledge-never-replace (`taxonomy.UnionLeaves`, and the scalars
+// gap-fill), so a re-tag that first blanked the clip would silently destroy the operator's hand-edits and their
 // confirmed eras — the very things a person went to the trouble of getting right. A re-tag simply
 // runs the classifier again and merges.
 //

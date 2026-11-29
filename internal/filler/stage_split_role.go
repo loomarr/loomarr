@@ -7,10 +7,11 @@ import (
 
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/filler/structure"
+	"github.com/loomarr/loomarr/internal/filler/visiongrounding"
 	"github.com/loomarr/loomarr/internal/platform/llm"
 )
 
-func structureRoleEvidenceFromVision(source split.SourceAsset, segment split.Segment, promptVersion, prompt string, frames [][]byte, response llm.Response, out visionOutput, assessedAt time.Time) (*split.RoleEvidence, error) {
+func structureRoleEvidenceFromVision(source split.SourceAsset, segment split.Segment, promptVersion, prompt string, frames [][]byte, response llm.Response, out visiongrounding.Output, assessedAt time.Time) (*split.RoleEvidence, error) {
 	role := split.Role(strings.TrimSpace(out.Role))
 	if !structure.ValidRole(role) || strings.TrimSpace(out.RoleReason) == "" {
 		return nil, nil

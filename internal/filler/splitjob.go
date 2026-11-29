@@ -15,6 +15,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/research"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/taxonomy"
 	"github.com/loomarr/loomarr/internal/media/creative"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/llm"
@@ -433,7 +434,7 @@ func mergeGrounding(onto, from []split.Segment) []split.Segment {
 			out[i].Category = g.Category
 		}
 		if len(g.Tags) > 0 {
-			out[i].Tags = unionLeaves(out[i].Tags, g.Tags)
+			out[i].Tags = taxonomy.UnionLeaves(out[i].Tags, g.Tags)
 		}
 		if g.Era > 0 {
 			out[i].Era = g.Era

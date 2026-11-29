@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/visiongrounding"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/llm"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -91,7 +92,7 @@ func TestSplitWholeCutEval(t *testing.T) {
 	})
 	pol := &AutoSplitPolicy{Enabled: func() bool { return true }}
 	report := wholeCutReport{
-		Model: model, Prompt: splitVisionPromptVersion, Keyframes: split.WholeCutKeyframes,
+		Model: model, Prompt: visiongrounding.SplitPromptVersion, Keyframes: split.WholeCutKeyframes,
 		Ads: len(ads), Kinds: map[string]*wholeCutTally{}, MaxFalseCut: maxFalseCut,
 	}
 	started := time.Now()
