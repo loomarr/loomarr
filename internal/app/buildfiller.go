@@ -10,6 +10,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/capability"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/language"
+	"github.com/loomarr/loomarr/internal/filler/languagestage"
 	"github.com/loomarr/loomarr/internal/filler/operator"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/records"
@@ -367,7 +368,7 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 		// No screen rung (#4409): a cut piece meets the same bar as a single downloaded ad — the
 		// defect, language, transcript and vision rungs below — so a row at `screen` is skipped.
 		defectfloor.NewDefectsStage(storeadapter.NewDefects(st)),
-		filler.NewLanguageStage(langDetect, storeadapter.NewLanguage(st), clipDir, wantLanguages, time.Now),
+		languagestage.New(langDetect, storeadapter.NewLanguage(st), clipDir, wantLanguages, time.Now),
 		transcribeStage,
 		visionStage,
 		filler.NewFinishStage(),

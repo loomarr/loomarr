@@ -1,4 +1,4 @@
-package filler_test
+package languagestage_test
 
 import (
 	"context"
@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/language"
+	"github.com/loomarr/loomarr/internal/filler/languagestage"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -60,8 +60,8 @@ func langClip(path, language string) clipstore.Clip {
 	}}
 }
 
-func newLangStage(st filler.LanguageClipStore, d language.Detector, want string) *filler.LanguageStage {
-	return filler.NewLanguageStage(d, st, "/filler",
+func newLangStage(st languagestage.ClipStore, d language.Detector, want string) *languagestage.Stage {
+	return languagestage.New(d, st, "/filler",
 		func(context.Context) (string, error) { return want, nil },
 		func() time.Time { return time.Unix(1_800_000_000, 0).UTC() })
 }
@@ -89,7 +89,7 @@ func TestLanguageStage_KeepsALanguageAnyChannelAirs(t *testing.T) {
 func TestLanguageStage_AFailedChannelReadRetriesRatherThanSkipping(t *testing.T) {
 	det := &fixedDetector{lang: "es"}
 	st := newFakeLangStore()
-	stage := filler.NewLanguageStage(det, st, "/filler",
+	stage := languagestage.New(det, st, "/filler",
 		func(context.Context) (string, error) { return "", errors.New("db down") },
 		func() time.Time { return time.Unix(1_800_000_000, 0).UTC() })
 	if applies, why := stage.Applies(context.Background(), langClip("a.mp4", "")); !applies {
@@ -253,7 +253,7 @@ func TestLanguageStage_DoesNotApplyToAnAlreadyHeardClip(t *testing.T) {
 func TestLanguageStage_OffStatesAreInapplicableWithAReason(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		stage *filler.LanguageStage
+		stage *languagestage.Stage
 	}{
 		{"no wanted language", newLangStage(newFakeLangStore(), &fixedDetector{lang: "en"}, "")},
 		{"no backend", newLangStage(newFakeLangStore(), nil, "en")},
