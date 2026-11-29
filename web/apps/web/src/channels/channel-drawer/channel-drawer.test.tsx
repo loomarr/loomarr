@@ -1,7 +1,7 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { ChannelDrawer } from "./channel-drawer";
 import type { DrawerChannel } from "./channel-drawer.type";
 
@@ -26,7 +26,7 @@ describe("ChannelDrawer", () => {
     row("d", 21, "Sitcoms"),
   ];
   const renderDrawer = (props: Partial<Parameters<typeof ChannelDrawer>[0]> = {}) =>
-    render(
+    renderUi(
       <ChannelDrawer
         channels={channels}
         tunedId="a"

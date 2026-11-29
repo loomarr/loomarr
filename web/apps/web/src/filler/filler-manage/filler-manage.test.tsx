@@ -4,6 +4,7 @@ import {
   getListTaxonomyMockHandler,
   getMeMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -11,7 +12,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { defectReport } from "@/test/fixtures/filler";
 import { me } from "@/test/fixtures/users";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { RouterHarness } from "@/test/story-utils";
 import { FillerManage } from "./filler-manage";
 
@@ -51,7 +51,7 @@ describe("FillerManage", () => {
 
   it("opens the complete settings index instead of exposing one buried task", async () => {
     server.use(getMeMockHandler(me({ name: "Admin" })));
-    render(<FillerManage />, { wrapper });
+    renderUi(<FillerManage />, { wrapper });
 
     expect(await screen.findByRole("link", { name: "Open Settings" })).toHaveAttribute(
       "href",
@@ -87,7 +87,7 @@ describe("FillerManage", () => {
         defectReport({ verdicts: { pass: 30, fail: 7, undecided: 0, pending: 3 }, total: 12 }),
       ),
     );
-    render(<FillerManage />, { wrapper });
+    renderUi(<FillerManage />, { wrapper });
 
     const tools = await screen.findByRole("region", { name: "Filler tools" });
     expect(await within(tools).findByText("1 of 2 on")).toBeInTheDocument();
@@ -128,7 +128,7 @@ describe("FillerManage", () => {
         sourcesTotal: 1,
       }),
     );
-    render(<FillerManage />, { wrapper });
+    renderUi(<FillerManage />, { wrapper });
 
     const tools = await screen.findByRole("region", { name: "Filler tools" });
     expect(await within(tools).findByText("Nothing needs you · 16 clips preparing")).toBeInTheDocument();
@@ -136,7 +136,7 @@ describe("FillerManage", () => {
 
   it("shows a member only the tools they can use", async () => {
     server.use(getMeMockHandler(me({ name: "Viewer", role: "member" })));
-    render(<FillerManage />, { wrapper });
+    renderUi(<FillerManage />, { wrapper });
 
     const tools = await screen.findByRole("region", { name: "Filler tools" });
     expect(await within(tools).findByText("Tags")).toBeInTheDocument();

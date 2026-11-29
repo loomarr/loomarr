@@ -1,15 +1,15 @@
 import { getAddFillerSourceMockHandler, getListFillerProvidersMockHandler } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fillerProviders } from "@/test/fixtures/filler";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { LocalSourceForm } from "./local-source-form";
 
 const renderForm = () =>
-  render(
+  renderUi(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
     >

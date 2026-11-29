@@ -1,8 +1,8 @@
 import type { ProposalJourneyProgressDTO } from "@loomarr/api/models/proposalJourneyProgressDTO";
 import { progressLine } from "@loomarr/core/requests";
+import { renderUi } from "@loomarr/test-support";
 import { act, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { GenerationProgress } from "./generation-progress";
 
 const NOW = new Date("2026-09-25T12:00:12Z");
@@ -41,19 +41,19 @@ describe("GenerationProgress", () => {
     ["searching", "Looking for matching titles…"],
     ["scoring", "Preparing your channel…"],
   ] as const)("shows one calm status for %s before the first snapshot", (phase, label) => {
-    const { container } = render(<GenerationProgress phase={phase} round={4} elapsedSeconds={3} />);
+    const { container } = renderUi(<GenerationProgress phase={phase} round={4} elapsedSeconds={3} />);
     expect(screen.getByText(label)).toBeInTheDocument();
     expect(container.querySelectorAll("svg")).toHaveLength(1);
     expect(screen.queryByText(/pass|\d+s/i)).not.toBeInTheDocument();
   });
 
   it("adds reassuring copy for a longer wait", () => {
-    render(<GenerationProgress phase="reasoning" elapsedSeconds={12} />);
+    renderUi(<GenerationProgress phase="reasoning" elapsedSeconds={12} />);
     expect(screen.getByText(/can take a little while/i)).toBeInTheDocument();
   });
 
   it("leaves a terminal failure to the recovery surface", () => {
-    const { container } = render(<GenerationProgress phase="failed" error="Generation failed" />);
+    const { container } = renderUi(<GenerationProgress phase="failed" error="Generation failed" />);
     // The theme provider's wrapper spans stay; the component itself renders nothing.
     expect(container.textContent).toBe("");
     expect(container.querySelector("svg")).toBeNull();
@@ -67,14 +67,14 @@ describe("GenerationProgress", () => {
     ["building", ["speed"], "Building your lineup…"],
   ];
   it.each(stages)("names the real stage %s (terms %j): %s", (stage, terms, line) => {
-    render(<GenerationProgress phase="reasoning" progress={progress({ stage, terms })} />);
+    renderUi(<GenerationProgress phase="reasoning" progress={progress({ stage, terms })} />);
     expect(screen.getByRole("status")).toHaveTextContent(line);
     expect(progressLine(progress({ stage, terms }))).toBe(line);
   });
 
   it("streams each chosen title as a row, with an honest count and elapsed time", () => {
     vi.useFakeTimers({ now: NOW });
-    render(
+    renderUi(
       <GenerationProgress phase="reasoning" progress={progress({ picks: [quietEngines, parallaxGarden] })} />,
     );
     const list = screen.getByRole("list", { name: "Titles chosen so far" });
@@ -90,13 +90,13 @@ describe("GenerationProgress", () => {
 
   it("counts on from the server's start time, one clock per second", () => {
     vi.useFakeTimers({ now: NOW });
-    render(<GenerationProgress phase="reasoning" progress={progress({ picks: [quietEngines] })} />);
+    renderUi(<GenerationProgress phase="reasoning" progress={progress({ picks: [quietEngines] })} />);
     act(() => vi.advanceTimersByTime(3000));
     expect(screen.getByText("1 of about 8 picked · 15 s")).toBeInTheDocument();
   });
 
   it("shows no count line, and no empty list, before the first pick", () => {
-    render(<GenerationProgress phase="reasoning" progress={progress()} />);
+    renderUi(<GenerationProgress phase="reasoning" progress={progress()} />);
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
     expect(screen.queryByText(/picked/)).not.toBeInTheDocument();
   });
@@ -104,7 +104,7 @@ describe("GenerationProgress", () => {
   // The live region announces the stage only: a per-second clock or a growing list inside it
   // would make a screen reader chatter through the whole wait.
   it("keeps the ticking clock and the list out of the live region", () => {
-    render(<GenerationProgress phase="reasoning" progress={progress({ picks: [quietEngines] })} />);
+    renderUi(<GenerationProgress phase="reasoning" progress={progress({ picks: [quietEngines] })} />);
     const live = document.querySelector("[aria-live]");
     expect(live).toHaveTextContent("Choosing titles…");
     expect(live).not.toHaveTextContent("Quiet Engines");
@@ -112,7 +112,7 @@ describe("GenerationProgress", () => {
   });
 
   it("uses one motion: the design system's spinner, which holds still for reduced motion", () => {
-    const { container } = render(<GenerationProgress phase="reasoning" progress={progress()} />);
+    const { container } = renderUi(<GenerationProgress phase="reasoning" progress={progress()} />);
     expect(container.querySelectorAll("svg")).toHaveLength(1);
     expect(container.querySelectorAll(".animate-pulse")).toHaveLength(0);
   });

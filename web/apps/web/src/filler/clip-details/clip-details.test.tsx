@@ -1,8 +1,8 @@
 import type { ClipDTO } from "@loomarr/api/models/clipDTO";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import { ClipDetails } from "./clip-details";
 
 const clip: ClipDTO = {
@@ -18,7 +18,7 @@ const clip: ClipDTO = {
 
 describe("ClipDetails", () => {
   it("does not load or reveal held media until an explicit preview gesture", async () => {
-    const { container, rerender } = render(<ClipDetails clip={{ ...clip, held: true }} />);
+    const { container, rerender } = renderUi(<ClipDetails clip={{ ...clip, held: true }} />);
     expect(container.querySelector("video")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Preview clip" }));
     expect(container.querySelector("video")).toBeInTheDocument();
@@ -28,7 +28,7 @@ describe("ClipDetails", () => {
   });
 
   it("shows known facts and the exact original item, not a guessed source URL", () => {
-    render(
+    renderUi(
       <ClipDetails
         clip={{
           ...clip,
@@ -51,7 +51,7 @@ describe("ClipDetails", () => {
   });
 
   it("prints topics and the country in words, not slugs and codes", () => {
-    render(
+    renderUi(
       <ClipDetails
         clip={{
           ...clip,
@@ -66,7 +66,7 @@ describe("ClipDetails", () => {
   });
 
   it("shows the registered source label instead of its canonical storage key", () => {
-    render(
+    renderUi(
       <ClipDetails
         clip={{
           ...clip,
@@ -82,7 +82,7 @@ describe("ClipDetails", () => {
   });
 
   it("keeps unknown optional facts quiet and does not infer home location", () => {
-    render(<ClipDetails clip={{ ...clip, role: "unclassified", source: "filler-dir" }} />);
+    renderUi(<ClipDetails clip={{ ...clip, role: "unclassified", source: "filler-dir" }} />);
     expect(screen.getByText("Your clip folder")).toBeInTheDocument();
     expect(
       screen.queryByText(/Unclassified|Untagged|Geography unknown|review required/i),
@@ -97,13 +97,13 @@ describe("ClipDetails", () => {
     "file:///private/movie",
     "not-a-url",
   ])("does not link an unsafe or absent source: %s", (sourceUrl) => {
-    render(<ClipDetails clip={{ ...clip, source: "classic", sourceUrl }} />);
+    renderUi(<ClipDetails clip={{ ...clip, source: "classic", sourceUrl }} />);
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(screen.getByText("Imported source")).toBeInTheDocument();
   });
 
   it("does not describe preview playback as an airing", () => {
-    render(<ClipDetails clip={{ ...clip, playsCounted: false }} />);
+    renderUi(<ClipDetails clip={{ ...clip, playsCounted: false }} />);
     expect(screen.getByText("Airings aren't counted on this setup")).toBeInTheDocument();
     expect(screen.queryByText("Never aired")).not.toBeInTheDocument();
   });
@@ -112,19 +112,19 @@ describe("ClipDetails", () => {
     ["adding_details", "Adding details", "checking this clip in the background"],
     ["details_limited", "Details limited", "couldn't be confirmed"],
   ] as const)("renders the server-owned %s state without making it a task", (state, title, detail) => {
-    render(<ClipDetails clip={{ ...clip, enrichment: { state } }} />);
+    renderUi(<ClipDetails clip={{ ...clip, enrichment: { state } }} />);
     expect(screen.getByText(title)).toBeInTheDocument();
     expect(screen.getByText(new RegExp(detail, "i"))).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /fix|retry|review/i })).not.toBeInTheDocument();
   });
 
   it("keeps a complete enrichment state quiet", () => {
-    render(<ClipDetails clip={{ ...clip, enrichment: { state: "complete" } }} />);
+    renderUi(<ClipDetails clip={{ ...clip, enrichment: { state: "complete" } }} />);
     expect(screen.queryByText(/Adding details|Details limited/)).not.toBeInTheDocument();
   });
 
   it("labels researched campaign context as likely and links its evidence", () => {
-    render(
+    renderUi(
       <ClipDetails
         clip={{
           ...clip,
@@ -156,7 +156,7 @@ describe("ClipDetails", () => {
   // and links nothing.
   it("shows an uncited era guess as likely with its reason and no links", () => {
     const explanation = "Guessed from the picture. No year appears on screen, so it isn't confirmed.";
-    render(
+    renderUi(
       <ClipDetails
         clip={{ ...clip, era: 0, contextSuggestion: { year: 1985, confidence: 0, explanation, sources: [] } }}
       />,

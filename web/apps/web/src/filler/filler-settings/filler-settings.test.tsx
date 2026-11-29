@@ -6,6 +6,7 @@ import {
   getListFillerSourcesMockHandler,
   getSettingsListMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -14,7 +15,6 @@ import { SettingsEditsProvider } from "@/settings/settings-edits";
 import { fillerProviders, fillerSource } from "@/test/fixtures/filler";
 import { setting } from "@/test/fixtures/settings";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { RouterHarness } from "@/test/story-utils";
 import type { FillerSettingsSection } from "../filler-settings-section";
 import { FillerSettings, FillerSettingsIndex } from "./filler-settings";
@@ -105,7 +105,7 @@ const renderSettings = (
       ],
     }),
   );
-  return render(
+  return renderUi(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <SettingsEditsProvider>
         <RouterHarness initialPath="/filler" content={<FillerSettings section={section} />} />
@@ -249,7 +249,7 @@ describe("focused Filler settings", () => {
 
 describe("Filler settings index", () => {
   it("shows every task in an everyday or advanced group", async () => {
-    render(<RouterHarness initialPath="/filler/settings" content={<FillerSettingsIndex />} />);
+    renderUi(<RouterHarness initialPath="/filler/settings" content={<FillerSettingsIndex />} />);
 
     expect(await screen.findByRole("heading", { name: "Everyday choices" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Advanced tuning" })).toBeInTheDocument();

@@ -2,6 +2,7 @@ import type { LLMModelView } from "@loomarr/api/models/lLMModelView";
 import { SettingKey } from "@loomarr/api/models/settingKey";
 import type { SystemLLMStatus } from "@loomarr/api/models/systemLLMStatus";
 import { getSystemLlmDiscoverMockHandler, getSystemLlmStatusMockHandler } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,7 +10,6 @@ import { HttpResponse, http } from "msw";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { RouterHarness } from "@/test/story-utils";
 import { AiModelSettings } from "./ai-model-settings";
 
@@ -65,7 +65,7 @@ const mount = (props: ComponentProps<typeof AiModelSettings>) => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  return renderUi(
     <QueryClientProvider client={client}>
       <RouterHarness initialPath="/settings" content={<AiModelSettings {...props} />} />
     </QueryClientProvider>,

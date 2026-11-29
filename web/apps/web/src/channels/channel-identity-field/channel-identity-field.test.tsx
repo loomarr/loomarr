@@ -1,7 +1,7 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { ChannelIdentityField } from "./channel-identity-field";
 
 // Presentational + a promise-returning onSave — only the theme provider. The field owns
@@ -12,7 +12,9 @@ import { ChannelIdentityField } from "./channel-identity-field";
 describe("ChannelIdentityField", () => {
   it("reveals Save/Cancel only when the value diverges from committed", async () => {
     const user = userEvent.setup();
-    render(<ChannelIdentityField label="Channel name" value="90s Action" onSave={() => Promise.resolve()} />);
+    renderUi(
+      <ChannelIdentityField label="Channel name" value="90s Action" onSave={() => Promise.resolve()} />,
+    );
 
     // Idle: no confirmation controls.
     expect(screen.queryByRole("button", { name: /save channel name/i })).not.toBeInTheDocument();
@@ -25,7 +27,7 @@ describe("ChannelIdentityField", () => {
   it("Save calls onSave with the trimmed value", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(() => Promise.resolve());
-    render(<ChannelIdentityField label="Channel name" value="90s Action" onSave={onSave} />);
+    renderUi(<ChannelIdentityField label="Channel name" value="90s Action" onSave={onSave} />);
 
     const input = screen.getByLabelText("Channel name");
     await user.clear(input);
@@ -38,7 +40,7 @@ describe("ChannelIdentityField", () => {
   it("Save on a number field passes a parsed number", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(() => Promise.resolve());
-    render(<ChannelIdentityField label="Channel number" value={42} type="number" onSave={onSave} />);
+    renderUi(<ChannelIdentityField label="Channel number" value={42} type="number" onSave={onSave} />);
 
     const input = screen.getByLabelText("Channel number");
     await user.clear(input);
@@ -50,7 +52,9 @@ describe("ChannelIdentityField", () => {
 
   it("Cancel reverts the draft and hides the controls", async () => {
     const user = userEvent.setup();
-    render(<ChannelIdentityField label="Channel name" value="90s Action" onSave={() => Promise.resolve()} />);
+    renderUi(
+      <ChannelIdentityField label="Channel name" value="90s Action" onSave={() => Promise.resolve()} />,
+    );
 
     const input = screen.getByLabelText("Channel name") as HTMLInputElement;
     await user.type(input, " Redux");
@@ -63,7 +67,7 @@ describe("ChannelIdentityField", () => {
   it("Escape reverts, Enter saves", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(() => Promise.resolve());
-    render(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
+    renderUi(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
     const input = screen.getByLabelText("Channel name") as HTMLInputElement;
 
     await user.type(input, "B{Escape}");
@@ -76,7 +80,7 @@ describe("ChannelIdentityField", () => {
   it("blocks Save on an invalid draft and shows the validation reason", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(() => Promise.resolve());
-    render(
+    renderUi(
       <ChannelIdentityField
         label="Channel number"
         value={42}
@@ -99,7 +103,7 @@ describe("ChannelIdentityField", () => {
   it("surfaces a rejected save inline and keeps the editor open (e.g. a 409 renumber)", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(() => Promise.reject(new Error("That channel number is already in use.")));
-    render(<ChannelIdentityField label="Channel number" value={42} type="number" onSave={onSave} />);
+    renderUi(<ChannelIdentityField label="Channel number" value={42} type="number" onSave={onSave} />);
 
     const input = screen.getByLabelText("Channel number");
     await user.clear(input);
@@ -114,7 +118,7 @@ describe("ChannelIdentityField", () => {
   it("closes the editor once the saved, trimmed value comes back as committed", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(() => Promise.resolve());
-    const { rerender } = render(
+    const { rerender } = renderUi(
       <ChannelIdentityField label="Channel name" value="90s Action" onSave={onSave} />,
     );
 
@@ -137,7 +141,7 @@ describe("ChannelIdentityField", () => {
 
   it("adopts a new committed value from the server when the user hasn't diverged", async () => {
     const onSave = () => Promise.resolve();
-    const { rerender } = render(
+    const { rerender } = renderUi(
       <ChannelIdentityField label="Channel name" value="Old Name" onSave={onSave} />,
     );
     expect((screen.getByLabelText("Channel name") as HTMLInputElement).value).toBe("Old Name");
@@ -152,7 +156,7 @@ describe("ChannelIdentityField", () => {
   it("adopts a server change that arrives after a save has come back", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(() => Promise.resolve());
-    const { rerender } = render(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
+    const { rerender } = renderUi(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
     const input = screen.getByLabelText("Channel name") as HTMLInputElement;
 
     await user.type(input, "B{Enter}");
@@ -167,7 +171,7 @@ describe("ChannelIdentityField", () => {
   it("adopts a server change once the draft is typed back to the stored value", async () => {
     const user = userEvent.setup();
     const onSave = () => Promise.resolve();
-    const { rerender } = render(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
+    const { rerender } = renderUi(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
     const input = screen.getByLabelText("Channel name") as HTMLInputElement;
 
     await user.type(input, "B{Backspace}");
@@ -180,7 +184,7 @@ describe("ChannelIdentityField", () => {
   it("keeps an edit in progress when the server value changes underneath it", async () => {
     const user = userEvent.setup();
     const onSave = () => Promise.resolve();
-    const { rerender } = render(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
+    const { rerender } = renderUi(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
     const input = screen.getByLabelText("Channel name") as HTMLInputElement;
 
     await user.type(input, "B");
@@ -193,7 +197,7 @@ describe("ChannelIdentityField", () => {
   it("adopts later server changes once the server arrives at the draft", async () => {
     const user = userEvent.setup();
     const onSave = () => Promise.resolve();
-    const { rerender } = render(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
+    const { rerender } = renderUi(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
     const input = screen.getByLabelText("Channel name") as HTMLInputElement;
 
     await user.type(input, "B");
@@ -208,7 +212,7 @@ describe("ChannelIdentityField", () => {
   it("keeps the saved value when another change arrives before the save comes back", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(() => Promise.resolve());
-    const { rerender } = render(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
+    const { rerender } = renderUi(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
     const input = screen.getByLabelText("Channel name") as HTMLInputElement;
 
     await user.type(input, "B{Enter}");
@@ -228,7 +232,7 @@ describe("ChannelIdentityField", () => {
           finish = resolve;
         }),
     );
-    const { rerender } = render(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
+    const { rerender } = renderUi(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
     const input = screen.getByLabelText("Channel name") as HTMLInputElement;
 
     await user.type(input, "B{Enter}");
@@ -251,7 +255,7 @@ describe("ChannelIdentityField", () => {
           finish = resolve;
         }),
     );
-    const { rerender } = render(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
+    const { rerender } = renderUi(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
     const input = screen.getByLabelText("Channel name") as HTMLInputElement;
 
     await user.type(input, "B{Enter}");
@@ -268,7 +272,7 @@ describe("ChannelIdentityField", () => {
   it("after a rejected save, keeps the draft and the reason through a server change, and Cancel shows the latest stored value", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(() => Promise.reject(new Error("That name is taken.")));
-    const { rerender } = render(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
+    const { rerender } = renderUi(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
     const input = screen.getByLabelText("Channel name") as HTMLInputElement;
 
     await user.type(input, "B{Enter}");
@@ -286,7 +290,7 @@ describe("ChannelIdentityField", () => {
   it("clears a rejected save's reason once the draft is edited", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(() => Promise.reject(new Error("That name is taken.")));
-    render(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
+    renderUi(<ChannelIdentityField label="Channel name" value="A" onSave={onSave} />);
     const input = screen.getByLabelText("Channel name");
 
     await user.type(input, "B{Enter}");
@@ -309,7 +313,7 @@ describe("ChannelIdentityField", () => {
     });
 
     it("renders the title as a wrapping textarea, and the number stays an input", () => {
-      render(
+      renderUi(
         <>
           <ChannelIdentityField label="Channel name" value="Saturday Morning Cartoons" onSave={vi.fn()} />
           <ChannelIdentityField
@@ -328,7 +332,7 @@ describe("ChannelIdentityField", () => {
     it("saves on Enter without breaking the line", async () => {
       const user = userEvent.setup();
       const onSave = vi.fn(() => Promise.resolve());
-      render(<ChannelIdentityField label="Channel name" value="Kettle Kids" onSave={onSave} />);
+      renderUi(<ChannelIdentityField label="Channel name" value="Kettle Kids" onSave={onSave} />);
 
       await user.type(screen.getByLabelText("Channel name"), " Weekend{Enter}");
       expect(onSave).toHaveBeenCalledWith("Kettle Kids Weekend");
@@ -337,7 +341,7 @@ describe("ChannelIdentityField", () => {
 
     it("turns a pasted line break into a space", async () => {
       const user = userEvent.setup();
-      render(<ChannelIdentityField label="Channel name" value="" onSave={vi.fn()} />);
+      renderUi(<ChannelIdentityField label="Channel name" value="" onSave={vi.fn()} />);
 
       await user.click(screen.getByLabelText("Channel name"));
       await user.paste("Harbour Towns\nin the\r\nOff Season");

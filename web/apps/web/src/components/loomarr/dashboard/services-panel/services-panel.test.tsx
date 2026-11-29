@@ -1,14 +1,14 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { ServicesPanel } from "./services-panel";
 
 const loomarr = { name: "loomarr", ok: true, target: "v0.9.3 · sqlite schema 21" };
 
 describe("ServicesPanel", () => {
   it("lists Loomarr itself alongside every integration", () => {
-    render(
+    renderUi(
       <ServicesPanel
         view={{ loomarr, rows: [{ name: "media_server", ok: true, target: "http://emby.lan:8096" }] }}
         onFix={() => {}}
@@ -24,7 +24,7 @@ describe("ServicesPanel", () => {
   // to go is a puzzle, not a diagnosis.
   it("sends a failing row to its settings", async () => {
     const onFix = vi.fn();
-    render(
+    renderUi(
       <ServicesPanel
         view={{
           loomarr,
@@ -41,7 +41,7 @@ describe("ServicesPanel", () => {
 
   it("opens retained evidence already scoped to the failing service", async () => {
     const onDiagnose = vi.fn();
-    render(
+    renderUi(
       <ServicesPanel
         view={{ loomarr, rows: [{ name: "media_server", ok: false, hint: "timed out" }] }}
         onFix={() => {}}
@@ -55,7 +55,7 @@ describe("ServicesPanel", () => {
 
   // The hint is the actionable half — the panel's job is to explain, not just to flag.
   it("shows the server's reason on a failing row", () => {
-    render(
+    renderUi(
       <ServicesPanel
         view={{ loomarr, rows: [{ name: "requester", ok: false, hint: "connection refused" }] }}
         onFix={() => {}}
@@ -66,7 +66,7 @@ describe("ServicesPanel", () => {
 
   // ⚠ Fix appears ONLY on a failing row. Offering it on a healthy one trains the eye past it.
   it("offers no Fix on a healthy row", () => {
-    render(
+    renderUi(
       <ServicesPanel
         view={{
           loomarr,
@@ -81,7 +81,7 @@ describe("ServicesPanel", () => {
   // An unconfigured integration has no target; saying so beats an empty cell that reads as a
   // rendering bug.
   it("names an unconfigured integration rather than showing a blank", () => {
-    render(
+    renderUi(
       <ServicesPanel
         view={{ loomarr, rows: [{ name: "filler", ok: false, notSetUp: true }] }}
         onFix={() => {}}
@@ -93,7 +93,7 @@ describe("ServicesPanel", () => {
   // #3403: on a fresh install every optional service carries a hint ("set the Seerr URL") but is
   // not a failure. The server's notSetUp decides, so Health agrees with Connections.
   it("shows a fresh install's unset optional services as Not set up, not Needs attention", () => {
-    render(
+    renderUi(
       <ServicesPanel
         view={{
           loomarr,
@@ -130,7 +130,7 @@ describe("ServicesPanel", () => {
   });
 
   it("keeps a failing service red even though it carries a hint", () => {
-    render(
+    renderUi(
       <ServicesPanel
         view={{ loomarr, rows: [{ name: "media_server", ok: false, hint: "connection refused" }] }}
         onFix={() => {}}
@@ -142,7 +142,7 @@ describe("ServicesPanel", () => {
 
   // One vocabulary with Settings: the shared status words, not lower-case pass/fail.
   it("says OK, Needs attention or Not set up in words", () => {
-    render(
+    renderUi(
       <ServicesPanel
         view={{
           loomarr,
@@ -164,7 +164,7 @@ describe("ServicesPanel", () => {
   // #2734: TMDB has no target by design, so a passing TMDB row read "not configured · pass"
   // while Connections showed it working. A passing row is never called unconfigured.
   it("never calls a passing row without a target unconfigured", () => {
-    render(<ServicesPanel view={{ loomarr, rows: [{ name: "tmdb", ok: true }] }} onFix={() => {}} />);
+    renderUi(<ServicesPanel view={{ loomarr, rows: [{ name: "tmdb", ok: true }] }} onFix={() => {}} />);
     expect(screen.getByText("TMDB")).toBeInTheDocument();
     expect(screen.queryByText("not configured")).not.toBeInTheDocument();
   });
@@ -176,7 +176,7 @@ describe("ServicesPanel", () => {
     ["livetv", "Live TV guide"],
     ["tunarr_library", "Tunarr library"],
   ])("labels %s as %s", (name, label) => {
-    render(<ServicesPanel view={{ loomarr, rows: [{ name, ok: true, target: "x" }] }} onFix={() => {}} />);
+    renderUi(<ServicesPanel view={{ loomarr, rows: [{ name, ok: true, target: "x" }] }} onFix={() => {}} />);
     expect(screen.getByText(label)).toBeInTheDocument();
     expect(screen.queryByText(name)).not.toBeInTheDocument();
   });

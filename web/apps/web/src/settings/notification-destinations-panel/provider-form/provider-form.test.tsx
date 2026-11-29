@@ -1,8 +1,8 @@
 import type { NotificationProviderTypeDTO } from "@loomarr/api/models/notificationProviderTypeDTO";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { ProviderForm } from "./provider-form";
 
 const definition: NotificationProviderTypeDTO = {
@@ -19,7 +19,7 @@ const definition: NotificationProviderTypeDTO = {
 const draw = (props: Partial<Parameters<typeof ProviderForm>[0]> = {}) => {
   const onSave = vi.fn().mockResolvedValue(undefined);
   const onCancel = vi.fn();
-  render(
+  renderUi(
     <ProviderForm definition={definition} onCancel={onCancel} onSave={onSave} pending={false} {...props} />,
   );
   return { onCancel, onSave };

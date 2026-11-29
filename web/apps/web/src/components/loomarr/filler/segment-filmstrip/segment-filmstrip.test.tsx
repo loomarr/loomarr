@@ -1,8 +1,8 @@
 import type { ImageDTO } from "@loomarr/api/models/imageDTO";
+import { renderUi } from "@loomarr/test-support";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { SegmentFilmstrip } from "./segment-filmstrip";
 import type { FilmstripSegment } from "./segment-filmstrip.type";
 
@@ -25,7 +25,7 @@ const artwork: ImageDTO = {
 describe("SegmentFilmstrip", () => {
   it("renders real stills in time order and reports a chosen clip", async () => {
     const onSelect = vi.fn();
-    render(
+    renderUi(
       <SegmentFilmstrip
         segments={[
           seg("second", 30_000, 60_000, { name: "Second" }),
@@ -49,7 +49,7 @@ describe("SegmentFilmstrip", () => {
   });
 
   it("keeps duration proportions while giving every clip a usable minimum width", () => {
-    render(
+    renderUi(
       <SegmentFilmstrip
         segments={[seg("short", 0, 10_000, { name: "Short" }), seg("long", 10_000, 40_000, { name: "Long" })]}
       />,
@@ -63,7 +63,7 @@ describe("SegmentFilmstrip", () => {
   });
 
   it("scrolls a 50-clip reel instead of squeezing it into tiny targets", () => {
-    render(
+    renderUi(
       <SegmentFilmstrip
         segments={Array.from({ length: 50 }, (_, index) =>
           seg(`clip-${index}`, index * 30_000, (index + 1) * 30_000, { name: `Clip ${index + 1}` }),
@@ -77,7 +77,7 @@ describe("SegmentFilmstrip", () => {
   });
 
   it("shows unassigned time rather than hiding a gap", () => {
-    render(
+    renderUi(
       <SegmentFilmstrip
         segments={[
           seg("first", 0, 10_000, { name: "First" }),
@@ -90,7 +90,7 @@ describe("SegmentFilmstrip", () => {
   });
 
   it("shows the same useful details on hover and keyboard focus", async () => {
-    render(
+    renderUi(
       <SegmentFilmstrip
         segments={[
           seg("toy", 65_000, 95_000, {
@@ -118,7 +118,7 @@ describe("SegmentFilmstrip", () => {
   });
 
   it("marks the active clip and handles empty duration honestly", () => {
-    const { rerender } = render(
+    const { rerender } = renderUi(
       <SegmentFilmstrip
         segments={[seg("one", 0, 5000, { name: "One" }), seg("two", 5000, 9000, { name: "Two" })]}
         activeKey="two"

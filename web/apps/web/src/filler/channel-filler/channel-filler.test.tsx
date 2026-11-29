@@ -8,6 +8,7 @@ import {
   getSettingsListMockHandler,
   getUpdateChannelMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -19,7 +20,6 @@ import { channel } from "@/test/fixtures/channels";
 import { DEFAULT_ROLES } from "@/test/fixtures/filler";
 import { setting } from "@/test/fixtures/settings";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { RouterHarness } from "@/test/story-utils";
 import { ChannelFiller } from "./channel-filler";
 
@@ -31,7 +31,9 @@ const renderSection = (ui: ReactNode) => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(<RouterHarness content={<QueryClientProvider client={client}>{ui}</QueryClientProvider>} />);
+  return renderUi(
+    <RouterHarness content={<QueryClientProvider client={client}>{ui}</QueryClientProvider>} />,
+  );
 };
 
 // ⚠ Every coverage payload carries the per-setting breakdown since V51f. Nothing at zero, so the

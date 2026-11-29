@@ -1,8 +1,8 @@
 import type { ChannelPolicy, ProposalItem } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { eraDates } from "@/lib/era-dates";
-import { render } from "@/test/render";
 import { RefineReview } from "./refine-review";
 import type { CurrentLineupItem } from "./refine-review.type";
 
@@ -47,7 +47,7 @@ const currentSatelliteChoir: CurrentLineupItem = {
 
 describe("RefineReview", () => {
   it("classifies kept/added/removed by key", () => {
-    render(
+    renderUi(
       <RefineReview
         proposed={[cartographer, marigold]}
         current={[currentCartographer, currentSatelliteChoir]}
@@ -81,7 +81,7 @@ describe("RefineReview", () => {
       mediaType: "movie",
       inLibrary: true,
     };
-    render(
+    renderUi(
       <RefineReview
         proposed={[unidentified, marigold]}
         current={[{ name: "The Velvet Cartographer", year: 1995 }]}
@@ -95,7 +95,7 @@ describe("RefineReview", () => {
   });
 
   it("renders acquisitions under Adding with the downloading note, distinct from library adds", () => {
-    render(
+    renderUi(
       <RefineReview
         proposed={[cartographer]}
         acquisitions={[pelicanPoint]}
@@ -109,7 +109,7 @@ describe("RefineReview", () => {
   });
 
   it("shows the no-changes state and hides Apply when nothing differs", () => {
-    render(
+    renderUi(
       <RefineReview
         proposed={[cartographer, satelliteChoir]}
         current={[currentCartographer, currentSatelliteChoir]}
@@ -123,7 +123,7 @@ describe("RefineReview", () => {
   });
 
   it("treats an empty current lineup as everything being added", () => {
-    render(
+    renderUi(
       <RefineReview proposed={[cartographer, marigold]} current={[]} onApply={vi.fn()} onDiscard={vi.fn()} />,
     );
     expect(screen.getByText("Adding · 2")).toBeInTheDocument();
@@ -134,7 +134,7 @@ describe("RefineReview", () => {
   it("shows a programming-policy delta chip for an unpinned field the refine changes", () => {
     // Lineup unchanged (The Velvet Cartographer kept), but the refine changes the era — that policy change used
     // to apply invisibly (the P3 data-loss bug); the chip is the visible half of the fix.
-    render(
+    renderUi(
       <RefineReview
         proposed={[cartographer]}
         current={[currentCartographer]}
@@ -154,7 +154,7 @@ describe("RefineReview", () => {
 
   // Per-axis dates are not an era: the row summarises the windows instead of reading "Any".
   it("summarises per-axis programming dates rather than calling them Any", () => {
-    render(
+    renderUi(
       <RefineReview
         proposed={[cartographer]}
         current={[currentCartographer]}
@@ -189,7 +189,7 @@ describe("RefineReview", () => {
       ...marigold,
       rationale: "Same era, same energy as The Velvet Cartographer.",
     };
-    render(
+    renderUi(
       <RefineReview
         proposed={[cartographer, withReason]}
         current={[currentCartographer]}
@@ -202,7 +202,7 @@ describe("RefineReview", () => {
 
   it("shows the reason on an acquisition too", () => {
     const withReason: ProposalItem = { ...pelicanPoint, rationale: "Fills the late-block slot." };
-    render(
+    renderUi(
       <RefineReview
         proposed={[cartographer]}
         acquisitions={[withReason]}
@@ -218,7 +218,7 @@ describe("RefineReview", () => {
     // A removed title's row comes from the CURRENT lineup, which carries no model
     // rationale; and justifying a removal isn't the model's to give. The assertion
     // guards against a future refactor rendering a stale reason on the wrong row.
-    render(
+    renderUi(
       <RefineReview
         proposed={[cartographer]}
         current={[currentCartographer, currentSatelliteChoir]}
@@ -235,7 +235,7 @@ describe("RefineReview", () => {
     // but policyDeltas didn't diff it — so a refine could widen or drop a no-repeat window with
     // nothing shown before Approve. Lineup and every other policy field are identical here, so
     // the ONLY thing that can produce a delta is separation.
-    render(
+    renderUi(
       <RefineReview
         proposed={[cartographer]}
         current={[currentCartographer]}
@@ -252,7 +252,7 @@ describe("RefineReview", () => {
   });
 
   it("names ordering and seasonal changes the way the editor's controls do", () => {
-    render(
+    renderUi(
       <RefineReview
         proposed={[cartographer]}
         current={[currentCartographer]}
@@ -269,7 +269,7 @@ describe("RefineReview", () => {
   });
 
   it("does not report a seasonal delta between the default and its explicit twin", () => {
-    render(
+    renderUi(
       <RefineReview
         proposed={[cartographer]}
         current={[currentCartographer]}
@@ -285,7 +285,7 @@ describe("RefineReview", () => {
   it("does not report a separation delta when the backend just pads zero units", () => {
     // "168h" and "168h0m0s" are the same window — Duration.String() pads. Comparing raw
     // strings would show a phantom diff on every refine that touched nothing.
-    render(
+    renderUi(
       <RefineReview
         proposed={[cartographer]}
         current={[currentCartographer]}
@@ -299,7 +299,7 @@ describe("RefineReview", () => {
   });
 
   it("marks a pinned field as kept — the refine cannot overwrite an operator's setting", () => {
-    render(
+    renderUi(
       <RefineReview
         proposed={[cartographer]}
         current={[currentCartographer]}
@@ -315,7 +315,7 @@ describe("RefineReview", () => {
   it("fires onApply and onDiscard", () => {
     const onApply = vi.fn();
     const onDiscard = vi.fn();
-    render(
+    renderUi(
       <RefineReview
         proposed={[cartographer, marigold]}
         current={[currentCartographer]}
@@ -330,7 +330,7 @@ describe("RefineReview", () => {
   });
 
   it("disables both actions while busy", () => {
-    render(
+    renderUi(
       <RefineReview
         proposed={[cartographer, marigold]}
         current={[currentCartographer]}

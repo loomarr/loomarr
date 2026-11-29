@@ -1,8 +1,8 @@
 import type { IncomingProcessingDTO } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import { IncomingProcessingDetails } from "./incoming-processing-details";
 
 const processing = (over: Partial<IncomingProcessingDTO> = {}): IncomingProcessingDTO => ({
@@ -12,7 +12,7 @@ const processing = (over: Partial<IncomingProcessingDTO> = {}): IncomingProcessi
 
 describe("IncomingProcessingDetails", () => {
   it("starts collapsed and reveals measured current-step progress without implying overall progress", async () => {
-    render(
+    renderUi(
       <IncomingProcessingDetails
         processing={processing({
           stages: [
@@ -40,7 +40,7 @@ describe("IncomingProcessingDetails", () => {
   });
 
   it("shows an indeterminate bar when the active stage has no real measurement", async () => {
-    render(
+    renderUi(
       <IncomingProcessingDetails
         processing={processing({
           stages: [
@@ -69,7 +69,7 @@ describe("IncomingProcessingDetails", () => {
       note: "This step was not needed for this clip.",
       at: new Date().toISOString(),
     };
-    render(
+    renderUi(
       <IncomingProcessingDetails
         processing={processing({
           stages: [
@@ -99,7 +99,7 @@ describe("IncomingProcessingDetails", () => {
   });
 
   it("keeps automatic retry visible", async () => {
-    render(
+    renderUi(
       <IncomingProcessingDetails
         processing={processing({
           attempts: 2,
@@ -124,7 +124,7 @@ describe("IncomingProcessingDetails", () => {
   });
 
   it("renders a finished Ready history without a progress claim", async () => {
-    render(
+    renderUi(
       <IncomingProcessingDetails
         processing={processing({
           stages: [

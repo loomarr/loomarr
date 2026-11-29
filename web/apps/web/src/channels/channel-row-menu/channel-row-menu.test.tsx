@@ -4,6 +4,7 @@ import {
   getMeMockHandler,
   getUpdateChannelMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -12,7 +13,6 @@ import { describe, expect, it, vi } from "vitest";
 import { channel } from "@/test/fixtures/channels";
 import { me } from "@/test/fixtures/users";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { ChannelRowMenu } from "./channel-row-menu";
 
 const makeWrapper = () => {
@@ -60,7 +60,7 @@ describe("ChannelRowMenu", () => {
     // The menu is rendered inside a real anchor to mirror the row: a click that leaked to the
     // Link would fire this handler. It must NOT.
     const onLinkClick = vi.fn((e: React.MouseEvent) => e.preventDefault());
-    render(
+    renderUi(
       // A real anchor standing in for the row Link, to prove the menu's clicks don't leak to it.
       <a href="/channels/ch-1" onClick={onLinkClick}>
         <ChannelRowMenu channel={live} />
@@ -77,7 +77,7 @@ describe("ChannelRowMenu", () => {
   it("Pause sends a PATCH with status:paused", async () => {
     const user = userEvent.setup();
     const { patches } = stubChannel();
-    render(<ChannelRowMenu channel={live} />, { wrapper: makeWrapper() });
+    renderUi(<ChannelRowMenu channel={live} />, { wrapper: makeWrapper() });
 
     await user.click(screen.getByRole("button", { name: /actions for/i }));
     await user.click(await screen.findByRole("menuitem", { name: "Pause" }));
@@ -89,7 +89,7 @@ describe("ChannelRowMenu", () => {
   it("a paused channel offers Resume (status:building)", async () => {
     const user = userEvent.setup();
     const { patches } = stubChannel();
-    render(<ChannelRowMenu channel={paused} />, { wrapper: makeWrapper() });
+    renderUi(<ChannelRowMenu channel={paused} />, { wrapper: makeWrapper() });
 
     await user.click(screen.getByRole("button", { name: /actions for/i }));
     await user.click(await screen.findByRole("menuitem", { name: "Resume" }));
@@ -101,7 +101,7 @@ describe("ChannelRowMenu", () => {
   it("Delete is a two-step confirm (no name typing) and DELETEs with purge=true", async () => {
     const user = userEvent.setup();
     const { deletes } = stubChannel();
-    render(<ChannelRowMenu channel={live} />, { wrapper: makeWrapper() });
+    renderUi(<ChannelRowMenu channel={live} />, { wrapper: makeWrapper() });
 
     await user.click(screen.getByRole("button", { name: /actions for/i }));
     await user.click(await screen.findByRole("menuitem", { name: /delete/i }));
@@ -128,7 +128,7 @@ describe("ChannelRowMenu", () => {
   it("a member sees Watch and Channel details, and no Edit, Pause or Delete", async () => {
     const user = userEvent.setup();
     stubChannel("member");
-    render(<ChannelRowMenu channel={live} />, { wrapper: makeWrapper() });
+    renderUi(<ChannelRowMenu channel={live} />, { wrapper: makeWrapper() });
 
     await user.click(screen.getByRole("button", { name: /actions for/i }));
     expect(await screen.findByRole("menuitem", { name: "Channel details" })).toBeInTheDocument();

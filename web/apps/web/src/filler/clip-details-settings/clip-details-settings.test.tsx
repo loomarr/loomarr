@@ -3,13 +3,13 @@ import {
   getFillerResearchTestMockHandler,
   getSettingsPatchMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { setting } from "@/test/fixtures/settings";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { ClipDetailsSettings } from "./clip-details-settings";
 
 const entries = [
@@ -55,7 +55,7 @@ const entries = [
 ];
 
 const renderPanel = (values: Record<string, string> = {}, setEdit = vi.fn()) =>
-  render(
+  renderUi(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ClipDetailsSettings
         entries={entries}

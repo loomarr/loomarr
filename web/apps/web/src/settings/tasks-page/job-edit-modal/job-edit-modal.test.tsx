@@ -1,12 +1,12 @@
 import type { JobView, SettingPreset } from "@loomarr/api";
 import { getSettingsPatchMockHandler } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { JobEditModal } from "./job-edit-modal";
 
 const makeWrapper = () => {
@@ -72,7 +72,7 @@ describe("JobEditModal", () => {
   it("PATCHes the job's scheduleKey with the chosen preset cron", async () => {
     const user = userEvent.setup();
     const { patches } = captureSettings();
-    render(<JobEditModal job={job} presets={presets} open onOpenChange={() => {}} />, {
+    renderUi(<JobEditModal job={job} presets={presets} open onOpenChange={() => {}} />, {
       wrapper: makeWrapper(),
     });
 
@@ -94,7 +94,7 @@ describe("JobEditModal", () => {
   it("reveals the raw cron field only for the Custom (advanced) choice, and saves its value", async () => {
     const user = userEvent.setup();
     const { patches } = captureSettings();
-    render(<JobEditModal job={job} presets={presets} open onOpenChange={() => {}} />, {
+    renderUi(<JobEditModal job={job} presets={presets} open onOpenChange={() => {}} />, {
       wrapper: makeWrapper(),
     });
 
@@ -117,7 +117,7 @@ describe("JobEditModal", () => {
     const user = userEvent.setup();
     const { patches } = captureSettings();
     const custom: JobView = { ...job, schedule: "0 15 2 * * 3" };
-    render(<JobEditModal job={custom} presets={presets} open onOpenChange={() => {}} />, {
+    renderUi(<JobEditModal job={custom} presets={presets} open onOpenChange={() => {}} />, {
       wrapper: makeWrapper(),
     });
 
@@ -132,7 +132,7 @@ describe("JobEditModal", () => {
   it("opens straight into the advanced field when the current schedule matches no preset", async () => {
     captureSettings();
     const custom: JobView = { ...job, schedule: "0 15 2 * * 3" };
-    render(<JobEditModal job={custom} presets={presets} open onOpenChange={() => {}} />, {
+    renderUi(<JobEditModal job={custom} presets={presets} open onOpenChange={() => {}} />, {
       wrapper: makeWrapper(),
     });
 

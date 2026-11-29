@@ -1,8 +1,8 @@
 import type { NotificationProviderTypeDTO } from "@loomarr/api/models/notificationProviderTypeDTO";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { WebPushForm } from "./web-push-form";
 
 const definition: NotificationProviderTypeDTO = {
@@ -15,7 +15,7 @@ const definition: NotificationProviderTypeDTO = {
 
 const draw = (props: Partial<Parameters<typeof WebPushForm>[0]> = {}) => {
   const onSave = vi.fn().mockResolvedValue(undefined);
-  render(
+  renderUi(
     <WebPushForm definition={definition} onCancel={vi.fn()} onSave={onSave} pending={false} {...props} />,
   );
   return { onSave };

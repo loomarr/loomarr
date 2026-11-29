@@ -1,8 +1,8 @@
 import type { SplitReviewProposalDTO, SplitSegment } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { SplitReviewEditor } from "./split-review-editor";
 
 // Two ordinary segments plus one carrying every flag the review must surface (§10 V34):
@@ -58,7 +58,7 @@ const proposal: SplitReviewProposalDTO = {
 };
 
 const renderEditor = (onConfirm = vi.fn(), onBack = vi.fn()) => {
-  render(<SplitReviewEditor proposal={proposal} onConfirm={onConfirm} onBack={onBack} />);
+  renderUi(<SplitReviewEditor proposal={proposal} onConfirm={onConfirm} onBack={onBack} />);
   return { onConfirm, onBack };
 };
 
@@ -119,7 +119,7 @@ describe("SplitReviewEditor", () => {
   });
 
   it("distinguishes recognition that is not set up from a genuinely inconclusive result", () => {
-    render(
+    renderUi(
       <SplitReviewEditor
         proposal={{
           ...proposal,
@@ -161,7 +161,7 @@ describe("SplitReviewEditor", () => {
   });
 
   it("says so when a clip could not be checked against the library, and not when it was", () => {
-    render(
+    renderUi(
       <SplitReviewEditor
         proposal={{
           ...proposal,
@@ -195,7 +195,7 @@ describe("SplitReviewEditor", () => {
   });
 
   it("keeps automatic naming evidence quietly under Details", () => {
-    render(
+    renderUi(
       <SplitReviewEditor
         proposal={{
           ...proposal,
@@ -221,7 +221,7 @@ describe("SplitReviewEditor", () => {
   });
 
   it("explains the automatic hold and shows the boundary evidence", () => {
-    render(
+    renderUi(
       <SplitReviewEditor
         proposal={{
           ...proposal,
@@ -270,7 +270,7 @@ describe("SplitReviewEditor", () => {
 
   it("clears machine naming evidence when the exact span changes", () => {
     const onConfirm = vi.fn();
-    render(
+    renderUi(
       <SplitReviewEditor
         proposal={{
           ...proposal,
@@ -360,7 +360,7 @@ describe("SplitReviewEditor", () => {
   });
 
   it("warns when an edited cut is below the resolved catalog floor", () => {
-    render(
+    renderUi(
       <SplitReviewEditor
         proposal={{ ...proposal, segments: [seg({ endMs: 8_000, name: "Short legacy cut" })] }}
         minClipDurationMs={10_000}
@@ -401,7 +401,7 @@ describe("SplitReviewEditor — sub-second cuts", () => {
 
   it("confirms the ORIGINAL milliseconds when no boundary was edited", () => {
     const onConfirm = vi.fn();
-    render(<SplitReviewEditor proposal={subSecond} onConfirm={onConfirm} onBack={vi.fn()} />);
+    renderUi(<SplitReviewEditor proposal={subSecond} onConfirm={onConfirm} onBack={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: /keep clips/i }));
 
@@ -418,7 +418,7 @@ describe("SplitReviewEditor — sub-second cuts", () => {
 
   it("takes the typed value when a boundary IS edited", () => {
     const onConfirm = vi.fn();
-    render(<SplitReviewEditor proposal={subSecond} onConfirm={onConfirm} onBack={vi.fn()} />);
+    renderUi(<SplitReviewEditor proposal={subSecond} onConfirm={onConfirm} onBack={vi.fn()} />);
 
     // The operator retypes the first segment's end. mm:ss is the precision they were offered, so
     // whole seconds is what they meant — the fix must not "helpfully" keep the old milliseconds.
@@ -438,7 +438,7 @@ describe("SplitReviewEditor — sub-second cuts", () => {
   // ⚠ Two expanded previews are two audio streams talking over each other, and a per-row
   // `useState` would let all 52 open — 52 range requests against one 20-minute file.
   it("keeps at most one preview mounted while traversing the reel", async () => {
-    render(<SplitReviewEditor proposal={proposal} onConfirm={vi.fn()} onBack={vi.fn()} />);
+    renderUi(<SplitReviewEditor proposal={proposal} onConfirm={vi.fn()} onBack={vi.fn()} />);
 
     await userEvent.click(screen.getByRole("button", { name: /open clip .*#1.*first ad/i }));
     expect(document.body.querySelectorAll("video")).toHaveLength(1);

@@ -1,7 +1,7 @@
 import type { IncomingPreparationDTO } from "@loomarr/api/models/incomingPreparationDTO";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import { IncomingPreparationSummary, readyRangeLabel } from "./incoming-preparation-summary";
 
 const preparation = (over: Partial<IncomingPreparationDTO> = {}): IncomingPreparationDTO => ({
@@ -12,7 +12,7 @@ const preparation = (over: Partial<IncomingPreparationDTO> = {}): IncomingPrepar
 
 describe("IncomingPreparationSummary", () => {
   it("keeps whole preparation distinct from the current processing step", () => {
-    render(
+    renderUi(
       <IncomingPreparationSummary
         preparation={preparation({
           state: "estimated",
@@ -32,13 +32,13 @@ describe("IncomingPreparationSummary", () => {
     ["waiting", "Waiting for your help"],
     ["retrying", "Trying again"],
   ] as const)("shows %s without an active bar", (state, label) => {
-    render(<IncomingPreparationSummary preparation={preparation({ state })} />);
+    renderUi(<IncomingPreparationSummary preparation={preparation({ state })} />);
     expect(screen.getByText(label)).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
   it("shows honest unavailable and exact Ready states", () => {
-    const { rerender } = render(
+    const { rerender } = renderUi(
       <IncomingPreparationSummary preparation={preparation({ state: "unavailable", percent: undefined })} />,
     );
     expect(screen.getByText("Preparation progress unavailable")).toBeInTheDocument();

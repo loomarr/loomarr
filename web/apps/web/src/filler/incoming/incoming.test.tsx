@@ -5,6 +5,7 @@ import {
   getHouseholdMockHandler,
   getListFillerMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -12,7 +13,6 @@ import { HttpResponse, http } from "msw";
 import { Profiler, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { RouterHarness } from "@/test/story-utils";
 import { Incoming } from "./incoming";
 
@@ -60,7 +60,7 @@ describe("Incoming", () => {
     });
     const commits: string[] = [];
 
-    render(
+    renderUi(
       <QueryClientProvider client={client}>
         <RouterHarness
           content={
@@ -105,7 +105,7 @@ describe("Incoming", () => {
       getListFillerMockHandler({ clips: [], total: 0 }),
     );
     try {
-      render(<Incoming />, { wrapper });
+      renderUi(<Incoming />, { wrapper });
       expect(await screen.findByText("This clip is ready whenever a channel needs it.")).toBeInTheDocument();
       await userEvent.click(await screen.findByRole("button", { name: /view details for twirlpop/i }));
       await userEvent.click(screen.getByText("Processing details"));
@@ -169,7 +169,7 @@ describe("Incoming", () => {
       ),
     );
 
-    render(<Incoming />, { wrapper });
+    renderUi(<Incoming />, { wrapper });
 
     expect(await screen.findByRole("heading", { name: "2 clips are getting ready" })).toBeInTheDocument();
     expect(screen.getByText("Loomarr is taking care of these in the background.")).toBeInTheDocument();
@@ -193,7 +193,7 @@ describe("Incoming", () => {
 
   it("explains the empty state with one direct next step", async () => {
     server.use(getFillerIncomingMockHandler(incoming()));
-    render(<Incoming />, { wrapper });
+    renderUi(<Incoming />, { wrapper });
 
     expect(await screen.findByRole("heading", { name: "Nothing on the way" })).toBeInTheDocument();
     expect(screen.getByText("New clips will appear here after you add a source.")).toBeInTheDocument();
@@ -235,7 +235,7 @@ describe("Incoming", () => {
       ),
       getListFillerMockHandler({ clips: [], total: 0 }),
     );
-    render(<Incoming />, { wrapper });
+    renderUi(<Incoming />, { wrapper });
 
     await userEvent.click(await screen.findByRole("button", { name: /view details for twirlpop/i }));
     expect(screen.getByRole("heading", { name: "Twirlpop classic commercial" })).toBeInTheDocument();
@@ -267,7 +267,7 @@ describe("Incoming", () => {
         );
       }),
     );
-    render(<Incoming />, { wrapper });
+    renderUi(<Incoming />, { wrapper });
 
     expect(await screen.findByText("Clip 1")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Show more clips being prepared" }));

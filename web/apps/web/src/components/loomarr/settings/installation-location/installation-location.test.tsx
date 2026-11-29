@@ -1,10 +1,10 @@
 import type { LocationDTO, SettingEntry } from "@loomarr/api";
 import { SettingEntryApply } from "@loomarr/api/models/settingEntryApply";
 import type { SettingKey } from "@loomarr/api/models/settingKey";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { InstallationLocation } from "./installation-location";
 
 const mocks = vi.hoisted(() => ({
@@ -88,7 +88,7 @@ describe("InstallationLocation", () => {
       },
     ];
     const onChange = vi.fn();
-    render(<InstallationLocation entries={entries()} values={{}} onChange={onChange} />);
+    renderUi(<InstallationLocation entries={entries()} values={{}} onChange={onChange} />);
 
     expect(screen.getAllByRole("combobox")).toHaveLength(1);
     expect(screen.queryByRole("textbox", { name: "Country" })).not.toBeInTheDocument();
@@ -108,7 +108,7 @@ describe("InstallationLocation", () => {
     ];
     const onChange = vi.fn();
     // The radius renders through the registry's SettingField, like every other setting.
-    render(
+    renderUi(
       <InstallationLocation
         entries={[
           entry("filler.home_country", "US"),
@@ -129,7 +129,7 @@ describe("InstallationLocation", () => {
 
   it("chooses the installation language by its friendly name beside Location", async () => {
     const onChange = vi.fn();
-    render(
+    renderUi(
       <InstallationLocation
         entries={[...entries(), entry("filler.language", "en")]}
         values={{}}
@@ -147,7 +147,7 @@ describe("InstallationLocation", () => {
   });
 
   it("waits for a typing pause before searching", async () => {
-    render(<InstallationLocation entries={entries()} values={{}} onChange={vi.fn()} />);
+    renderUi(<InstallationLocation entries={entries()} values={{}} onChange={vi.fn()} />);
 
     const input = screen.getByRole("combobox", { name: "Location" });
     await userEvent.type(input, "North Greenbush");
@@ -183,7 +183,7 @@ describe("InstallationLocation", () => {
       },
     });
     const onChange = vi.fn();
-    render(<InstallationLocation entries={entries()} values={{}} onChange={onChange} />);
+    renderUi(<InstallationLocation entries={entries()} values={{}} onChange={onChange} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Use my location" }));
 
@@ -206,7 +206,7 @@ describe("InstallationLocation", () => {
       },
     });
     const onChange = vi.fn();
-    render(<InstallationLocation entries={entries()} values={{}} onChange={onChange} />);
+    renderUi(<InstallationLocation entries={entries()} values={{}} onChange={onChange} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Use my location" }));
 
@@ -217,7 +217,7 @@ describe("InstallationLocation", () => {
 
   it("keeps manual search usable when automatic location cannot find an answer", async () => {
     mocks.suggestion.mockResolvedValue({ status: 200, data: {} });
-    render(<InstallationLocation entries={entries()} values={{}} onChange={vi.fn()} />);
+    renderUi(<InstallationLocation entries={entries()} values={{}} onChange={vi.fn()} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Use my location" }));
 
@@ -226,7 +226,7 @@ describe("InstallationLocation", () => {
   });
 
   it("does not offer to replace environment-pinned geography", () => {
-    render(
+    renderUi(
       <InstallationLocation
         entries={[
           { ...entry("filler.home_country", "US"), provenance: "env", envVar: "FILLER_HOME_COUNTRY" },

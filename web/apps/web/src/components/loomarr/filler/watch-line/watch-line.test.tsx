@@ -1,6 +1,6 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import { WatchLine } from "./watch-line";
 
 // ⚠ The HEALTH RULE is not tested here, because it is not here. The server owns it (`GET
@@ -15,7 +15,7 @@ import { WatchLine } from "./watch-line";
 describe("WatchLine", () => {
   // It wraps rather than truncating: a long line on a narrow window must stay readable.
   it("renders the status line", () => {
-    render(<WatchLine status="4 of 5 sources on · 9 clips" health="healthy" />);
+    renderUi(<WatchLine status="4 of 5 sources on · 9 clips" health="healthy" />);
     const status = screen.getByText("4 of 5 sources on · 9 clips");
     expect(status.style.minWidth).toBe("0px");
     expect(status.style.whiteSpace).not.toBe("nowrap");
@@ -26,7 +26,7 @@ describe("WatchLine", () => {
   // no text equivalent is exactly the failure axe cannot catch: it sees a decorated span, not a
   // missing sentence.
   it("says in words what the dot says in colour", () => {
-    const { rerender } = render(<WatchLine status="x" health="healthy" />);
+    const { rerender } = renderUi(<WatchLine status="x" health="healthy" />);
     expect(screen.getByText("Watching your sources")).toBeInTheDocument();
 
     rerender(<WatchLine status="x" health="attention" />);

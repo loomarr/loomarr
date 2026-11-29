@@ -1,20 +1,20 @@
 import type { FillerReadinessDTO } from "@loomarr/api";
 import { getFillerReadinessMockHandler, getMeMockHandler } from "@loomarr/api/msw";
 import { StatusLabel } from "@loomarr/design-system";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { readiness } from "@/test/fixtures/filler";
 import { me } from "@/test/fixtures/users";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { RouterHarness } from "@/test/story-utils";
 import { FillerOverview, readinessAction } from "./filler-overview";
 
 const show = (coverage: FillerReadinessDTO = readiness(), role: "admin" | "member" = "admin") => {
   server.use(getFillerReadinessMockHandler(coverage), getMeMockHandler(me({ role })));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  return renderUi(
     <RouterHarness
       content={
         <QueryClientProvider client={client}>
@@ -223,7 +223,7 @@ describe("FillerOverview", () => {
     );
     const word = await screen.findByText(label);
     const dot = word.previousElementSibling as HTMLElement;
-    const reference = render(<StatusLabel tone={tone}>reference</StatusLabel>).getByText("reference")
+    const reference = renderUi(<StatusLabel tone={tone}>reference</StatusLabel>).getByText("reference")
       .previousElementSibling as HTMLElement;
     expect(dot.style.backgroundColor).not.toBe("");
     expect(dot.style.backgroundColor).toBe(reference.style.backgroundColor);

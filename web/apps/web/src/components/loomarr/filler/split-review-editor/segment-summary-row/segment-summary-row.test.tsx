@@ -1,7 +1,7 @@
 import type { SplitReviewSegmentDTO } from "@loomarr/api/models/splitReviewSegmentDTO";
+import { renderUi } from "@loomarr/test-support";
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { type DraftSegment, toDraft } from "../split-review-draft";
 import { SegmentSummaryRow } from "./segment-summary-row";
 
@@ -10,7 +10,7 @@ const draft = (over: Partial<SplitReviewSegmentDTO> = {}): DraftSegment =>
 
 const renderRow = (segment: DraftSegment, props: { selected?: boolean; minClipDurationMs?: number } = {}) => {
   const onOpen = vi.fn();
-  render(
+  renderUi(
     <ol>
       <SegmentSummaryRow
         segment={segment}
