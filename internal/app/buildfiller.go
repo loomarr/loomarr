@@ -66,8 +66,8 @@ type channelLister interface {
 // offerCuratedSources offers this build's curated sources the install has not been offered, switched
 // off (#2035). Enabling one is the operator's consent to fetch from it. A failure costs only the
 // offer, never the boot: the next start tries again.
-func offerCuratedSources(ctx context.Context, stores fillerStores, log *slog.Logger) {
-	if stores.sources == nil {
+func offerCuratedSources(ctx context.Context, stores curatedStores, log *slog.Logger) {
+	if !stores.present {
 		return
 	}
 	list, err := filler.CuratedSources()
@@ -94,7 +94,7 @@ func offerCuratedSources(ctx context.Context, stores fillerStores, log *slog.Log
 // ⚠ The library scanner stays wired when no media server is configured, and that is a SUPPORTED
 // install rather than a degraded one: its adapter maps the explicit unconfigured result to an
 // empty optional source, so folder rows still drain and a saved connection enables the next scan.
-func buildSyncer(stores fillerStores, roots libraryRootReader, set resolved, layout cliplibrary.Layout, log *slog.Logger,
+func buildSyncer(stores syncerStores, roots libraryRootReader, set resolved, layout cliplibrary.Layout, log *slog.Logger,
 	fillerProg tunarr.Adapter, lib *mediaserver.Client, governor *storagegovernor.Governor) *filler.Syncer {
 	src := cliplibrary.DirSource{
 		Layout: layout,
@@ -177,7 +177,7 @@ func buildFetcher(set resolved, layout cliplibrary.Layout, log *slog.Logger, art
 // rather than guessed (§15).
 //
 // The LLM provider wires whenever one is configured because splitting is operator-invoked.
-func buildSplitter(stores fillerStores, set resolved, layout cliplibrary.Layout, log *slog.Logger, wake *operator.ChannelWake, recorder *metrics.Recorder, governor *storagegovernor.Governor, imageService *images.Service) *filler.Splitter {
+func buildSplitter(stores splitterStores, set resolved, layout cliplibrary.Layout, log *slog.Logger, wake *operator.ChannelWake, recorder *metrics.Recorder, governor *storagegovernor.Governor, imageService *images.Service) *filler.Splitter {
 	dir := layout.ClipDir()
 	if dir == "" {
 		return nil
@@ -266,7 +266,7 @@ func intakeLanguages(st channelLister, set resolved) func(context.Context) (stri
 // one that is present says why it skipped in the operator's own terms. That is what makes the
 // ladder explain an install rather than merely show gaps in it. Do not make registration
 // conditional to "clean up" the nil cases.
-func buildPipeline(stores fillerStores, channels channelLister, set resolved, layout cliplibrary.Layout, log *slog.Logger, emitter *eventEmitter,
+func buildPipeline(stores pipelineStores, channels channelLister, set resolved, layout cliplibrary.Layout, log *slog.Logger, emitter *eventEmitter,
 	splitter *filler.Splitter, wake *operator.ChannelWake,
 	processDiagnostics *diagnostics.ProcessManager, storageGovernor *storagegovernor.Governor,
 	recorder *metrics.Recorder, headroom filler.PlaybackHeadroom,
