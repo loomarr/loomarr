@@ -28,7 +28,7 @@ same locked, slice-balanced Loomarr corpus.
 
 Three repository findings take priority over model shopping:
 
-- [`stage_vision.go`](../internal/filler/stage_vision.go) sends only three images and skips
+- [`visionstage/stage.go`](../internal/filler/visionstage/stage.go) sends only three images and skips
   vision whenever `Tagged()` is already true. A plausible but wrong text classification therefore
   never gets visual corroboration.
 - [`mediatools.go`](../internal/media/tools/mediatools.go) scales those frames to the 320 px
