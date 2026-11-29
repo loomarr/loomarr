@@ -621,6 +621,12 @@ func TestLibraryItemMatchAndActions(t *testing.T) {
 			t.Errorf("remove %s = %d, want %d", path, resp.StatusCode, want)
 		}
 	}
+	playing := h.Do(http.MethodPost, "/v1/library/items/90000002/remove-copy", adminToken, `{"path":"/media/bravo.mkv"}`)
+	refused := decodeProblem(t, playing.Body)
+	_ = playing.Body.Close()
+	if refused.Title != "That copy isn't an extra" || refused.Detail != "Only an extra copy can be removed." {
+		t.Errorf("not-an-extra answer = %+v", refused)
+	}
 	// An extra copy whose playing copy is listed but not on disk is kept, and the answer says why.
 	resp := h.Do(http.MethodPost, "/v1/library/items/90000004/remove-copy", adminToken, `{"path":"/media/delta-dvd.mkv"}`)
 	if resp.StatusCode != http.StatusConflict {

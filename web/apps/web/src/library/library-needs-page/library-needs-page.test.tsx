@@ -1,3 +1,4 @@
+import { getListLibraryIgnoredQueryKey, getListLibraryItemsQueryKey } from "@loomarr/api/endpoints/library";
 import { getIgnoreLibraryItemMockHandler, getLibraryStatusMockHandler } from "@loomarr/api/msw";
 import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -71,6 +72,7 @@ const renderPage = () => {
       </LoomarrEventsProvider>
     </QueryClientProvider>,
   );
+  return client;
 };
 
 const pressUndo = async () => {
@@ -78,6 +80,14 @@ const pressUndo = async () => {
   const options = vi.mocked(toast).mock.calls[0]?.[1] as unknown as { action: { onClick: () => void } };
   await act(async () => options.action.onClick());
 };
+
+// jsdom doesn't compute logical properties, so this reads the rule behind the element's classes.
+const sidePadding = (element: Element | null) =>
+  [...document.styleSheets]
+    .flatMap((sheet) => [...sheet.cssRules] as CSSStyleRule[])
+    .filter((rule) => [...(element?.classList ?? [])].some((name) => rule.selectorText?.includes(`.${name}`)))
+    .map((rule) => /padding-inline: ([^;]+);/.exec(rule.cssText)?.[1])
+    .find(Boolean);
 
 describe("LibraryNeedsPage", () => {
   beforeEach(() => {
@@ -114,6 +124,28 @@ describe("LibraryNeedsPage", () => {
     expect(document.activeElement).toBe(heading);
     act(() => heading.blur());
     expect(heading).not.toHaveAttribute("tabindex");
+  });
+
+  it.each([
+    ["a folder", "Ignore these 2 in Tapes"],
+    ["one title", "Ignore this: one.mkv"],
+  ])("reads the shelf and the ignored list again after ignoring %s", async (_, button) => {
+    const client = renderPage();
+    const shelf = getListLibraryItemsQueryKey({ limit: 1 });
+    const listed = getListLibraryIgnoredQueryKey({ limit: 1 });
+    client.setQueryData(shelf, {});
+    client.setQueryData(listed, {});
+    await userEvent.click(await screen.findByRole("button", { name: button }));
+    await waitFor(() => expect(client.getQueryState(shelf)?.isInvalidated).toBe(true));
+    await waitFor(() => expect(client.getQueryState(listed)?.isInvalidated).toBe(true));
+  });
+
+  // The way back sits in the same gutter as the heading under it.
+  it("gives the way back the header's side padding", async () => {
+    renderPage();
+    const row = (await screen.findByRole("button", { name: "Library" })).parentElement;
+    expect(sidePadding(screen.getByRole("banner"))).toBe("24px");
+    expect(sidePadding(row)).toBe("24px");
   });
 
   it("undoes a single ignore and shows the card again", async () => {

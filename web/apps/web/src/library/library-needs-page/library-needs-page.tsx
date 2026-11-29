@@ -15,9 +15,9 @@ import {
 import { LibraryNeedsCards, waitingTitles } from "@loomarr/ui";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { ErrorState } from "@/components/loomarr/feedback/error-state";
-import { PageHeader } from "@/components/loomarr/shell/page-header";
+import { PageHeader, type PageHeaderTitle } from "@/components/loomarr/shell/page-header";
 import { useRouteContent } from "@/lib/use-route-content";
 import { toastBringBackFailed, toastIgnored, toastKept } from "../needs-toasts";
 import { useLibraryNeeds } from "../use-library-needs";
@@ -26,7 +26,6 @@ import { useLibraryScanFrames } from "../use-library-scan-frames";
 // NEEDS YOU'S OWN PAGE (#4476 A4): what waits for an answer, and what was ignored.
 
 const IGNORED_PAGE = 50;
-const IGNORED_KEY = "/v1/library/ignored";
 
 type NeedsTab = "waiting" | "ignored";
 
@@ -38,6 +37,7 @@ const IgnoredList = ({
   items,
   onBringBack,
   onMore,
+  onNoneLeft,
   bringing,
 }: {
   items: readonly LibraryIgnoredDTO[];
@@ -46,6 +46,8 @@ const IgnoredList = ({
   bringing: ReadonlySet<string>;
   /** Absent once every ignored title is listed. */
   onMore?: () => void;
+  /** No row is left to take focus. */
+  onNoneLeft?: () => void;
 }) => {
   const buttons = useRef(new Map<string, { focus?: () => void }>());
   const pressed = useRef<{ id: string; index: number }>(null);
@@ -62,7 +64,7 @@ const IgnoredList = ({
     const next = listed ? row : (items[row.index] ?? items[row.index - 1]);
     const target = next && buttons.current.get(next.id);
     if (target) target.focus?.();
-    else focusHeading();
+    else onNoneLeft?.();
   });
   const bring = (item: LibraryIgnoredDTO, index: number) => {
     pressed.current = { id: item.id, index };
@@ -140,24 +142,6 @@ const AllCaughtUp = ({
   </Stack>
 );
 
-// With no card or row left to take focus, the page's heading takes it, so it stays in the page.
-// It is focusable only while it holds focus, and draws the amber look rather than the browser's ring.
-const focusHeading = () => {
-  const heading = document.querySelector("h1");
-  if (!heading) return;
-  heading.setAttribute("tabindex", "-1");
-  heading.style.outline = "2px solid var(--actionFocus)";
-  heading.addEventListener(
-    "blur",
-    () => {
-      heading.removeAttribute("tabindex");
-      heading.style.outline = "";
-    },
-    { once: true },
-  );
-  heading.focus({ preventScroll: true });
-};
-
 /** The page's frame: the header, the way back and the two tabs. */
 const LibraryNeedsView = ({
   tab,
@@ -165,6 +149,7 @@ const LibraryNeedsView = ({
   ignored,
   onTabChange,
   onBack,
+  titleRef,
   children,
 }: {
   tab: NeedsTab;
@@ -173,17 +158,20 @@ const LibraryNeedsView = ({
   ignored?: number;
   onTabChange: (tab: NeedsTab) => void;
   onBack: () => void;
+  /** Lets the page hand focus to its heading. */
+  titleRef?: Ref<PageHeaderTitle>;
   children: ReactNode;
 }) => (
   <Stack>
-    <div className="px-6 pt-3">
+    <Stack align="start" paddingHorizontal={24} paddingTop={12}>
       <Action icon="back" onPress={onBack} variant="ghost">
         Library
       </Action>
-    </div>
+    </Stack>
     <PageHeader
       description="Files Loomarr couldn't name on its own. Answer once and it remembers."
       title="Needs you"
+      titleRef={titleRef}
     />
     <Stack gap="4" maxWidth={896} paddingBottom={112} paddingHorizontal={24} paddingTop={8} width="100%">
       <Tabs
@@ -214,9 +202,12 @@ const LibraryNeedsPage = () => {
   // The same set as drawn: their rows are disabled.
   const [bringingShown, setBringingShown] = useState<ReadonlySet<string>>(new Set<string>());
   useLibraryScanFrames();
+  // With no card or row left to take focus, the heading takes it, so it stays in the page.
+  const heading = useRef<PageHeaderTitle>(null);
+  const focusHeading = () => heading.current?.focus();
   const needs = useLibraryNeeds();
   const ignored = useInfiniteQuery({
-    queryKey: [IGNORED_KEY, "pages"],
+    queryKey: [...libraryApi.getListLibraryIgnoredQueryKey(), "pages"],
     queryFn: async ({ pageParam }) => {
       const body = unwrap(await libraryApi.listLibraryIgnored({ limit: IGNORED_PAGE, offset: pageParam }));
       if (!body) throw new Error("Couldn't list the ignored titles");
@@ -235,8 +226,8 @@ const LibraryNeedsPage = () => {
       [
         libraryApi.getListLibraryNeedsQueryKey(),
         libraryApi.getLibraryStatusQueryKey(),
-        ["/v1/library/items"],
-        [IGNORED_KEY],
+        libraryApi.getListLibraryItemsQueryKey(),
+        libraryApi.getListLibraryIgnoredQueryKey(),
       ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
     );
   const restore = async (ids: string[]) => {
@@ -278,7 +269,7 @@ const LibraryNeedsPage = () => {
   const ignoreOne = async (id: string) => {
     const name = nameOf(id);
     await needs.answers.onIgnore(id);
-    void queryClient.invalidateQueries({ queryKey: [IGNORED_KEY] });
+    void queryClient.invalidateQueries({ queryKey: libraryApi.getListLibraryIgnoredQueryKey() });
     toastIgnored(name, () => restore([id]));
   };
   const keepOne = async (id: string) => {
@@ -309,6 +300,7 @@ const LibraryNeedsPage = () => {
       onBack={() => void navigate({ to: "/library" })}
       onTabChange={setFilterTab}
       tab={tab}
+      titleRef={heading}
       waiting={needs.loaded ? waitingTitles(needs.needs, needs.orders, needs.problems) : undefined}
     >
       {shown.error ? <ErrorState error={shown.error} onRetry={() => void shown.refetch()} /> : null}
@@ -342,6 +334,7 @@ const LibraryNeedsPage = () => {
           items={ignored.data.pages.flatMap((page) => page.items)}
           onBringBack={(item) => bringBack(item.id)}
           onMore={ignored.hasNextPage ? () => void ignored.fetchNextPage() : undefined}
+          onNoneLeft={focusHeading}
         />
       ) : null}
     </LibraryNeedsView>

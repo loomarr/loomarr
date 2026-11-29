@@ -142,7 +142,7 @@ func (s *Handlers) removeLibraryExtraCopy(ctx context.Context, in *removeLibrary
 		return out, nil
 	case errors.Is(err, store.ErrNotFound):
 		return nil, httpcore.Problem(http.StatusNotFound, "Not one of this title's files", "Check files again, then try again.")
-	case errors.Is(err, scan.ErrPlays):
+	case errors.Is(err, scan.ErrNotExtra):
 		return nil, httpcore.Problem(http.StatusConflict, "That copy isn't an extra", "Only an extra copy can be removed.")
 	case errors.Is(err, scan.ErrPlayingCopyUnseen):
 		return nil, httpcore.Problem(http.StatusConflict, "Kept this copy",

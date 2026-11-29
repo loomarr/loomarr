@@ -113,7 +113,7 @@ const useLibraryNeeds = (enabled = true) => {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: libraryApi.getListLibraryNeedsQueryKey() }),
         queryClient.invalidateQueries({ queryKey: libraryApi.getLibraryStatusQueryKey() }),
-        queryClient.invalidateQueries({ queryKey: ["/v1/library/items"] }),
+        queryClient.invalidateQueries({ queryKey: libraryApi.getListLibraryItemsQueryKey() }),
       ]),
     [queryClient],
   );

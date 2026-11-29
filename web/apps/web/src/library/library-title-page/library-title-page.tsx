@@ -91,7 +91,7 @@ const LibraryTitlePage = ({ id }: { id: string }) => {
       queryClient.invalidateQueries({ queryKey: libraryApi.getGetLibraryItemQueryKey(id) }),
       queryClient.invalidateQueries({ queryKey: libraryApi.getListLibraryNeedsQueryKey() }),
       queryClient.invalidateQueries({ queryKey: libraryApi.getLibraryStatusQueryKey() }),
-      queryClient.invalidateQueries({ queryKey: ["/v1/library/items"] }),
+      queryClient.invalidateQueries({ queryKey: libraryApi.getListLibraryItemsQueryKey() }),
     ]);
   // A call that answers with an error status rejects, so the page says it didn't go through.
   const act = async (call: Promise<unknown>) => {

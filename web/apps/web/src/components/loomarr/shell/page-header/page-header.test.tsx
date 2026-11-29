@@ -1,7 +1,9 @@
 import { renderUi } from "@loomarr/test-support";
-import { screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, screen } from "@testing-library/react";
+import { createRef } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { PageHeader } from "./page-header";
+import type { PageHeaderTitle } from "./page-header.type";
 
 describe("PageHeader", () => {
   it("renders a single page title with optional explanatory copy", () => {
@@ -11,6 +13,23 @@ describe("PageHeader", () => {
 
     rerender(<PageHeader title="Dashboard" description="Machine status at a glance." />);
     expect(screen.getByText("Machine status at a glance.")).toBeInTheDocument();
+  });
+
+  it("takes focus without scrolling, and is focusable only while it holds it", () => {
+    const title = createRef<PageHeaderTitle>();
+    renderUi(<PageHeader title="Dashboard" titleRef={title} />);
+    const heading = screen.getByRole("heading", { level: 1, name: "Dashboard" });
+    expect(heading).not.toHaveAttribute("tabindex");
+    const focus = vi.spyOn(heading, "focus");
+
+    act(() => title.current?.focus());
+    expect(document.activeElement).toBe(heading);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(heading.style.outline).toBe("2px solid var(--actionFocus)");
+
+    act(() => heading.blur());
+    expect(heading).not.toHaveAttribute("tabindex");
+    expect(heading.style.outline).toBe("");
   });
 
   it("keeps page-level actions inside the shared header", () => {
