@@ -5,9 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 	"sort"
 	"strings"
+
+	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 )
 
 // Data migration: copy an established SQLite install into an empty Postgres (§18, V11).
