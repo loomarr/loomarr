@@ -29,9 +29,9 @@ import (
 
 // A builder takes a struct of the roles it hands on, not the aggregate store.Store: the struct says
 // what the builder can reach. Each is filled from the one store Build holds; a nil store leaves
-// every role nil, and the builder skips what needs persistence. A struct holding nil roles still
-// satisfies an interface it embeds into, so a struct whose builder must skip carries present, set
-// by its constructor, and the builder checks that one flag.
+// every role nil, and the builder skips what needs persistence. foundationStores and curatedStores
+// carry present, set by their constructors, so their builders check that one flag; a struct that
+// embeds nil roles is itself a non-nil interface, so presence is not read from the roles.
 
 // playoutStores is what playout, its backend transition and its lifecycle reach.
 type playoutStores struct {
