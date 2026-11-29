@@ -1,4 +1,5 @@
-package filler
+// Package visionstage is the filler pipeline's `vision` rung.
+package visionstage
 
 import (
 	"context"
@@ -7,12 +8,14 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/research"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
 	"github.com/loomarr/loomarr/internal/filler/visiongrounding"
 	"github.com/loomarr/loomarr/internal/media/tools"
+	"github.com/loomarr/loomarr/internal/platform/httpx"
 	"github.com/loomarr/loomarr/internal/platform/llm"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
@@ -32,8 +35,8 @@ import (
 // picture and sound, recorded as an inference that every literal source replaces. A fabricated
 // brand is never easier to persist.
 
-// VisionClipStore is the slice of the store the vision stage needs.
-type VisionClipStore interface {
+// ClipStore is the slice of the store the vision stage needs.
+type ClipStore interface {
 	// ListTaxa is the vocabulary the vision tier grounds its category against (§10 V45a).
 	ListTaxa(ctx context.Context) ([]taxonomy.Taxon, error)
 	// ApplyClipVision records what the pass GROUNDED. Facts and taxonomy projections commit as one
@@ -45,27 +48,27 @@ type VisionClipStore interface {
 	RecordFillerEraObservation(ctx context.Context, clipHash string, era int, source research.ObservationSource, at time.Time) error
 }
 
-// VisionStage reads a clip's frames.
-type VisionStage struct {
+// Stage reads a clip's frames.
+type Stage struct {
 	tools    tools.MediaTools
 	provider llm.VisionProvider
-	store    VisionClipStore
+	store    ClipStore
 	clipDir  string
 	enabled  func() bool
 	now      func() time.Time
 }
 
-// NewVisionStage builds the stage. A nil provider is the un-opted-in default — an install with no
-// vision model (the common case) pays nothing, and its ladder says so on every clip.
-func NewVisionStage(tools tools.MediaTools, provider llm.VisionProvider, store VisionClipStore, clipDir string, enabled func() bool, now func() time.Time) *VisionStage {
+// New builds the stage. A nil provider is the un-opted-in default — an install with no vision
+// model (the common case) pays nothing, and its ladder says so on every clip.
+func New(tools tools.MediaTools, provider llm.VisionProvider, store ClipStore, clipDir string, enabled func() bool, now func() time.Time) *Stage {
 	if now == nil {
 		now = time.Now
 	}
-	return &VisionStage{tools: tools, provider: provider, store: store, clipDir: clipDir, enabled: enabled, now: now}
+	return &Stage{tools: tools, provider: provider, store: store, clipDir: clipDir, enabled: enabled, now: now}
 }
 
-func (s *VisionStage) ID() pipelinestate.StageID { return pipelinestate.StageVision }
-func (s *VisionStage) Cost() StageCost           { return CostVision }
+func (s *Stage) ID() pipelinestate.StageID { return pipelinestate.StageVision }
+func (s *Stage) Cost() filler.StageCost    { return filler.CostVision }
 
 // Applies when vision is configured, on, and this clip still has a gap the frames might close.
 //
@@ -73,7 +76,7 @@ func (s *VisionStage) Cost() StageCost           { return CostVision }
 // resolved has nothing for vision to add and a real cost to avoid. Nothing here asks whether vision
 // already read it — the ladder does. A done rung is never re-run, and a Rewind that resets it is a
 // deliberate request to look again.
-func (s *VisionStage) Applies(_ context.Context, c clipstore.Clip) (bool, string) {
+func (s *Stage) Applies(_ context.Context, c clipstore.Clip) (bool, string) {
 	if s.tools == nil || s.provider == nil {
 		return false, "no vision model is configured"
 	}
@@ -86,8 +89,8 @@ func (s *VisionStage) Applies(_ context.Context, c clipstore.Clip) (bool, string
 	return true, ""
 }
 
-// VisionObservation is the exact grounded result of one bounded frame pass.
-type VisionObservation struct {
+// Observation is the exact grounded result of one bounded frame pass.
+type Observation struct {
 	Brand, VisibleText string
 	Era, SuggestedEra  int
 	// EstimatedDecade is the first year of the decade the model estimated from picture and sound,
@@ -99,30 +102,30 @@ type VisionObservation struct {
 
 // Observe extracts keyframes and grounds the answer without persisting it. Progressive catch-up
 // uses this half so its raw signal, accepted axes, and completion identity commit atomically.
-func (s *VisionStage) Observe(ctx context.Context, c clipstore.Clip) (StageResult, VisionObservation, error) {
+func (s *Stage) Observe(ctx context.Context, c clipstore.Clip) (filler.StageResult, Observation, error) {
 	// ⚠ Loaded per clip rather than cached on the stage, and the vision BUDGET is what makes that
 	// affordable: at most `MaxVision` clips reach this rung in a pass. The alternative — a forest
 	// cached for the process — goes stale the moment an operator edits the taxonomy, and a
 	// category silently failing to resolve is far more expensive to diagnose than a small query.
 	taxa, err := s.store.ListTaxa(ctx)
 	if err != nil {
-		return StageResult{}, VisionObservation{}, err
+		return filler.StageResult{}, Observation{}, err
 	}
 	forest := taxonomy.New(taxa)
 
 	file := filepath.Join(s.clipDir, filepath.FromSlash(c.Path))
 	frames, err := s.tools.VisionKeyframesIn(ctx, file, 0, c.DurationMs, split.VisionKeyframes)
 	if err != nil {
-		return StageResult{}, VisionObservation{}, fmt.Errorf("keyframes for %s: %w", c.Path, err)
+		return filler.StageResult{}, Observation{}, fmt.Errorf("keyframes for %s: %w", c.Path, err)
 	}
 	if len(frames) == 0 {
-		return StageResult{}, VisionObservation{}, fmt.Errorf("no keyframes could be extracted from %s", c.Path)
+		return filler.StageResult{}, Observation{}, fmt.Errorf("no keyframes could be extracted from %s", c.Path)
 	}
 	pipelinestate.ReportProgress(ctx, pipelinestate.StageVision, pipelinestate.NoMeasurement)
 
 	resp, err := s.provider.AskAboutImages(llm.WithCallSite(ctx, "filler.vision"), visiongrounding.Prompt(forest), frames)
 	if err != nil {
-		return StageResult{}, VisionObservation{}, fmt.Errorf("vision model for %s: %w", c.Path, aiCallError(err))
+		return filler.StageResult{}, Observation{}, fmt.Errorf("vision model for %s: %w", c.Path, aiCallError(err))
 	}
 	var out visiongrounding.Output
 	// ⚠ Unwrap a code fence before parsing (§10 V44, live-found): a vision model wraps its JSON in
@@ -130,7 +133,7 @@ func (s *VisionStage) Observe(ctx context.Context, c clipstore.Clip) (StageResul
 	if err := json.Unmarshal([]byte(llm.ExtractJSONObject(resp.Content)), &out); err != nil {
 		// The model answered but not in JSON — we learned nothing we can trust, so this is a retry
 		// rather than a stamp. Persisting garbage would be worse than paying for the frames twice.
-		return StageResult{}, VisionObservation{}, fmt.Errorf("vision output for %s is not JSON: %w", c.Path, err)
+		return filler.StageResult{}, Observation{}, fmt.Errorf("vision output for %s is not JSON: %w", c.Path, err)
 	}
 
 	v := visiongrounding.Ground(out, forest)
@@ -168,26 +171,26 @@ func (s *VisionStage) Observe(ctx context.Context, c clipstore.Clip) (StageResul
 	if v.Brand == "" && v.Era == 0 && v.EstimatedDecade == 0 && len(v.Tags) == 0 {
 		// Read, but nothing the frames supported. Still stamped — the vision analogue of the
 		// wordless transcript sentinel: an outcome recorded precisely so it is never re-paid-for.
-		return StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue, Note: "nothing on the frames could be grounded"},
-			VisionObservation{VisibleText: v.VisibleText, SuggestedEra: suggestedEra}, nil
+		return filler.StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue, Note: "nothing on the frames could be grounded"},
+			Observation{VisibleText: v.VisibleText, SuggestedEra: suggestedEra}, nil
 	}
-	return StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue}, VisionObservation{
+	return filler.StageResult{Clip: updated, Verdict: pipelinestate.VerdictContinue}, Observation{
 		Brand: v.Brand, VisibleText: v.VisibleText, Era: v.Era, SuggestedEra: suggestedEra,
 		EstimatedDecade: v.EstimatedDecade, Tags: append([]string(nil), v.Tags...),
 	}, nil
 }
 
 // Run is the readiness-stage adapter around Observe.
-func (s *VisionStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, error) {
+func (s *Stage) Run(ctx context.Context, c clipstore.Clip) (filler.StageResult, error) {
 	result, observation, err := s.Observe(ctx, c)
 	if err != nil {
-		return StageResult{}, err
+		return filler.StageResult{}, err
 	}
 	if s.store != nil && c.Path != "" {
 		at := s.now().UTC()
 		if err := s.store.ApplyClipVision(ctx, c.Hash, c.Path, observation.Brand, observation.VisibleText,
 			observation.Era, observation.Tags, at); err != nil {
-			return StageResult{}, err
+			return filler.StageResult{}, err
 		}
 		// An era the frames only suggest is a Context observation, never a clip fact. After the
 		// visible text, so it binds to the revision that text produced; the store skips it when
@@ -195,12 +198,23 @@ func (s *VisionStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, e
 		if observation.Era == 0 {
 			if err := s.store.RecordFillerEraObservation(ctx, c.Hash, observation.SuggestedEra,
 				research.ObservedByVision, at); err != nil {
-				return StageResult{}, err
+				return filler.StageResult{}, err
 			}
 		}
 	}
 	return result, nil
 }
 
-// VisionPromptVersion is the semantic identity progressive enrichment records for frame catch-up.
-const VisionPromptVersion = visiongrounding.PromptVersion
+// PromptVersion is the semantic identity progressive enrichment records for frame catch-up.
+const PromptVersion = visiongrounding.PromptVersion
+
+// aiCallError marks a failed call to an AI backend as filler.ErrAIUnavailable when the backend is
+// the cause: unreachable, busy (429), failing (5xx) or past a call's time budget. Any other
+// failure, such as a refused request, is returned as it is, since asking again cannot change the
+// answer.
+func aiCallError(err error) error {
+	if httpx.Classify(err) == httpx.ClassTransient {
+		return fmt.Errorf("%w: %w", filler.ErrAIUnavailable, err)
+	}
+	return err
+}

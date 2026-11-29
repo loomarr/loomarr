@@ -4,10 +4,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/enrichment"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
+	"github.com/loomarr/loomarr/internal/filler/visionstage"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 	"github.com/loomarr/loomarr/internal/testkit"
 )
@@ -24,7 +24,7 @@ func TestFillerEnrichmentVisionDecadeEstimateDatesAnUndatedClipAndYieldsToLitera
 	if err := st.UpsertClip(t.Context(), clip); err != nil {
 		t.Fatal(err)
 	}
-	observer := &recordingVisionObserver{observation: filler.VisionObservation{
+	observer := &recordingVisionObserver{observation: visionstage.Observation{
 		VisibleText: "SNACKS", EstimatedDecade: 1990,
 	}}
 	runner := enrichment.NewCapabilityRunner(
