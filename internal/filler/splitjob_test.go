@@ -25,6 +25,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/research"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitstage"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
 	"github.com/loomarr/loomarr/internal/media/creative"
 	"github.com/loomarr/loomarr/internal/media/tools"
@@ -841,10 +842,10 @@ func TestSplitStage_LongBoundaryScanResumesFromDurableChunkAfterRestartAndTimeou
 	clip := st.clips[hash]
 	clip.IsComposite = true
 	st.clips[hash] = clip
-	newStage := func() *filler.SplitStage {
+	newStage := func() *splitstage.Stage {
 		// A fresh splitter/stage on every call simulates an application restart. The only state
 		// allowed to carry progress is the proposal in the store.
-		return filler.NewSplitStage(newSplitter(st, tools, nil, t.TempDir()), st)
+		return splitstage.New(newSplitter(st, tools, nil, t.TempDir()), st)
 	}
 
 	if _, err := newStage().Run(context.Background(), clip); !errors.Is(err, filler.ErrDeferred) {
@@ -925,8 +926,8 @@ func TestSplitStage_BoundaryConfidenceSurvivesDetectionCheckpoint(t *testing.T) 
 			{StartMs: 40_000, EndMs: 41_000},
 		},
 	}
-	newStage := func() *filler.SplitStage {
-		return filler.NewSplitStage(newSplitter(st, tools, nil, t.TempDir()), st)
+	newStage := func() *splitstage.Stage {
+		return splitstage.New(newSplitter(st, tools, nil, t.TempDir()), st)
 	}
 
 	if _, err := newStage().Run(context.Background(), clip); !errors.Is(err, filler.ErrDeferred) {
@@ -956,8 +957,8 @@ func TestSplitStage_UntitledChapterEvidenceSurvivesDetectionCheckpoint(t *testin
 	clip.IsComposite = true
 	st.clips[hash] = clip
 	tools := &fakeTools{chapters: []tools.Chapter{{StartMs: 0, EndMs: 60_000}}}
-	newStage := func() *filler.SplitStage {
-		return filler.NewSplitStage(newSplitter(st, tools, nil, t.TempDir()), st)
+	newStage := func() *splitstage.Stage {
+		return splitstage.New(newSplitter(st, tools, nil, t.TempDir()), st)
 	}
 
 	if _, err := newStage().Run(context.Background(), clip); !errors.Is(err, filler.ErrDeferred) {
@@ -1250,7 +1251,7 @@ func TestSplitStage_ResumesBoundedLanguageChecksBeforeReview(t *testing.T) {
 		Want:     func(context.Context) (string, error) { return "en", nil },
 		Budget:   func() int { return 1 },
 	})
-	stage := filler.NewSplitStage(splitter, st)
+	stage := splitstage.New(splitter, st)
 
 	deferred := 0
 	for attempt := 0; attempt < 10; attempt++ {
@@ -1309,7 +1310,7 @@ func TestSplitStage_ResolvesAnEntirelyMismatchedCompilationWithoutAskingForRevie
 		Want:     func(context.Context) (string, error) { return "en", nil },
 		Budget:   func() int { return 10 },
 	})
-	stage := filler.NewSplitStage(splitter, st)
+	stage := splitstage.New(splitter, st)
 	proposal, err := splitter.Propose(context.Background(), hash)
 	if err != nil || len(proposal.Segments) != 0 || len(proposal.LanguageExclusions) != 2 {
 		t.Fatalf("language-only proposal = %+v, %v", proposal, err)
@@ -1706,7 +1707,7 @@ func TestSplitStage_WithoutVisionCutsNothingAndHoldsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	tools := &fakeTools{}
-	stage := filler.NewSplitStage(newSplitter(st, tools, nil, drop), st).WithAutoConfirm(
+	stage := splitstage.New(newSplitter(st, tools, nil, drop), st).WithAutoConfirm(
 		filler.AutoSplitPolicy{
 			Enabled:       func() bool { return true },
 			MinConfidence: func() int { return 85 },
@@ -1746,7 +1747,7 @@ func TestSplitStage_AllDiscardedFinishesWithoutAnEmptyReview(t *testing.T) {
 	if err := st.UpsertSplitProposal(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	stage := filler.NewSplitStage(newSplitter(st, &fakeTools{}, nil, t.TempDir()), st).
+	stage := splitstage.New(newSplitter(st, &fakeTools{}, nil, t.TempDir()), st).
 		WithAutoConfirm(filler.AutoSplitPolicy{Enabled: func() bool { return true }}, func() time.Duration { return 10 * time.Second })
 
 	out, err := stage.Run(context.Background(), st.clips[hash])
@@ -1791,7 +1792,7 @@ func dropsCutJudged(t *testing.T, whole split.WholeCut) {
 	if err := st.UpsertSplitProposal(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	stage := filler.NewSplitStage(newSplitter(st, &fakeTools{}, nil, t.TempDir()), st).WithAutoConfirm(
+	stage := splitstage.New(newSplitter(st, &fakeTools{}, nil, t.TempDir()), st).WithAutoConfirm(
 		filler.AutoSplitPolicy{
 			Enabled:       func() bool { return true },
 			MinConfidence: func() int { return 85 },

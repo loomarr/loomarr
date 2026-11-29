@@ -373,8 +373,8 @@ func (p *Pipeline) RunOnce(ctx context.Context) (PipelineResult, error) {
 		// stage again on a slow cadence, so a segment is released once the tooling is back rather
 		// than waiting for the next restart. The interval bounds the cost while it stays down.
 		p.nextDedupRecheck = p.now().Add(dedupRecheckEvery)
-		n, recheckErr := p.requeueSplitReviews(ctx, func(s *SplitStage) (map[string]struct{}, error) {
-			return s.uncheckedReviewHashes(ctx)
+		n, recheckErr := p.requeueSplitReviews(ctx, func(s SplitReviewStage) (map[string]struct{}, error) {
+			return s.UncheckedReviewHashes(ctx)
 		})
 		res.Requeued = n
 		if recheckErr != nil && p.log != nil {

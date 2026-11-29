@@ -1,6 +1,7 @@
 package filler_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -62,5 +63,41 @@ func TestAutoCuttable_ThresholdDefaultsAndClamps(t *testing.T) {
 func TestAutoCuttable_RefusesAnEmptyProposal(t *testing.T) {
 	if got := filler.AutoCuttable(filler.SplitProposal{}, policy(true, 85, 120*time.Second), floor); got.Reject != filler.RejectNoSegments {
 		t.Errorf("an empty proposal = %+v, want %q", got, filler.RejectNoSegments)
+	}
+}
+
+// ⚠ A summary that reads only `Hold[0].HoldReason` lets a single doubtful-boundary segment
+// sorting first speak for 36 dropped for another reason, and sends the operator to a threshold
+// that was never consulted.
+func TestHoldSummary_ReportsTheMajorityReasonNotTheFirst(t *testing.T) {
+	hold := []split.Segment{{HoldReason: string(filler.RejectBoundaryUncertain)}}
+	for range 36 {
+		hold = append(hold, split.Segment{HoldReason: string(filler.RejectNotOneSpot)})
+	}
+	part := filler.SplitPartition{Hold: hold}
+
+	reason, shared, total := part.HoldSummary()
+	if reason != filler.RejectNotOneSpot || shared != 36 || total != 37 {
+		t.Errorf("HoldSummary = (%q, %d, %d), want (%q, 36, 37)", reason, shared, total, filler.RejectNotOneSpot)
+	}
+	// The note must show the SHARE, so the majority reason is visibly not the whole story.
+	note := filler.HoldNote(part)
+	if !strings.Contains(note, "36 of 37 cuts") {
+		t.Errorf("note = %q, want it to state the share", note)
+	}
+	if !strings.Contains(note, string(filler.RejectNotOneSpot)) {
+		t.Errorf("note = %q, want the majority reason", note)
+	}
+}
+
+// When every held segment agrees there is no share to state — "37 cuts: …" reads better than
+// "37 of 37".
+func TestHoldNote_OmitsTheShareWhenUnanimous(t *testing.T) {
+	var hold []split.Segment
+	for range 3 {
+		hold = append(hold, split.Segment{HoldReason: string(filler.RejectNotOneSpot)})
+	}
+	if note := filler.HoldNote(filler.SplitPartition{Hold: hold}); note != "3 cuts: "+string(filler.RejectNotOneSpot) {
+		t.Errorf("note = %q", note)
 	}
 }

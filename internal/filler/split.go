@@ -163,8 +163,8 @@ func boundaryScore(s split.Segment) int {
 	return score
 }
 
-// scoreBoundaries stamps the confidence and its evidence onto every segment, in place.
-func scoreBoundaries(segs []split.Segment) {
+// ScoreBoundaries stamps the confidence and its evidence onto every segment, in place.
+func ScoreBoundaries(segs []split.Segment) {
 	for i := range segs {
 		segs[i].BoundaryConfidence = boundaryScore(segs[i])
 		segs[i].StartEvidence = evidenceToken(segs[i].StartSrc)

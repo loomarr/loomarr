@@ -13,18 +13,27 @@ import (
 // cuts at all (#4409). It cannot loop: with splitting on the rung cuts, drops or defers a reel
 // with cuts and never returns it to review.
 func (p *Pipeline) requeueResumableSplitReviews(ctx context.Context) (int, error) {
-	return p.requeueSplitReviews(ctx, func(s *SplitStage) (map[string]struct{}, error) {
-		return s.resumableReviewHashes(ctx)
+	return p.requeueSplitReviews(ctx, func(s SplitReviewStage) (map[string]struct{}, error) {
+		return s.ResumableReviewHashes(ctx)
 	})
+}
+
+// SplitReviewStage is a split stage that can name the reviews it can take back from a person.
+type SplitReviewStage interface {
+	Stage
+	// ResumableReviewHashes names the reviews the stage can progress without a person.
+	ResumableReviewHashes(ctx context.Context) (map[string]struct{}, error)
+	// UncheckedReviewHashes names the reviews holding a segment whose duplicate check could not run.
+	UncheckedReviewHashes(ctx context.Context) (map[string]struct{}, error)
 }
 
 // dedupRecheckEvery is how often reviews held for an unchecked duplicate comparison are offered to
 // the split stage again.
 const dedupRecheckEvery = 30 * time.Minute
 
-func (p *Pipeline) requeueSplitReviews(ctx context.Context, pick func(*SplitStage) (map[string]struct{}, error)) (int, error) {
-	stage, ok := p.stages[pipelinestate.StageSplit].(*SplitStage)
-	if !ok || stage == nil {
+func (p *Pipeline) requeueSplitReviews(ctx context.Context, pick func(SplitReviewStage) (map[string]struct{}, error)) (int, error) {
+	stage, ok := p.stages[pipelinestate.StageSplit].(SplitReviewStage)
+	if !ok {
 		return 0, nil
 	}
 	hashes, err := pick(stage)

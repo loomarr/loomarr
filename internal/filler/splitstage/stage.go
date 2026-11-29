@@ -1,4 +1,5 @@
-package filler
+// Package splitstage is the filler pipeline's `split` rung.
+package splitstage
 
 import (
 	"context"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/mediaassets"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/split"
@@ -31,21 +33,21 @@ import (
 //
 // ⚠ **The gate is PER SEGMENT (V54).** One doubtful cut in 52 drops that cut, never the other 51.
 
-// SplitStageStore is the slice of the store the split stage reads.
+// ClipStore is the slice of the store the split stage reads.
 //
 // ⚠ One read of the pending queue rather than a per-clip existence check — the queue is a review
 // backlog a human is expected to clear, so it is small by construction, and re-detecting over a
 // proposal an operator is halfway through editing is the thing being prevented.
-type SplitStageStore interface {
-	ListSplitProposals(ctx context.Context) ([]SplitProposal, error)
+type ClipStore interface {
+	ListSplitProposals(ctx context.Context) ([]filler.SplitProposal, error)
 }
 
-// SplitStage proposes (and where allowed, confirms) the cuts inside a compilation.
-type SplitStage struct {
-	splitter *Splitter
-	store    SplitStageStore
+// Stage proposes (and where allowed, confirms) the cuts inside a compilation.
+type Stage struct {
+	splitter *filler.Splitter
+	store    ClipStore
 	// autoConfirm is the opt-in gate. nil ⇒ propose only, every reel waits for a human.
-	autoConfirm *AutoSplitPolicy
+	autoConfirm *filler.AutoSplitPolicy
 	// minClipDuration is `filler.min_duration`, the SAME floor the scan boundary rejects on.
 	minClipDuration func() time.Duration
 	// vision grounds proposed segments from their own frames so the gate has data (§10 V54).
@@ -55,12 +57,14 @@ type SplitStage struct {
 	log *slog.Logger
 }
 
-// NewSplitStage builds the stage. Without `WithAutoConfirm` it PROPOSES ONLY, which is the safe
+// New builds the stage. Without `WithAutoConfirm` it PROPOSES ONLY, which is the safe
 // default: proposing writes no clips and consumes no file, so the waiting is removed without the
 // deciding.
-func NewSplitStage(splitter *Splitter, store SplitStageStore) *SplitStage {
-	return &SplitStage{splitter: splitter, store: store}
+func New(splitter *filler.Splitter, store ClipStore) *Stage {
+	return &Stage{splitter: splitter, store: store}
 }
+
+var _ filler.SplitReviewStage = (*Stage)(nil)
 
 // WithLogger attaches the logger the grounding pass reports through (§10 V54b).
 //
@@ -69,13 +73,13 @@ func NewSplitStage(splitter *Splitter, store SplitStageStore) *SplitStage {
 // and — the one that actually bit — a provider that answered every time and yielded nothing
 // usable. All seven produce the same observable: cuts left unlooked, the gate holding each as
 // "the cut is not break material", and nothing in the cut itself saying which.
-func (s *SplitStage) WithLogger(log *slog.Logger) *SplitStage {
+func (s *Stage) WithLogger(log *slog.Logger) *Stage {
 	s.log = log
 	return s
 }
 
 // WithAutoConfirm attaches the auto-confirm policy and the clip floor it must respect.
-func (s *SplitStage) WithAutoConfirm(pol AutoSplitPolicy, minClipDuration func() time.Duration) *SplitStage {
+func (s *Stage) WithAutoConfirm(pol filler.AutoSplitPolicy, minClipDuration func() time.Duration) *Stage {
 	s.autoConfirm = &pol
 	s.minClipDuration = minClipDuration
 	return s
@@ -96,7 +100,7 @@ func (s *SplitStage) WithAutoConfirm(pol AutoSplitPolicy, minClipDuration func()
 //
 // nil ⇒ propose only, exactly as a nil `autoConfirm` does. A missing grounder must never mean
 // "confirm without one".
-func (s *SplitStage) WithSegmentVision(v *SegmentVision) *SplitStage {
+func (s *Stage) WithSegmentVision(v *SegmentVision) *Stage {
 	s.vision = v
 	return s
 }
@@ -140,7 +144,7 @@ type LoudnessMeter interface {
 // measureSound sets the sound of each cut that has none. It is cheap (one audio decode of the cut
 // and a little either side) and not part of the vision budget. A cut whose sound cannot be read
 // stays unmeasured, which never cuts; the next pass tries again.
-func (s *SplitStage) measureSound(ctx context.Context, file string, segs []split.Segment) (measured, failed int) {
+func (s *Stage) measureSound(ctx context.Context, file string, segs []split.Segment) (measured, failed int) {
 	if s.vision == nil || s.vision.Loudness == nil {
 		return 0, 0
 	}
@@ -173,7 +177,7 @@ type TaxaLister interface {
 // which the gate then refuses — a reel that could not be judged goes to review rather than being
 // confirmed on missing data. That direction is the safety property, so every error path here
 // degrades toward review and never toward confirm.
-func (s *SplitStage) groundFromSource(ctx context.Context, c clipstore.Clip, source split.SourceAsset, segs []split.Segment) groundPass {
+func (s *Stage) groundFromSource(ctx context.Context, c clipstore.Clip, source split.SourceAsset, segs []split.Segment) groundPass {
 	if s.vision == nil {
 		return s.groundAt(ctx, c, "", source, segs)
 	}
@@ -191,7 +195,7 @@ func countPendingGrounding(segs []split.Segment) int { return countPending(segs)
 // look judged the whole cut (#4409) has no Whole answer, and is looked at again.
 func needsLook(s split.Segment) bool { return !s.Looked || s.Whole == "" }
 
-func (s *SplitStage) groundAt(ctx context.Context, c clipstore.Clip, file string, source split.SourceAsset, segs []split.Segment) groundPass {
+func (s *Stage) groundAt(ctx context.Context, c clipstore.Clip, file string, source split.SourceAsset, segs []split.Segment) groundPass {
 	pending := func() int {
 		return countPendingGrounding(segs)
 	}
@@ -329,10 +333,10 @@ func (s *SplitStage) groundAt(ctx context.Context, c clipstore.Clip, file string
 		segs[i].Tags = taxonomy.UnionLeaves(segs[i].Tags, v.Tags)
 		segs[i].Category = v.Category
 		segs[i].Era = v.Era
-		if segs[i].NameOrigin == SplitNameFallback {
-			if name, evidence, ok := groundSegmentName(out.ProposedTitle, v.VisibleText); ok {
+		if segs[i].NameOrigin == filler.SplitNameFallback {
+			if name, evidence, ok := filler.GroundSegmentName(out.ProposedTitle, v.VisibleText); ok {
 				segs[i].Name = name
-				segs[i].NameOrigin = SplitNameModelProposed
+				segs[i].NameOrigin = filler.SplitNameModelProposed
 				segs[i].NameEvidence = evidence
 			}
 		}
@@ -358,7 +362,7 @@ type groundTally struct {
 	providerErr                                                            error
 }
 
-func (s *SplitStage) escalateSegmentRole(ctx context.Context, source split.SourceAsset, file string, segment split.Segment) (*split.RoleEvidence, bool, error) {
+func (s *Stage) escalateSegmentRole(ctx context.Context, source split.SourceAsset, file string, segment split.Segment) (*split.RoleEvidence, bool, error) {
 	if s.vision == nil || s.vision.RoleEscalator == nil || source.Validate() != nil {
 		return nil, false, nil
 	}
@@ -366,16 +370,16 @@ func (s *SplitStage) escalateSegmentRole(ctx context.Context, source split.Sourc
 	return evidence, true, err
 }
 
-func (s *SplitStage) structureAssessedAt() time.Time {
-	if s.splitter != nil && s.splitter.now != nil {
-		return s.splitter.now().UTC()
+func (s *Stage) structureAssessedAt() time.Time {
+	if s.splitter != nil {
+		return s.splitter.Now().UTC()
 	}
 	return time.Now().UTC()
 }
 
 // groundSkipped reports a pass that never began. Each caller passes a DIFFERENT reason, which is
 // the entire point: these were four indistinguishable early returns.
-func (s *SplitStage) groundSkipped(ctx context.Context, c clipstore.Clip, why string, args ...any) {
+func (s *Stage) groundSkipped(ctx context.Context, c clipstore.Clip, why string, args ...any) {
 	if s.log == nil {
 		return
 	}
@@ -392,7 +396,7 @@ func (s *SplitStage) groundSkipped(ctx context.Context, c clipstore.Clip, why st
 // and the reel refused as untagged. Every counter along that path says "fine": no provider error,
 // no parse error, `Looked` incremented 37 times. Only `learned` tells the truth, and only by being
 // compared against `looked`.
-func (s *SplitStage) groundReport(ctx context.Context, c clipstore.Clip, t groundTally) {
+func (s *Stage) groundReport(ctx context.Context, c clipstore.Clip, t groundTally) {
 	if s.log == nil || (t.looked == 0 && t.providerErr == nil) {
 		return
 	}
@@ -417,7 +421,7 @@ func (s *SplitStage) groundReport(ctx context.Context, c clipstore.Clip, t groun
 //
 // ⚠ One read of the whole pending list rather than a per-clip lookup, unchanged from V51b: the
 // queue is a review backlog a human is expected to clear, so it is small by construction.
-func (s *SplitStage) pendingFor(ctx context.Context, hash string) (*SplitProposal, error) {
+func (s *Stage) pendingFor(ctx context.Context, hash string) (*filler.SplitProposal, error) {
 	pending, err := s.store.ListSplitProposals(ctx)
 	if err != nil {
 		return nil, err
@@ -495,8 +499,8 @@ func discardNote(d splitDiscards) string {
 	}
 }
 
-func (s *SplitStage) ID() pipelinestate.StageID { return pipelinestate.StageSplit }
-func (s *SplitStage) Cost() StageCost           { return CostSplit }
+func (s *Stage) ID() pipelinestate.StageID { return pipelinestate.StageSplit }
+func (s *Stage) Cost() filler.StageCost    { return filler.CostSplit }
 
 // Applies to a composite, and nothing else.
 //
@@ -505,7 +509,7 @@ func (s *SplitStage) Cost() StageCost           { return CostSplit }
 // the expensive boundary scan be gated on duration in ONE place, and it is why a 16-minute
 // recording is excluded from pods the moment it is measured rather than only once someone splits
 // it — the exact bug §10 V45 describes.
-func (s *SplitStage) Applies(_ context.Context, c clipstore.Clip) (bool, string) {
+func (s *Stage) Applies(_ context.Context, c clipstore.Clip) (bool, string) {
 	if s.splitter == nil {
 		return false, "splitting is not available on this install"
 	}
@@ -516,7 +520,7 @@ func (s *SplitStage) Applies(_ context.Context, c clipstore.Clip) (bool, string)
 }
 
 // Run detects the cuts and either makes them or leaves them for a human.
-func (s *SplitStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, error) {
+func (s *Stage) Run(ctx context.Context, c clipstore.Clip) (filler.StageResult, error) {
 	// Already review-pending: re-detecting would replace a proposal an operator may be halfway
 	// through editing. ⚠ Keyed by HASH on both sides — the identity `Propose` takes.
 	// ⚠ An existing proposal is RE-GROUNDED, never re-detected. Returning outright would look like
@@ -527,41 +531,41 @@ func (s *SplitStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, er
 	// cut list a human may have open. Grounding is additive and touches no boundary.
 	p, err := s.pendingFor(ctx, c.Hash)
 	if err != nil {
-		return StageResult{}, err
+		return filler.StageResult{}, err
 	}
 	if p == nil || !p.Ready() {
 		var complete bool
-		if p, complete, err = s.splitter.advanceProposal(ctx, c.Hash, p); err != nil {
-			return StageResult{}, err
+		if p, complete, err = s.splitter.AdvanceProposal(ctx, c.Hash, p); err != nil {
+			return filler.StageResult{}, err
 		}
 		if !complete {
-			return StageResult{}, ErrDeferred
+			return filler.StageResult{}, filler.ErrDeferred
 		}
 	}
 	// Representative frames are presentation evidence, not detector authority. Prepare them after
 	// the proposal is reviewable, persist a bounded batch, and resume long reels on later passes.
 	// A failed frame is marked unavailable inside prepareArtwork so it cannot trap the pipeline.
 	if !p.ArtworkPrepared {
-		prepared, pending, artworkErr := s.splitter.prepareArtwork(ctx, *p)
+		prepared, pending, artworkErr := s.splitter.PrepareArtwork(ctx, *p)
 		if artworkErr != nil {
-			return StageResult{}, artworkErr
+			return filler.StageResult{}, artworkErr
 		}
 		p = &prepared
 		if pending > 0 {
-			return StageResult{Verdict: pipelinestate.VerdictDefer, Note: fmt.Sprintf(
+			return filler.StageResult{Verdict: pipelinestate.VerdictDefer, Note: fmt.Sprintf(
 				"prepared previews for %d of %d clips", len(p.Segments)-pending, len(p.Segments))}, nil
 		}
 	}
 	// A segment whose duplicate check could not run is checked again on every pass, before the gate
 	// reads it: the tooling may be back. One that still cannot be checked is held back below, never
 	// accepted, because an aired duplicate cannot be recalled while a stalled split can.
-	if countDedupUnchecked(p.Segments) > 0 {
+	if filler.CountDedupUnchecked(p.Segments) > 0 {
 		remaining, recheckErr := s.splitter.RecheckDedup(ctx, p)
-		if errors.Is(recheckErr, ErrProposalGone) {
-			return StageResult{Verdict: pipelinestate.VerdictContinue, Note: "already resolved"}, nil
+		if errors.Is(recheckErr, filler.ErrProposalGone) {
+			return filler.StageResult{Verdict: pipelinestate.VerdictContinue, Note: "already resolved"}, nil
 		}
 		if recheckErr != nil {
-			return StageResult{}, recheckErr
+			return filler.StageResult{}, recheckErr
 		}
 		if remaining > 0 && s.log != nil {
 			s.log.WarnContext(ctx, "split auto-confirm: segments held back because they could not be checked for duplicates",
@@ -573,13 +577,13 @@ func (s *SplitStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, er
 	kept, discarded := discardDeterministic(p.Segments, s.minClipFloor())
 	if len(kept) != len(p.Segments) {
 		p.Segments = kept
-		if err := s.splitter.saveProposal(ctx, *p); err != nil {
-			return StageResult{}, err
+		if err := s.splitter.SaveProposal(ctx, *p); err != nil {
+			return filler.StageResult{}, err
 		}
 	}
 	if len(p.Segments) == 0 {
-		if err := s.splitter.resolveEmpty(ctx, p.ID); err != nil {
-			return StageResult{}, err
+		if err := s.splitter.ResolveEmpty(ctx, p.ID); err != nil {
+			return filler.StageResult{}, err
 		}
 		note := ""
 		if excluded := len(p.LanguageExclusions); excluded > 0 {
@@ -594,7 +598,7 @@ func (s *SplitStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, er
 		if note == "" {
 			note = "no usable adverts remained"
 		}
-		return StageResult{Verdict: pipelinestate.VerdictContinue, Note: note}, nil
+		return filler.StageResult{Verdict: pipelinestate.VerdictContinue, Note: note}, nil
 	}
 
 	// Ground the segments from their own frames BEFORE the gate reads them (§10 V54).
@@ -604,12 +608,12 @@ func (s *SplitStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, er
 	if pass.Looked > 0 || pass.Measured > 0 {
 		merged, rerr := s.splitter.Reground(ctx, p.ID, p.Segments)
 		switch {
-		case errors.Is(rerr, ErrProposalGone):
+		case errors.Is(rerr, filler.ErrProposalGone):
 			// Confirmed or rejected under us while we were grounding. Nothing to write and nothing
 			// to decide — the clip's disposition is already someone else's answer.
-			return StageResult{Verdict: pipelinestate.VerdictContinue, Note: "already resolved"}, nil
+			return filler.StageResult{Verdict: pipelinestate.VerdictContinue, Note: "already resolved"}, nil
 		case rerr != nil:
-			return StageResult{}, rerr
+			return filler.StageResult{}, rerr
 		}
 		p = &merged
 		pass = groundPass{Looked: pass.Looked, Pending: countPending(p.Segments)}
@@ -620,7 +624,7 @@ func (s *SplitStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, er
 	// pass achieved something (`Looked > 0`), which is what guarantees termination: every look
 	// marks a segment, so `Pending` strictly decreases and the reel reaches a verdict.
 	if pass.Pending > 0 && pass.Looked > 0 {
-		return StageResult{Verdict: pipelinestate.VerdictDefer, Note: fmt.Sprintf(
+		return filler.StageResult{Verdict: pipelinestate.VerdictDefer, Note: fmt.Sprintf(
 			"looked at %d of %d cuts so far", len(p.Segments)-pass.Pending, len(p.Segments))}, nil
 	}
 	// A pass that looked at nothing while cuts wait, on an install that HAS a vision model, met a
@@ -628,8 +632,8 @@ func (s *SplitStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, er
 	// it could not judge. Without a vision model nothing is waited for, and every unjudged cut is
 	// dropped below: no AI, no compilations (#3838 decision 11).
 	if pass.Pending > 0 && s.visionWired() {
-		return StageResult{Verdict: pipelinestate.VerdictDefer, Note: fmt.Sprintf(
-			"waiting for the vision model to look at %s", pluralizeCuts(pass.Pending))}, nil
+		return filler.StageResult{Verdict: pipelinestate.VerdictDefer, Note: fmt.Sprintf(
+			"waiting for the vision model to look at %s", filler.PluralizeCuts(pass.Pending))}, nil
 	}
 
 	// ⚠ The cut is decided HERE, not inside `Propose`. The manual path runs the same Propose from a
@@ -637,28 +641,28 @@ func (s *SplitStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, er
 	// the decision they came to make.
 	//
 	// ⚠ **PER SEGMENT (V54).** One doubtful cut in 52 drops that cut, never the other 51.
-	part := AutoCuttable(*p, s.autoConfirm, s.minClipFloor())
-	if part.Reject != AutoSplitOK {
+	part := filler.AutoCuttable(*p, s.autoConfirm, s.minClipFloor())
+	if part.Reject != filler.AutoSplitOK {
 		// A whole-proposal refusal: splitting is off or nothing was detected. The held cuts keep
 		// their reason, so the proposal under review says why it was not cut.
 		if len(part.Hold) > 0 {
 			if err := s.persistHeldReasons(ctx, p.ID, part.Hold); err != nil {
-				if errors.Is(err, ErrProposalGone) {
-					return StageResult{Verdict: pipelinestate.VerdictContinue, Note: "already resolved"}, nil
+				if errors.Is(err, filler.ErrProposalGone) {
+					return filler.StageResult{Verdict: pipelinestate.VerdictContinue, Note: "already resolved"}, nil
 				}
-				return StageResult{}, err
+				return filler.StageResult{}, err
 			}
 		}
 		note := string(part.Reject)
 		if d := discardNote(discarded); d != "" {
 			note += "; " + d
 		}
-		return StageResult{Verdict: pipelinestate.VerdictReview, Note: note}, nil
+		return filler.StageResult{Verdict: pipelinestate.VerdictReview, Note: note}, nil
 	}
 	// The dropped cuts, in aggregate: "3 of 7 cuts: the cut is not one whole spot". Recorded on the
 	// ladder so what a reel lost is readable without a review screen (#3838 decision 10).
 	var lost []string
-	if held := holdNote(part); held != "" {
+	if held := filler.HoldNote(part); held != "" {
 		lost = append(lost, held)
 	}
 	if d := discardNote(discarded); d != "" {
@@ -670,13 +674,13 @@ func (s *SplitStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, er
 		// It stays a non-airable compilation in the catalog, as a reel whose cuts were all
 		// discarded deterministically does.
 		p.Segments = nil
-		if err := s.splitter.saveProposal(ctx, *p); err != nil {
-			return StageResult{}, err
+		if err := s.splitter.SaveProposal(ctx, *p); err != nil {
+			return filler.StageResult{}, err
 		}
-		if err := s.splitter.resolveEmpty(ctx, p.ID); err != nil {
-			return StageResult{}, err
+		if err := s.splitter.ResolveEmpty(ctx, p.ID); err != nil {
+			return filler.StageResult{}, err
 		}
-		return StageResult{Verdict: pipelinestate.VerdictContinue, Note: "dropped " + dropped}, nil
+		return filler.StageResult{Verdict: pipelinestate.VerdictContinue, Note: "dropped " + dropped}, nil
 	}
 
 	// The cuts that are one clean spot are cut; nothing is left behind for a person (no hold).
@@ -687,7 +691,7 @@ func (s *SplitStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, er
 		// ⚠ Exhausting the retries does NOT leave the pipeline row in review: `split` is not in
 		// `fatalStages`, so `onFailure` resolves and the row STEPS ONWARD, through rungs the
 		// composite guard skips, landing at `complete`.
-		return StageResult{}, err
+		return filler.StageResult{}, err
 	}
 	pipelinestate.ReportProgress(ctx, pipelinestate.StageSplit, 100)
 
@@ -700,12 +704,12 @@ func (s *SplitStage) Run(ctx context.Context, c clipstore.Clip) (StageResult, er
 	if dropped != "" {
 		note += "; dropped " + dropped
 	}
-	return StageResult{Verdict: pipelinestate.VerdictContinue, Spawned: spawned, Note: note}, nil
+	return filler.StageResult{Verdict: pipelinestate.VerdictContinue, Spawned: spawned, Note: note}, nil
 }
 
 // visionWired reports whether this install can look at a cut at all. Without it no cut can be
 // judged one whole spot, so no compilation is cut (#3838 decision 11).
-func (s *SplitStage) visionWired() bool {
+func (s *Stage) visionWired() bool {
 	if s.vision == nil || s.vision.Provider == nil || s.vision.Tools == nil {
 		return false
 	}
@@ -714,32 +718,32 @@ func (s *SplitStage) visionWired() bool {
 	return s.vision.Budget == nil || s.vision.Budget() > 0
 }
 
-func (s *SplitStage) persistHeldReasons(ctx context.Context, proposalID string, held []split.Segment) error {
+func (s *Stage) persistHeldReasons(ctx context.Context, proposalID string, held []split.Segment) error {
 	_, err := s.splitter.Reground(ctx, proposalID, held)
 	return err
 }
 
 // minClipFloor resolves the clip-duration floor, defaulting to zero (no floor check).
-func (s *SplitStage) minClipFloor() time.Duration {
+func (s *Stage) minClipFloor() time.Duration {
 	if s.minClipDuration == nil {
 		return 0
 	}
 	return s.minClipDuration()
 }
 
-// resumableReviewHashes finds older review rows that the current stage can improve without a
+// ResumableReviewHashes finds older review rows that the current stage can improve without a
 // person: incomplete detection, deterministic discards, or unlooked segments with runnable vision.
-func (s *SplitStage) resumableReviewHashes(ctx context.Context) (map[string]struct{}, error) {
+func (s *Stage) ResumableReviewHashes(ctx context.Context) (map[string]struct{}, error) {
 	return s.reviewHashes(ctx, false)
 }
 
-// uncheckedReviewHashes finds the review rows holding a segment whose duplicate check could not run,
+// UncheckedReviewHashes finds the review rows holding a segment whose duplicate check could not run,
 // so a later pass can check it again once the tooling is back.
-func (s *SplitStage) uncheckedReviewHashes(ctx context.Context) (map[string]struct{}, error) {
+func (s *Stage) UncheckedReviewHashes(ctx context.Context) (map[string]struct{}, error) {
 	return s.reviewHashes(ctx, true)
 }
 
-func (s *SplitStage) reviewHashes(ctx context.Context, uncheckedOnly bool) (map[string]struct{}, error) {
+func (s *Stage) reviewHashes(ctx context.Context, uncheckedOnly bool) (map[string]struct{}, error) {
 	proposals, err := s.store.ListSplitProposals(ctx)
 	if err != nil {
 		return nil, err
@@ -747,7 +751,7 @@ func (s *SplitStage) reviewHashes(ctx context.Context, uncheckedOnly bool) (map[
 	if uncheckedOnly {
 		out := make(map[string]struct{})
 		for _, p := range proposals {
-			if p.Ready() && countDedupUnchecked(p.Segments) > 0 {
+			if p.Ready() && filler.CountDedupUnchecked(p.Segments) > 0 {
 				out[p.ClipHash] = struct{}{}
 			}
 		}
@@ -760,7 +764,7 @@ func (s *SplitStage) reviewHashes(ctx context.Context, uncheckedOnly bool) (map[
 			out[p.ClipHash] = struct{}{}
 			continue
 		}
-		if !p.ArtworkPrepared && s.splitter != nil && s.splitter.artwork != nil {
+		if !p.ArtworkPrepared && s.splitter != nil && s.splitter.HasArtwork() {
 			out[p.ClipHash] = struct{}{}
 			continue
 		}
@@ -769,7 +773,7 @@ func (s *SplitStage) reviewHashes(ctx context.Context, uncheckedOnly bool) (map[
 			out[p.ClipHash] = struct{}{}
 			continue
 		}
-		if countDedupUnchecked(p.Segments) > 0 {
+		if filler.CountDedupUnchecked(p.Segments) > 0 {
 			out[p.ClipHash] = struct{}{}
 			continue
 		}

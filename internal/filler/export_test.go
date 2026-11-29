@@ -1,15 +1,12 @@
 package filler
 
 import (
-	"context"
-	"path/filepath"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/split"
-	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
 // The helpers below are test entry points into production code. None of them is reached from a
@@ -50,13 +47,4 @@ func structureDecisionSHA256ForInterval(proposal SplitProposal, segment split.Se
 		return ""
 	}
 	return authority.sha256
-}
-
-// ground is groundFromSource for the clip's own file rather than a proposal's evidence derivative.
-func (s *SplitStage) ground(ctx context.Context, c clipstore.Clip, segs []split.Segment) groundPass {
-	file := ""
-	if s.vision != nil {
-		file = filepath.Join(s.vision.ClipDir, filepath.FromSlash(c.Path))
-	}
-	return s.groundAt(ctx, c, file, split.SourceAsset{}, segs)
 }
