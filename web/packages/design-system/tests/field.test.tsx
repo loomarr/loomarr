@@ -179,7 +179,7 @@ describe("Field", () => {
     expect(input.style.outlineColor).toBe("rgb(255, 176, 32)");
     expect(input.style.outlineStyle).toBe("solid");
     expect(input.style.outlineWidth).toBe("2px");
-    expect(input.style.outlineOffset).toBe("1px");
+    expect(Number.parseFloat(input.style.outlineOffset)).toBe(0);
 
     await userEvent.tab();
     expect(input.style.borderTopColor).toBe(rest);

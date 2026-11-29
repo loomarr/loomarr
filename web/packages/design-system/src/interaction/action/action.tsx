@@ -145,8 +145,8 @@ const Action: ForwardRefExoticComponent<ActionProps & RefAttributes<ActionRef>> 
             outlineWidth: 3,
           }
         : undefined;
-    // An unfilled control focuses with an amber border and, on pointer and touch, an amber ring
-    // just outside it. The ring is an outline, so it takes no room, and it is what tells a focused
+    // An unfilled control focuses with an amber border and, on pointer and touch, an amber outline
+    // flush against it, read as one band. The outline takes no room, and it is what tells a focused
     // selected action, whose border only changes hue, from a selected one at rest. On TV the 3px
     // amber border is the whole look, and the web outline there is transparent: spoken for, so the
     // browser draws none of its own, and repainted by forced colours, which flatten the border.
@@ -154,7 +154,7 @@ const Action: ForwardRefExoticComponent<ActionProps & RefAttributes<ActionRef>> 
       !filled && focused && (!tv || isWeb)
         ? {
             outlineColor: tv ? "transparent" : theme.actionFocus.val,
-            outlineOffset: tv ? 0 : 1,
+            outlineOffset: 0,
             outlineStyle: "solid" as const,
             outlineWidth: 2,
           }

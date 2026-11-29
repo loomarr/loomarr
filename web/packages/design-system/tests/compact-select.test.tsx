@@ -84,6 +84,8 @@ describe("CompactSelect (web)", () => {
     await userEvent.tab();
     expect(document.activeElement).toBe(select);
     expect(select.style.borderColor).toBe("var(--actionFocus)");
+    // The same amber band as every other control: an outline flush against the border.
+    expect(select.style.outline).toBe("2px solid var(--actionFocus)");
 
     await userEvent.tab();
     expect(select.style.borderColor).toBe("var(--stateDanger)");

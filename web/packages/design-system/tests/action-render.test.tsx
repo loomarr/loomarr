@@ -174,7 +174,8 @@ describe("Action selected vs focused (#1887)", () => {
         expect(button().style.outlineColor).toBe(amber);
         expect(button().style.outlineStyle).toBe("solid");
         expect(Number.parseFloat(button().style.outlineWidth)).toBeGreaterThanOrEqual(2);
-        expect(Number.parseFloat(button().style.outlineOffset)).toBeGreaterThan(0);
+        // Flush against the border, so border and outline read as one amber band, not two rings.
+        expect(Number.parseFloat(button().style.outlineOffset)).toBe(0);
       }
 
       act(() => button().blur());

@@ -168,7 +168,7 @@ const Field = ({
               // repaint it, and flatten the border. Spoken for at rest too, so the browser draws
               // none of its own.
               outlineColor: density === "tv" ? "transparent" : theme.actionFocus.val,
-              outlineOffset: density === "tv" ? 0 : 1,
+              outlineOffset: 0,
               outlineStyle: "solid",
               outlineWidth: focused ? 2 : 0,
               paddingHorizontal: semanticSpace.control,
