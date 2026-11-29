@@ -223,7 +223,7 @@ func (o *Origin) extractStill(ctx context.Context, seg stillSegment) ([]byte, er
 	if seg.decode != nil {
 		jpeg, err := seg.decode(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("playout: decode source still: %w", err)
+			return nil, fmt.Errorf("hls: decode source still: %w", err)
 		}
 		return jpeg, nil
 	}
@@ -237,14 +237,14 @@ func (o *Origin) extractStill(ctx context.Context, seg stillSegment) ([]byte, er
 	for _, open := range seg.parts {
 		rc, err := open()
 		if err != nil {
-			return nil, fmt.Errorf("playout: open still segment: %w", err)
+			return nil, fmt.Errorf("hls: open still segment: %w", err)
 		}
 		closers = append(closers, rc)
 		readers = append(readers, rc)
 	}
 	jpeg, err := o.stillExtractor(ctx, io.MultiReader(readers...))
 	if err != nil {
-		return nil, fmt.Errorf("playout: decode still: %w", err)
+		return nil, fmt.Errorf("hls: decode still: %w", err)
 	}
 	return jpeg, nil
 }

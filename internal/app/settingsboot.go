@@ -306,7 +306,7 @@ func collectSecrets(reg *settings.Registry, svc *settings.Service, secrets *sett
 	return vals
 }
 
-// secretStoreAdapter adapts store.Store to settings.SecretStore.
+// secretStoreAdapter adapts foundationStore to settings.SecretStore.
 type secretStoreAdapter struct {
 	st         foundationStore
 	protection *secretprotection.Manager
