@@ -79,6 +79,26 @@ func pinnedInputs(t *testing.T, policy string) scheduleInputs {
 	return in
 }
 
+// The digest's policy encodes byte for byte as the stored policy does, for every pinned policy.
+func TestDecisionPolicyEncodesAsTheChannelPolicy(t *testing.T) {
+	for _, tc := range pinnedPolicies {
+		t.Run(tc.name, func(t *testing.T) {
+			policy := pinnedInputs(t, tc.policy).Policy
+			want, err := json.Marshal(policy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := json.Marshal(decisionPolicyOf(policy))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != string(want) {
+				t.Errorf("decisionPolicy encodes as\n%s\nwant the policy's\n%s", got, want)
+			}
+		})
+	}
+}
+
 func TestDecisionDigestIsPinnedForRepresentativePolicies(t *testing.T) {
 	for _, tc := range pinnedPolicies {
 		t.Run(tc.name, func(t *testing.T) {
