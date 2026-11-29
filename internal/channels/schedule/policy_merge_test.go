@@ -68,7 +68,7 @@ func TestMergeFromProposal_OperatorSetIsSticky(t *testing.T) {
 			Scope:    ScopePolicy{Dates: EraDates(Range{From: 1990, To: 1999})}, // operator pinned this
 			Ordering: OrderSequential,                                           // NOT pinned
 		},
-		OperatorSet: []string{pathScope},
+		OperatorSet: []PinnedField{PinScope},
 	}
 	incoming := ChannelPolicy{ProposalPolicy: ProposalPolicy{
 		Scope:    ScopePolicy{Dates: EraDates(Range{From: 2000, To: 2009})}, // a refine tries to change the era
@@ -138,7 +138,7 @@ func TestMergeFromProposal_RuleProvenance(t *testing.T) {
 func TestMergeFromProposal_CeilingNeverRelaxed(t *testing.T) {
 	pinnedKids := ChannelPolicy{
 		ProposalPolicy: ProposalPolicy{Audience: AudiencePolicy{Ceiling: "TV-Y7"}},
-		OperatorSet:    []string{pathAudience},
+		OperatorSet:    []PinnedField{PinAudience},
 	}
 	// A refine tries to LOOSEN to TV-MA — must be rejected (stays TV-Y7).
 	if got := pinnedKids.MergeFromProposal(ChannelPolicy{ProposalPolicy: ProposalPolicy{
@@ -162,10 +162,10 @@ func TestMergeFromOperator_RecordsDirty(t *testing.T) {
 	if got.Ordering != OrderSyndication {
 		t.Errorf("operator ordering edit should win, got %q", got.Ordering)
 	}
-	if !pathSet(got.OperatorSet)[pathOrdering] {
+	if !pinSet(got.OperatorSet)[PinOrdering] {
 		t.Errorf("ordering should be recorded as operator-set, got %v", got.OperatorSet)
 	}
-	if pathSet(got.OperatorSet)[pathScope] {
+	if pinSet(got.OperatorSet)[PinScope] {
 		t.Errorf("scope was unchanged and must NOT be marked operator-set, got %v", got.OperatorSet)
 	}
 }
@@ -188,12 +188,12 @@ func TestMergeFromOperator_DoesNotPinAFieldItEmptied(t *testing.T) {
 
 	got := current.MergeFromOperator(incoming)
 
-	if pathSet(got.OperatorSet)[pathScope] {
+	if pinSet(got.OperatorSet)[PinScope] {
 		t.Errorf("scope was emptied and must NOT be pinned — pinning it means no refine can "+
 			"ever restore the era. operatorSet=%v", got.OperatorSet)
 	}
 	// The ordering edit is a real one and must still stick.
-	if !pathSet(got.OperatorSet)[pathOrdering] {
+	if !pinSet(got.OperatorSet)[PinOrdering] {
 		t.Errorf("the actual edit (ordering) should still pin, got %v", got.OperatorSet)
 	}
 }
@@ -205,10 +205,10 @@ func TestMergeFromOperator_EmptyingAFieldUnpinsIt(t *testing.T) {
 	era := Range{From: 1980, To: 1989}
 	current := ChannelPolicy{
 		ProposalPolicy: ProposalPolicy{Scope: ScopePolicy{Dates: EraDates(era)}},
-		OperatorSet:    []string{pathScope}, // already pinned by an earlier edit
+		OperatorSet:    []PinnedField{PinScope}, // already pinned by an earlier edit
 	}
 	got := current.MergeFromOperator(ChannelPolicy{})
-	if pathSet(got.OperatorSet)[pathScope] {
+	if pinSet(got.OperatorSet)[PinScope] {
 		t.Errorf("clearing a pinned field must unpin it, got %v", got.OperatorSet)
 	}
 
@@ -233,7 +233,7 @@ func TestMergeFromOperator_NonEmptyEditStillPins(t *testing.T) {
 	got := current.MergeFromOperator(ChannelPolicy{
 		ProposalPolicy: ProposalPolicy{Scope: ScopePolicy{Dates: EraDates(edited)}},
 	})
-	if !pathSet(got.OperatorSet)[pathScope] {
+	if !pinSet(got.OperatorSet)[PinScope] {
 		t.Fatalf("a real scope edit must pin, got %v", got.OperatorSet)
 	}
 
@@ -253,7 +253,7 @@ func TestMergeFromOperator_NoOpSaveLeavesPinsAlone(t *testing.T) {
 	current := ChannelPolicy{
 		ProposalPolicy: ProposalPolicy{Scope: ScopePolicy{Dates: EraDates(era)}, Ordering: OrderSequential},
 		// audience is pinned but empty — the state an earlier build could produce.
-		OperatorSet: []string{pathScope, pathAudience},
+		OperatorSet: []PinnedField{PinScope, PinAudience},
 	}
 	// The FE's read-modify-write of an unchanged policy.
 	same := ChannelPolicy{
@@ -261,10 +261,10 @@ func TestMergeFromOperator_NoOpSaveLeavesPinsAlone(t *testing.T) {
 	}
 	got := current.MergeFromOperator(same)
 
-	if !pathSet(got.OperatorSet)[pathScope] {
+	if !pinSet(got.OperatorSet)[PinScope] {
 		t.Errorf("an unchanged, non-empty pinned field must stay pinned, got %v", got.OperatorSet)
 	}
-	if !pathSet(got.OperatorSet)[pathAudience] {
+	if !pinSet(got.OperatorSet)[PinAudience] {
 		t.Errorf("an UNTOUCHED pin must survive a no-op save — only an edit may change "+
 			"ownership, got %v", got.OperatorSet)
 	}

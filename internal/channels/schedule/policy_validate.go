@@ -111,6 +111,11 @@ func (p ChannelPolicy) Validate() error { return p.validateWith(nil, nil) }
 // validateWith is Validate, plus the holiday check when v is given, with the rules in stored (an
 // edit's baseline) exempt from the per-rule checks.
 func (p ChannelPolicy) validateWith(v *holidayvocab.Vocabulary, stored []SchedulingRule) error {
+	for _, field := range p.OperatorSet {
+		if !field.pinnable() {
+			return fmt.Errorf("channel policy: operatorSet: unknown field %q", field)
+		}
+	}
 	if err := validateDates("channel policy: scope.dates", p.Scope.Dates); err != nil {
 		return err
 	}
