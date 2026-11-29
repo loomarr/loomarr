@@ -40,7 +40,9 @@ describe("WebPushForm", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Enable this browser" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent(/not available in this browser or connection/);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /not available in this browser or connection/,
+    );
     expect(onSave).not.toHaveBeenCalled();
   });
 
