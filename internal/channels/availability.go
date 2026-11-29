@@ -104,11 +104,8 @@ type DurationResolver func(ctx context.Context, libraryItemID string) (int64, er
 //
 // The per-item resolver alone is an N+1 the scheduler cannot batch on its own. ComputeDesiredAt
 // asks Resolve(key) one key at a time as it lays out the cycle, so a 25-movie channel costs 25
-// sequential HTTP calls to the media server, and those round trips, not the arrangement (which
-// takes microseconds), set the cold latency of GET /v1/guide.
-//
-// The media server answers the whole set in one call: library.ItemMetadataByID takes a
-// comma-separated id list and returns RuntimeMs for each.
+// sequential reads of the Library's tables. The bulk form reads them all at once
+// (playoutguide.ItemMetadata in production).
 //
 // Missing ids may be absent from the result — the caller treats an absent id as an unknown
 // duration (0) exactly as a failed single lookup does.
@@ -213,7 +210,7 @@ func (s *storeAvailability) itemDuration(ctx context.Context, libraryID string) 
 // per-key Resolve calls that follow all hit the memo.
 //
 // It avoids the N+1 described on DurationsResolver, where a 25-movie layout makes 25
-// sequential media-server calls.
+// sequential reads.
 //
 // BEST-EFFORT, and deliberately so. A bulk failure seeds nothing and leaves every key to the
 // existing per-item path — slower, but identical in outcome. It must never make a layout fail:
