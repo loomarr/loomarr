@@ -704,6 +704,7 @@ describe("Filler page", () => {
         clipHash: "c1",
         status: "error",
         error: "ffprobe found no streams",
+        segments: 0,
       });
     });
 

@@ -20,6 +20,18 @@ class ApiError extends Error {
   }
 }
 
+// An answer whose body is not JSON: a proxy's failure page, or an app page answering an API path.
+// A client that is checking an address reads this as "not a Loomarr server".
+class UnreadableResponseError extends ApiError {
+  constructor(status: number, requestId?: string) {
+    super(
+      status,
+      { status, title: "Loomarr's server didn't answer properly", detail: `HTTP ${status}` },
+      requestId,
+    );
+  }
+}
+
 // Normalize any thrown value into an RFC 7807 problem. Lives here beside ApiError, not
 // in the component that renders it: an unknown → ErrorModel coercion has no DOM surface,
 // and mobile needs the identical mapping the day it renders its first failed request.
@@ -46,7 +58,7 @@ const importSchemas = async <T>(load: () => Promise<T>): Promise<T> => {
 // body is parsed, and a refusal is a typed ApiError carrying its problem+json. The status decides
 // before the body is parsed, because a proxy in front of the server answers a failure with an
 // HTML page; a body that is not JSON (a failure page, or an app page answering an API path) is
-// an ApiError too, never the parser's SyntaxError.
+// an UnreadableResponseError, never the parser's SyntaxError.
 const readResponse = async (res: Response): Promise<unknown> => {
   const requestId = res.headers.get("X-Request-Id") ?? undefined;
   const text = await res.text();
@@ -54,11 +66,7 @@ const readResponse = async (res: Response): Promise<unknown> => {
   try {
     body = text ? JSON.parse(text) : undefined;
   } catch {
-    throw new ApiError(
-      res.status,
-      { status: res.status, title: "Loomarr's server didn't answer properly", detail: `HTTP ${res.status}` },
-      requestId,
-    );
+    throw new UnreadableResponseError(res.status, requestId);
   }
   if (!res.ok)
     throw new ApiError(res.status, (body as ErrorModel | undefined) ?? { status: res.status }, requestId);
@@ -81,8 +89,22 @@ class ContractError extends Error {
 // readBody is readResponse for a client that holds its own request function (a device's base URL
 // and token) and so cannot use the generated hooks. The schema names only the fields the caller
 // reads: anything else in the body is dropped, so a newer server's additions do not fail the parse.
-const readBody = async <S extends z.ZodType>(response: Response, schema: S): Promise<z.output<S>> => {
-  const parsed = schema.safeParse(await readResponse(response));
+// A refusal is an ApiError. `failure` is the caller's own sentence for the screen: it replaces the
+// error's title, and the status follows it.
+const readBody = async <S extends z.ZodType>(
+  response: Response,
+  schema: S,
+  failure?: string,
+): Promise<z.output<S>> => {
+  const answer = await readResponse(response).catch((error: unknown) => {
+    if (failure === undefined || response.ok || !(error instanceof ApiError)) throw error;
+    throw new ApiError(
+      error.status,
+      { ...error.problem, title: `${failure} (${error.status}).` },
+      error.requestId,
+    );
+  });
+  const parsed = schema.safeParse(answer);
   if (!parsed.success) throw new ContractError(response.url, response.status, parsed.error.issues);
   return parsed.data;
 };
@@ -138,4 +160,5 @@ export {
   readBody,
   readResponse,
   toProblem,
+  UnreadableResponseError,
 };

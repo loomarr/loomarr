@@ -34,9 +34,8 @@ const createChannelSubtitlesSource = (request: typeof globalThis.fetch): Channel
       method: "GET",
       signal,
     });
-    if (!response.ok) throw new Error(`Couldn't read the channel's subtitles (${response.status}).`);
     const { SubtitlesBody } = await importSchemas(() => import("../response-bodies"));
-    return readBody(response, SubtitlesBody);
+    return readBody(response, SubtitlesBody, "Couldn't read the channel's subtitles");
   },
 });
 

@@ -1,3 +1,4 @@
+import { ApiError } from "@loomarr/api/mutator";
 import { describe, expect, it, vi } from "vitest";
 
 import { createServerVersionSource } from "./system-version";
@@ -17,8 +18,10 @@ describe("server version source", () => {
 
   it("keeps optional identity failure separate from channel availability", async () => {
     const request = vi.fn().mockResolvedValue(new Response(null, { status: 503 }));
-    await expect(createServerVersionSource(request).load(new AbortController().signal)).rejects.toThrow(
-      "Couldn't read the server version (503).",
-    );
+    const error = await createServerVersionSource(request)
+      .load(new AbortController().signal)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ message: "Couldn't read the server version (503).", status: 503 });
   });
 });

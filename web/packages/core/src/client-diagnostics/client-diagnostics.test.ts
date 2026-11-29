@@ -1,3 +1,4 @@
+import { ApiError } from "@loomarr/api/mutator";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ClientDiagnosticsReporter,
@@ -134,7 +135,9 @@ describe("createAuthenticatedBatchSender", () => {
     });
 
     request.mockResolvedValueOnce(new Response(null, { status: 429 }));
-    await expect(send(events)).rejects.toThrow("429");
+    const refused = await send(events).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(ApiError);
+    expect(refused).toMatchObject({ message: "HTTP 429", status: 429 });
   });
 });
 

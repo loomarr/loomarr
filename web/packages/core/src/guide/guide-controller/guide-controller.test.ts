@@ -1,4 +1,5 @@
 import type { GuideOutputBody } from "@loomarr/api/models/guideOutputBody";
+import { ApiError } from "@loomarr/api/mutator";
 import { describe, expect, it, vi } from "vitest";
 
 import { createGuideController, createGuideSourcePort } from "./guide-controller";
@@ -520,9 +521,11 @@ describe("Guide controller", () => {
     const request = vi.fn().mockResolvedValue(new Response("no", { status: 503 }));
     const source = createGuideSourcePort(request);
 
-    await expect(source.load({ from: 1_000, to: 5_000 }, new AbortController().signal)).rejects.toThrow(
-      "Couldn't load the Guide (503).",
-    );
+    const error = await source
+      .load({ from: 1_000, to: 5_000 }, new AbortController().signal)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ message: "Couldn't load the Guide (503).", status: 503 });
     expect(request).toHaveBeenCalledWith(
       "/v1/guide?from=1000&to=5000",
       expect.objectContaining({ method: "GET" }),
