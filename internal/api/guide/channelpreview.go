@@ -386,8 +386,8 @@ func (s *Handlers) previewChannelCycle(ctx context.Context, in *previewCycleInpu
 	// isn't X on my channel" actually gets asked; leaving the report to the draft-only endpoint
 	// would answer the question only for someone already mid-edit.
 	//
-	// No cache is bypassed by this: the arranged-cycle cache lives in the playout adapter
-	// (playout/resolve/cyclecache.go), which reaches the engine directly and never comes through here.
+	// No cache is bypassed by this: the arranged-cycle cache lives in the playout guide
+	// (playout/guide/cyclecache.go), which reaches the engine directly and never comes through here.
 	cycle, err := s.channels.CyclePreviewDraft(ctx, in.ID, at, nil, nil)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, httpcore.NotFound("Channel not found", "That channel doesn't exist — it may have been removed.")

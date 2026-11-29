@@ -1,4 +1,4 @@
-package resolve
+package guide
 
 import (
 	"context"
@@ -13,7 +13,8 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 )
 
-// countingCycle is stubCycle that records how many arrangements were actually computed.
+// countingCycle is a fixed-lineup schedule that records how many arrangements were actually
+// computed.
 //
 // The COUNT is the whole point: the cache's contract is "the same channel, unchanged, is
 // arranged once", and a test that only asserted on the returned slots would pass just as
@@ -113,13 +114,13 @@ func (s *stubChannels) set(mutate func(*channelstore.Channel)) {
 	mutate(&s.ch)
 }
 
-func cachedResolver(t *testing.T, ch channelstore.Channel) (*Resolver, *countingCycle, *stubChannels) {
+func cachedGuide(t *testing.T, ch channelstore.Channel) (*Guide, *countingCycle, *stubChannels) {
 	t.Helper()
 	eng := &countingCycle{slots: []schedule.Slot{
 		{Kind: schedule.SlotProgram, LibraryItemID: "x", DurationMs: 600_000},
 	}}
 	chans := &stubChannels{ch: ch}
-	return &Resolver{
+	return &Guide{
 		engine:   eng,
 		now:      time.Now,
 		channels: chans,
@@ -138,7 +139,7 @@ func testChannel() channelstore.Channel {
 // request, the endpoint silently returns to ~100ms/channel.
 func TestCycleCache_UnchangedChannelIsArrangedOnce(t *testing.T) {
 	t.Parallel()
-	r, eng, _ := cachedResolver(t, testChannel())
+	r, eng, _ := cachedGuide(t, testChannel())
 	at := time.Now()
 
 	for range 5 {
@@ -156,7 +157,7 @@ func TestCycleCache_UnchangedChannelIsArrangedOnce(t *testing.T) {
 // fingerprint exists so a stale arrangement is unreachable rather than merely unlikely.
 func TestCycleCache_ChangedLineupIsRearranged(t *testing.T) {
 	t.Parallel()
-	r, eng, chans := cachedResolver(t, testChannel())
+	r, eng, chans := cachedGuide(t, testChannel())
 	at := time.Now()
 
 	if _, _, err := r.cycleAt(context.Background(), "ch1", at); err != nil {
@@ -197,7 +198,7 @@ func TestCycleCache_ChangedForecastInputIsRearranged(t *testing.T) {
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			r, eng, chans := cachedResolver(t, testChannel())
+			r, eng, chans := cachedGuide(t, testChannel())
 			eng.keys = newForecastKeys()
 			at := time.Now()
 			if _, _, err := r.cycleAt(context.Background(), "ch1", at); err != nil {
@@ -220,7 +221,7 @@ func TestCycleCache_ChangedForecastInputIsRearranged(t *testing.T) {
 // still fail here.
 func TestCycleCache_ChangedPolicyIsRearranged(t *testing.T) {
 	t.Parallel()
-	r, eng, chans := cachedResolver(t, testChannel())
+	r, eng, chans := cachedGuide(t, testChannel())
 	at := time.Now()
 
 	if _, _, err := r.cycleAt(context.Background(), "ch1", at); err != nil {
@@ -243,7 +244,7 @@ func TestCycleCache_ChangedPolicyIsRearranged(t *testing.T) {
 // that only covered Key/season would pin the channel to its pre-heal arrangement forever.
 func TestCycleCache_ChangedEntryMetadataIsRearranged(t *testing.T) {
 	t.Parallel()
-	r, eng, chans := cachedResolver(t, testChannel())
+	r, eng, chans := cachedGuide(t, testChannel())
 	at := time.Now()
 
 	if _, _, err := r.cycleAt(context.Background(), "ch1", at); err != nil {
@@ -263,7 +264,7 @@ func TestCycleCache_ChangedEntryMetadataIsRearranged(t *testing.T) {
 // start moves every poll and the cache would never hit — a cache that is correct and useless.
 func TestCycleCache_NearbyInstantsShareAnArrangement(t *testing.T) {
 	t.Parallel()
-	r, eng, _ := cachedResolver(t, testChannel())
+	r, eng, _ := cachedGuide(t, testChannel())
 	at := time.Date(2026, time.July, 20, 12, 0, 0, 0, time.UTC)
 
 	if _, _, err := r.cycleAt(context.Background(), "ch1", at); err != nil {
@@ -299,12 +300,12 @@ func TestCycleCache_EntryExpiresAfterTTL(t *testing.T) {
 	}
 }
 
-// With no store wired the resolver must still answer, computing live. Tests and any install that
+// With no store wired the guide must still answer, computing live. Tests and any install that
 // skips the wiring get correct (merely slower) listings rather than an empty grid.
 func TestCycleCache_NoStoreFallsBackToLiveComputation(t *testing.T) {
 	t.Parallel()
 	eng := &countingCycle{slots: []schedule.Slot{{Kind: schedule.SlotProgram}}}
-	r := &Resolver{engine: eng, now: time.Now} // no channels, no cycles
+	r := &Guide{engine: eng, now: time.Now} // no channels, no cycles
 
 	slots, _, err := r.cycleAt(context.Background(), "ch1", time.Now())
 	if err != nil {
@@ -326,7 +327,7 @@ func TestCycleCache_TimeInvariantChannelIgnoresTheBucket(t *testing.T) {
 	t.Parallel()
 	ch := testChannel()
 	ch.Policy.Seasonal.Mode = schedule.SeasonalOff // explicit off + no rules ⇒ invariant
-	r, eng, _ := cachedResolver(t, ch)
+	r, eng, _ := cachedGuide(t, ch)
 	at := time.Date(2026, time.July, 20, 12, 0, 0, 0, time.UTC)
 
 	// Instants a minute, an hour and a day apart must all hit.
@@ -351,7 +352,7 @@ func TestCycleCache_TimeInvariantChannelIgnoresTheBucket(t *testing.T) {
 // reads had changed: the same rule, the same holiday state, the same rolling window.
 func TestCycleCache_AdjacentWindowsReuseTheArrangement(t *testing.T) {
 	t.Parallel()
-	r, eng, _ := cachedResolver(t, testChannel()) // empty seasonal policy: the prod shape
+	r, eng, _ := cachedGuide(t, testChannel()) // empty seasonal policy: the prod shape
 	at := time.Date(2026, time.July, 20, 12, 0, 0, 0, time.UTC)
 
 	for _, d := range []time.Duration{0, time.Hour, -time.Hour, 3 * time.Hour, 90 * time.Second} {
@@ -394,7 +395,7 @@ func TestCycleCache_ClockInputsThatChangeTheArrangementSplitTheKey(t *testing.T)
 			t.Parallel()
 			ch := testChannel()
 			c.mutate(&ch)
-			r, eng, _ := cachedResolver(t, ch)
+			r, eng, _ := cachedGuide(t, ch)
 			eng.window = c.window
 			for _, at := range []time.Time{c.a, c.b} {
 				if _, _, err := r.cycleAt(context.Background(), "ch1", at); err != nil {

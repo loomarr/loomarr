@@ -1,9 +1,14 @@
 // Package resolve is the adapter that makes internal playout work (§9.1): where three
 // separately-verified pieces finally compose.
 //
-//	channelstore.Channel.Desired → the accepted cycle reconciliation committed for broadcast
+//	guide.AcceptedCycle    → the accepted cycle reconciliation committed for broadcast
 //	timeline.AiringAt      → which program that puts on right now, and at what offset
 //	LibraryPlayingFile     → the library item's file, which ffmpeg reads directly
+//
+// It is the write side of internal playout: it records what aired (clip plays, airing history)
+// and what it measured (source facts, the channel's broadcast codec). Listing what airs when is
+// internal/playout/guide, which this package reads the accepted cycle from and which never
+// imports it.
 //
 // It is a package of its own, apart from the playout root: playout is the mechanism (encoders,
 // args, sessions) and must not know about stores, media servers or settings; this package reads
@@ -12,9 +17,6 @@ package resolve
 
 import (
 	"context"
-
-	"errors"
-	"fmt"
 	"log/slog"
 
 	"strings"
@@ -32,52 +34,13 @@ import (
 	"github.com/loomarr/loomarr/internal/media/measure"
 	"github.com/loomarr/loomarr/internal/platform/diagnostics"
 	"github.com/loomarr/loomarr/internal/platform/metrics"
-	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
-	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 	"github.com/loomarr/loomarr/internal/playout"
 	"github.com/loomarr/loomarr/internal/playout/classprobe"
+	"github.com/loomarr/loomarr/internal/playout/guide"
 	"github.com/loomarr/loomarr/internal/playout/hls"
 	"github.com/loomarr/loomarr/internal/playout/media"
 	"github.com/loomarr/loomarr/internal/playout/timeline"
 )
-
-// CyclePreviewer is the scheduling surface the resolver needs — satisfied by *channels.Engine.
-//
-// Narrowed to reads deliberately: the resolver must not be able to reconcile, push to Tunarr, or
-// mutate anything. Playout is a READ of the schedule, and a narrow interface makes that
-// structural rather than a rule someone has to remember.
-type CyclePreviewer interface {
-	CyclePreview(ctx context.Context, channelID string, at time.Time) (
-		resolvedAt time.Time, slots []schedule.Slot, active schedule.ActiveRuleAttribution,
-		window time.Duration, err error)
-	// RollingWindow and CarriesOver are the inputs of the rolling-window turn (#1675), resolved
-	// exactly as reconcile resolves them, so the resolver turns the window where reconcile will.
-	RollingWindow(policy schedule.ChannelPolicy, at time.Time) (time.Duration, *time.Location)
-	CarriesOver(ctx context.Context, policy schedule.ChannelPolicy) (bool, error)
-	// ForecastKey is the guide cache's key: a hash of every input CyclePreview reads from the
-	// channel row and the install settings at `at`. ok=false means compute instead.
-	ForecastKey(ctx context.Context, ch channelstore.Channel, at time.Time) (uint64, bool)
-	// TurnedWindow is the next window as it airs before reconcile commits it: CyclePreview's
-	// cycle with each break at the length reconcile planned for it ahead of the turn (#3838 step
-	// 2). A read like the rest: reconcile is the only writer of the break plans.
-	TurnedWindow(ctx context.Context, channelID string, at, turnAnchor time.Time) ([]schedule.Slot, error)
-	// WithPlannedBreaks is TurnedWindow's second half over an arrangement already in hand: the
-	// slots walked from turnAnchor with each break at its planned length, as a new slice. The
-	// guide applies it to its cached forecast of the next window so it lists that window as it
-	// airs.
-	WithPlannedBreaks(ctx context.Context, channelID string, turnAnchor time.Time, slots []schedule.Slot) []schedule.Slot
-	// Calendar is the holiday calendar the arrangement reads, so the cycle cache keys on it.
-	Calendar() schedule.Calendar
-}
-
-// TitleReader is the one store method provenance needs.
-//
-// Narrowed to a single method deliberately, the same way cyclePreviewer is: the guide READS
-// acquisition state and must not be able to mutate it. A structural guarantee beats a rule
-// someone has to remember.
-type TitleReader interface {
-	GetTitle(ctx context.Context, key provision.Key) (provision.Record, error)
-}
 
 // ClipPlayRecorder is the one-method slice of the store the resolver needs to count an
 // airing. `at` is the scheduled clip start, which makes repeated resolves of one airing
@@ -93,14 +56,6 @@ type AiringRecorder interface {
 	RecordAiring(ctx context.Context, channelID string, key provision.Key, libraryItemID string, airedAt, recordedAt time.Time) error
 }
 
-// ChannelReader is the one store method both broadcast and guide need. Broadcast reads Desired,
-// the accepted cycle reconciliation committed; guide also keys its forecast cache on the row
-// through Engine.ForecastKey when it forecasts a future rolling window (see cyclecache.go). Narrowed like the readers above — both
-// are reads, and neither path may mutate the channel it observes.
-type ChannelReader interface {
-	GetChannel(ctx context.Context, id string) (channelstore.Channel, error)
-}
-
 // CodecWriter persists a channel's computed broadcast codec (§9.1 V50). Narrowed to the one
 // targeted column write — the resolver samples + probes the lineup, but has no other business
 // mutating a channel row (the binder is the one lineup writer).
@@ -111,16 +66,12 @@ type CodecWriter interface {
 // Resolver answers "what is airing now, and where does ffmpeg read it from". Build one with New;
 // the zero value is not wired to anything.
 type Resolver struct {
-	engine  CyclePreviewer
+	engine  guide.CyclePreviewer
 	now     func() time.Time
 	metrics *metrics.Recorder
 	// Faults counts the airings of each filler clip that failed to encode and feeds a clip that
 	// keeps failing back to the catalog (#3855).
 	Faults AirFaults
-	// titles resolves a block's acquisition record for the grid's provenance line. Nil ⇒ the
-	// line is simply absent, which is the right degradation: a guide without provenance is
-	// still a guide.
-	titles TitleReader
 	// clipPlays counts a filler clip having aired (V28). Nil ⇒ no counting, which is the
 	// correct degradation: usage is telemetry and a channel must still play without it.
 	clipPlays ClipPlayRecorder
@@ -197,25 +148,20 @@ type Resolver struct {
 	// burns prepares the image subtitle tracks channels burn in (#2088 step 8; subtitleburn.go).
 	// Nil ⇒ nothing is burned in.
 	burns *SubtitleBurns
-	// itemFacts answers the guide's metadata for a library item id from the Library's tables; nil
-	// leaves the guide without descriptions, and any other id has none.
-	itemFacts librarystore.LibraryItemFactsReader
 	// probeTracks lists a source's audio AND subtitle tracks for the Watch pickers (§9.1, V46) —
 	// the options come from the airing media, not a list. Nil ⇒ empty tracks, so the pickers show
 	// only the current channel default rather than blocking.
 	probeTracks        playout.TrackProber
 	processDiagnostics *diagnostics.ProcessManager
 	log                *slog.Logger
-	// channels reads the channel the arranged-cycle cache fingerprints, and cycles is that
-	// cache (cyclecache.go). Both nil ⇒ the guide computes every cycle live, so tests and any
-	// install that skips the wiring still get correct (merely slower) listings.
-	channels ChannelReader
+	// channels reads the accepted cycle (guide.AcceptedCycle) and each channel's audio, subtitle
+	// and codec policy.
+	channels guide.ChannelReader
 	// codecs persists the computed broadcast codec after a bind samples the lineup (§9.1 V50).
 	// Nil ⇒ ComputeChannelCodec still returns the measured codec but skips the write — so a
 	// caller that only wants the value (or an install without the wiring) degrades to "compute,
 	// don't store", never to a failed bind.
 	codecs CodecWriter
-	cycles *cycleCache
 	// detectOnce / detected cache the measured encoder choice (detectedEncoder). The first live
 	// demand synchronously checks only the persisted evidence fingerprint, then detectStart validates
 	// a match (or performs the full benchmark on a miss) without making playback wait.
@@ -260,7 +206,7 @@ type PodPreviewer interface {
 // cross-vendor encoder order, and so on).
 type Config struct {
 	// Engine is the schedule the resolver reads.
-	Engine CyclePreviewer
+	Engine guide.CyclePreviewer
 	// Now is the clock.
 	Now func() time.Time
 	// Metrics receives the filler rotation counters.
@@ -269,14 +215,12 @@ type Config struct {
 	// context the owner cancels then; it reports false, and starts nothing, once the owner is
 	// closing. Nil runs it unowned on the requesting context, detached from its cancellation.
 	GoDetect func(run func(context.Context)) bool
-	// Titles resolves a block's acquisition record for the grid's provenance line.
-	Titles TitleReader
 	// ClipPlays counts a filler clip having aired (V28).
 	ClipPlays ClipPlayRecorder
 	// Airings records that a programme aired, feeding recency-aware placement.
 	Airings AiringRecorder
-	// Channels reads the channel the arranged-cycle cache fingerprints.
-	Channels ChannelReader
+	// Channels reads the accepted cycle and each channel's playout policy.
+	Channels guide.ChannelReader
 	// Codecs persists the computed broadcast codec (§9.1 V50).
 	Codecs CodecWriter
 	// LibraryAudio is the Library's tracks for a file the scanner read.
@@ -285,8 +229,6 @@ type Config struct {
 	LibraryFile LibraryFileReader
 	// LibraryVideo is a Library item's video format as the scanner read it.
 	LibraryVideo LibraryVideoReader
-	// ItemFacts answers the guide's metadata for a library item id.
-	ItemFacts librarystore.LibraryItemFactsReader
 
 	// Tier, Encoder and ToneCurve read playout.quality_tier, playout.encoder and
 	// playout.tone_curve live.
@@ -333,8 +275,7 @@ type Config struct {
 	InitialMeasuredCosts *classprobe.MeasuredCosts
 }
 
-// New returns a Resolver wired from cfg, with its arranged-cycle cache. The pod assembler alone is
-// attached afterwards (SetPods).
+// New returns a Resolver wired from cfg. The pod assembler alone is attached afterwards (SetPods).
 func New(cfg Config) *Resolver {
 	r := &Resolver{
 		onTonemap:        cfg.OnTonemap,
@@ -344,7 +285,6 @@ func New(cfg Config) *Resolver {
 		engine:           cfg.Engine, now: cfg.Now,
 		metrics:            cfg.Metrics,
 		goDetect:           cfg.GoDetect,
-		titles:             cfg.Titles,
 		clipPlays:          cfg.ClipPlays,
 		airings:            cfg.Airings,
 		channels:           cfg.Channels,
@@ -352,8 +292,6 @@ func New(cfg Config) *Resolver {
 		libraryAudio:       cfg.LibraryAudio,
 		libraryFile:        cfg.LibraryFile,
 		libraryVideo:       cfg.LibraryVideo,
-		itemFacts:          cfg.ItemFacts,
-		cycles:             newCycleCache(time.Now),
 		tier:               cfg.Tier,
 		encoder:            cfg.Encoder,
 		toneCurve:          cfg.ToneCurve,
@@ -602,68 +540,11 @@ func (r *Resolver) inventoryHDR(ctx context.Context, libraryItemID string) bool 
 	return ok && format.HDR()
 }
 
-// acceptedCycle is the broadcast commit boundary: the cycle the channel airs at `at` and the
-// instant it is walked from. Reconciliation owns the write; the encoder and the guide own reads.
-// Keeping the seam here makes it impossible for a programme boundary to accidentally call the
-// mutable authoring preview again.
+// acceptedCycle is the cycle the channel airs at `at` and the instant it is walked from, read
+// through the guide's commit boundary (guide.AcceptedCycle), so the encoder airs the window the
+// guide lists as on air.
 func (r *Resolver) acceptedCycle(ctx context.Context, channelID string, at time.Time) ([]schedule.Slot, time.Time, error) {
-	if r.channels == nil {
-		return nil, time.Time{}, errors.New("read accepted channel schedule: channel reader is not configured")
-	}
-	ch, err := r.channels.GetChannel(ctx, channelID)
-	if err != nil {
-		return nil, time.Time{}, fmt.Errorf("read accepted channel schedule %s: %w", channelID, err)
-	}
-	c, err := r.airingCycle(ctx, ch, at)
-	return c.slots, c.epoch, err
-}
-
-// airingCycle is one channel's accepted cycle as it airs at `at`, plus the rolling-window inputs
-// the guide needs to walk past it.
-type airingCycle struct {
-	slots       []schedule.Slot
-	epoch       time.Time
-	window      time.Duration
-	zone        *time.Location
-	carriesOver bool
-}
-
-// airingCycle resolves what the channel airs at `at`: normally the persisted Desired cycle walked
-// from the playout anchor.
-//
-// The one exception is the rolling-window turn (#1675). Once the programme crossing the window
-// boundary has ended, the next window airs from that end whether or not reconcile has run yet to
-// commit it. Until it does, the next window is arranged here with TurnedWindow, the computation
-// reconcile commits, breaks planned included, so the handoff lands when the programme ends rather than at the next
-// reconcile (up to its cooldown later), which would swap the slice in mid-programme. Reconcile
-// applies the same rule (timeline.WindowTurn) and commits the same anchor, and from then on this
-// reads Desired again.
-func (r *Resolver) airingCycle(ctx context.Context, ch channelstore.Channel, at time.Time) (airingCycle, error) {
-	epoch, err := effectivePlayoutAnchor(ch)
-	if err != nil {
-		return airingCycle{}, err
-	}
-	c := airingCycle{slots: ch.Desired, epoch: epoch}
-	if r.engine == nil { // no scheduler wired: nothing can turn the window, so Desired airs as is
-		return c, nil
-	}
-	c.window, c.zone = r.engine.RollingWindow(ch.Policy, at)
-	if c.carriesOver, err = r.engine.CarriesOver(ctx, ch.Policy); err != nil {
-		return airingCycle{}, fmt.Errorf("read accepted channel schedule %s: %w", ch.ID, err)
-	}
-	if !c.carriesOver {
-		return c, nil
-	}
-	_, turnEpoch, turned := timeline.WindowTurn(ch.Desired, epoch, c.window, c.zone, at)
-	if !turned {
-		return c, nil
-	}
-	slots, err := r.engine.TurnedWindow(ctx, ch.ID, at, turnEpoch)
-	if err != nil {
-		return airingCycle{}, fmt.Errorf("arrange channel %s's next window: %w", ch.ID, err)
-	}
-	c.slots, c.epoch = slots, turnEpoch
-	return c, nil
+	return guide.AcceptedCycle(ctx, r.engine, r.channels, channelID, at)
 }
 
 // airingFiller resolves a break gap to ONE specific commercial file.
@@ -818,13 +699,4 @@ func (r *Resolver) preferredAudioLanguage(ctx context.Context, channelID string)
 		}
 	}
 	return prefer
-}
-
-// effectivePlayoutAnchor enforces the persisted timeline origin. A live channel without
-// one is corrupt control-plane state; guessing would let the encoder and guide diverge.
-func effectivePlayoutAnchor(ch channelstore.Channel) (time.Time, error) {
-	if ch.PlayoutAnchor.IsZero() {
-		return time.Time{}, fmt.Errorf("channel %s has no playout anchor", ch.ID)
-	}
-	return ch.PlayoutAnchor, nil
 }

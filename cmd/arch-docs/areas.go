@@ -125,11 +125,13 @@ var areas = []area{
 			"server, LAN discovery lets TV apps find Loomarr, and the bench measures the pipeline on " +
 			"real hardware. The timeline is the pure arithmetic over a channel's schedule that the " +
 			"stream, the guide and reconcile all read. `playout/resolve` is the wiring that reads the stores " +
-			"and settings `playout` must not know about, and turns a schedule into the file that airs.",
+			"and settings `playout` must not know about, turns a schedule into the file that airs, and " +
+			"records what aired. `playout/guide` is its read side: what a channel airs when, for the " +
+			"guide, from the same accepted cycle the stream airs.",
 		Packages: []string{
 			"playout", "playout/media", "playout/admission", "playout/classprobe", "playout/hls", "playout/packager", "playout/bench", "playout/watermark", "playout/watermark/raster", "playout/channelbug", "playout/tunarr",
 			"playout/tunarr/tunarrtest", "playout/livetvpublish", "playout/backendtransition",
-			"playout/landiscovery", "playout/subtitles", "playout/timeline", "playout/resolve",
+			"playout/landiscovery", "playout/subtitles", "playout/timeline", "playout/guide", "playout/resolve",
 		},
 		MayImport: map[string]string{
 			"platform": "the diagnostics process manager that runs every encoder, the store behind a " +

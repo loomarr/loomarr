@@ -1,4 +1,4 @@
-package resolve
+package guide
 
 import (
 	"context"
@@ -124,22 +124,22 @@ func (d *windowDecks) CarriesOver(context.Context, schedule.ChannelPolicy) (bool
 	return !d.fixed, nil
 }
 
-// carryOverResolver has window 00:00–01:00 committed: its slice, walked from the anchor 00:00.
-func carryOverResolver(now time.Time) (*Resolver, time.Time) {
+// carryOverGuide has window 00:00–01:00 committed: its slice, walked from the anchor 00:00.
+func carryOverGuide(now time.Time) (*Guide, time.Time) {
 	w0 := time.Date(2026, time.August, 15, 0, 0, 0, 0, time.UTC)
 	decks := &windowDecks{window: time.Hour}
 	_, committed, _, _, _ := decks.CyclePreview(context.Background(), "ch1", w0)
 	accepted := &stubChannels{}
 	accepted.ch.ID, accepted.ch.Desired, accepted.ch.PlayoutAnchor = "ch1", committed, w0
 	accepted.ch.Status = schedule.StatusLive
-	return &Resolver{engine: decks, channels: accepted, now: func() time.Time { return now }}, w0
+	return &Guide{engine: decks, channels: accepted, now: func() time.Time { return now }}, w0
 }
 
 // A programme spanning the boundary airs whole, and the next window starts at its end — in the
 // guide, with no clipped block and no overlap.
 func TestGuide_ProgrammeCrossingTheWindowBoundaryAirsWhole(t *testing.T) {
 	t.Parallel()
-	r, w0 := carryOverResolver(time.Date(2026, time.August, 15, 0, 30, 0, 0, time.UTC))
+	r, w0 := carryOverGuide(time.Date(2026, time.August, 15, 0, 30, 0, 0, time.UTC))
 
 	bs, err := r.segmentedBroadcasts(context.Background(), "ch1", w0, w0.Add(3*time.Hour), timeline.BroadcastsBetween)
 	if err != nil {
@@ -172,7 +172,7 @@ func TestGuide_WindowOpenedByACarryOverShowsTheCarriedProgramme(t *testing.T) {
 	accepted := &stubChannels{}
 	accepted.ch.ID, accepted.ch.Desired, accepted.ch.PlayoutAnchor = "ch1", committed, w0.Add(66*time.Minute)
 	accepted.ch.Status = schedule.StatusLive
-	r := &Resolver{engine: decks, channels: accepted, now: func() time.Time { return w0.Add(90 * time.Minute) }}
+	r := &Guide{engine: decks, channels: accepted, now: func() time.Time { return w0.Add(90 * time.Minute) }}
 
 	bs, err := r.segmentedBroadcasts(context.Background(), "ch1", w0.Add(time.Hour), w0.Add(2*time.Hour), timeline.BroadcastsBetween)
 	if err != nil {
@@ -195,7 +195,7 @@ func TestAiringAt_CarriesTheCrossingProgrammeOverTheBoundary(t *testing.T) {
 		{at: 61 * time.Minute, want: "00h-e3", wantOffset: 17 * time.Minute},
 		{at: 66*time.Minute + time.Second, want: "01h-e1", wantOffset: time.Second},
 	} {
-		r, w0 := carryOverResolver(w0At(tc.at))
+		r, w0 := carryOverGuide(w0At(tc.at))
 		slots, epoch, err := r.acceptedCycle(context.Background(), "ch1", w0.Add(tc.at))
 		if err != nil {
 			t.Fatal(err)
@@ -212,7 +212,7 @@ func TestAiringAt_CarriesTheCrossingProgrammeOverTheBoundary(t *testing.T) {
 // airing its full slot with the break card filling the rest until reconcile runs (#3838 step 2).
 func TestAiringAt_ATurnedWindowIsPlannedFromTheTurn(t *testing.T) {
 	t.Parallel()
-	r, w0 := carryOverResolver(w0At(70 * time.Minute))
+	r, w0 := carryOverGuide(w0At(70 * time.Minute))
 	if _, _, err := r.acceptedCycle(context.Background(), "ch1", w0.Add(70*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
@@ -222,18 +222,18 @@ func TestAiringAt_ATurnedWindowIsPlannedFromTheTurn(t *testing.T) {
 	}
 }
 
-// deckResolver has the window opening at w0 committed: its slice, walked from the anchor w0.
-func deckResolver(decks *windowDecks, w0, now time.Time) *Resolver {
+// deckGuide has the window opening at w0 committed: its slice, walked from the anchor w0.
+func deckGuide(decks *windowDecks, w0, now time.Time) *Guide {
 	_, committed, _, _, _ := decks.CyclePreview(context.Background(), "ch1", w0)
 	accepted := &stubChannels{}
 	accepted.ch.ID, accepted.ch.Desired, accepted.ch.PlayoutAnchor = "ch1", committed, w0
 	accepted.ch.Status = schedule.StatusLive
-	return &Resolver{engine: decks, channels: accepted, now: func() time.Time { return now }}
+	return &Guide{engine: decks, channels: accepted, now: func() time.Time { return now }}
 }
 
-// guideAgreesWithAir reads the guide over [from, to) at the resolver's now and checks that every
+// guideAgreesWithAir reads the guide over [from, to) at the guide's now and checks that every
 // programme the guide starts before `until` is what playout airs one second after that start.
-func guideAgreesWithAir(t *testing.T, r *Resolver, from, to, until time.Time) {
+func guideAgreesWithAir(t *testing.T, r *Guide, from, to, until time.Time) {
 	t.Helper()
 	bs, err := r.segmentedBroadcasts(context.Background(), "ch1", from, to, timeline.BroadcastsBetween)
 	if err != nil {
@@ -269,7 +269,7 @@ func TestGuide_NextWindowAirsWithItsPlannedBreaks(t *testing.T) {
 	w0 := w0At(0)
 	decks := &windowDecks{window: time.Hour, breakLen: 5 * time.Minute}
 	decks.planNextWindow(w0, 2*time.Minute)
-	r := deckResolver(decks, w0, w0.Add(30*time.Minute))
+	r := deckGuide(decks, w0, w0.Add(30*time.Minute))
 	guideAgreesWithAir(t, r, w0, w0.Add(3*time.Hour), w0.Add(2*time.Hour))
 }
 
@@ -280,7 +280,7 @@ func TestGuide_WindowAfterTheNextKeepsItsArrangedBreaks(t *testing.T) {
 	w0 := w0At(0)
 	decks := &windowDecks{window: time.Hour, breakLen: 5 * time.Minute}
 	decks.planNextWindow(w0, 2*time.Minute)
-	r := deckResolver(decks, w0, w0.Add(30*time.Minute))
+	r := deckGuide(decks, w0, w0.Add(30*time.Minute))
 	bs, err := r.segmentedBroadcasts(context.Background(), "ch1", w0, w0.Add(4*time.Hour), timeline.BroadcastsBetween)
 	if err != nil {
 		t.Fatal(err)
@@ -313,7 +313,7 @@ func TestGuide_NextWindowWithNoPlannedBreaksAirsArranged(t *testing.T) {
 	t.Parallel()
 	w0 := w0At(0)
 	decks := &windowDecks{window: time.Hour, breakLen: 5 * time.Minute}
-	r := deckResolver(decks, w0, w0.Add(30*time.Minute))
+	r := deckGuide(decks, w0, w0.Add(30*time.Minute))
 	guideAgreesWithAir(t, r, w0, w0.Add(3*time.Hour), w0.Add(2*time.Hour))
 }
 
@@ -333,7 +333,7 @@ func TestGuide_NextWindowAirsWithItsPlannedBreaksAcrossADSTDay(t *testing.T) {
 	decks.planNextWindow(w0, 2*time.Minute)
 	nextMidnight := time.Date(2026, time.November, 2, 0, 0, 0, 0, zone)
 	// The episode crossing midnight ends at 00:55, the turn; reconcile plans within the hour before.
-	r := deckResolver(decks, w0, nextMidnight.Add(30*time.Minute))
+	r := deckGuide(decks, w0, nextMidnight.Add(30*time.Minute))
 	if got := nextMidnight.Sub(w0); got != 25*time.Hour {
 		t.Fatalf("window length %v, want the 25-hour day", got)
 	}
@@ -350,7 +350,7 @@ func TestGuide_FixedAnchorChannelIgnoresPlannedBreaks(t *testing.T) {
 		if planned > 0 {
 			decks.planNextWindow(w0, planned)
 		}
-		r := deckResolver(decks, w0, w0.Add(30*time.Minute))
+		r := deckGuide(decks, w0, w0.Add(30*time.Minute))
 		bs, err := r.segmentedBroadcasts(context.Background(), "ch1", w0, w0.Add(3*time.Hour), timeline.BroadcastsBetween)
 		if err != nil {
 			t.Fatal(err)

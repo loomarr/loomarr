@@ -21,7 +21,7 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/config"
 	"github.com/loomarr/loomarr/internal/platform/diagnostics"
 	"github.com/loomarr/loomarr/internal/platform/settings"
-	"github.com/loomarr/loomarr/internal/playout/resolve"
+	playoutguide "github.com/loomarr/loomarr/internal/playout/guide"
 	"github.com/loomarr/loomarr/internal/proposals/accept"
 	"github.com/loomarr/loomarr/internal/proposals/outlook"
 )
@@ -80,7 +80,7 @@ func buildHTTP(deps httpBuild) http.Handler {
 			return titlesearch.LibraryOwnership{Titles: st}
 		})
 		proposalOutlook = outlook.New(outlook.Config{
-			Titles: st, Library: resolve.ItemMetadata{Facts: st}, Episodes: channels.LibraryEpisodeResolver(st),
+			Titles: st, Library: playoutguide.ItemMetadata{Facts: st}, Episodes: channels.LibraryEpisodeResolver(st),
 			Planner: chBinder, Preview: preview, Additions: additionResolver, Holidays: deps.foundation.holidays,
 		})
 	}

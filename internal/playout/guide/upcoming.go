@@ -1,4 +1,4 @@
-package resolve
+package guide
 
 import (
 	"context"
@@ -24,7 +24,7 @@ type UpcomingProgramme struct {
 // lists, without the metadata pass. Only programmes with a library item count: no filler, flex
 // or pending placeholder. A programme crossing `from` keeps its true start, so the one on air is
 // included.
-func (r *Resolver) UpcomingProgrammes(ctx context.Context, channelID string, from, to time.Time) ([]UpcomingProgramme, error) {
+func (r *Guide) UpcomingProgrammes(ctx context.Context, channelID string, from, to time.Time) ([]UpcomingProgramme, error) {
 	bs, forecastFrom, err := r.segmentedTimeline(ctx, channelID, from, to, timeline.BroadcastsBetween)
 	if err != nil {
 		return nil, err
