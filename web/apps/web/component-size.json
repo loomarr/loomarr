@@ -8,7 +8,6 @@
     "src/components/loomarr/channels/channel-policy-fields/channel-policy-fields.tsx": 509,
     "src/components/loomarr/people/invitation-dialog/invitation-dialog.tsx": 440,
     "src/components/loomarr/people/person-detail/person-detail.tsx": 458,
-    "src/components/loomarr/settings/setting-field/setting-field.tsx": 529,
     "src/components/loomarr/shell/app-shell/app-shell.tsx": 431,
     "src/diagnostics/application-diagnostics/application-diagnostics.tsx": 461,
     "src/filler/channel-filler/filler-criteria/filler-criteria.tsx": 492,
