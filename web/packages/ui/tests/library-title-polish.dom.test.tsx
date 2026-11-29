@@ -174,7 +174,8 @@ describe("copies told apart on screen", () => {
       />,
     );
     const rows = Array.from(container.querySelectorAll('[role="listitem"]'), (n) => n.textContent ?? "");
-    expect(rows[0]).toMatch(/^4K copy.*- 720p\.mkv/);
+    // The row shows the part of its name that differs, here the quality it claims.
+    expect(rows[0]).toMatch(/^4K copy.*- 720p/);
     // The other row's words already settle which file it is.
     expect(rows[1]).not.toContain(".mkv");
     unmount();
@@ -193,12 +194,11 @@ describe("copies told apart on screen", () => {
         })}
       />,
     );
-    // The row shortens the name on screen; the button's name says it without the mark.
-    expect(container.textContent).toContain("…");
+    // Rows show only the part of each name that differs, so neither row nor button needs a mark.
+    expect(container.textContent).not.toContain("…");
     const names = removeButtons(container).map((button) => button.name);
     expect(names).toHaveLength(1);
-    expect(names[0]).toMatch(/^Remove the 4K copy .*pressing\.mkv$/);
-    expect(names[0]).not.toContain("…");
+    expect(names[0]).toBe("Remove the 4K copy second");
     unmount();
   });
 });

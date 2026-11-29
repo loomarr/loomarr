@@ -167,7 +167,9 @@ const Field = ({
               // On TV the border is the whole look, and the outline is transparent: forced colours
               // repaint it, and flatten the border. Spoken for at rest too, so the browser draws
               // none of its own.
-              outlineColor: density === "tv" ? "transparent" : theme.actionFocus.val,
+              // Amber only while focused: at rest the outline is spoken for but unseen, so amber stays
+              // the colour of focus and the one primary action.
+              outlineColor: density !== "tv" && focused ? theme.actionFocus.val : "transparent",
               outlineOffset: 0,
               outlineStyle: "solid",
               outlineWidth: focused ? 2 : 0,
