@@ -1,12 +1,12 @@
 import { getSettingsPatchMockHandler } from "@loomarr/api/msw";
 import { CHANNEL_TEMPLATES } from "@loomarr/core";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { FirstChannelStep } from "./first-channel-step";
 
 // ⚠ The old stub answered EVERY url with `{ results: [] }`, and the assertions then searched
@@ -36,7 +36,7 @@ const renderStep = (llmReady = true) => {
     routeTree: rootRoute,
     history: createMemoryHistory({ initialEntries: ["/"] }),
   });
-  render(
+  renderUi(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <RouterProvider router={router} />
     </QueryClientProvider>,

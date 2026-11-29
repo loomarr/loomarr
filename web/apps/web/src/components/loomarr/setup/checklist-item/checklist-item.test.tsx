@@ -1,6 +1,6 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import { RouterHarness } from "@/test/story-utils";
 import { ChecklistItem } from "./checklist-item";
 
@@ -8,7 +8,7 @@ describe("ChecklistItem", () => {
   it("routes the failure deep-link into the Help center (§13)", async () => {
     // A raw href would resolve relative to the current path and 404; the Fix link must
     // route the docHref ("troubleshooting#tunarr") into /help as { page, section }.
-    render(
+    renderUi(
       <RouterHarness
         content={
           <ChecklistItem
@@ -29,7 +29,7 @@ describe("ChecklistItem", () => {
   });
 
   it("hides the hint on pass and exposes an accessible status", async () => {
-    render(
+    renderUi(
       <RouterHarness
         content={<ChecklistItem name="TMDB" status="pass" hint="unused" docHref="troubleshooting#tmdb" />}
       />,

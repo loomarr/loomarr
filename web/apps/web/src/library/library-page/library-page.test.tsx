@@ -9,6 +9,7 @@ import {
   getListLibraryNeedsMockHandler,
   getMeMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -20,7 +21,6 @@ import { FakeEventSource } from "@/test/fake-event-source";
 import { libraryStatus } from "@/test/fixtures/library";
 import { me } from "@/test/fixtures/users";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { LibraryPage } from "./library-page";
 
 const mocks = vi.hoisted(() => ({ navigate: vi.fn(), width: 1440 }));
@@ -68,7 +68,7 @@ const facets = {
 
 const renderPage = (props: Parameters<typeof LibraryPage>[0] = { filter: "all", search: "" }) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  return renderUi(
     <QueryClientProvider client={client}>
       <LibraryPage {...props} />
     </QueryClientProvider>,
@@ -118,7 +118,7 @@ describe("LibraryPage", () => {
       }),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
+    renderUi(
       <QueryClientProvider client={client}>
         <LibraryPage filter="all" search="" />
       </QueryClientProvider>,
@@ -163,7 +163,7 @@ describe("LibraryPage", () => {
       }),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
+    renderUi(
       <QueryClientProvider client={client}>
         <LoomarrEventsProvider>
           <LibraryPage filter="all" search="" />
@@ -448,7 +448,7 @@ describe("LibraryPage", () => {
       await userEvent.keyboard("{Escape}");
       return names;
     };
-    const view = render(page("movie"));
+    const view = renderUi(page("movie"));
     await waitFor(async () => expect(await genres()).toContain("Western · 1"));
 
     view.rerender(page("series"));
@@ -626,7 +626,7 @@ describe("LibraryPage", () => {
         <LibraryPage filter={filter} search="" />
       </QueryClientProvider>
     );
-    const view = render(page("all"));
+    const view = renderUi(page("all"));
 
     await userEvent.click(await letter("T"));
     view.rerender(page("movie"));
@@ -646,14 +646,14 @@ describe("LibraryPage", () => {
         <LibraryPage filter="all" search="" />
       </QueryClientProvider>
     );
-    const first = render(page);
+    const first = renderUi(page);
     await userEvent.click(await letter("T"));
     await waitFor(() => expect(wall.asked).toHaveLength(3));
     await waitFor(async () => expect(await letter("T")).not.toHaveAttribute("aria-busy"));
     // The page is left and come back to, so the jump's reach is gone, and the list is read again.
     first.unmount();
     wall.asked.length = 0;
-    render(page);
+    renderUi(page);
     await act(() => client.invalidateQueries());
 
     await waitFor(() => expect(wall.asked.slice(-3)).toEqual(["0:200", "200:200", "400:60"]));
@@ -809,7 +809,7 @@ describe("LibraryPage", () => {
     return <LibraryPage filter="all" filters={filters} search="" />;
   };
   const renderRouted = (start: Parameters<typeof Routed>[0]["start"]) =>
-    render(
+    renderUi(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <Routed start={start} />
       </QueryClientProvider>,

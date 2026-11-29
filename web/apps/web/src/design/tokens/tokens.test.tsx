@@ -1,6 +1,6 @@
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import { Tokens } from "./tokens";
 
 // The index's one promise is that every generated token appears with its value. A nested group
@@ -8,7 +8,7 @@ import { Tokens } from "./tokens";
 // whose value you cannot read.
 describe("Tokens", () => {
   it("shows every token as a readable leaf value", () => {
-    render(<Tokens />);
+    renderUi(<Tokens />);
     expect(screen.queryByText("[object Object]")).toBeNull();
     const rows = screen.getAllByRole("row");
     expect(rows.length).toBeGreaterThan(0);
@@ -20,7 +20,7 @@ describe("Tokens", () => {
   });
 
   it("keys a nested token by its dotted path", () => {
-    render(<Tokens />);
+    renderUi(<Tokens />);
     const keys = screen.getAllByRole("row").map((row) => row.querySelector("th")?.textContent ?? "");
     expect(keys.some((key) => key.includes("."))).toBe(true);
   });

@@ -7,6 +7,7 @@ import {
   getSettingsListMockHandler,
   getSystemBackupsListMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { waitFor } from "@testing-library/react";
@@ -17,7 +18,6 @@ import type { SettingsBlock } from "@/settings/settings-page";
 import { me } from "@/test/fixtures/users";
 import { appHandlers } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
-import { render } from "./render";
 
 // Issue #1524: a registry key with no row anywhere in the Settings UI is a silent regression — it
 // is reachable only through Advanced settings' raw table, which a person browsing their actual
@@ -223,7 +223,7 @@ const blocksRenderedAt = async (path: string): Promise<SettingsBlock[]> => {
     context: { queryClient },
     history: createMemoryHistory({ initialEntries: [path] }),
   });
-  render(
+  renderUi(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,

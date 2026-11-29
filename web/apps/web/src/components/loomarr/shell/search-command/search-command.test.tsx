@@ -1,9 +1,9 @@
 import { Dialog, DialogContent } from "@loomarr/design-system";
+import { renderUi } from "@loomarr/test-support";
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { SearchCommand } from "./search-command";
 import type { SearchResult } from "./search-command.type";
 
@@ -23,7 +23,7 @@ const expectActive = (index: number) => {
 
 describe("SearchCommand", () => {
   it("groups results by scope and flags in-library items", () => {
-    render(<SearchCommand query="a" onQueryChange={() => {}} results={results} onSelect={() => {}} />);
+    renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} onSelect={() => {}} />);
     expect(screen.getByText("Channels")).toBeInTheDocument();
     expect(screen.getByText("In your library")).toBeInTheDocument();
     expect(screen.getByText("In library")).toBeInTheDocument();
@@ -31,7 +31,7 @@ describe("SearchCommand", () => {
 
   it("selects a result", () => {
     const onSelect = vi.fn();
-    render(<SearchCommand query="velvet" onQueryChange={() => {}} results={results} onSelect={onSelect} />);
+    renderUi(<SearchCommand query="velvet" onQueryChange={() => {}} results={results} onSelect={onSelect} />);
     fireEvent.click(screen.getByText("The Velvet Cartographer"));
     expect(onSelect).toHaveBeenCalledWith(results[1]);
   });
@@ -42,22 +42,22 @@ describe("SearchCommand", () => {
       { id: "7", scope: "channels", name: "Channel Seven" },
       { id: "7", scope: "library", name: "Title Seven" },
     ];
-    render(<SearchCommand query="seven" onQueryChange={() => {}} results={twins} onSelect={onSelect} />);
+    renderUi(<SearchCommand query="seven" onQueryChange={() => {}} results={twins} onSelect={onSelect} />);
     fireEvent.click(screen.getByText("Title Seven"));
     expect(onSelect).toHaveBeenCalledWith(twins[1]);
   });
 
   it("shows an empty state carrying the query", () => {
-    render(<SearchCommand query="zzz" onQueryChange={() => {}} results={[]} />);
+    renderUi(<SearchCommand query="zzz" onQueryChange={() => {}} results={[]} />);
     expect(screen.getByText(/No matches for/)).toHaveTextContent("zzz");
   });
 
   it("prompts when idle and stays quiet while a search is running", () => {
-    const idle = render(<SearchCommand query="" onQueryChange={() => {}} results={[]} />);
+    const idle = renderUi(<SearchCommand query="" onQueryChange={() => {}} results={[]} />);
     expect(screen.getByText(/Type to search/)).toBeInTheDocument();
     idle.unmount();
 
-    render(<SearchCommand query="zzz" onQueryChange={() => {}} results={[]} loading />);
+    renderUi(<SearchCommand query="zzz" onQueryChange={() => {}} results={[]} loading />);
     expect(screen.queryByText(/No matches for/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Searching/)).not.toBeInTheDocument();
   });
@@ -70,7 +70,7 @@ describe("SearchCommand", () => {
   // cannot give; the design-system Combobox pins the same keys against its own fixtures.
 
   it("exposes combobox/listbox/option roles", () => {
-    render(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
+    renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
 
     const input = screen.getByRole("combobox", { name: "Search" });
     const listbox = screen.getByRole("listbox", { name: "Search results" });
@@ -82,20 +82,20 @@ describe("SearchCommand", () => {
   // Each scope is a `group`, not bare text: a listbox may contain only `option`/`group`
   // children, so the previous <p> headings rendered straight into the list were invalid.
   it("sections each scope as a labelled group", () => {
-    render(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
+    renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
     expect(screen.getByRole("group", { name: "Channels" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "In your library" })).toBeInTheDocument();
   });
 
   it("marks the first result active on render", () => {
-    render(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
+    renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
     expectActive(0);
   });
 
   // The keyboard walks ONE flat sequence in render order, so ↓ crosses a scope heading rather
   // than stopping at it — three results in three different groups are still 1→2→3.
   it("moves the active option with ArrowDown/ArrowUp across group boundaries", async () => {
-    render(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
+    renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
     screen.getByRole("combobox").focus();
 
     await userEvent.keyboard("{ArrowDown}");
@@ -107,7 +107,7 @@ describe("SearchCommand", () => {
   });
 
   it("keeps DOM focus in the input while the active option moves", async () => {
-    render(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
+    renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
     const input = screen.getByRole("combobox");
     input.focus();
 
@@ -117,7 +117,7 @@ describe("SearchCommand", () => {
 
   it("orders groups by scope, not by the order results arrive in", async () => {
     const shuffled = [results[2], results[0], results[1]] as SearchResult[];
-    render(<SearchCommand query="a" onQueryChange={() => {}} results={shuffled} />);
+    renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={shuffled} />);
     screen.getByRole("combobox").focus();
 
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
@@ -130,7 +130,7 @@ describe("SearchCommand", () => {
   });
 
   it("wraps at both ends", async () => {
-    render(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
+    renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
     screen.getByRole("combobox").focus();
 
     // ↑ from the first wraps to the last…
@@ -142,7 +142,7 @@ describe("SearchCommand", () => {
   });
 
   it("jumps to first/last with Home/End", async () => {
-    render(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
+    renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
     screen.getByRole("combobox").focus();
 
     await userEvent.keyboard("{End}");
@@ -154,7 +154,7 @@ describe("SearchCommand", () => {
   // The whole point of the fix: a result reachable by keyboard alone.
   it("selects the active result with Enter", async () => {
     const onSelect = vi.fn();
-    render(<SearchCommand query="a" onQueryChange={() => {}} results={results} onSelect={onSelect} />);
+    renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} onSelect={onSelect} />);
     screen.getByRole("combobox").focus();
 
     await userEvent.keyboard("{ArrowDown}{Enter}");
@@ -164,7 +164,7 @@ describe("SearchCommand", () => {
   // Typing must still reach onQueryChange — the key handler intercepts navigation keys only.
   it("does not swallow ordinary typing", async () => {
     const onQueryChange = vi.fn();
-    render(<SearchCommand query="" onQueryChange={onQueryChange} results={results} />);
+    renderUi(<SearchCommand query="" onQueryChange={onQueryChange} results={results} />);
     screen.getByRole("combobox").focus();
 
     await userEvent.keyboard("h");
@@ -174,7 +174,7 @@ describe("SearchCommand", () => {
   // After typing another letter "the 2nd result" is a different title, so the highlight must
   // return to the top rather than sit on something the user never looked at.
   it("resets the active option when the result set changes", async () => {
-    const { rerender } = render(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
+    const { rerender } = renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
     screen.getByRole("combobox").focus();
     await userEvent.keyboard("{End}");
     expectActive(2);
@@ -192,7 +192,7 @@ describe("SearchCommand", () => {
   // Enter on an empty list must not throw or call back.
   it("ignores navigation keys with no results", async () => {
     const onSelect = vi.fn();
-    render(<SearchCommand query="zzz" onQueryChange={() => {}} results={[]} onSelect={onSelect} />);
+    renderUi(<SearchCommand query="zzz" onQueryChange={() => {}} results={[]} onSelect={onSelect} />);
     const input = screen.getByRole("combobox");
     input.focus();
 
@@ -208,14 +208,14 @@ describe("SearchCommand", () => {
   // Empty stories while every unit test passed. Adding ARIA can introduce a violation as
   // easily as it fixes one, so both directions are pinned here.
   it("renders no listbox at all when there is nothing to list", () => {
-    render(<SearchCommand query="zzz" onQueryChange={() => {}} results={[]} />);
+    renderUi(<SearchCommand query="zzz" onQueryChange={() => {}} results={[]} />);
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     // …and the input must not point at one that isn't there.
     expect(screen.getByRole("combobox")).not.toHaveAttribute("aria-controls");
   });
 
   it("wires aria-controls to the listbox once results exist", () => {
-    render(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
+    renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
     expect(screen.getByRole("combobox")).toHaveAttribute("aria-controls", screen.getByRole("listbox").id);
   });
 
@@ -223,7 +223,7 @@ describe("SearchCommand", () => {
   // active option too.
   it("syncs the active option to the hovered row", async () => {
     const onSelect = vi.fn();
-    render(<SearchCommand query="a" onQueryChange={() => {}} results={results} onSelect={onSelect} />);
+    renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} onSelect={onSelect} />);
 
     await userEvent.hover(screen.getAllByRole("option")[2] as HTMLElement);
     expectActive(2);
@@ -235,11 +235,11 @@ describe("SearchCommand", () => {
 
   it("swaps the ESC hint for a Close button when onClose is given", async () => {
     const onClose = vi.fn();
-    const hint = render(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
+    const hint = renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
     expect(screen.getByText("ESC")).toBeInTheDocument();
     hint.unmount();
 
-    render(<SearchCommand query="a" onQueryChange={() => {}} results={results} onClose={onClose} />);
+    renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} onClose={onClose} />);
     expect(screen.queryByText("ESC")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Close search" }));
     expect(onClose).toHaveBeenCalledOnce();
@@ -247,7 +247,7 @@ describe("SearchCommand", () => {
 
   it("calls onEscape when Escape is pressed", async () => {
     const onEscape = vi.fn();
-    render(<SearchCommand query="a" onQueryChange={() => {}} results={results} onEscape={onEscape} />);
+    renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} onEscape={onEscape} />);
 
     screen.getByRole("combobox").focus();
     await userEvent.keyboard("{Escape}");
@@ -258,7 +258,7 @@ describe("SearchCommand", () => {
   // user wants out, so the key must not work only when it is least needed.
   it("calls onEscape even when the result list is empty", async () => {
     const onEscape = vi.fn();
-    render(<SearchCommand query="zzz" onQueryChange={() => {}} results={[]} onEscape={onEscape} />);
+    renderUi(<SearchCommand query="zzz" onQueryChange={() => {}} results={[]} onEscape={onEscape} />);
 
     screen.getByRole("combobox").focus();
     await userEvent.keyboard("{Escape}");
@@ -285,7 +285,7 @@ describe("SearchCommand", () => {
         </Dialog>
       );
     };
-    render(<Palette />);
+    renderUi(<Palette />);
     const input = await screen.findByRole<HTMLInputElement>("combobox", { name: "Search" });
     input.focus();
 
@@ -304,7 +304,7 @@ describe("SearchCommand", () => {
       if (e.key === "Escape") onWindowEscape();
     };
     window.addEventListener("keydown", handler);
-    render(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
+    renderUi(<SearchCommand query="a" onQueryChange={() => {}} results={results} />);
 
     screen.getByRole("combobox").focus();
     await userEvent.keyboard("{Escape}");

@@ -7,6 +7,7 @@ import {
   getSettingsPatchMockHandler,
   getSetupStatusMockHandler,
 } from "@loomarr/api/msw";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -16,7 +17,6 @@ import { FakeEventSource } from "@/test/fake-event-source";
 import { libraryStatus } from "@/test/fixtures/library";
 import { setting } from "@/test/fixtures/settings";
 import { server } from "@/test/msw/server";
-import { render } from "@/test/render";
 import { LibraryStep } from "./library-step";
 
 // Sonarr and Radarr both set, and Loomarr's address: nothing for Seerr to fill, nothing to ask.
@@ -31,7 +31,7 @@ const renderStep = (settings: SettingEntry[] = CONNECTED) => {
     getSettingsListMockHandler({ settings, features: {} }),
     getSetupStatusMockHandler({ checks: [] }),
   );
-  return render(
+  return renderUi(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <LibraryStep />
     </QueryClientProvider>,
