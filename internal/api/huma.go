@@ -102,6 +102,9 @@ func humaConfig() huma.Config {
 	// sufficient and correct; the Once makes that write happen-before every reader without changing
 	// behavior. Kept inside humaConfig so the "single constructor owns it" invariant above holds.
 	arrayNullableOnce.Do(func() { huma.DefaultArrayNullable = false })
+	// Here for the same reason: both the served API and the spec export build their config here,
+	// before registering any operation.
+	httpcore.InstallProblemErrors()
 	cfg := huma.DefaultConfig("Loomarr API", "0.1.0")
 	cfg.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", httpcore.SchemaName)
 	// A fresh map: DefaultConfig hands out Huma's package-level DefaultFormats.
