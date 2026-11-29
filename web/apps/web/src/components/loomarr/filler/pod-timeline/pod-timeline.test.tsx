@@ -1,8 +1,8 @@
 import type { PodEntryDTO } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { PodTimeline } from "./pod-timeline";
 
 const entry = (name: string, role: PodEntryDTO["role"], durationMs: number): PodEntryDTO => ({
@@ -17,7 +17,7 @@ const entry = (name: string, role: PodEntryDTO["role"], durationMs: number): Pod
 
 describe("PodTimeline", () => {
   it("lays out bumper → ads → bumper segments with era context", () => {
-    render(
+    renderUi(
       <PodTimeline
         era={1990}
         audience="kids"
@@ -41,7 +41,7 @@ describe("PodTimeline", () => {
 
   // An exact match is the quiet case: no chip, because there is nothing to explain.
   it("shows no match chip when the pod matched exactly", () => {
-    render(<PodTimeline matchLevel="exact" entries={[entry("Ad", "commercial", 30000)]} />);
+    renderUi(<PodTimeline matchLevel="exact" entries={[entry("Ad", "commercial", 30000)]} />);
     expect(screen.queryByText(/widened|ignored|bumper only/i)).not.toBeInTheDocument();
   });
 
@@ -51,13 +51,13 @@ describe("PodTimeline", () => {
     ["widened", "Era widened"],
     ["bumper_card", "Bumper only"],
   ] as const)("names the %s fallback level", (level, label) => {
-    render(<PodTimeline matchLevel={level} entries={[entry("Filler", "interstitial", 15000)]} />);
+    renderUi(<PodTimeline matchLevel={level} entries={[entry("Filler", "interstitial", 15000)]} />);
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
   // The embedded card carries no Tunarr program id; rendering it must not need one.
   it("renders the fallback card, which has no program id", () => {
-    render(
+    renderUi(
       <PodTimeline
         matchLevel="bumper_card"
         entries={[{ name: "We'll be right back", role: "bumper", durationMs: 5000, isFallbackCard: true }]}
@@ -69,7 +69,7 @@ describe("PodTimeline", () => {
   it("offers a keyboard-accessible preview for a real clip but not the fallback card", async () => {
     const onPreview = vi.fn();
     const ad = entry("Fizzbolt", "commercial", 30000);
-    render(
+    renderUi(
       <PodTimeline
         entries={[
           ad,
@@ -84,7 +84,7 @@ describe("PodTimeline", () => {
   });
 
   it("names a clip the server withheld by its role, never a blank (#1980)", () => {
-    render(<PodTimeline entries={[entry("", "commercial", 30000)]} />);
+    renderUi(<PodTimeline entries={[entry("", "commercial", 30000)]} />);
     const segment = screen.getByRole("listitem");
     expect(segment).toHaveAttribute("title", expect.stringMatching(/^Commercial · /));
     expect(segment).toHaveTextContent(/^Commercial, /);

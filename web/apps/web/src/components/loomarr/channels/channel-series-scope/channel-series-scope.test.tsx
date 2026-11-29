@@ -1,11 +1,11 @@
 import type { ChannelPolicy } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { eraDates } from "@/lib/era-dates";
-import { render as rtlRender } from "@/test/render";
 import { ChannelSeriesScope } from "./channel-series-scope";
 
 const makeWrapper = () => {
@@ -15,7 +15,7 @@ const makeWrapper = () => {
   );
 };
 
-const render = (ui: ReactElement) => rtlRender(ui, { wrapper: makeWrapper() });
+const render = (ui: ReactElement) => renderUi(ui, { wrapper: makeWrapper() });
 
 const jsonResponse = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });

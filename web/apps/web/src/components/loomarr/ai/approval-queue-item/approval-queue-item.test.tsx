@@ -1,16 +1,16 @@
 import { LoomarrProvider } from "@loomarr/design-system";
+import { renderUi } from "@loomarr/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { ApprovalQueueItem } from "./approval-queue-item";
 
 describe("ApprovalQueueItem", () => {
   it("approves in one click; deny arms a reason first", async () => {
     const onApprove = vi.fn();
     const onDeny = vi.fn();
-    render(<ApprovalQueueItem title="90s Action" acquisitions={3} onApprove={onApprove} onDeny={onDeny} />);
+    renderUi(<ApprovalQueueItem title="90s Action" acquisitions={3} onApprove={onApprove} onDeny={onDeny} />);
     expect(screen.getByText("3 to acquire")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /approve/i }));
     expect(onApprove).toHaveBeenCalledOnce();
@@ -27,7 +27,7 @@ describe("ApprovalQueueItem", () => {
     // day one, but every call site sent `{}` — so the field was always empty and a
     // member never learned why. This is the missing capture half.
     const onDeny = vi.fn();
-    render(<ApprovalQueueItem title="X" onDeny={onDeny} />);
+    renderUi(<ApprovalQueueItem title="X" onDeny={onDeny} />);
     fireEvent.click(screen.getByRole("button", { name: /deny/i }));
     fireEvent.change(screen.getByLabelText(/why not/i), {
       target: { value: "Over the cap this week." },
@@ -38,7 +38,7 @@ describe("ApprovalQueueItem", () => {
 
   it("denies when Enter is pressed in the reason", async () => {
     const onDeny = vi.fn();
-    render(<ApprovalQueueItem title="X" onDeny={onDeny} />);
+    renderUi(<ApprovalQueueItem title="X" onDeny={onDeny} />);
     fireEvent.click(screen.getByRole("button", { name: /deny/i }));
     await userEvent.type(screen.getByLabelText(/why not/i), "  Ask Monday  {Enter}");
     await waitFor(() => expect(onDeny).toHaveBeenCalledWith("Ask Monday"));
@@ -49,7 +49,7 @@ describe("ApprovalQueueItem", () => {
     // But "" must not reach the API as a reason: omitempty drops it, and a blank
     // string would render as an empty explanation rather than none at all.
     const onDeny = vi.fn();
-    render(<ApprovalQueueItem title="X" onDeny={onDeny} />);
+    renderUi(<ApprovalQueueItem title="X" onDeny={onDeny} />);
     fireEvent.click(screen.getByRole("button", { name: /deny/i }));
     fireEvent.click(screen.getByRole("button", { name: /deny/i }));
     await waitFor(() => expect(onDeny).toHaveBeenCalledWith(undefined));
@@ -57,7 +57,7 @@ describe("ApprovalQueueItem", () => {
 
   it("cancel abandons the deny without calling onDeny", () => {
     const onDeny = vi.fn();
-    render(<ApprovalQueueItem title="X" onDeny={onDeny} />);
+    renderUi(<ApprovalQueueItem title="X" onDeny={onDeny} />);
     fireEvent.click(screen.getByRole("button", { name: /deny/i }));
     fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
     expect(onDeny).not.toHaveBeenCalled();
@@ -65,12 +65,12 @@ describe("ApprovalQueueItem", () => {
   });
 
   it("disables actions while approving", () => {
-    render(<ApprovalQueueItem title="X" status="approving" />);
+    renderUi(<ApprovalQueueItem title="X" status="approving" />);
     expect(screen.getByRole("button", { name: /approve/i })).toBeDisabled();
   });
 
   it("shows the deny reason and retires the actions when denied", () => {
-    render(<ApprovalQueueItem title="X" status="denied" denyReason="Over the acquisition cap." />);
+    renderUi(<ApprovalQueueItem title="X" status="denied" denyReason="Over the acquisition cap." />);
     expect(screen.getByText("Over the acquisition cap.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /approve/i })).not.toBeInTheDocument();
   });
@@ -81,7 +81,7 @@ describe("ApprovalQueueItem", () => {
   // behind the "Show picks" toggle. Before this, an admin approved seven titles, got five, and
   // nothing on the card said which two or why.
   it("names refused titles and their rating WITHOUT expanding the picks toggle", () => {
-    render(
+    renderUi(
       <ApprovalQueueItem
         title="90s Saturday morning cartoons"
         lineup={[
@@ -138,7 +138,7 @@ describe("ApprovalQueueItem", () => {
 
     it("sets the edit's audience, keeps the title edits, and takes it back on a second press", () => {
       const onEdit = vi.fn();
-      const { rerender } = render(
+      const { rerender } = renderUi(
         <ApprovalQueueItem
           title="Toons"
           refused={refused}
@@ -171,7 +171,7 @@ describe("ApprovalQueueItem", () => {
     });
 
     it("offers no button where the card can't edit", () => {
-      render(
+      renderUi(
         <ApprovalQueueItem title="Toons" refused={refused} audienceLimit="TV-Y7" raiseAudienceTo="TV-G" />,
       );
       expect(screen.queryByRole("button", { name: /raise to/i })).not.toBeInTheDocument();
@@ -182,12 +182,12 @@ describe("ApprovalQueueItem", () => {
   // Nothing refused ⇒ nothing rendered. A permanent "0 titles won't be included" would train an
   // admin to skip the notice on exactly the rows where it matters.
   it("renders no refusal notice when nothing was refused", () => {
-    render(<ApprovalQueueItem title="80s action heroes" refused={[]} />);
+    renderUi(<ApprovalQueueItem title="80s action heroes" refused={[]} />);
     expect(screen.queryByText(/left out/i)).not.toBeInTheDocument();
   });
 
   it("still explains the refusal when the proposal carries no limit to name", () => {
-    render(
+    renderUi(
       <ApprovalQueueItem
         title="X"
         refused={[
@@ -204,7 +204,7 @@ describe("ApprovalQueueItem", () => {
   // #2030 decision 38: a holiday the household's country doesn't keep never comes into season, so
   // the card says the channel won't follow it rather than letting an admin expect a seasonal one.
   it("says which holidays the household's country doesn't keep", () => {
-    render(
+    renderUi(
       <LoomarrProvider theme="dark">
         <ApprovalQueueItem
           title="A Thanksgiving movie channel"
@@ -220,7 +220,7 @@ describe("ApprovalQueueItem", () => {
   });
 
   it("names every holiday left out, and none when all are kept", () => {
-    const { rerender } = render(
+    const { rerender } = renderUi(
       <LoomarrProvider theme="dark">
         <ApprovalQueueItem
           title="X"
@@ -245,7 +245,7 @@ describe("ApprovalQueueItem", () => {
     const renderFeedback = vi.fn((item: { name: string }) => (
       <button type="button">Taste: {item.name}</button>
     ));
-    render(
+    renderUi(
       <ApprovalQueueItem
         title="Classic Kettle Kids"
         lineup={[{ mediaType: "series", name: "Kettle Kids", tmdbId: 90000456, inLibrary: true }]}
@@ -259,7 +259,7 @@ describe("ApprovalQueueItem", () => {
 
   it("explains complete and specific episode modes in the mounted edit surface", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
+    renderUi(
       <QueryClientProvider client={client}>
         <ApprovalQueueItem
           title="Episode collections"

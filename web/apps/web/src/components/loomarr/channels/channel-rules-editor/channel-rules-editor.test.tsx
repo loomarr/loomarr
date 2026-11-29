@@ -1,9 +1,9 @@
 import type { ChannelPolicy } from "@loomarr/api";
 import { ruleVocabularyFixture } from "@loomarr/fixtures";
+import { renderUi } from "@loomarr/test-support";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { ChannelRulesEditor } from "./channel-rules-editor";
 
 // Each rule's `when`/`what`/`how` are set to the EXACT shape the lowering table produces
@@ -39,13 +39,13 @@ const POPULATED: ChannelPolicy = {
 
 describe("ChannelRulesEditor", () => {
   it("shows the empty-state explainer and Add affordance when there are no rules", () => {
-    render(<ChannelRulesEditor vocabulary={ruleVocabularyFixture} policy={{}} onChange={vi.fn()} />);
+    renderUi(<ChannelRulesEditor vocabulary={ruleVocabularyFixture} policy={{}} onChange={vi.fn()} />);
     expect(screen.getByText(/no rules yet/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /add rule/i })).toBeInTheDocument();
   });
 
   it("renders each rule's computed label", () => {
-    render(<ChannelRulesEditor vocabulary={ruleVocabularyFixture} policy={POPULATED} onChange={vi.fn()} />);
+    renderUi(<ChannelRulesEditor vocabulary={ruleVocabularyFixture} policy={POPULATED} onChange={vi.fn()} />);
     expect(screen.getByText("Christmas · Marathon")).toBeInTheDocument();
     expect(screen.getByText("Weekend · Kids-safe genres")).toBeInTheDocument();
     expect(screen.getByText("Weekday · Syndication")).toBeInTheDocument();
@@ -53,7 +53,9 @@ describe("ChannelRulesEditor", () => {
 
   it("adding a rule prepends it and calls onChange with the rebuilt policy", async () => {
     const onChange = vi.fn();
-    render(<ChannelRulesEditor vocabulary={ruleVocabularyFixture} policy={POPULATED} onChange={onChange} />);
+    renderUi(
+      <ChannelRulesEditor vocabulary={ruleVocabularyFixture} policy={POPULATED} onChange={onChange} />,
+    );
 
     await userEvent.click(screen.getByRole("button", { name: /add rule/i }));
 
@@ -65,7 +67,7 @@ describe("ChannelRulesEditor", () => {
   });
 
   it("priority is derived from list order: the top rule always has the highest priority", () => {
-    render(<ChannelRulesEditor vocabulary={ruleVocabularyFixture} policy={POPULATED} onChange={vi.fn()} />);
+    renderUi(<ChannelRulesEditor vocabulary={ruleVocabularyFixture} policy={POPULATED} onChange={vi.fn()} />);
     // Just a static render check here — the reorder-changes-priority behavior itself is
     // exercised end to end below via the onChange assertion on remove/add, since jsdom
     // has no real pointer/drag geometry to drive dnd-kit's sensors in a unit test.
@@ -74,7 +76,9 @@ describe("ChannelRulesEditor", () => {
 
   it("removing a rule drops it and commits the remaining rules in order with re-derived priority", async () => {
     const onChange = vi.fn();
-    render(<ChannelRulesEditor vocabulary={ruleVocabularyFixture} policy={POPULATED} onChange={onChange} />);
+    renderUi(
+      <ChannelRulesEditor vocabulary={ruleVocabularyFixture} policy={POPULATED} onChange={onChange} />,
+    );
 
     await userEvent.click(screen.getByRole("button", { name: /remove christmas · marathon/i }));
 
@@ -89,7 +93,7 @@ describe("ChannelRulesEditor", () => {
 
   it("editing a rule's WHEN token relowers the predicate and recomputes the label", async () => {
     const onChange = vi.fn();
-    render(
+    renderUi(
       <ChannelRulesEditor
         vocabulary={ruleVocabularyFixture}
         policy={{
@@ -119,7 +123,7 @@ describe("ChannelRulesEditor", () => {
   });
 
   it("lists the channel's own lineup keys as series: WHAT options", async () => {
-    render(
+    renderUi(
       <ChannelRulesEditor
         vocabulary={ruleVocabularyFixture}
         policy={POPULATED}
@@ -137,7 +141,7 @@ describe("ChannelRulesEditor", () => {
 
   it("selecting a series WHAT option lowers to a scope intersected with that key", async () => {
     const onChange = vi.fn();
-    render(
+    renderUi(
       <ChannelRulesEditor
         vocabulary={ruleVocabularyFixture}
         policy={{ rules: [{ id: "r1", label: "Weekend", priority: 10, when: { weekend: true } }] }}
@@ -162,7 +166,7 @@ describe("ChannelRulesEditor", () => {
 
   it("selecting the marathon HOW token sets noBreaks + unbounded block + the full-run window", async () => {
     const onChange = vi.fn();
-    render(
+    renderUi(
       <ChannelRulesEditor
         vocabulary={ruleVocabularyFixture}
         policy={{ rules: [{ id: "r1", label: "Weekend", priority: 10, when: { weekend: true } }] }}

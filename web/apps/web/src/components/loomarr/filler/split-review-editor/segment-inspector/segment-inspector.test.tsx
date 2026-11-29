@@ -1,7 +1,7 @@
 import type { SplitReviewSegmentDTO } from "@loomarr/api/models/splitReviewSegmentDTO";
+import { renderUi } from "@loomarr/test-support";
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { toDraft } from "../split-review-draft";
 import { SegmentInspector } from "./segment-inspector";
 
@@ -20,7 +20,7 @@ const renderInspector = (
   const onChange = vi.fn();
   const onDrop = vi.fn();
   const onMergeWithNext = vi.fn();
-  render(
+  renderUi(
     <SegmentInspector
       segment={toDraft(seg(over))}
       position={0}

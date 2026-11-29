@@ -1,8 +1,8 @@
 import type { PoolDTO } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/render";
 import { PoolHealth } from "./pool-health";
 
 const pool = (over: Partial<PoolDTO> = {}): PoolDTO => ({
@@ -17,7 +17,7 @@ const pool = (over: Partial<PoolDTO> = {}): PoolDTO => ({
 describe("PoolHealth", () => {
   // The phone library (#1908): one line, with Details to open the full stats.
   it("folds to one line with the stats behind Details", async () => {
-    render(
+    renderUi(
       <PoolHealth
         folded
         pool={pool({
@@ -59,27 +59,27 @@ describe("PoolHealth", () => {
   // and can fill nothing, so "fits a break" is shown against the commercial count rather than
   // left for the operator to work out.
   it("shows how many clips can actually go in a break, against the total", () => {
-    render(<PoolHealth pool={pool()} />);
+    renderUi(<PoolHealth pool={pool()} />);
 
     expect(screen.getByText("61")).toBeInTheDocument();
     expect(screen.getByText("of 90 break clips")).toBeInTheDocument();
   });
 
   it("shows optional metadata work without making it a readiness gate", () => {
-    render(<PoolHealth pool={pool({ untagged: 14 })} />);
+    renderUi(<PoolHealth pool={pool({ untagged: 14 })} />);
 
     expect(screen.getByText("14 commercials could use details")).toBeInTheDocument();
   });
 
   it("does not claim every clip is tagged when the metric only counts commercials", () => {
-    render(<PoolHealth pool={pool({ untagged: 0 })} />);
+    renderUi(<PoolHealth pool={pool({ untagged: 0 })} />);
 
     expect(screen.getByText("ready to browse")).toBeInTheDocument();
     expect(screen.queryByText("all tagged")).not.toBeInTheDocument();
   });
 
   it("does not claim an empty library is ready to browse", () => {
-    render(<PoolHealth pool={pool({ clips: 0, breakBody: 0, eligible: 0 })} />);
+    renderUi(<PoolHealth pool={pool({ clips: 0, breakBody: 0, eligible: 0 })} />);
 
     expect(screen.getByText("no clips yet")).toBeInTheDocument();
     expect(screen.queryByText("ready to browse")).not.toBeInTheDocument();
@@ -89,7 +89,7 @@ describe("PoolHealth", () => {
   // something an operator can act on — and the server already ordered the list worst-first, so
   // the head is read positionally rather than re-sorted here.
   it("names the weakest channel and what its breaks fall back to", () => {
-    render(
+    renderUi(
       <PoolHealth
         pool={pool({
           channels: [
@@ -127,7 +127,7 @@ describe("PoolHealth", () => {
   // ⚠ A callout that is always on teaches people to stop reading it, so a healthy install gets
   // no "weakest" stat at all.
   it("omits the weakest callout when every channel matches exactly", () => {
-    render(
+    renderUi(
       <PoolHealth
         pool={pool({
           channels: [
@@ -155,7 +155,7 @@ describe("PoolHealth", () => {
   // question than the headline, which counts EXACT matches: with every channel on the middle rung it
   // reads "0/2 · every channel has commercials", two correct numbers that look like a contradiction.
   it("names the middle rung rather than claiming coverage the fraction denies", () => {
-    render(
+    renderUi(
       <PoolHealth
         pool={pool({
           channels: [
@@ -193,7 +193,7 @@ describe("PoolHealth", () => {
   // A fresh install has no channels yet — that is the state the pull button exists for, and the
   // strip must not claim "0/0 covered" at it.
   it("drops the channel stats entirely when there are no channels", () => {
-    render(<PoolHealth pool={pool()} />);
+    renderUi(<PoolHealth pool={pool()} />);
 
     expect(screen.queryByText("Channels covered")).not.toBeInTheDocument();
   });
@@ -201,13 +201,13 @@ describe("PoolHealth", () => {
   // huma types every Go slice as nullable, so the generated DTO says `channels: ... | null`
   // even though the handler always sends []. Rendering must survive the null.
   it("survives a null channels list", () => {
-    render(<PoolHealth pool={{ ...pool(), channels: null as unknown as PoolDTO["channels"] }} />);
+    renderUi(<PoolHealth pool={{ ...pool(), channels: null as unknown as PoolDTO["channels"] }} />);
 
     expect(screen.getByText("61")).toBeInTheDocument();
   });
 
   it("is a read-only coverage summary rather than an acquisition control", () => {
-    render(<PoolHealth pool={pool()} />);
+    renderUi(<PoolHealth pool={pool()} />);
     expect(screen.getByRole("region", { name: "Catalog health" })).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });

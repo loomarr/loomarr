@@ -1,8 +1,8 @@
 import type { DiscoverModelView } from "@loomarr/api";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { ModelDiscover } from "./model-discover";
 
 const result = (
@@ -22,7 +22,7 @@ const result = (
 describe("ModelDiscover", () => {
   it("pulls a candidate by its pull ref", async () => {
     const onPull = vi.fn();
-    render(
+    renderUi(
       <ModelDiscover results={[result({ id: "unsloth/Qwen3-8B-GGUF", quant: "Q4_K_M" })]} onPull={onPull} />,
     );
     await userEvent.click(screen.getByRole("button", { name: /get/i }));
@@ -30,7 +30,7 @@ describe("ModelDiscover", () => {
   });
 
   it("tags the recommended pick with a quiet 'suggested' badge and shows its plain note", () => {
-    render(
+    renderUi(
       <ModelDiscover
         results={[
           result({
@@ -56,7 +56,7 @@ describe("ModelDiscover", () => {
   });
 
   it("shows the role note (fit stated in plain words) without quant/download jargon", () => {
-    render(
+    renderUi(
       <ModelDiscover
         results={[
           result({ id: "u/rec-GGUF", quant: "Q4_K_M", recommended: true }),
@@ -80,13 +80,13 @@ describe("ModelDiscover", () => {
   });
 
   it("degrades to a huggingface.co link when the source is unreachable", () => {
-    render(<ModelDiscover results={[]} sourceError onPull={vi.fn()} />);
+    renderUi(<ModelDiscover results={[]} sourceError onPull={vi.fn()} />);
     const link = screen.getByRole("link", { name: /browse on huggingface\.co/i });
     expect(link).toHaveAttribute("href", expect.stringContaining("huggingface.co"));
   });
 
   it("shows a plain empty state when nothing is compatible", () => {
-    render(<ModelDiscover results={[]} onPull={vi.fn()} />);
+    renderUi(<ModelDiscover results={[]} onPull={vi.fn()} />);
     expect(screen.getByText(/no other compatible models/i)).toBeInTheDocument();
   });
 });

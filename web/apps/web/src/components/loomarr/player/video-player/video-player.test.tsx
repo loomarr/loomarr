@@ -1,6 +1,6 @@
+import { renderUi } from "@loomarr/test-support";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { render } from "@/test/render";
 import { useHoldControls } from "./internal/hold-controls-context";
 import { VideoPlayer } from "./video-player";
 
@@ -15,7 +15,7 @@ const SRC = "data:video/mp4;base64,AAAA";
 
 describe("VideoPlayer", () => {
   it("renders a titled frame with the app's own controls", () => {
-    render(<VideoPlayer src={SRC} title="Crunchlings" />);
+    renderUi(<VideoPlayer src={SRC} title="Crunchlings" />);
 
     expect(screen.getByText("Crunchlings")).toBeInTheDocument();
     // Play/pause and mute, both named. Native controls would have supplied these.
@@ -25,7 +25,7 @@ describe("VideoPlayer", () => {
 
   it("reports actual playback start from the media element", () => {
     const onPlaybackStart = vi.fn();
-    const { container } = render(<VideoPlayer src={SRC} onPlaybackStart={onPlaybackStart} />);
+    const { container } = renderUi(<VideoPlayer src={SRC} onPlaybackStart={onPlaybackStart} />);
 
     expect(onPlaybackStart).not.toHaveBeenCalled();
     fireEvent.playing(container.querySelector("video") as HTMLVideoElement);
@@ -35,7 +35,7 @@ describe("VideoPlayer", () => {
   // A player under a heading that already names the thing does not repeat it — and the whole top
   // overlay goes with it rather than rendering an empty scrim over the frame.
   it("renders no top-bar overlay without a title or leading", () => {
-    const { container } = render(<VideoPlayer src={SRC} />);
+    const { container } = renderUi(<VideoPlayer src={SRC} />);
     // The top scrim is absent when there is nothing to put in it.
     expect(container.querySelector('[data-testid="clip-chrome-top"]')).toBeNull();
   });
@@ -45,7 +45,7 @@ describe("VideoPlayer", () => {
   // will go. (Play/pause has the same rule, but its state is driven by media events jsdom never
   // fires, so mute is where the rule is testable.)
   it("renames the mute button once muted", () => {
-    render(<VideoPlayer src={SRC} />);
+    renderUi(<VideoPlayer src={SRC} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Mute" }));
     expect(screen.getByRole("button", { name: "Unmute" })).toBeInTheDocument();
@@ -56,7 +56,7 @@ describe("VideoPlayer", () => {
   // slider present is the VOLUME control; there is no "Seek" slider. This pins that removal so a
   // seek bar cannot creep back in unnoticed.
   it("has no seek slider — only the volume slider", () => {
-    render(<VideoPlayer src={SRC} title="Crunchlings" />);
+    renderUi(<VideoPlayer src={SRC} title="Crunchlings" />);
 
     const sliders = screen.getAllByRole("slider");
     expect(sliders).toHaveLength(1);
@@ -69,7 +69,7 @@ describe("VideoPlayer", () => {
   // (not "00:00 / 00:00", which would assert a zero-length video). It appears once metadata loads —
   // which jsdom never fires, so the "absent until ready" half is what is testable here.
   it("shows no time readout until metadata loads", () => {
-    render(<VideoPlayer src={SRC} />);
+    renderUi(<VideoPlayer src={SRC} />);
     expect(screen.queryByText(/\d+:\d+ \/ \d+:\d+/)).not.toBeInTheDocument();
     expect(screen.queryByText("–:–– / –:––")).not.toBeInTheDocument();
   });
@@ -90,7 +90,7 @@ describe("VideoPlayer", () => {
       onTestFinished(() => {
         vi.unstubAllGlobals();
       });
-      const { container } = render(<VideoPlayer src={SRC} />);
+      const { container } = renderUi(<VideoPlayer src={SRC} />);
       const video = container.querySelector("video") as HTMLVideoElement;
       const reportDuration = (d: number) =>
         Object.defineProperty(video, "duration", { configurable: true, value: d });
@@ -108,13 +108,13 @@ describe("VideoPlayer", () => {
   // `leading` is how a dialog puts its close button ON the frame rather than above it. The
   // primitive itself has no opinion about dismissal.
   it("renders a caller-supplied leading control", () => {
-    render(<VideoPlayer src={SRC} leading={<button type="button">Close</button>} />);
+    renderUi(<VideoPlayer src={SRC} leading={<button type="button">Close</button>} />);
     expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
   });
 
   it("lowers keyboard, page, and media channel keys to one live-tuner seam", () => {
     const onChannelStep = vi.fn();
-    const { container } = render(<VideoPlayer src={SRC} live onChannelStep={onChannelStep} />);
+    const { container } = renderUi(<VideoPlayer src={SRC} live onChannelStep={onChannelStep} />);
     const video = container.querySelector("video") as HTMLVideoElement;
 
     fireEvent.keyDown(video, { key: "ArrowUp" });
@@ -128,14 +128,14 @@ describe("VideoPlayer", () => {
   // live player with a tuner seam owns keyboard focus on mount, so the very first press tunes.
   it("routes the first channel key after mount without any prior interaction", () => {
     const onChannelStep = vi.fn();
-    render(<VideoPlayer src={SRC} live onChannelStep={onChannelStep} />);
+    renderUi(<VideoPlayer src={SRC} live onChannelStep={onChannelStep} />);
 
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowUp" });
     expect(onChannelStep).toHaveBeenCalledExactlyOnceWith(1);
   });
 
   it("does not take focus for a non-live player", () => {
-    render(<VideoPlayer src={SRC} />);
+    renderUi(<VideoPlayer src={SRC} />);
     expect(document.body).toHaveFocus();
   });
 
@@ -144,7 +144,7 @@ describe("VideoPlayer", () => {
   // once focus has left the frame.
   it("changes channel from a chrome button and from <body>, once per press", () => {
     const onChannelStep = vi.fn();
-    const { container } = render(
+    const { container } = renderUi(
       <VideoPlayer
         src={SRC}
         live
@@ -170,7 +170,7 @@ describe("VideoPlayer", () => {
 
   it("leaves the arrows to controls that use them, to an open dialog, and to browser chords", () => {
     const onChannelStep = vi.fn();
-    render(
+    renderUi(
       <VideoPlayer
         src={SRC}
         live
@@ -212,14 +212,14 @@ describe("VideoPlayer", () => {
 
   it("stops listening for the channel keys once the player is gone", () => {
     const onChannelStep = vi.fn();
-    const { unmount } = render(<VideoPlayer src={SRC} live onChannelStep={onChannelStep} />);
+    const { unmount } = renderUi(<VideoPlayer src={SRC} live onChannelStep={onChannelStep} />);
     unmount();
     fireEvent.keyDown(document.body, { key: "ArrowUp" });
     expect(onChannelStep).not.toHaveBeenCalled();
   });
 
   it("leaves the channel keys alone for a player that cannot tune", () => {
-    render(<VideoPlayer src={SRC} live />);
+    renderUi(<VideoPlayer src={SRC} live />);
     const event = new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true });
     document.body.dispatchEvent(event);
     // Not taken, so the page still scrolls.
@@ -236,7 +236,7 @@ describe("VideoPlayer", () => {
       seek: vi.fn(),
     });
     const atLive = transport("live");
-    const { container, rerender } = render(
+    const { container, rerender } = renderUi(
       <VideoPlayer attach={() => () => undefined} live liveTransport={atLive} />,
     );
     const video = container.querySelector("video") as HTMLVideoElement;
@@ -259,7 +259,7 @@ describe("VideoPlayer", () => {
   // The live chrome's controls are RN-web Pressables, which render `div[role=button]`.
   it("leaves Space to a role=button child, as to a <button>, but still changes channel on ↑", () => {
     const onChannelStep = vi.fn();
-    const { container } = render(
+    const { container } = renderUi(
       <VideoPlayer
         src={SRC}
         live
@@ -285,7 +285,7 @@ describe("VideoPlayer", () => {
   it("binds an attached transport to its own element once, and releases it on unmount", () => {
     const release = vi.fn();
     const attach = vi.fn(() => release);
-    const { container, rerender, unmount } = render(<VideoPlayer attach={attach} live />);
+    const { container, rerender, unmount } = renderUi(<VideoPlayer attach={attach} live />);
     const video = container.querySelector("video") as HTMLVideoElement;
 
     rerender(<VideoPlayer attach={attach} live overlay={<p>tuning</p>} />);
@@ -297,7 +297,7 @@ describe("VideoPlayer", () => {
   });
 
   it("draws a live player's controls from the caller's chrome, handing it the player's own state", () => {
-    const { container } = render(
+    const { container } = renderUi(
       <VideoPlayer
         src={SRC}
         live
@@ -343,7 +343,7 @@ describe("VideoPlayer auto-hide", () => {
   };
 
   it("hides the controls once the pointer has rested on the frame for the idle window", () => {
-    const { container } = render(<VideoPlayer src={SRC} />);
+    const { container } = renderUi(<VideoPlayer src={SRC} />);
     startPlaying(container);
 
     act(() => vi.advanceTimersByTime(2000));
@@ -354,7 +354,7 @@ describe("VideoPlayer auto-hide", () => {
   });
 
   it("hides the controls shortly after the pointer leaves the frame during playback", () => {
-    const { container } = render(<VideoPlayer src={SRC} />);
+    const { container } = renderUi(<VideoPlayer src={SRC} />);
     startPlaying(container);
     expect(controlsShown()).toBe(true);
 
@@ -372,7 +372,7 @@ describe("VideoPlayer auto-hide", () => {
       hold = useHoldControls().hold;
       return null;
     };
-    const { container } = render(<VideoPlayer src={SRC} leading={<Grabber />} />);
+    const { container } = renderUi(<VideoPlayer src={SRC} leading={<Grabber />} />);
     startPlaying(container);
 
     // Pointer off the frame, but a menu is open (held) ⇒ stays shown past the grace window.

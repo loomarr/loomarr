@@ -1,9 +1,9 @@
 import { ExcludedItemDTOReason } from "@loomarr/api";
 import { ScheduleFactDTOReason } from "@loomarr/api/models/scheduleFactDTOReason";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { ChannelCyclePreview } from "./channel-cycle-preview";
 
 // ChannelCyclePreview drives channelsApi.usePreviewChannelCycle directly (no fetch layer
@@ -121,7 +121,7 @@ describe("ChannelCyclePreview", () => {
       }),
     );
 
-    render(<ChannelCyclePreview channelId="ch-1" />);
+    renderUi(<ChannelCyclePreview channelId="ch-1" />);
 
     expect(screen.getByText("Active rule:")).toBeInTheDocument();
     expect(screen.getByText("Christmas · Marathon")).toBeInTheDocument();
@@ -138,7 +138,7 @@ describe("ChannelCyclePreview", () => {
       }),
     );
 
-    render(<ChannelCyclePreview channelId="ch-1" />);
+    renderUi(<ChannelCyclePreview channelId="ch-1" />);
 
     expect(screen.getByText(/no rule active: base policy/i)).toBeInTheDocument();
   });
@@ -158,7 +158,7 @@ describe("ChannelCyclePreview", () => {
       }),
     );
 
-    render(<ChannelCyclePreview channelId="ch-1" />);
+    renderUi(<ChannelCyclePreview channelId="ch-1" />);
 
     expect(screen.getByText("Snowfall at Hollis Tower")).toBeInTheDocument();
     expect(screen.getByText(/tinsel apprentice/i)).toBeInTheDocument();
@@ -206,7 +206,7 @@ describe("ChannelCyclePreview", () => {
       }),
     );
 
-    render(<ChannelCyclePreview channelId="ch-1" />);
+    renderUi(<ChannelCyclePreview channelId="ch-1" />);
     expect(screen.getByText(/2 recorded decisions/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /recorded decisions/i }));
     expect(screen.getByText(/placed by the deterministic shuffle/i)).toBeInTheDocument();
@@ -224,7 +224,7 @@ describe("ChannelCyclePreview", () => {
       }),
     );
 
-    render(<ChannelCyclePreview channelId="ch-1" />);
+    renderUi(<ChannelCyclePreview channelId="ch-1" />);
     expect(screen.getByText(/whole run/i)).toBeInTheDocument();
   });
 
@@ -238,7 +238,7 @@ describe("ChannelCyclePreview", () => {
       }),
     );
 
-    render(<ChannelCyclePreview channelId="ch-1" />);
+    renderUi(<ChannelCyclePreview channelId="ch-1" />);
     expect(screen.getByText(/nothing scheduled/i)).toBeInTheDocument();
   });
 
@@ -252,7 +252,7 @@ describe("ChannelCyclePreview", () => {
       }),
     );
 
-    render(<ChannelCyclePreview channelId="ch-1" />);
+    renderUi(<ChannelCyclePreview channelId="ch-1" />);
 
     // Initial render: no `at` yet ("Now"), so the params arg is undefined. The third arg is
     // the react-query options carrying `enabled` — the saved query is DISABLED whenever a
@@ -280,7 +280,7 @@ describe("ChannelCyclePreview", () => {
       refetch: vi.fn(),
     });
 
-    render(<ChannelCyclePreview channelId="ch-1" />);
+    renderUi(<ChannelCyclePreview channelId="ch-1" />);
     expect(screen.getByText(/loading preview/i)).toBeInTheDocument();
   });
 
@@ -293,7 +293,7 @@ describe("ChannelCyclePreview", () => {
       refetch,
     });
 
-    render(<ChannelCyclePreview channelId="ch-1" />);
+    renderUi(<ChannelCyclePreview channelId="ch-1" />);
     expect(screen.getByRole("alert")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /try again/i }));
@@ -345,7 +345,7 @@ describe("ChannelCyclePreview — unsaved draft", () => {
       },
     });
 
-    render(<ChannelCyclePreview channelId="ch-1" draftPolicy={{ ordering: "shuffle" }} />);
+    renderUi(<ChannelCyclePreview channelId="ch-1" draftPolicy={{ ordering: "shuffle" }} />);
 
     // The DRAFT's rule is shown, not the saved one — the assertion that the pane actually
     // switched source rather than merely rendering.
@@ -358,7 +358,7 @@ describe("ChannelCyclePreview — unsaved draft", () => {
   it("disables the saved query while a draft is being previewed", () => {
     mockUsePreviewChannelProgramming.mockReturnValue(draftIdle());
 
-    render(<ChannelCyclePreview channelId="ch-1" draftPolicy={{ ordering: "shuffle" }} />);
+    renderUi(<ChannelCyclePreview channelId="ch-1" draftPolicy={{ ordering: "shuffle" }} />);
 
     // ⚠ Not cosmetic: leaving it enabled would fire a second request per keystroke-settle
     // for a result nothing renders.
@@ -401,7 +401,7 @@ describe("ChannelCyclePreview — unsaved draft", () => {
       }),
     );
 
-    render(<ChannelCyclePreview channelId="ch-1" />);
+    renderUi(<ChannelCyclePreview channelId="ch-1" />);
 
     // The count is visible WITHOUT expanding — folded, not hidden.
     expect(screen.getByText(/2 titles not airing/i)).toBeInTheDocument();
@@ -426,7 +426,7 @@ describe("ChannelCyclePreview — unsaved draft", () => {
       }),
     );
 
-    render(<ChannelCyclePreview channelId="ch-1" />);
+    renderUi(<ChannelCyclePreview channelId="ch-1" />);
 
     // ⚠ Absent, not "0 titles not airing". A healthy channel is the overwhelming majority case,
     // and a permanent zero-row trains the eye to skip the panel exactly when it matters.
@@ -450,7 +450,7 @@ describe("ChannelCyclePreview — unsaved draft", () => {
       }),
     );
 
-    render(<ChannelCyclePreview channelId="ch-1" />);
+    renderUi(<ChannelCyclePreview channelId="ch-1" />);
 
     // An era/genre drop is a curation choice the operator made, not a guardrail firing — so the
     // summary must NOT claim the ceiling held anything back.
@@ -461,7 +461,7 @@ describe("ChannelCyclePreview — unsaved draft", () => {
   it("without a draft, behaves exactly as before", () => {
     mockUsePreviewChannelProgramming.mockReturnValue(draftIdle());
 
-    render(<ChannelCyclePreview channelId="ch-1" />);
+    renderUi(<ChannelCyclePreview channelId="ch-1" />);
 
     // The saved rule renders and the draft badge is absent — the additive guarantee: a caller
     // that passes no draft cannot tell the prop exists.

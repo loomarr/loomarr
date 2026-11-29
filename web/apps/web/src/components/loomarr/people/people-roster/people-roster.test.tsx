@@ -1,14 +1,14 @@
 import { people } from "@loomarr/fixtures";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { PeopleRoster } from "./people-roster";
 
 describe("PeopleRoster", () => {
   it("keeps identity and account state scannable and selects a person", async () => {
     const onSelect = vi.fn();
-    render(
+    renderUi(
       <PeopleRoster
         users={[people.localAdmin, people.importedMember]}
         selfId={people.localAdmin.id}
@@ -24,14 +24,14 @@ describe("PeopleRoster", () => {
   });
 
   it("says the request count is a quota (#2751)", () => {
-    render(<PeopleRoster users={[people.importedMember]} onSelect={() => {}} />);
+    renderUi(<PeopleRoster users={[people.importedMember]} onSelect={() => {}} />);
     expect(screen.getByText(/^Request quota \d+ \/ \d+$/)).toBeInTheDocument();
     expect(screen.queryByText(/^Requests\b/)).not.toBeInTheDocument();
   });
 
   it("shows when each person was last seen, and Never for someone who hasn't signed in", () => {
     const now = Date.parse("2026-07-19T12:00:00Z");
-    render(
+    renderUi(
       <PeopleRoster
         users={[{ ...people.importedMember, lastSeenAt: now - 2 * 3_600_000 }, people.disabled]}
         onSelect={() => {}}
@@ -44,7 +44,7 @@ describe("PeopleRoster", () => {
   });
 
   it("searches and filters the loaded roster with an explicit no-results state", async () => {
-    render(<PeopleRoster users={Object.values(people)} onSelect={() => {}} />);
+    renderUi(<PeopleRoster users={Object.values(people)} onSelect={() => {}} />);
     await userEvent.type(screen.getByLabelText("Search people"), "Greta");
     expect(screen.getByRole("button", { name: /^Manage Greta Finch/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Manage Adela Hale/ })).not.toBeInTheDocument();
@@ -55,7 +55,7 @@ describe("PeopleRoster", () => {
   });
 
   it("points an empty roster to the page-header actions", () => {
-    render(<PeopleRoster users={[]} onSelect={() => {}} />);
+    renderUi(<PeopleRoster users={[]} onSelect={() => {}} />);
     expect(screen.getByText(/use the actions above/i)).toBeInTheDocument();
     expect(screen.queryByText(/create a local account below/i)).not.toBeInTheDocument();
   });

@@ -1,10 +1,10 @@
 import { ApiError } from "@loomarr/api";
 import type { ImportCandidate } from "@loomarr/api/models/importCandidate";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@/test/render";
 import { ImportDialog } from "./import-dialog";
 
 const candidates: ImportCandidate[] = [
@@ -16,7 +16,7 @@ const candidates: ImportCandidate[] = [
 const renderDialog = (props: Partial<ComponentProps<typeof ImportDialog>> = {}) => {
   const onImport = vi.fn().mockResolvedValue(undefined);
   const onSync = vi.fn().mockResolvedValue(undefined);
-  render(
+  renderUi(
     <ImportDialog
       available
       candidates={candidates}
