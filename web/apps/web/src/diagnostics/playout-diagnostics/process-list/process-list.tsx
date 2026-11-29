@@ -1,45 +1,12 @@
 import { Card, PressableRow, Stack, StatusDot, Text } from "@loomarr/design-system";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { type ComponentProps, useRef } from "react";
+import type { ComponentProps } from "react";
 import { useMinWidth, XL_WIDTH } from "../../diagnostics-split-pane";
 import { formatTime, tone } from "../process-format";
 import type { ProcessListProps } from "./process-list.type";
 
-const VIRTUAL_VIEWPORT = { width: 352, height: 640 };
-
-const observeVirtualRect = (
-  instance: { scrollElement: Element | Window | null },
-  callback: (rect: { width: number; height: number }) => void,
-) => {
-  const element = instance.scrollElement;
-  if (!(element instanceof Element)) return;
-  const report = () => {
-    const rect = element.getBoundingClientRect();
-    callback({
-      width: rect.width || VIRTUAL_VIEWPORT.width,
-      height: rect.height || VIRTUAL_VIEWPORT.height,
-    });
-  };
-  report();
-  if (typeof ResizeObserver === "undefined") return;
-  const observer = new ResizeObserver(report);
-  observer.observe(element);
-  return () => observer.disconnect();
-};
-
-const ProcessList = ({ runs, selectedId, onSelect }: ProcessListProps) => {
-  const listRef = useRef<HTMLDivElement>(null);
+const ProcessList = ({ runs, selectedId, onSelect, listRef, virtualizer }: ProcessListProps) => {
   // The list is capped at 55% of the window until the split pane has room beside it.
   const wide = useMinWidth(XL_WIDTH);
-  const virtualizer = useVirtualizer({
-    count: runs.length,
-    getScrollElement: () => listRef.current,
-    getItemKey: (index) => runs[index]?.id ?? index,
-    estimateSize: () => 76,
-    overscan: 6,
-    initialRect: VIRTUAL_VIEWPORT,
-    observeElementRect: observeVirtualRect,
-  });
   return (
     <Card
       ref={listRef as ComponentProps<typeof Card>["ref"]}

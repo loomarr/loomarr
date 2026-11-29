@@ -7,6 +7,7 @@ import { ProcessDetail } from "./process-detail";
 import { ProcessFilters } from "./process-filters";
 import { ProcessList } from "./process-list";
 import { useProcessRuns } from "./use-process-runs";
+import { useProcessVirtualizer } from "./use-process-virtualizer";
 
 const PlayoutDiagnostics = ({
   filters,
@@ -18,6 +19,7 @@ const PlayoutDiagnostics = ({
   onOpenChannel?: (id: string) => void;
 }) => {
   const { query, runs, page, canGoNewer, canGoOlder, newer, older, firstPage } = useProcessRuns(filters);
+  const list = useProcessVirtualizer(runs);
   const selected =
     runs.find((run) => run.id === filters.processId) ?? (filters.processId ? undefined : runs[0]);
   const update = (next: DiagnosticsSearch) => {
@@ -69,6 +71,7 @@ const PlayoutDiagnostics = ({
           minHeight={384}
           primary={
             <ProcessList
+              {...list}
               runs={runs}
               selectedId={selected?.id}
               onSelect={(processId) => onFiltersChange({ ...filters, processId })}
