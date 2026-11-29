@@ -422,7 +422,7 @@ policy. The Playwright runner selects repository contracts, visual, e2e, tuner, 
 broad Web unit gate is not selected: its `make fe-unit` and `make fe-checks` paths never invoke
 either script, while each container-backed Playwright target and `test-pg` owns an explicit
 prerequisite.
-Any production or test change under `internal/platform/releaseverify` or `cmd/releaseverify` selects the
+Any production or test change under `internal/tooling/releaseverify` or `cmd/releaseverify` selects the
 policy job, and a `.go` change there also selects repository contracts.
 
 Repository contracts runs `make guard-test`, the architecture guards in the root `internal` package. They
@@ -645,7 +645,7 @@ When the issue closes, the test is back in the required step on the next run; th
 prints a notice until someone removes it. Every doubt resolves toward required: an issue whose state
 can't be read, a malformed line, or an unknown mode fails closed. The manual `tuner` scope turns the
 quarantine off, so it measures every test. That non-blocking step is the only source-bound step the
-workflow policy lets set `continue-on-error` (`nonBlocking` in `internal/platform/releaseverify`).
+workflow policy lets set `continue-on-error` (`nonBlocking` in `internal/tooling/releaseverify`).
 
 After that portability proof is green, `Apple compilation cache` is the only workflow authorized to
 publish compiler results. It refuses every ref except `refs/heads/main`, and builds the complete

@@ -202,7 +202,7 @@ var areas = []area{
 			"platform/backup", "platform/databasemigration",
 			"platform/activity", "platform/diagnostics", "platform/currenthealth", "platform/metrics", "platform/httpx",
 			"platform/events", "platform/storagegovernor", "platform/logchange",
-			"platform/releaseverify", "platform/buildinfo", "platform/web",
+			"tooling/releaseverify", "platform/buildinfo", "platform/web",
 			"platform/llm", "platform/llm/picker", "platform/llm/selection", "platform/openroutercatalog", "platform/openroutermedia",
 			"platform/holidayvocab", "platform/langcode", "platform/rating", "platform/textmatch",
 		},
