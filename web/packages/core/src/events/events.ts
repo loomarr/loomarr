@@ -13,6 +13,7 @@
 
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+import { EVENT_BODIES } from "../response-bodies/event-bodies";
 import type {
   EventHandlerName,
   EventHandlers,
@@ -237,9 +238,31 @@ const dispatchFrame = <T extends EventType>(
   handler?.(payload);
 };
 
+// A frame that is not JSON, or not the shape its type declares, is dropped and reported here. The
+// report names the frame and what is wrong with it, never its contents.
+const reportBadFrame = (type: EventType, problem: string): void => {
+  console.warn(`Loomarr ignored a "${type}" frame: ${problem}`);
+};
+
+// readFrame is the frame's payload, or undefined for a frame that is dropped.
+const readFrame = <T extends EventType>(type: T, data: string): EventPayloads[T] | undefined => {
+  let body: unknown;
+  try {
+    body = JSON.parse(data);
+  } catch {
+    reportBadFrame(type, "it is not JSON");
+    return undefined;
+  }
+  const parsed = EVENT_BODIES[type].safeParse(body);
+  if (parsed.success) return parsed.data as EventPayloads[T];
+  const fields = parsed.error.issues.map((issue) => issue.path.join(".") || "(the payload)");
+  reportBadFrame(type, `unexpected ${fields.join(", ")}`);
+  return undefined;
+};
+
 // openFrameStream subscribes to every frame type and hands each parsed frame to the one
-// `onFrame`. Same-origin with cookie auth (withCredentials). Malformed frames are ignored
-// (latency bus, never load-bearing). Returns a close fn.
+// `onFrame`. Same-origin with cookie auth (withCredentials). A malformed frame is dropped and
+// reported, never handed on (latency bus, never load-bearing). Returns a close fn.
 //
 // `onOpen` runs each time the stream opens, the first time included. Frames sent before it opened
 // were never heard: those of a drop, and those after a read the page made before subscribing (a
@@ -255,14 +278,9 @@ const openFrameStream = (
   es.addEventListener("open", () => onOpen?.());
   for (const type of EVENT_TYPES) {
     es.addEventListener(type, (ev) => {
-      // Only the parse is guarded: a handler that throws is a bug to surface, not a bad frame.
-      let payload: EventPayloads[typeof type];
-      try {
-        payload = JSON.parse(ev.data) as EventPayloads[typeof type];
-      } catch {
-        return;
-      }
-      onFrame(type, payload);
+      // Only the read is guarded: a handler that throws is a bug to surface, not a bad frame.
+      const payload = readFrame(type, ev.data);
+      if (payload !== undefined) onFrame(type, payload);
     });
   }
   return () => es.close();

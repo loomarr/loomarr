@@ -1,12 +1,13 @@
-import { ApiError } from "@loomarr/api/mutator";
+import { ApiError, ContractError, UnreadableResponseError } from "@loomarr/api/mutator";
 import { describe, expect, it, vi } from "vitest";
 import {
   createAuthenticatedFetch,
   createPairingCredentialStore,
+  createPairingTransport,
   normalizeServerUrl,
-  PairingHttpError,
   PairingSession,
   pairingLifetimeSeconds,
+  revokePairingCredential,
 } from "./pairing";
 import type { PairingCredential, PairingPoll, PairingTransport } from "./pairing.type";
 
@@ -18,6 +19,39 @@ const memoryStore = (credential?: PairingCredential) => ({
   write: vi.fn(async (next: PairingCredential) => {
     credential = next;
   }),
+});
+
+describe("pairing requests", () => {
+  const signal = () => new AbortController().signal;
+  const transportAnswering = (answer: Response) =>
+    createPairingTransport("https://loomarr.media", async () => answer);
+
+  it.each([
+    ["start", (answer: Response) => transportAnswering(answer).start("Shield", signal())],
+    ["poll", (answer: Response) => transportAnswering(answer).poll("code", signal())],
+    [
+      "revoke",
+      (answer: Response) =>
+        revokePairingCredential(
+          { deviceName: "Shield", serverUrl: "https://loomarr.media", token: "secret" },
+          signal(),
+          async () => answer,
+        ),
+    ],
+  ])("%s raises a typed error for a refusal", async (_name, call) => {
+    const refused = await call(new Response('{"title":"Nope"}', { status: 500 })).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(ApiError);
+    expect(refused).toMatchObject({ status: 500, problem: { title: "Nope" } });
+
+    const page = await call(new Response("<html>", { status: 502 })).catch((e: unknown) => e);
+    expect(page).toBeInstanceOf(UnreadableResponseError);
+  });
+
+  it("raises a ContractError for an answer of the wrong shape", async () => {
+    await expect(transportAnswering(new Response("{}")).start("Shield", signal())).rejects.toBeInstanceOf(
+      ContractError,
+    );
+  });
 });
 
 describe("pairing contract", () => {
@@ -47,12 +81,12 @@ describe("pairing contract", () => {
     ],
     [
       "the address serves a page that isn't Loomarr's JSON",
-      new SyntaxError("JSON Parse error: Unexpected character: <"),
+      new UnreadableResponseError(200),
       "loomarr.local:8080 isn’t answering as a Loomarr server. Check the address.",
     ],
     [
       "the server refuses to start pairing",
-      new PairingHttpError(500, "Pairing request failed (500)"),
+      new ApiError(500, { status: 500 }),
       "loomarr.local:8080 answered, but couldn’t start pairing (error 500). Check that it’s your Loomarr server, then try again.",
     ],
     [
@@ -328,7 +362,7 @@ describe("pairing contract", () => {
       },
       deviceName: "Shield",
       revokeCredential: vi.fn(async () => {
-        throw new PairingHttpError(503, "Server unavailable");
+        throw new ApiError(503, { title: "Server unavailable" });
       }),
       store,
       validateCredential: vi.fn(async () => true),
@@ -348,7 +382,7 @@ describe("pairing contract", () => {
       },
       deviceName: "Shield",
       revokeCredential: vi.fn(async () => {
-        throw new PairingHttpError(401, "Already revoked");
+        throw new ApiError(401, { title: "Already revoked" });
       }),
       store,
       validateCredential: vi.fn(async () => true),

@@ -8,4 +8,5 @@ export {
   readBody,
   readResponse,
   toProblem,
+  UnreadableResponseError,
 } from "./src/mutator/mutator";

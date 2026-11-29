@@ -3,7 +3,6 @@ export {
   createPairingCredentialStore,
   createPairingTransport,
   normalizeServerUrl,
-  PairingHttpError,
   PairingSession,
   pairingLifetimeSeconds,
   revokePairingCredential,

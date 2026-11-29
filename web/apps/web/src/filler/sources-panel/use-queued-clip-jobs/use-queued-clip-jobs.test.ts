@@ -5,6 +5,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { LoomarrEventsProvider } from "@/events/events-provider";
+import { eventFrames } from "@/test/event-frames";
 import { FakeEventSource } from "@/test/fake-event-source";
 import { server } from "@/test/msw/server";
 import { QUEUED_CLIP_JOBS_KEY, readQueuedClipJobs, useQueuedClipJobs } from "./use-queued-clip-jobs";
@@ -115,12 +116,13 @@ describe("useQueuedClipJobs", () => {
     const { result } = renderHook(() => useQueuedClipJobs("archive:classic"), { wrapper: wrapperFor() });
     await waitFor(() => expect(result.current.queueStatus).toEqual({ "clip-a": "running" }));
 
-    act(() => FakeEventSource.broadcast("filler_ingest", { jobId: "acq-other", status: "starting" }));
+    const frame = eventFrames.filler_ingest;
+    act(() => FakeEventSource.broadcast("filler_ingest", { ...frame, jobId: "acq-other" }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(reads).toBe(1);
 
     current = run("success");
-    act(() => FakeEventSource.broadcast("filler_ingest", { jobId: "acq-1", status: "success" }));
+    act(() => FakeEventSource.broadcast("filler_ingest", { ...frame, jobId: "acq-1", status: "success" }));
     await waitFor(() => expect(result.current.queueStatus).toEqual({ "clip-a": "success" }));
   });
 

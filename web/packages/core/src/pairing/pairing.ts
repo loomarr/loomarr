@@ -4,8 +4,14 @@ import {
   getDevicePairStartUrl,
   getDeviceRevokeCurrentUrl,
 } from "@loomarr/api/endpoints/auth";
-import { ApiError, ContractError, importSchemas, readBody } from "@loomarr/api/mutator";
-import type { z } from "zod";
+import {
+  ApiError,
+  ContractError,
+  importSchemas,
+  readBody,
+  readResponse,
+  UnreadableResponseError,
+} from "@loomarr/api/mutator";
 
 import type {
   PairingCredential,
@@ -62,28 +68,19 @@ const sleepWithAbort = (milliseconds: number, signal: AbortSignal) =>
     );
   });
 
-class PairingHttpError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = "PairingHttpError";
-  }
-}
-
 // What the viewer reads when pairing can't start. A platform's own error text ("fetch failed:
 // UnexpectedException … Promise.swift:56", a JSON parse error from a non-Loomarr page) names nothing
 // the viewer can act on, so only the kind of failure and the server's address reach the screen.
 const pairingFailureMessage = (error: unknown, serverUrl: string): string => {
   const host = new URL(serverUrl).host;
-  if (error instanceof PairingHttpError)
-    return `${host} answered, but couldn’t start pairing (error ${error.status}). Check that it’s your Loomarr server, then try again.`;
-  // No answer was read at all (a schema chunk that didn't load): its own words say what to do.
-  if (error instanceof ApiError && error.status === 0) return error.message;
   // A failure or success page that is not JSON, or JSON of another shape: not a Loomarr server.
-  if (error instanceof SyntaxError || error instanceof ApiError || error instanceof ContractError)
+  if (error instanceof UnreadableResponseError || error instanceof ContractError)
     return `${host} isn’t answering as a Loomarr server. Check the address.`;
+  if (error instanceof ApiError) {
+    // No answer was read at all (a schema chunk that didn't load): its own words say what to do.
+    if (error.status === 0) return error.message;
+    return `${host} answered, but couldn’t start pairing (error ${error.status}). Check that it’s your Loomarr server, then try again.`;
+  }
   return `Loomarr couldn’t reach ${host}. Check the address, and that the server is running and reachable from this device.`;
 };
 
@@ -123,15 +120,6 @@ const createPairingCredentialStore = (storage: PairingKeyValueStorage) => ({
   },
   write: (credential: PairingCredential) => storage.setItem(CREDENTIAL_KEY, JSON.stringify(credential)),
 });
-const readAnswer = async <S extends z.ZodType>(response: Response, schema: S) => {
-  if (!response.ok) {
-    // A refusal that is not JSON is some other server's page, which reads as that, not as a status.
-    await response.json();
-    throw new PairingHttpError(response.status, `Pairing request failed (${response.status})`);
-  }
-  return readBody(response, schema);
-};
-
 const createPairingTransport = (serverUrl: string, fetcher: PairingFetch = fetch): PairingTransport => ({
   async start(deviceName, signal) {
     const response = await fetcher(`${serverUrl}${getDevicePairStartUrl()}`, {
@@ -142,7 +130,7 @@ const createPairingTransport = (serverUrl: string, fetcher: PairingFetch = fetch
     });
     const { PairStartBody } = await importSchemas(() => import("../response-bodies"));
     return {
-      body: await readAnswer(response, PairStartBody),
+      body: await readBody(response, PairStartBody),
       serverDate: response.headers.get("Date") ?? undefined,
     };
   },
@@ -156,7 +144,7 @@ const createPairingTransport = (serverUrl: string, fetcher: PairingFetch = fetch
     if (response.status === 428) return { status: "pending" };
     if (response.status === 404) return { status: "expired" };
     const { PairPollBody } = await importSchemas(() => import("../response-bodies"));
-    return { body: await readAnswer(response, PairPollBody), status: "paired" };
+    return { body: await readBody(response, PairPollBody), status: "paired" };
   },
 });
 
@@ -191,8 +179,7 @@ const revokePairingCredential = async (
     method: "DELETE",
     signal,
   });
-  if (!response.ok)
-    throw new PairingHttpError(response.status, `Disconnect request failed (${response.status})`);
+  if (!response.ok) await readResponse(response);
 };
 
 const createAuthenticatedFetch =
@@ -304,7 +291,7 @@ class PairingSession {
       };
       await (this.options.revokeCredential ?? revokePairingCredential)(credential, controller.signal);
     } catch (error) {
-      if (!(error instanceof PairingHttpError) || error.status !== 401) throw error;
+      if (!(error instanceof ApiError) || error.status !== 401) throw error;
     } finally {
       if (this.abortController === controller) this.abortController = undefined;
     }
@@ -395,7 +382,6 @@ export {
   createPairingCredentialStore,
   createPairingTransport,
   normalizeServerUrl,
-  PairingHttpError,
   PairingSession,
   pairingLifetimeSeconds,
   revokePairingCredential,

@@ -1,6 +1,7 @@
 import { getIngestClientDiagnosticsUrl } from "@loomarr/api/endpoints/diagnostics";
 import type { ClientBatch } from "@loomarr/api/models/clientBatch";
 import type { ClientObservation as GeneratedClientObservation } from "@loomarr/api/models/clientObservation";
+import { readResponse } from "@loomarr/api/mutator";
 
 type ClientObservation = Omit<GeneratedClientObservation, "occurredAt"> & { occurredAt?: number };
 type AcceptedObservation = GeneratedClientObservation;
@@ -168,8 +169,12 @@ const createAuthenticatedBatchSender =
       headers: { "Content-Type": "application/json" },
       method: "POST",
     });
-    if (!response.ok) throw new Error(`Client diagnostics rejected (${response.status}).`);
-    return vocabularyIn(await response.json().catch(() => undefined));
+    // An accepted batch whose answer is not JSON still counts as sent.
+    const answer = await readResponse(response).catch((error: unknown) => {
+      if (!response.ok) throw error;
+      return undefined;
+    });
+    return vocabularyIn(answer);
   };
 
 /** The vocabulary in an accepted batch's answer; a server from before vocabularies has none. */

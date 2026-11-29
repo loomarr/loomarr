@@ -18,9 +18,8 @@ import type {
 const createMyChannelsPort = (request: typeof globalThis.fetch): MyChannelsPort => {
   const send = async (url: string, method: "DELETE" | "GET" | "PUT", signal?: AbortSignal) => {
     const response = await request(url, { method, signal });
-    if (!response.ok) throw new Error(`Couldn't update your channels (${response.status}).`);
     const { MyChannelsBody } = await importSchemas(() => import("../response-bodies"));
-    return readBody(response, MyChannelsBody);
+    return readBody(response, MyChannelsBody, "Couldn't update your channels");
   };
   return {
     load: (signal) => send(getMyChannelsUrl(), "GET", signal),

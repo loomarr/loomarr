@@ -8,6 +8,7 @@ import {
   EVENT_INVALIDATIONS,
   EVENT_TYPES,
   type EventHandlers,
+  type EventPayloads,
   type EventType,
   eventHandlerName,
 } from "@loomarr/core/events";
@@ -15,6 +16,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { eventFrames } from "@/test/event-frames";
 import { FakeEventSource } from "@/test/fake-event-source";
 import { LoomarrEventsProvider, useLoomarrEventListener } from "./events-provider";
 
@@ -27,15 +29,15 @@ import { LoomarrEventsProvider, useLoomarrEventListener } from "./events-provide
 // this test drives the real stream — a fake EventSource emitting one frame of EVERY type — rather
 // than reading source, and fails if any type reaches no listener or invalidates the wrong queries.
 
-// Payloads for the frames whose invalidation is conditional on the payload; every other frame
-// invalidates unconditionally, so any object serves.
-const PAYLOADS: Partial<Record<EventType, unknown>> = {
-  filler_ingest: { status: "success" },
-  filler_clip: { disposition: "filed" },
-  library_scan: { step: "idle" },
-  llm_pull: { jobId: "j", status: "success" },
+// The frames whose invalidation is conditional on the payload are sent in the state that
+// invalidates; every other frame invalidates unconditionally.
+const PAYLOADS: Partial<EventPayloads> = {
+  filler_ingest: { ...eventFrames.filler_ingest, status: "success" },
+  filler_clip: { ...eventFrames.filler_clip, disposition: "complete" },
+  library_scan: { ...eventFrames.library_scan, step: "idle" },
+  llm_pull: { ...eventFrames.llm_pull, status: "success" },
 };
-const payloadFor = (type: EventType): unknown => PAYLOADS[type] ?? { frame: type };
+const payloadFor = (type: EventType): unknown => PAYLOADS[type] ?? eventFrames[type];
 
 const Listener = ({ handlers }: { handlers: EventHandlers }) => {
   useLoomarrEventListener(handlers);
@@ -91,7 +93,7 @@ describe("LoomarrEventsProvider", () => {
       </>,
     );
 
-    stream.emit("database", { frame: "database" });
+    stream.emit("database", eventFrames.database);
 
     expect(first).toHaveBeenCalledOnce();
     expect(second).toHaveBeenCalledOnce();
@@ -112,7 +114,7 @@ describe("LoomarrEventsProvider", () => {
     const stream = FakeEventSource.instances[0];
     view.rerender(tree(false));
 
-    stream?.emit("job", { frame: "job" });
+    stream?.emit("job", eventFrames.job);
 
     expect(handler).not.toHaveBeenCalled();
   });
@@ -141,7 +143,7 @@ describe("LoomarrEventsProvider", () => {
       queryClient.setQueryData([`/v1/channels/${suffix}`], suffix);
     }
 
-    stream.emit("channel", { channelId: "c1" });
+    stream.emit("channel", eventFrames.channel);
 
     for (const q of queryClient.getQueryCache().getAll()) {
       expect(q.state.isInvalidated, JSON.stringify(q.queryKey)).toBe(true);
@@ -152,10 +154,10 @@ describe("LoomarrEventsProvider", () => {
     const { queryClient, stream } = mount(null);
     queryClient.setQueryData(["/v1/system/llm/models"], "models");
 
-    stream.emit("llm_pull", { jobId: "j", status: "pulling manifest" });
+    stream.emit("llm_pull", eventFrames.llm_pull);
     expect(queryClient.getQueryState(["/v1/system/llm/models"])?.isInvalidated).toBe(false);
 
-    stream.emit("llm_pull", { jobId: "j", status: "error" });
+    stream.emit("llm_pull", { ...eventFrames.llm_pull, status: "error" });
     expect(queryClient.getQueryState(["/v1/system/llm/models"])?.isInvalidated).toBe(true);
   });
 
@@ -210,11 +212,11 @@ describe("LoomarrEventsProvider", () => {
     const { queryClient, stream } = mount(null);
     queryClient.setQueryData(["/v1/filler/incoming"], "incoming");
 
-    stream.emit("filler_ingest", { status: "running" });
-    stream.emit("filler_clip", { disposition: "running" });
+    stream.emit("filler_ingest", eventFrames.filler_ingest);
+    stream.emit("filler_clip", eventFrames.filler_clip);
     expect(queryClient.getQueryState(["/v1/filler/incoming"])?.isInvalidated).toBe(false);
 
-    stream.emit("filler_clip", { disposition: "filed" });
+    stream.emit("filler_clip", { ...eventFrames.filler_clip, disposition: "complete" });
     expect(queryClient.getQueryState(["/v1/filler/incoming"])?.isInvalidated).toBe(true);
   });
 });
