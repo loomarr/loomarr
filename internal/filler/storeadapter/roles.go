@@ -4,9 +4,12 @@ import (
 	"context"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/asset"
+	"github.com/loomarr/loomarr/internal/filler/enrichment"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
+	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/research"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
 	"github.com/loomarr/loomarr/internal/media/creative"
@@ -14,9 +17,9 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
-// The store roles below are what the adapters read and write. Each names only the methods its
-// adapter calls or promotes: an adapter embeds the roles a seam takes exactly as the store has
-// them, and declares only the methods that differ.
+// The store roles below are what the adapters read and write. Each exported role is what one
+// constructor takes, and names only the methods its adapter calls or promotes: an adapter embeds
+// the roles a seam takes exactly as the store has them, and declares only the methods that differ.
 
 type clipLister interface {
 	ListClips(ctx context.Context, filter clipstore.ClipFilter) ([]clipstore.Clip, error)
@@ -26,6 +29,12 @@ type syncRows interface {
 	UpsertClip(ctx context.Context, c clipstore.Clip) error
 	LiveClipPaths(ctx context.Context) (map[string]string, error)
 	DeleteClipsNotIn(ctx context.Context, keep []string) (int, error)
+}
+
+// SyncStore is what NewSync reaches.
+type SyncStore interface {
+	clipReader
+	syncRows
 }
 
 type pipelineClipRows interface {
@@ -40,12 +49,24 @@ type pipelineClipRows interface {
 	SetClipAirWindow(ctx context.Context, hash string, startMs, endMs int64, at time.Time) error
 }
 
+// PipelineClipStore is what NewPipelineClips reaches.
+type PipelineClipStore interface {
+	clipReader
+	pipelineClipRows
+}
+
+// AiringStore is what NewAiringClips reaches.
+type AiringStore interface {
+	clipLister
+}
+
 type languageRows interface {
 	SetClipLanguage(ctx context.Context, path, language string, at time.Time) error
 	SetClipsRemoved(ctx context.Context, paths []string, at time.Time) (int, error)
 }
 
-type languageStore interface {
+// LanguageStore is what NewLanguage reaches.
+type LanguageStore interface {
 	clipLister
 	languageRows
 }
@@ -54,7 +75,8 @@ type transcribeRows interface {
 	SetClipTranscript(ctx context.Context, path, transcript string, at time.Time) error
 }
 
-type transcribeStore interface {
+// TranscribeStore is what NewTranscribe reaches.
+type TranscribeStore interface {
 	clipLister
 	transcribeRows
 }
@@ -66,17 +88,77 @@ type visionRows interface {
 	ListTaxa(ctx context.Context) ([]taxonomy.Taxon, error)
 }
 
+// VisionStore is what NewVision reaches.
+type VisionStore interface {
+	clipLister
+	visionRows
+}
+
 type fingerprintRows interface {
 	ListClipFingerprints(ctx context.Context, algorithm string) (map[string]creative.Fingerprint, error)
 	UpsertClipFingerprint(ctx context.Context, clipHash, algorithm string, fp creative.Fingerprint) error
+}
+
+type defectRecordLister interface {
+	ListClipDefects(ctx context.Context) (map[string]clipstore.ClipDefectRecord, error)
+}
+
+// DefectStore is what NewDefects reaches.
+type DefectStore interface {
+	clipReader
+	clipLister
+	fingerprintRows
+	defectRecordLister
+	ListClipPipelines(ctx context.Context, f pipelinestate.PipelineFilter) ([]pipelinestate.ClipPipeline, error)
+	RetireDefectiveCopy(ctx context.Context, hash string, at time.Time) error
+	GetClipDefects(ctx context.Context, clipHash string) (clipstore.ClipDefectRecord, bool, error)
+	UpsertClipDefects(ctx context.Context, r clipstore.ClipDefectRecord) error
+	ListClipDefectLabels(ctx context.Context) (map[string]clipstore.ClipDefectLabel, error)
+	SetClipDefectLabel(ctx context.Context, clipHash string, label defects.Label, at time.Time) error
 }
 
 type remoteStateReader interface {
 	ListAcquisitionRemoteStates(ctx context.Context) (map[string]acquisition.ExistingRemoteState, error)
 }
 
+// FetchStore is what NewFetch reaches.
+type FetchStore interface {
+	clipLister
+	remoteStateReader
+	ListFillerSources(ctx context.Context) ([]records.FillerSource, error)
+	MarkFillerSourceFetched(ctx context.Context, id string, at time.Time) error
+	ClaimFillerSourceCheck(ctx context.Context, id string, observedLastCheck, now, leaseUntil time.Time) (bool, error)
+	CompleteFillerSourceCheck(ctx context.Context, id string, leaseUntil time.Time, completion acquisition.SourceCheckCompletion) error
+	FailFillerSourceCheck(ctx context.Context, id string, leaseUntil, retryAt time.Time) error
+}
+
 type taxaLister interface {
 	ListTaxa(ctx context.Context) ([]taxonomy.Taxon, error)
+}
+
+// EnrichmentStore is what NewEnrichment reaches.
+type EnrichmentStore interface {
+	taxaLister
+	ListFillerEnrichment(ctx context.Context, clipHash string) ([]enrichment.State, error)
+	ListFillerEnrichmentCandidates(ctx context.Context, producer, producerVersion, taxonomyVersion string, limit int) ([]clipstore.Clip, error)
+	ListFillerEnrichmentCapabilityCandidates(ctx context.Context, producer, producerVersion, taxonomyVersion string, limit int) ([]clipstore.Clip, error)
+	ApplyFillerEnrichmentPass(ctx context.Context, pass enrichment.Pass) (int, error)
+}
+
+// identityRows are the identity job's methods that the store has exactly as the seam takes them.
+type identityRows interface {
+	fingerprintRows
+	ListClipVariants(ctx context.Context) (map[string][]string, error)
+	LinkClipVariants(ctx context.Context, a, b string) error
+}
+
+// IdentityStore is what NewIdentity reaches.
+type IdentityStore interface {
+	clipLister
+	identityRows
+	defectRecordLister
+	ListWantedCopies(ctx context.Context) ([]clipstore.WantedCopy, error)
+	MergeInferiorCopy(ctx context.Context, c clipstore.InferiorCopy) error
 }
 
 type rewindRows interface {
@@ -85,9 +167,41 @@ type rewindRows interface {
 	ClearClipVisibleText(ctx context.Context, path string, at time.Time) error
 }
 
+// splitProposalDeleter drops a split proposal together with the artwork it holds.
+type splitProposalDeleter interface {
+	imageRefDeleter
+	DeleteSplitProposal(ctx context.Context, id string) error
+}
+
+// RewindStore is what NewRewind reaches.
+type RewindStore interface {
+	filler.RewindStore
+	imageRefDeleter
+}
+
 type sweepRows interface {
 	MarkClipReaped(ctx context.Context, hash string, at time.Time) error
 	MarkPipelineComplete(ctx context.Context, hash string, at time.Time) error
+}
+
+// SweepStore is what NewSweep reaches.
+type SweepStore interface {
+	sweepRows
+	splitProposalDeleter
+	ListSweepableSplitProposals(ctx context.Context, before time.Time) ([]records.SweepableProposal, error)
+}
+
+// SplitStore is what NewSplit reaches: the store's side of every port filler.SplitPorts names.
+type SplitStore interface {
+	splitRows
+	filler.SplitProposals
+	filler.SplitFingerprints
+	filler.SplitChildMeta
+	clipReader
+	clipLister
+	clipPathReader
+	imageRefDeleter
+	ReleaseCompositeHolds(ctx context.Context, paths []string, at time.Time) (int, error)
 }
 
 type upkeepRows interface {
@@ -99,6 +213,13 @@ type upkeepRows interface {
 	RetireSettledReel(ctx context.Context, hash string, at time.Time) (bool, error)
 	AcquisitionArtifactForClip(ctx context.Context, mediaPath, clipHash string) (acquisition.Artifact, bool, error)
 	AcquisitionHasArtifacts(ctx context.Context, acquisitionID string) (bool, error)
+}
+
+// UpkeepStore is what NewUpkeep reaches.
+type UpkeepStore interface {
+	clipReader
+	clipLister
+	upkeepRows
 }
 
 type catalogStore interface {

@@ -9,7 +9,6 @@ import (
 	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
-	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
@@ -36,12 +35,12 @@ type splitRows interface {
 type Split struct {
 	splitRows
 	filler.SplitProposals
-	st   records.Store
+	st   SplitStore
 	wake Wake
 }
 
 // NewSplit returns the splitter's store over st. wake may be nil.
-func NewSplit(st records.Store, wake Wake) Split {
+func NewSplit(st SplitStore, wake Wake) Split {
 	return Split{splitRows: st, SplitProposals: st, st: st, wake: wake}
 }
 
@@ -101,11 +100,7 @@ func (a Split) UpsertSplitProposal(ctx context.Context, p filler.SplitProposal) 
 
 // DeleteSplitProposal drops the proposal's artwork with it.
 func (a Split) DeleteSplitProposal(ctx context.Context, id string) error {
-	err := a.st.DeleteSplitProposal(ctx, id)
-	if err == nil {
-		DeleteSplitProposalArtwork(ctx, a.st, id)
-	}
-	return err
+	return deleteSplitProposal(ctx, a.st, id)
 }
 
 // CompleteSplitConfirmation drops the consumed proposal's artwork.

@@ -14,7 +14,6 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/operator"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/probestage"
-	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/splitstage"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/filler/transcodestage"
@@ -67,8 +66,8 @@ type channelLister interface {
 // offerCuratedSources offers this build's curated sources the install has not been offered, switched
 // off (#2035). Enabling one is the operator's consent to fetch from it. A failure costs only the
 // offer, never the boot: the next start tries again.
-func offerCuratedSources(ctx context.Context, st records.Store, log *slog.Logger) {
-	if st == nil {
+func offerCuratedSources(ctx context.Context, stores fillerStores, log *slog.Logger) {
+	if stores.sources == nil {
 		return
 	}
 	list, err := filler.CuratedSources()
@@ -76,7 +75,7 @@ func offerCuratedSources(ctx context.Context, st records.Store, log *slog.Logger
 		log.Error("filler: curated sources unreadable", "err", err)
 		return
 	}
-	added, err := st.OfferCuratedSources(ctx, list, time.Now())
+	added, err := stores.sources.OfferCuratedSources(ctx, list, time.Now())
 	if err != nil {
 		log.Warn("filler: curated sources not offered", "version", list.Version, "err", err)
 		return
@@ -95,7 +94,7 @@ func offerCuratedSources(ctx context.Context, st records.Store, log *slog.Logger
 // ⚠ The library scanner stays wired when no media server is configured, and that is a SUPPORTED
 // install rather than a degraded one: its adapter maps the explicit unconfigured result to an
 // empty optional source, so folder rows still drain and a saved connection enables the next scan.
-func buildSyncer(st records.Store, roots libraryRootReader, set resolved, layout cliplibrary.Layout, log *slog.Logger,
+func buildSyncer(stores fillerStores, roots libraryRootReader, set resolved, layout cliplibrary.Layout, log *slog.Logger,
 	fillerProg tunarr.Adapter, lib *mediaserver.Client, governor *storagegovernor.Governor) *filler.Syncer {
 	src := cliplibrary.DirSource{
 		Layout: layout,
@@ -124,15 +123,15 @@ func buildSyncer(st records.Store, roots libraryRootReader, set resolved, layout
 		configured: func() bool { return settings.TunarrURL.Get(set) != "" },
 	}
 
-	syncer := filler.NewSyncer(src, storeadapter.NewSync(st), layout, time.Now, log).
+	syncer := filler.NewSyncer(src, storeadapter.NewSync(stores.sync), layout, time.Now, log).
 		WithEnabled(func() bool { return settings.FillerSourceFolderEnabled.Get(set) }).
-		WithAcquisitionManifests(st).
+		WithAcquisitionManifests(stores.manifests).
 		WithStorageGovernor(governor).
-		WithInferiorCopies(st)
+		WithInferiorCopies(stores.inferior)
 
 	libScanner := cliplibrary.NewLibraryScanner(func(msg string, args ...any) { log.Warn(msg, args...) })
-	cutover := &fillerLibraryCutover{st: st, roots: roots, lib: lib, log: log, now: time.Now, warned: map[string]bool{}}
-	return syncer.WithScanSources(fillerScanSourceAdapter{st: st, cutover: cutover}, libScanner)
+	cutover := &fillerLibraryCutover{st: stores.sources, roots: roots, lib: lib, log: log, now: time.Now, warned: map[string]bool{}}
+	return syncer.WithScanSources(fillerScanSourceAdapter{st: stores.sources, cutover: cutover}, libScanner)
 }
 
 // buildFetcher constructs the clip downloader (§10, §16). Nil when ffmpeg is absent, which is a
@@ -178,7 +177,7 @@ func buildFetcher(set resolved, layout cliplibrary.Layout, log *slog.Logger, art
 // rather than guessed (§15).
 //
 // The LLM provider wires whenever one is configured because splitting is operator-invoked.
-func buildSplitter(st records.Store, set resolved, layout cliplibrary.Layout, log *slog.Logger, wake *operator.ChannelWake, recorder *metrics.Recorder, governor *storagegovernor.Governor, imageService *images.Service) *filler.Splitter {
+func buildSplitter(stores fillerStores, set resolved, layout cliplibrary.Layout, log *slog.Logger, wake *operator.ChannelWake, recorder *metrics.Recorder, governor *storagegovernor.Governor, imageService *images.Service) *filler.Splitter {
 	dir := layout.ClipDir()
 	if dir == "" {
 		return nil
@@ -189,7 +188,7 @@ func buildSplitter(st records.Store, set resolved, layout cliplibrary.Layout, lo
 	tools := buildFillerMediaTools(set, recorder)
 
 	// The same live minimum is enforced during detection and at the scan boundary (§10 V34).
-	splitter := filler.NewSplitter(storeadapter.NewSplit(st, wake).Ports(), tools, splitProvider, dir,
+	splitter := filler.NewSplitter(storeadapter.NewSplit(stores.split, wake).Ports(), tools, splitProvider, dir,
 		func() time.Duration { return settings.FillerMinDuration.Get(set) }, newID, time.Now, log).
 		WithStorageGovernor(governor)
 	if imageService != nil {
@@ -267,7 +266,7 @@ func intakeLanguages(st channelLister, set resolved) func(context.Context) (stri
 // one that is present says why it skipped in the operator's own terms. That is what makes the
 // ladder explain an install rather than merely show gaps in it. Do not make registration
 // conditional to "clean up" the nil cases.
-func buildPipeline(st records.Store, channels channelLister, set resolved, layout cliplibrary.Layout, log *slog.Logger, emitter *eventEmitter,
+func buildPipeline(stores fillerStores, channels channelLister, set resolved, layout cliplibrary.Layout, log *slog.Logger, emitter *eventEmitter,
 	splitter *filler.Splitter, wake *operator.ChannelWake,
 	processDiagnostics *diagnostics.ProcessManager, storageGovernor *storagegovernor.Governor,
 	recorder *metrics.Recorder, headroom filler.PlaybackHeadroom,
@@ -341,12 +340,12 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 	// skipped ("vision tagging is off", "no language backend is configured"), which is the same
 	// visible-but-idle contract the Tasks page rows use.
 	clipDir := layout.ClipDir()
-	transcribeStage := transcribestage.New(fillerTools, storeadapter.NewTranscribe(st), clipDir, fillerDrop,
+	transcribeStage := transcribestage.New(fillerTools, storeadapter.NewTranscribe(stores.transcribe), clipDir, fillerDrop,
 		func() bool { return settings.FillerTranscribeEnabled.Get(set) }, time.Now)
-	visionStage := visionstage.New(fillerTools, visionProvider, storeadapter.NewVision(st), clipDir,
+	visionStage := visionstage.New(fillerTools, visionProvider, storeadapter.NewVision(stores.vision), clipDir,
 		func() bool { return settings.FillerVisionEnabled.Get(set) }, time.Now)
 	transcodeStage := transcodestage.New(
-		storeadapter.NewPipelineClips(st), cliplibrary.FFprobeNextTo(settings.PlayoutFFmpegPath.Get(set)),
+		storeadapter.NewPipelineClips(stores.pipelineClips), cliplibrary.FFprobeNextTo(settings.PlayoutFFmpegPath.Get(set)),
 		clipDir, tools.DefaultMezzanine(),
 		func() string { return settings.PlayoutFFmpegPath.Get(set) },
 		// The playback target, for the too_quiet floor only: files are never levelled on
@@ -363,17 +362,17 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 		}, time.Now).WithMediaDerivatives().WithConditioning(fillerTools.MeasureConditioning).
 		WithDiagnostics(processDiagnostics).WithStorageGovernor(storageGovernor).
 		WithEncodeHost(encodeHost).
-		WithAiringReplacement(storeadapter.NewPipelineClips(st), checkReplacement)
+		WithAiringReplacement(storeadapter.NewPipelineClips(stores.pipelineClips), checkReplacement)
 	pipelineStages := []filler.Stage{
 		probestage.New(
-			cliplibrary.FFprobeNextTo(settings.PlayoutFFmpegPath.Get(set)), storeadapter.NewPipelineClips(st), clipDir,
+			cliplibrary.FFprobeNextTo(settings.PlayoutFFmpegPath.Get(set)), storeadapter.NewPipelineClips(stores.pipelineClips), clipDir,
 			func() int64 { return settings.FillerMinDuration.Get(set).Milliseconds() },
 			func() time.Duration { return settings.FillerAutosplitMaxDuration.Get(set) }, time.Now),
 		transcodeStage,
 		// No screen rung (#4409): a cut piece meets the same bar as a single downloaded ad — the
 		// defect, language, transcript and vision rungs below — so a row at `screen` is skipped.
-		defectfloor.NewDefectsStage(storeadapter.NewDefects(st)),
-		languagestage.New(langDetect, storeadapter.NewLanguage(st), clipDir, wantLanguages, time.Now),
+		defectfloor.NewDefectsStage(storeadapter.NewDefects(stores.defects)),
+		languagestage.New(langDetect, storeadapter.NewLanguage(stores.language), clipDir, wantLanguages, time.Now),
 		transcribeStage,
 		visionStage,
 		filler.NewFinishStage(),
@@ -398,7 +397,7 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 		// and `StageOrder` is the ONE definition of the sequence, so the order here is
 		// irrelevant. Stating that is worth a line, because a slice that looks like a pipeline
 		// invites someone to "fix" its order.
-		splitStage := splitstage.New(splitter, storeadapter.NewSplit(st, wake)).
+		splitStage := splitstage.New(splitter, storeadapter.NewSplit(stores.split, wake)).
 			WithLogger(log).
 			WithAutoConfirm(*autoSplitPolicy, minClipDuration).
 			// The split-time grounder (§10 V54). Without it the auto-confirm gate has no data
@@ -412,7 +411,7 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 				Tools:    fillerTools,
 				Loudness: fillerTools,
 				Provider: visionProvider,
-				Taxa:     st,
+				Taxa:     stores.taxa,
 				ClipDir:  clipDir,
 				Budget: func() int {
 					if !settings.FillerVisionEnabled.Get(set) {
@@ -423,7 +422,7 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 			})
 		pipelineStages = append(pipelineStages, splitStage)
 	}
-	fillerPipeline := filler.NewPipeline(st, storeadapter.NewPipelineClips(st), pipelineStages,
+	fillerPipeline := filler.NewPipeline(stores.pipeline, storeadapter.NewPipelineClips(stores.pipelineClips), pipelineStages,
 		filler.Budget{
 			MaxClips: func() int { return settings.FillerPipelineMaxClips.Get(set) },
 			// ⚠ A closure RETURNING ZERO means "never transcode on this box", which is a
@@ -435,11 +434,11 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 			MaxSplits:     func() int { return settings.FillerPipelineMaxSplits.Get(set) },
 		},
 		emitter.FillerClipStage, time.Now, log).
-		WithRewind(storeadapter.NewRewind(st), clipDir).
+		WithRewind(storeadapter.NewRewind(stores.rewind), clipDir).
 		// Each pass measures the air window of airable clips without one (#3384).
-		WithAirWindows(storeadapter.NewPipelineClips(st)).
+		WithAirWindows(storeadapter.NewPipelineClips(stores.pipelineClips)).
 		// Idle passes move the airing library onto the current encode profile (#2121).
-		WithLibraryReencode(transcodeStage, storeadapter.NewAiringClips(st))
+		WithLibraryReencode(transcodeStage, storeadapter.NewAiringClips(stores.airing))
 	if headroom != nil {
 		// Media rungs yield to live playback instead of competing with it for CPU (#1512 G5).
 		fillerPipeline.WithPlaybackHeadroom(headroom, filler.DefaultPlaybackYield())

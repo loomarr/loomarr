@@ -12,11 +12,11 @@ import (
 // Enrichment bridges the store → the enrichment package's repository seams.
 type Enrichment struct {
 	taxaLister
-	st records.Store
+	st EnrichmentStore
 }
 
 // NewEnrichment returns the enrichment repository over st.
-func NewEnrichment(st records.Store) Enrichment { return Enrichment{taxaLister: st, st: st} }
+func NewEnrichment(st EnrichmentStore) Enrichment { return Enrichment{taxaLister: st, st: st} }
 
 func (r Enrichment) ListCandidates(ctx context.Context, producer, producerVersion, taxonomyVersion string, limit int) ([]enrichment.Candidate, error) {
 	clips, err := r.st.ListFillerEnrichmentCandidates(ctx, producer, producerVersion, taxonomyVersion, limit)

@@ -12,7 +12,6 @@ import (
 	"errors"
 
 	"github.com/loomarr/loomarr/internal/filler"
-	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
@@ -51,7 +50,7 @@ type Sync struct {
 }
 
 // NewSync returns the sync's clip store over st.
-func NewSync(st records.Store) Sync { return Sync{syncRows: st, st: st} }
+func NewSync(st SyncStore) Sync { return Sync{syncRows: st, st: st} }
 
 // GetClip reports an absent clip as not found rather than as an error.
 func (a Sync) GetClip(ctx context.Context, id string) (clipstore.Clip, bool, error) {
@@ -69,7 +68,7 @@ type PipelineClips struct {
 }
 
 // NewPipelineClips returns the pipeline's clip store over st.
-func NewPipelineClips(st records.Store) PipelineClips {
+func NewPipelineClips(st PipelineClipStore) PipelineClips {
 	return PipelineClips{pipelineClipRows: st, st: st}
 }
 
@@ -83,7 +82,7 @@ func (a PipelineClips) GetClip(ctx context.Context, id string) (clipstore.Clip, 
 type AiringClips struct{ st clipLister }
 
 // NewAiringClips returns the re-encode's clip lister over st.
-func NewAiringClips(st records.Store) AiringClips { return AiringClips{st: st} }
+func NewAiringClips(st AiringStore) AiringClips { return AiringClips{st: st} }
 
 // ListClips is the on-air list unless the query asks for held clips too.
 func (a AiringClips) ListClips(ctx context.Context, f filler.ClipQuery) ([]clipstore.Clip, error) {
@@ -97,7 +96,7 @@ type Language struct {
 }
 
 // NewLanguage returns the language gate's clip store over st.
-func NewLanguage(st languageStore) Language { return Language{languageRows: st, st: st} }
+func NewLanguage(st LanguageStore) Language { return Language{languageRows: st, st: st} }
 
 // ListClips is the job's work list: held candidates in, removed clips out (listWorkClips).
 func (a Language) ListClips(ctx context.Context, f filler.ClipQuery) ([]clipstore.Clip, error) {
@@ -112,7 +111,7 @@ type Transcribe struct {
 }
 
 // NewTranscribe returns the transcribe rung's clip store over st.
-func NewTranscribe(st transcribeStore) Transcribe { return Transcribe{transcribeRows: st, st: st} }
+func NewTranscribe(st TranscribeStore) Transcribe { return Transcribe{transcribeRows: st, st: st} }
 
 // ListClips is the rung's work list (listWorkClips).
 func (a Transcribe) ListClips(ctx context.Context, f filler.ClipQuery) ([]clipstore.Clip, error) {
@@ -127,7 +126,7 @@ type Vision struct {
 }
 
 // NewVision returns the vision rung's clip store over st.
-func NewVision(st records.Store) Vision { return Vision{visionRows: st, st: st} }
+func NewVision(st VisionStore) Vision { return Vision{visionRows: st, st: st} }
 
 // ListClips is the rung's work list (listWorkClips).
 func (a Vision) ListClips(ctx context.Context, f filler.ClipQuery) ([]clipstore.Clip, error) {

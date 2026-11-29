@@ -231,7 +231,7 @@ func buildHandler(
 		playbackHeadroomFor(channelsBuilt.resourceBudget), owner, foundation.reloadHolidays,
 		interactiveLLM, pods,
 	)
-	offerCuratedSources(rootCtx, st, log)
+	offerCuratedSources(rootCtx, newFillerStores(st), log)
 	healthProbes := connectionTests(set, libraryClient, tmdbClient)
 	// Not a setup connection test: the public address is checked only as a health fact.
 	healthProbes[diagnostics.StartupCheckPublicURL] = currenthealth.PublicURLProbe(set, &http.Client{Timeout: currenthealth.IntegrationTimeout})

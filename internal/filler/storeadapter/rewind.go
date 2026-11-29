@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler"
-	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/splitstage"
 )
 
@@ -31,19 +30,24 @@ func DeleteSplitProposalArtwork(ctx context.Context, st imageRefDeleter, proposa
 type Rewind struct {
 	rewindRows
 	splitstage.ClipStore
-	st records.Store
+	st splitProposalDeleter
 }
 
 // NewRewind returns the rewind seam over st.
-func NewRewind(st records.Store) Rewind {
+func NewRewind(st RewindStore) Rewind {
 	return Rewind{rewindRows: st, ClipStore: st, st: st}
 }
 
 // DeleteSplitProposal drops the proposal's artwork with it.
 func (a Rewind) DeleteSplitProposal(ctx context.Context, id string) error {
-	err := a.st.DeleteSplitProposal(ctx, id)
+	return deleteSplitProposal(ctx, a.st, id)
+}
+
+// deleteSplitProposal removes a proposal and, once it is gone, its artwork.
+func deleteSplitProposal(ctx context.Context, st splitProposalDeleter, id string) error {
+	err := st.DeleteSplitProposal(ctx, id)
 	if err == nil {
-		DeleteSplitProposalArtwork(ctx, a.st, id)
+		DeleteSplitProposalArtwork(ctx, st, id)
 	}
 	return err
 }
@@ -55,11 +59,11 @@ func (a Rewind) DeleteSplitProposal(ctx context.Context, id string) error {
 // than a domain concept, so the two are deliberately separate structs with the same shape.
 type Sweep struct {
 	sweepRows
-	st records.Store
+	st SweepStore
 }
 
 // NewSweep returns the split sweeper's store over st.
-func NewSweep(st records.Store) Sweep { return Sweep{sweepRows: st, st: st} }
+func NewSweep(st SweepStore) Sweep { return Sweep{sweepRows: st, st: st} }
 
 func (a Sweep) ListSweepableSplitProposals(ctx context.Context, before time.Time) ([]filler.SweepableProposal, error) {
 	rows, err := a.st.ListSweepableSplitProposals(ctx, before)
@@ -77,5 +81,5 @@ func (a Sweep) ListSweepableSplitProposals(ctx context.Context, before time.Time
 
 // DeleteSplitProposal drops the proposal's artwork with it.
 func (a Sweep) DeleteSplitProposal(ctx context.Context, id string) error {
-	return NewRewind(a.st).DeleteSplitProposal(ctx, id)
+	return deleteSplitProposal(ctx, a.st, id)
 }

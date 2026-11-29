@@ -7,14 +7,13 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pod"
-	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
 // Fetch bridges the store → acquisition.FetchStore (auto-fetch, §10 V38b).
 type Fetch struct {
 	remoteStateReader
-	st records.Store
+	st FetchStore
 	// fetchEvery is the GLOBAL poll interval a source's override resolves against (§10 V38c).
 	// A closure so it hot-applies — an operator changing it expects the next pass to honour it.
 	fetchEvery func() time.Duration
@@ -22,7 +21,7 @@ type Fetch struct {
 }
 
 // NewFetch returns the auto-fetcher's store over st. fetchEvery and home are read on every pass.
-func NewFetch(st records.Store, fetchEvery func() time.Duration, home func() pod.Geography) Fetch {
+func NewFetch(st FetchStore, fetchEvery func() time.Duration, home func() pod.Geography) Fetch {
 	return Fetch{remoteStateReader: st, st: st, fetchEvery: fetchEvery, home: home}
 }
 
