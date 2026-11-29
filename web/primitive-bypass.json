@@ -28,8 +28,14 @@
     "apps/web/src/components/loomarr/ai/proposal-edit/proposal-edit.tsx": {
       "inlineStyle": 1
     },
-    "apps/web/src/components/loomarr/ai/proposal-review/proposal-review.tsx": {
-      "inlineStyle": 3
+    "apps/web/src/components/loomarr/ai/proposal-review/approval-footer/approval-footer.tsx": {
+      "inlineStyle": 1
+    },
+    "apps/web/src/components/loomarr/ai/proposal-review/troubleshooting-details/troubleshooting-details.tsx": {
+      "inlineStyle": 1
+    },
+    "apps/web/src/components/loomarr/ai/proposal-review/why-these-titles/why-these-titles.tsx": {
+      "inlineStyle": 1
     },
     "apps/web/src/components/loomarr/ai/refine-review/refine-review.tsx": {
       "inlineStyle": 1
