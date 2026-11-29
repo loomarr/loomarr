@@ -73,8 +73,10 @@ const sleepWithAbort = (milliseconds: number, signal: AbortSignal) =>
 // the viewer can act on, so only the kind of failure and the server's address reach the screen.
 const pairingFailureMessage = (error: unknown, serverUrl: string): string => {
   const host = new URL(serverUrl).host;
-  // A failure or success page that is not JSON, or JSON of another shape: not a Loomarr server.
-  if (error instanceof UnreadableResponseError || error instanceof ContractError)
+  // A failure or success page that is not JSON, JSON of another shape, or a refusal that says
+  // nothing (an empty body, where Loomarr sends a problem with a title): not a Loomarr server.
+  const silent = error instanceof ApiError && !error.problem.title && !error.problem.detail;
+  if (silent || error instanceof UnreadableResponseError || error instanceof ContractError)
     return `${host} isn’t answering as a Loomarr server. Check the address.`;
   if (error instanceof ApiError) {
     // No answer was read at all (a schema chunk that didn't load): its own words say what to do.

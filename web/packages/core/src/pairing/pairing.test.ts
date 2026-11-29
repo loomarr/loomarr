@@ -86,8 +86,13 @@ describe("pairing contract", () => {
     ],
     [
       "the server refuses to start pairing",
-      new ApiError(500, { status: 500 }),
+      new ApiError(500, { status: 500, title: "Internal Server Error" }),
       "loomarr.local:8080 answered, but couldn’t start pairing (error 500). Check that it’s your Loomarr server, then try again.",
+    ],
+    [
+      "the address refuses with an empty body",
+      new ApiError(404, { status: 404 }),
+      "loomarr.local:8080 isn’t answering as a Loomarr server. Check the address.",
     ],
     [
       "part of the app didn't load",
