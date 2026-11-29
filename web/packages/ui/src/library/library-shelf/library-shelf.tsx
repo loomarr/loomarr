@@ -596,6 +596,7 @@ const Controls = ({
   search,
   onSearchChange,
   showSearch,
+  focusTabs,
   filtering,
   moreRef,
 }: Pick<
@@ -611,6 +612,7 @@ const Controls = ({
   | "search"
   | "onSearchChange"
   | "filtering"
+  | "focusTabs"
 > & { showSearch: boolean; moreRef: (node: unknown) => void }) => {
   const wide = useWindowWidth() >= 768;
   const [open, setOpen] = useState(false);
@@ -631,6 +633,7 @@ const Controls = ({
     <Tabs
       appearance="underline"
       density={density}
+      focusOnMount={focusTabs}
       label="What to show"
       onValueChange={onFilterChange}
       options={FILTERS}
@@ -638,7 +641,6 @@ const Controls = ({
       value={filter}
     />
   );
-  if (wide && !showSearch) return tabs;
   const searchField = (
     <Field
       accessibilityLabel="Search titles"
@@ -694,20 +696,24 @@ const Controls = ({
             {tabs}
           </Stack>
           {/* The tabs' rule carries on under the search, so the two read as one line. */}
-          <Stack
-            borderBottomColor="borderDecorative"
-            borderBottomWidth={1}
-            flexShrink={1}
-            justifyContent="flex-end"
-            minWidth={0}
-            paddingBottom="inline"
-            paddingLeft="control"
-            width={288}
-          >
-            {searchField}
-          </Stack>
+          {showSearch ? (
+            <Stack
+              borderBottomColor="borderDecorative"
+              borderBottomWidth={1}
+              flexShrink={1}
+              justifyContent="flex-end"
+              minWidth={0}
+              paddingBottom="inline"
+              paddingLeft="control"
+              width={288}
+            >
+              {searchField}
+            </Stack>
+          ) : null}
         </Line>
-        <Sentence>
+        {/* Collections keeps this wrapper without the search and the sentence: the tabs hold one
+            place in the tree, so they are not remounted and keep focus. */}
+        {showSearch ? <Sentence>
           {shown === undefined ? null : (
             <Text textRole="compact" tone="secondary">
               {titlesWord(shown)}
@@ -743,8 +749,8 @@ const Controls = ({
               {on > 0 ? `More filters (${on})` : "More filters"}
             </Action>
           ) : null}
-        </Sentence>
-        {filtering && open ? <FilterPanel filtering={filtering} /> : null}
+        </Sentence> : null}
+        {showSearch && filtering && open ? <FilterPanel filtering={filtering} /> : null}
       </Stack>
     );
   }
@@ -805,6 +811,7 @@ const LibraryShelf = ({
   admin,
   filter,
   onFilterChange,
+  focusTabs,
   counts,
   sort,
   onSortChange,
@@ -889,6 +896,7 @@ const LibraryShelf = ({
             counts={counts}
             filter={filter}
             filtering={filtering}
+            focusTabs={focusTabs}
             genre={genre}
             genres={genres}
             moreRef={(node) => {

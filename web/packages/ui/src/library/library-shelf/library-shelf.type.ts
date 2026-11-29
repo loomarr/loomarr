@@ -88,7 +88,10 @@ interface LibraryShelfProps {
   /** Absent for a member, who browses read-only: no status line, no Needs you, no settings. */
   admin?: LibraryShelfAdmin;
   filter: LibraryFilter;
-  onFilterChange: (filter: LibraryFilter) => void;
+  /** `fromKeys` is set when the tab was reached with the arrow, Home or End keys. */
+  onFilterChange: (filter: LibraryFilter, fromKeys?: boolean) => void;
+  /** Focus the selected tab when the tabs mount, for a tab the keys reached on another page. */
+  focusTabs?: boolean;
   /** The tabs' counts; absent until they arrive, when the tabs show none. */
   counts?: LibraryShelfCounts;
   sort: LibrarySort;
