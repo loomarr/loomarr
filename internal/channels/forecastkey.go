@@ -11,6 +11,31 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 )
 
+// forecastInputs is what ForecastKey hashes: the channel fields the forecast reads, then the
+// install settings it reads. Lineup and Policy are whole records on purpose. A cache key that
+// listed only the fields read today would keep serving a stale forecast after a new field started
+// to matter; a whole record misses instead. TestForecastKeyClassifiesEveryChannelField classifies
+// every channel field against this list.
+type forecastInputs struct {
+	// The channel row.
+	ID            string
+	Lineup        []schedule.LineupEntry
+	Policy        schedule.ChannelPolicy
+	Strategy      schedule.Strategy
+	Shuffle       schedule.ShuffleParams
+	CreatedAt     time.Time
+	PlayoutAnchor time.Time
+	Desired       []schedule.Slot
+	// The install settings.
+	BreaksPerHour int
+	BreakLength   time.Duration
+	Window        time.Duration
+	Pending       schedule.PendingPolicy
+	Zone, Country string
+	Holidays      any
+	Backend       string
+}
+
 // ForecastKey hashes every input the forecast of ch at `at` reads from the channel row and the
 // install settings, so a cached forecast under the same key is the forecast CyclePreview would
 // compute now. ok=false means an input could not be read or encoded; the caller computes instead.
@@ -39,25 +64,11 @@ func (e *Engine) ForecastKey(ctx context.Context, ch channelstore.Channel, at ti
 	if s.Calendar.Zone != nil {
 		zone = s.Calendar.Zone.String()
 	}
-	blob, err := json.Marshal(struct {
-		ID            string
-		Lineup        []schedule.LineupEntry
-		Policy        schedule.ChannelPolicy
-		Strategy      schedule.Strategy
-		Shuffle       schedule.ShuffleParams
-		CreatedAt     time.Time
-		PlayoutAnchor time.Time
-		Desired       []schedule.Slot
-		BreaksPerHour int
-		BreakLength   time.Duration
-		Window        time.Duration
-		Pending       schedule.PendingPolicy
-		Zone, Country string
-		Holidays      any
-		Backend       string
-	}{
-		ch.ID, ch.Lineup, ch.Policy, ch.Strategy, ch.Shuffle, ch.CreatedAt, ch.PlayoutAnchor, ch.Desired,
-		s.BreaksPerHour, s.BreakLength, s.Window, s.Pending, zone, s.Calendar.Country, s.Calendar.Holidays, s.Backend,
+	blob, err := json.Marshal(forecastInputs{
+		ID: ch.ID, Lineup: ch.Lineup, Policy: ch.Policy, Strategy: ch.Strategy, Shuffle: ch.Shuffle,
+		CreatedAt: ch.CreatedAt, PlayoutAnchor: ch.PlayoutAnchor, Desired: ch.Desired,
+		BreaksPerHour: s.BreaksPerHour, BreakLength: s.BreakLength, Window: s.Window, Pending: s.Pending,
+		Zone: zone, Country: s.Calendar.Country, Holidays: s.Calendar.Holidays, Backend: s.Backend,
 	})
 	if err != nil {
 		return 0, false
