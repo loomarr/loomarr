@@ -124,7 +124,7 @@
     "apps/web/src/components/loomarr/settings/secrets-panel/secrets-panel.tsx": {
       "inlineStyle": 1
     },
-    "apps/web/src/components/loomarr/settings/setting-field/setting-field.tsx": {
+    "apps/web/src/components/loomarr/settings/setting-field/audit-line/audit-line.tsx": {
       "inlineStyle": 1
     },
     "apps/web/src/components/loomarr/settings/settings-save-bar/settings-save-bar.tsx": {

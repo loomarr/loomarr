@@ -45,4 +45,17 @@ interface SettingFieldProps {
   labelledBy?: string;
 }
 
-export type { SettingFieldProps };
+// What a control needs once SettingField has resolved the field's identity and state. It lives
+// here so the control components share it without importing one another.
+type SettingControlProps = Pick<
+  SettingFieldProps,
+  "entry" | "value" | "onChange" | "labelledBy" | "disabledReason"
+> & {
+  id: string;
+  label: string;
+  describedBy?: string;
+  invalid: boolean;
+  pinned: boolean;
+};
+
+export type { SettingControlProps, SettingFieldProps };
