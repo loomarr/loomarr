@@ -5,7 +5,7 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { server } from "@/test/msw/server";
 import type { DiagnosticsSearch } from "../diagnostics-page";
 import { PlayoutDiagnostics } from "./playout-diagnostics";
@@ -116,6 +116,56 @@ describe("PlayoutDiagnostics", () => {
     expect(screen.getByRole("button", { name: "Follow tail" })).toHaveAttribute("aria-pressed", "false");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Process status" }), "Failed");
     expect(onFiltersChange).toHaveBeenLastCalledWith(expect.objectContaining({ processStatus: "failed" }));
+  });
+
+  it("returns the process list to its scroll position after a filter change reloads it", async () => {
+    // jsdom lays nothing out and has no Element.scrollTo, which the virtualizer restores with.
+    Object.defineProperty(Element.prototype, "scrollTo", {
+      configurable: true,
+      value(this: Element, { top }: ScrollToOptions) {
+        this.scrollTop = top ?? 0;
+      },
+    });
+    onTestFinished(() => {
+      delete (Element.prototype as Partial<Element>).scrollTo;
+    });
+    const items = Array.from({ length: 50 }, (_, index) => ({ ...run, id: `process-${index}` }));
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get("/v1/diagnostics/processes", async ({ request }) => {
+        if (new URL(request.url).searchParams.has("status")) await held;
+        return HttpResponse.json({ items });
+      }),
+      getGetDiagnosticProcessMockHandler({ run, progress: [], progressTruncated: false }),
+      http.get("/v1/diagnostics/processes/:id/output", () => new HttpResponse("")),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    clients.push(client);
+    const Harness = () => {
+      const [filters, setFilters] = useState(initial);
+      return <PlayoutDiagnostics filters={filters} onFiltersChange={setFilters} />;
+    };
+    renderUi(
+      <QueryClientProvider client={client}>
+        <Harness />
+      </QueryClientProvider>,
+    );
+    const scroller = async () =>
+      (await screen.findByRole("list", { name: "Media processes" })).parentElement as HTMLElement;
+
+    const before = await scroller();
+    before.scrollTop = 760;
+    fireEvent.scroll(before);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Process status" }), "Failed");
+    expect(await screen.findByText("Loading media processes…")).toBeInTheDocument();
+    release();
+
+    const after = await scroller();
+    expect(after).not.toBe(before);
+    expect(after.scrollTop).toBe(760);
   });
 
   it("requests 50 Process runs per server page", async () => {
