@@ -3,7 +3,6 @@
   "files": {
     "src/channels/channel-watch/channel-watch.tsx": 519,
     "src/channels/guide-page/guide-page.tsx": 510,
-    "src/components/loomarr/channels/channel-cycle-preview/channel-cycle-preview.tsx": 535,
     "src/components/loomarr/channels/channel-lineup-editor/channel-lineup-editor.tsx": 482,
     "src/components/loomarr/channels/channel-policy-fields/channel-policy-fields.tsx": 509,
     "src/components/loomarr/people/invitation-dialog/invitation-dialog.tsx": 440,
