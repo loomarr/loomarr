@@ -18,7 +18,7 @@ web/packages/<name>/
 
 **Intra-package freedom.** Files inside one package may import that package's `src/lib/` implementation freely. This keeps change knowledge local while the package presents a smaller interface to callers.
 
-**Tests use the interface.** Put new package tests in `tests/` and import behavior through root entry points, including the package under test. Tests may share fixtures from their own `tests/` folder, but never import implementation from another subfolder.
+**Tests use the interface.** Put new package tests in `tests/` and import behavior through root entry points, including the package under test. Tests may share fixtures from their own `tests/` folder, but never import implementation from another subfolder. The boundary lint rejects a test under `src/`.
 
 **No cycles.** Package and app dependencies must remain acyclic. Run `pnpm lint:boundaries` from `web/`; the same gate runs with the frontend check.
 

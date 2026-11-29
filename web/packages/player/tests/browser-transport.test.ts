@@ -608,11 +608,12 @@ describe("browser transport", () => {
       frames.shift()?.(0);
       await loaded(0, "ch-1");
 
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       open("ch-2");
       await vi.waitFor(() => expect(frames).toHaveLength(1));
       expect(hls.instances).toHaveLength(1);
       // A slow device's frame is waited for, not cut short by the hidden-document timer.
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await vi.advanceTimersByTimeAsync(100);
       expect(hls.instances).toHaveLength(1);
 
       frames.shift()?.(16);
