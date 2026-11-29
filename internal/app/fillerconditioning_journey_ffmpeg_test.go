@@ -23,6 +23,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
+	"github.com/loomarr/loomarr/internal/filler/probestage"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/media/encode"
@@ -130,7 +131,7 @@ func conditionReviewedCompilationChild(t *testing.T, reviewedEnd int64) conditio
 			return measurement, err
 		})
 	pipeline := filler.NewPipeline(st, storeadapter.NewPipelineClips(st), []filler.Stage{
-		filler.NewProbeStage(probe, storeadapter.NewPipelineClips(st), dir, nil,
+		probestage.New(probe, storeadapter.NewPipelineClips(st), dir, nil,
 			func() time.Duration { return 45 * time.Second }, time.Now), stage,
 		filler.NewFinishStage(),
 	}, filler.Budget{}, nil, time.Now, nil)
