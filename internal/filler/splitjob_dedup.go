@@ -107,8 +107,8 @@ func (sp *Splitter) dedup(ctx context.Context, file, clipHash string, segs []spl
 	}
 }
 
-// countDedupUnchecked counts the segments whose catalog comparison has not been made.
-func countDedupUnchecked(segs []split.Segment) int {
+// CountDedupUnchecked counts the segments whose catalog comparison has not been made.
+func CountDedupUnchecked(segs []split.Segment) int {
 	n := 0
 	for i := range segs {
 		if segs[i].DedupUnchecked && segs[i].DupOf == "" {
@@ -166,7 +166,7 @@ func (sp *Splitter) RecheckDedup(ctx context.Context, p *SplitProposal) (int, er
 		changed = true
 	}
 	if changed {
-		if err := sp.saveProposal(ctx, *p); err != nil {
+		if err := sp.SaveProposal(ctx, *p); err != nil {
 			return remaining, err
 		}
 	}

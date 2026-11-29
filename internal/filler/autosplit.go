@@ -86,8 +86,8 @@ type SplitPartition struct {
 // String is the operator-facing text of a reject reason.
 func (r AutoSplitReject) String() string { return string(r) }
 
-// pluralizeCuts renders "1 cut" / "5 cuts" for the ladder note.
-func pluralizeCuts(n int) string {
+// PluralizeCuts renders "1 cut" / "5 cuts" for the ladder note.
+func PluralizeCuts(n int) string {
 	if n == 1 {
 		return "1 cut"
 	}
@@ -118,20 +118,20 @@ func (sp SplitPartition) HoldSummary() (reason AutoSplitReject, shared, total in
 	return reason, shared, len(sp.Hold)
 }
 
-// holdNote renders the ladder note for a reel where nothing cleared the gate.
+// HoldNote renders the ladder note for a reel where nothing cleared the gate.
 //
 // ⚠ It states the SHARE, not just the reason. "the cut is not break material" reads as a
 // property of the reel; "36 of 37 cuts: …" tells the operator both what to fix and how much of the
 // reel it accounts for — and, when the reasons are mixed, that fixing this one will not release
 // everything.
-func holdNote(sp SplitPartition) string {
+func HoldNote(sp SplitPartition) string {
 	reason, shared, total := sp.HoldSummary()
 	switch {
 	case total == 0:
 		return string(AutoSplitOK)
 	case shared == total:
-		return fmt.Sprintf("%s: %s", pluralizeCuts(total), reason)
+		return fmt.Sprintf("%s: %s", PluralizeCuts(total), reason)
 	default:
-		return fmt.Sprintf("%d of %s: %s", shared, pluralizeCuts(total), reason)
+		return fmt.Sprintf("%d of %s: %s", shared, PluralizeCuts(total), reason)
 	}
 }

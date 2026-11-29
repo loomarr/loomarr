@@ -15,6 +15,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/probestage"
 	"github.com/loomarr/loomarr/internal/filler/records"
+	"github.com/loomarr/loomarr/internal/filler/splitstage"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/filler/transcodestage"
 	"github.com/loomarr/loomarr/internal/filler/transcribestage"
@@ -397,7 +398,7 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 		// and `StageOrder` is the ONE definition of the sequence, so the order here is
 		// irrelevant. Stating that is worth a line, because a slice that looks like a pipeline
 		// invites someone to "fix" its order.
-		splitStage := filler.NewSplitStage(splitter, storeadapter.NewSplit(st, wake)).
+		splitStage := splitstage.New(splitter, storeadapter.NewSplit(st, wake)).
 			WithLogger(log).
 			WithAutoConfirm(*autoSplitPolicy, minClipDuration).
 			// The split-time grounder (§10 V54). Without it the auto-confirm gate has no data
@@ -407,7 +408,7 @@ func buildPipeline(st records.Store, channels channelLister, set resolved, layou
 			// budget rather than a nil grounder: an operator who turned vision off did not
 			// ask for it back on a different rung, and one switch governing both is what
 			// keeps "is Loomarr sending my frames to a model" answerable in one place.
-			WithSegmentVision(&filler.SegmentVision{
+			WithSegmentVision(&splitstage.SegmentVision{
 				Tools:    fillerTools,
 				Loudness: fillerTools,
 				Provider: visionProvider,

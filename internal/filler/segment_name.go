@@ -44,11 +44,11 @@ var segmentNameDescriptors = map[string]struct{}{
 	"promo": {}, "psa": {}, "spot": {}, "trailer": {},
 }
 
-// groundSegmentName accepts a proposed display name only when its identifying phrase is present
+// GroundSegmentName accepts a proposed display name only when its identifying phrase is present
 // in one exact-span signal. It is deliberately narrower than semantic similarity: rejecting a
 // useful name leaves a readable fallback, while accepting an invented identity silently labels a
 // different clip. Punctuation and case are presentation, so the comparison normalises both.
-func groundSegmentName(candidate, evidence string) (string, string, bool) {
+func GroundSegmentName(candidate, evidence string) (string, string, bool) {
 	name := strings.Join(strings.Fields(candidate), " ")
 	if name == "" || len([]rune(name)) > maxSegmentNameRunes || len(strings.Fields(name)) > maxSegmentNameWords {
 		return "", "", false
@@ -106,9 +106,9 @@ func boundedRunes(value string, limit int) string {
 	return strings.TrimSpace(string(runes[:limit-1])) + "…"
 }
 
-// fallbackSegmentName stays useful without pretending Loomarr identified the content. It keeps a
+// FallbackSegmentName stays useful without pretending Loomarr identified the content. It keeps a
 // readable source title when one exists and otherwise names only the clip's position.
-func fallbackSegmentName(source string, position int) string {
+func FallbackSegmentName(source string, position int) string {
 	base := strings.TrimSuffix(filepath.Base(strings.TrimSpace(source)), filepath.Ext(source))
 	opaque := opaqueSegmentSourceName(base)
 	base = strings.NewReplacer("_", " ", "-", " ").Replace(base)
@@ -136,8 +136,8 @@ func opaqueSegmentSourceName(value string) bool {
 }
 
 func proposedSegmentName(candidate, evidence, source string, position int) (name, origin, nameEvidence string) {
-	if grounded, excerpt, ok := groundSegmentName(candidate, evidence); ok {
+	if grounded, excerpt, ok := GroundSegmentName(candidate, evidence); ok {
 		return grounded, SplitNameModelProposed, excerpt
 	}
-	return fallbackSegmentName(source, position), SplitNameFallback, ""
+	return FallbackSegmentName(source, position), SplitNameFallback, ""
 }

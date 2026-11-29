@@ -1,4 +1,4 @@
-package filler
+package splitstage
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
@@ -96,15 +97,15 @@ func (seedTaxa) ListTaxa(context.Context) ([]taxonomy.Taxon, error) {
 	return taxonomy.SeedForest(), nil
 }
 
-type proposalQueue struct{ proposals []SplitProposal }
+type proposalQueue struct{ proposals []filler.SplitProposal }
 
-func (p proposalQueue) ListSplitProposals(context.Context) ([]SplitProposal, error) {
+func (p proposalQueue) ListSplitProposals(context.Context) ([]filler.SplitProposal, error) {
 	return p.proposals, nil
 }
 
 // gatePolicy is unattended cutting ON at a mid boundary threshold.
-func gatePolicy() *AutoSplitPolicy {
-	return &AutoSplitPolicy{
+func gatePolicy() *filler.AutoSplitPolicy {
+	return &filler.AutoSplitPolicy{
 		Enabled:       func() bool { return true },
 		MinConfidence: func() int { return 70 },
 		MaxDuration:   func() time.Duration { return 10 * time.Minute },
@@ -140,8 +141,8 @@ func soundedSegments() []split.Segment {
 // and the reason it holds each of the others.
 func gateCuts(t *testing.T, segs []split.Segment) (cut []int64, held []string) {
 	t.Helper()
-	part := AutoCuttable(SplitProposal{Segments: segs}, gatePolicy(), 10*time.Second)
-	if part.Reject != AutoSplitOK {
+	part := filler.AutoCuttable(filler.SplitProposal{Segments: segs}, gatePolicy(), 10*time.Second)
+	if part.Reject != filler.AutoSplitOK {
 		t.Fatalf("whole-proposal reject %q", part.Reject)
 	}
 	for _, s := range part.Confirm {
@@ -162,7 +163,7 @@ func twoSegments() []split.Segment {
 		{Index: 1, StartMs: 30_000, EndMs: 61_000, Name: "reel part 2",
 			StartSrc: split.SrcBlack | split.SrcSilence, EndSrc: split.SrcReelEdge},
 	}
-	scoreBoundaries(segs)
+	filler.ScoreBoundaries(segs)
 	return segs
 }
 
@@ -171,7 +172,7 @@ func TestSegmentVision_GroundsEachSegmentFromItsOwnFrames(t *testing.T) {
 	// One whole commercial in a product category the seed forest resolves. Era is left absent on
 	// purpose: an era this model did not read must not be invented.
 	model := &fixedVision{answer: lookAnswer}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: tools, Provider: model, Taxa: seedTaxa{}, ClipDir: "/clips",
 		Budget: func() int { return 10 },
 	})
@@ -180,7 +181,7 @@ func TestSegmentVision_GroundsEachSegmentFromItsOwnFrames(t *testing.T) {
 	if n := ungrounded(segs); n != 2 {
 		t.Fatalf("fixture has %d ungrounded segments, want 2", n)
 	}
-	if cut, held := gateCuts(t, segs); len(cut) != 0 || !slices.Equal(held, []string{string(RejectNotFiller), string(RejectNotFiller)}) {
+	if cut, held := gateCuts(t, segs); len(cut) != 0 || !slices.Equal(held, []string{string(filler.RejectNotFiller), string(filler.RejectNotFiller)}) {
 		t.Fatalf("before any look the gate cut %v, held %v; want nothing cut, both held as not seen", cut, held)
 	}
 	s.ground(context.Background(), clipstore.Clip{Clip: clips.Clip{Path: "reel.mp4"}}, segs)
@@ -210,19 +211,19 @@ func TestSegmentVision_GroundsEachSegmentFromItsOwnFrames(t *testing.T) {
 func TestSegmentVisionNamesFromTheExistingBoundedCall(t *testing.T) {
 	tools := &spanTools{frames: [][]byte{[]byte("opening"), []byte("closing")}}
 	model := &fixedVision{answer: `{"visibleText":"TOYBURROW MEGA SALE","proposedTitle":"Toyburrow commercial","tags":["toys"]}`}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: tools, Provider: model, Taxa: seedTaxa{}, Budget: func() int { return 1 },
 	})
 	segments := twoSegments()[:1]
-	segments[0].Name = fallbackSegmentName("80s-tv-commercials.mp4", 1)
-	segments[0].NameOrigin = SplitNameFallback
+	segments[0].Name = filler.FallbackSegmentName("80s-tv-commercials.mp4", 1)
+	segments[0].NameOrigin = filler.SplitNameFallback
 
 	s.ground(context.Background(), clipstore.Clip{Clip: clips.Clip{Path: "reel.mp4"}}, segments)
 
 	if model.calls != 1 {
 		t.Fatalf("provider calls = %d, want the existing single grounding call", model.calls)
 	}
-	if segments[0].Name != "Toyburrow commercial" || segments[0].NameOrigin != SplitNameModelProposed || segments[0].NameEvidence != "TOYBURROW MEGA SALE" {
+	if segments[0].Name != "Toyburrow commercial" || segments[0].NameOrigin != filler.SplitNameModelProposed || segments[0].NameEvidence != "TOYBURROW MEGA SALE" {
 		t.Fatalf("grounded name = %q / %q / %q", segments[0].Name, segments[0].NameOrigin, segments[0].NameEvidence)
 	}
 	if segments[0].Category != "toys" {
@@ -235,16 +236,16 @@ func TestSegmentVisionNamesFromTheExistingBoundedCall(t *testing.T) {
 
 func TestSegmentVisionRejectsUnsupportedNameWithoutDiscardingOtherFields(t *testing.T) {
 	model := &fixedVision{answer: `{"visibleText":"ENJOY THE HOLIDAYS","proposedTitle":"Sparkra-Cola holiday commercial","tags":["holiday"]}`}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: &spanTools{frames: [][]byte{[]byte("frame")}}, Provider: model, Taxa: seedTaxa{}, Budget: func() int { return 1 },
 	})
 	segments := twoSegments()[:1]
-	segments[0].Name = fallbackSegmentName("holiday-reel.mp4", 1)
-	segments[0].NameOrigin = SplitNameFallback
+	segments[0].Name = filler.FallbackSegmentName("holiday-reel.mp4", 1)
+	segments[0].NameOrigin = filler.SplitNameFallback
 
 	s.ground(context.Background(), clipstore.Clip{Clip: clips.Clip{Path: "reel.mp4"}}, segments)
 
-	if segments[0].NameOrigin != SplitNameFallback || segments[0].NameEvidence != "" {
+	if segments[0].NameOrigin != filler.SplitNameFallback || segments[0].NameEvidence != "" {
 		t.Fatalf("unsupported identity replaced fallback: %+v", segments[0])
 	}
 	if !slices.Contains(segments[0].Tags, "holiday") {
@@ -254,59 +255,17 @@ func TestSegmentVisionRejectsUnsupportedNameWithoutDiscardingOtherFields(t *test
 
 func TestSegmentVisionDropsMalformedTitleWithoutDiscardingOtherFields(t *testing.T) {
 	model := &fixedVision{answer: `{"visibleText":"TOYBURROW","proposedTitle":0,"tags":["toys"]}`}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: &spanTools{frames: [][]byte{[]byte("frame")}}, Provider: model, Taxa: seedTaxa{}, Budget: func() int { return 1 },
 	})
 	segments := twoSegments()[:1]
-	segments[0].Name = fallbackSegmentName("reel.mp4", 1)
-	segments[0].NameOrigin = SplitNameFallback
+	segments[0].Name = filler.FallbackSegmentName("reel.mp4", 1)
+	segments[0].NameOrigin = filler.SplitNameFallback
 
 	s.ground(context.Background(), clipstore.Clip{Clip: clips.Clip{Path: "reel.mp4"}}, segments)
 
-	if segments[0].NameOrigin != SplitNameFallback || segments[0].NameEvidence != "" || segments[0].Category != "toys" {
+	if segments[0].NameOrigin != filler.SplitNameFallback || segments[0].NameEvidence != "" || segments[0].Category != "toys" {
 		t.Fatalf("malformed title poisoned independent fields: %+v", segments[0])
-	}
-}
-
-func TestMergeGroundingCopiesANameOnlyOntoTheExactFallbackSpan(t *testing.T) {
-	onto := []split.Segment{
-		{StartMs: 0, EndMs: 30_000, Name: "Clip 1 from reel", NameOrigin: SplitNameFallback},
-		{StartMs: 30_000, EndMs: 60_000, Name: "Chapter title", NameOrigin: SplitNameSourceAuthored},
-	}
-	from := []split.Segment{
-		{StartMs: 0, EndMs: 30_000, Name: "Acme commercial", NameOrigin: SplitNameModelProposed, NameEvidence: "ACME"},
-		{StartMs: 30_000, EndMs: 60_000, Name: "Wrong overwrite", NameOrigin: SplitNameModelProposed, NameEvidence: "WRONG"},
-		{StartMs: 60_000, EndMs: 90_000, Name: "Wrong span", NameOrigin: SplitNameModelProposed, NameEvidence: "WRONG"},
-	}
-
-	got := mergeGrounding(onto, from)
-	if got[0].Name != "Acme commercial" || got[0].NameOrigin != SplitNameModelProposed || got[0].NameEvidence != "ACME" {
-		t.Fatalf("fallback name was not grounded: %+v", got[0])
-	}
-	if got[1].Name != "Chapter title" || got[1].NameOrigin != SplitNameSourceAuthored {
-		t.Fatalf("source title was overwritten: %+v", got[1])
-	}
-}
-
-func TestBindSplitNameEvidenceMakesTheServerAuthoritative(t *testing.T) {
-	persisted := []split.Segment{{
-		StartMs: 0, EndMs: 30_000, Name: "Toyburrow commercial",
-		NameOrigin: SplitNameModelProposed, NameEvidence: "TOYBURROW",
-	}}
-	submitted := []split.Segment{
-		{StartMs: 0, EndMs: 30_000, Name: "Toyburrow commercial", NameOrigin: SplitNameSourceAuthored, NameEvidence: "forged"},
-		{StartMs: 0, EndMs: 30_000, Name: "My toy advert", NameOrigin: SplitNameModelProposed, NameEvidence: "forged"},
-		{StartMs: 1_000, EndMs: 30_000, Name: "Toyburrow commercial", NameOrigin: SplitNameModelProposed, NameEvidence: "forged"},
-	}
-
-	got := bindSplitNameEvidence(submitted, persisted)
-	if got[0].NameOrigin != SplitNameModelProposed || got[0].NameEvidence != "TOYBURROW" {
-		t.Fatalf("unchanged name did not recover persisted evidence: %+v", got[0])
-	}
-	for _, edited := range got[1:] {
-		if edited.NameOrigin != SplitNameOperatorEdited || edited.NameEvidence != "" {
-			t.Fatalf("edited name/span retained machine evidence: %+v", edited)
-		}
 	}
 }
 
@@ -321,7 +280,7 @@ func TestSegmentVisionRetainsExactPerSpanRoleEvidence(t *testing.T) {
 			Latency: 100 * time.Millisecond, Attempts: 1,
 		},
 	}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: tools, Provider: model, RoleEscalator: escalator, Taxa: seedTaxa{}, Budget: func() int { return 10 },
 	})
 	source := structureSource(61_000)
@@ -346,7 +305,7 @@ func TestSegmentVisionRetainsExactPerSpanRoleEvidence(t *testing.T) {
 		structureObservation("black", split.ObservationBlackInterval, split.ObservationProposesBoundary, 29_900, 30_100),
 		structureObservation("silence", split.ObservationSilenceInterval, split.ObservationProposesBoundary, 29_900, 30_100),
 	}, nil)
-	assessment, err := reassessProposalStructure(SplitProposal{Source: source, Structure: &base, Segments: segments}, time.Now())
+	assessment, err := split.Reassess(source, &base, nil, segments, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,9 +314,7 @@ func TestSegmentVisionRetainsExactPerSpanRoleEvidence(t *testing.T) {
 	}
 	// Partial confirmation removes published cuts from the live proposal. Regrounding a held cut
 	// must not erase the already-published interval's role from the complete source assessment.
-	remaining, err := reassessProposalStructure(SplitProposal{
-		Source: source, Structure: &assessment, Segments: segments[1:],
-	}, time.Now().Add(time.Second))
+	remaining, err := split.Reassess(source, &assessment, nil, segments[1:], time.Now().Add(time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +325,7 @@ func TestSegmentVisionRetainsExactPerSpanRoleEvidence(t *testing.T) {
 
 func TestSegmentVisionMissingAttributionCannotEstablishRole(t *testing.T) {
 	model := &fixedVision{answer: `{"tags":["toys"],"role":"commercial","roleReason":"a product offer"}`}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: &spanTools{frames: [][]byte{[]byte("frame")}}, Provider: model, Taxa: seedTaxa{}, Budget: func() int { return 1 },
 	})
 	segments := twoSegments()[:1]
@@ -384,7 +341,7 @@ func TestSegmentVisionMissingAttributionCannotEstablishRole(t *testing.T) {
 func TestSegmentVisionEscalatesOnlyUnresolvedRolesToBoundedVideo(t *testing.T) {
 	escalator := &scriptedRoleEscalator{}
 	model := &fixedVision{answer: `{"category":"toys","visibleText":"TOYBURROW","role":"","roleReason":""}`}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: &spanTools{frames: [][]byte{[]byte("frame")}}, Provider: model, RoleEscalator: escalator,
 		Taxa: seedTaxa{}, Budget: func() int { return 2 },
 	})
@@ -402,7 +359,7 @@ func TestSegmentVisionEscalatesOnlyUnresolvedRolesToBoundedVideo(t *testing.T) {
 
 func TestSegmentVisionCanEscalateWhenSparseFramesAreUnavailable(t *testing.T) {
 	escalator := &scriptedRoleEscalator{}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: &spanTools{}, Provider: &fixedVision{}, RoleEscalator: escalator, Taxa: seedTaxa{}, Budget: func() int { return 1 },
 	})
 	segments := twoSegments()[:1]
@@ -414,7 +371,7 @@ func TestSegmentVisionCanEscalateWhenSparseFramesAreUnavailable(t *testing.T) {
 
 func TestSegmentVisionDirectVideoCanResolveAnIndependentFrameProviderFailure(t *testing.T) {
 	escalator := &scriptedRoleEscalator{}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: &spanTools{frames: [][]byte{[]byte("frame")}}, Provider: &fixedVision{err: errors.New("frame provider unavailable")},
 		RoleEscalator: escalator, Taxa: seedTaxa{}, Budget: func() int { return 1 },
 	})
@@ -425,7 +382,7 @@ func TestSegmentVisionDirectVideoCanResolveAnIndependentFrameProviderFailure(t *
 	}
 
 	failing := &scriptedRoleEscalator{err: errors.New("video provider unavailable")}
-	s = NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s = New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: &spanTools{frames: [][]byte{[]byte("frame")}}, Provider: &fixedVision{err: errors.New("frame provider unavailable")},
 		RoleEscalator: failing, Taxa: seedTaxa{}, Budget: func() int { return 1 },
 	})
@@ -445,7 +402,7 @@ func TestSegmentVisionDirectVideoCanResolveAnIndependentFrameProviderFailure(t *
 func TestSegmentVision_ResumesWhereThePreviousPassStopped(t *testing.T) {
 	tools := &spanTools{frames: [][]byte{[]byte("\xff\xd8jpeg\xff\xd9")}}
 	model := &fixedVision{answer: lookAnswer}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: tools, Provider: model, Taxa: seedTaxa{}, ClipDir: "/clips",
 		Budget: func() int { return 1 }, // one segment per pass — two passes for two segments
 	})
@@ -459,7 +416,7 @@ func TestSegmentVision_ResumesWhereThePreviousPassStopped(t *testing.T) {
 	if n := ungrounded(segs); n != 1 {
 		t.Fatalf("%d segments ungrounded after pass 1, want 1", n)
 	}
-	if cut, held := gateCuts(t, segs); !slices.Equal(cut, []int64{0}) || !slices.Equal(held, []string{string(RejectNotFiller)}) {
+	if cut, held := gateCuts(t, segs); !slices.Equal(cut, []int64{0}) || !slices.Equal(held, []string{string(filler.RejectNotFiller)}) {
 		t.Fatalf("after pass 1 the gate cut %v, held %v; want only the looked-at cut made", cut, held)
 	}
 
@@ -488,7 +445,7 @@ func TestSegmentVision_ResumesWhereThePreviousPassStopped(t *testing.T) {
 // provider is down would defer forever, every two minutes, silently.
 func TestSegmentVision_APassThatAchievesNothingReportsNoProgress(t *testing.T) {
 	segs := twoSegments()
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools:    &spanTools{frames: [][]byte{[]byte("\xff\xd8jpeg\xff\xd9")}},
 		Provider: &fixedVision{answer: `{"category":"toys"}`}, Taxa: seedTaxa{}, ClipDir: "/clips",
 		Budget: func() int { return 0 }, // vision switched off
@@ -505,7 +462,7 @@ func TestSegmentVision_APassThatAchievesNothingReportsNoProgress(t *testing.T) {
 func TestSegmentVision_BudgetHoldsTheCutsItDidNotLookAt(t *testing.T) {
 	tools := &spanTools{frames: [][]byte{[]byte("\xff\xd8jpeg\xff\xd9")}}
 	model := &fixedVision{answer: lookAnswer}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: tools, Provider: model, Taxa: seedTaxa{}, ClipDir: "/clips",
 		Budget: func() int { return 1 }, // one segment only
 	})
@@ -519,7 +476,7 @@ func TestSegmentVision_BudgetHoldsTheCutsItDidNotLookAt(t *testing.T) {
 	if n := ungrounded(segs); n != 1 {
 		t.Fatalf("%d segments ungrounded, want 1: the budget leaves the rest for a later pass", n)
 	}
-	if cut, held := gateCuts(t, segs); !slices.Equal(cut, []int64{0}) || !slices.Equal(held, []string{string(RejectNotFiller)}) {
+	if cut, held := gateCuts(t, segs); !slices.Equal(cut, []int64{0}) || !slices.Equal(held, []string{string(filler.RejectNotFiller)}) {
 		t.Fatalf("the gate cut %v, held %v; want the unlooked cut held as not seen", cut, held)
 	}
 }
@@ -528,15 +485,15 @@ func TestSegmentVision_BudgetHoldsTheCutsItDidNotLookAt(t *testing.T) {
 func TestSegmentVision_ModelFailureCutsNothing(t *testing.T) {
 	tools := &spanTools{frames: [][]byte{[]byte("\xff\xd8jpeg\xff\xd9")}}
 	model := &fixedVision{err: context.DeadlineExceeded}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: tools, Provider: model, Taxa: seedTaxa{}, ClipDir: "/clips",
 		Budget: func() int { return 10 },
 	})
 
 	segs := soundedSegments()
 	for i := range segs {
-		segs[i].Name = fallbackSegmentName("reel.mp4", i+1)
-		segs[i].NameOrigin = SplitNameFallback
+		segs[i].Name = filler.FallbackSegmentName("reel.mp4", i+1)
+		segs[i].NameOrigin = filler.SplitNameFallback
 	}
 	pass := s.ground(context.Background(), clipstore.Clip{Clip: clips.Clip{Path: "reel.mp4"}}, segs)
 	if pass.Looked != 0 || pass.Pending != 2 {
@@ -549,7 +506,7 @@ func TestSegmentVision_ModelFailureCutsNothing(t *testing.T) {
 	if cut, held := gateCuts(t, segs); len(cut) != 0 || len(held) != 2 {
 		t.Fatalf("after a model failure the gate cut %v, held %v; want both held", cut, held)
 	}
-	if segs[0].Name != "Clip 1 from reel" || segs[0].NameOrigin != SplitNameFallback || segs[0].NameEvidence != "" {
+	if segs[0].Name != "Clip 1 from reel" || segs[0].NameOrigin != filler.SplitNameFallback || segs[0].NameEvidence != "" {
 		t.Fatalf("provider failure did not preserve fallback: %+v", segs[0])
 	}
 }
@@ -559,7 +516,7 @@ func TestSegmentVision_ModelFailureCutsNothing(t *testing.T) {
 func TestSegmentVision_ZeroBudgetAsksNothing(t *testing.T) {
 	tools := &spanTools{frames: [][]byte{[]byte("\xff\xd8jpeg\xff\xd9")}}
 	model := &fixedVision{answer: lookAnswer}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: tools, Provider: model, Taxa: seedTaxa{}, ClipDir: "/clips",
 		Budget: func() int { return 0 },
 	})
@@ -581,7 +538,7 @@ func TestSegmentVision_ZeroBudgetAsksNothing(t *testing.T) {
 func TestSegmentVision_ResumesAfterTheCheckedBatch(t *testing.T) {
 	tools := &spanTools{frames: [][]byte{[]byte("\xff\xd8jpeg\xff\xd9")}}
 	model := &fixedVision{answer: `{"category":"toys","visibleText":"TOYBURROW"}`}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: tools, Provider: model, Taxa: seedTaxa{}, ClipDir: "/clips",
 		Budget: func() int { return 1 },
 	})
@@ -619,19 +576,19 @@ func TestDiscardDeterministic_RemovesDuplicatesAndBelowFloorOnly(t *testing.T) {
 }
 
 func TestSplitStage_ResumesOnlyReviewsItCanImprove(t *testing.T) {
-	queue := proposalQueue{proposals: []SplitProposal{
+	queue := proposalQueue{proposals: []filler.SplitProposal{
 		{ClipHash: "duplicate", Segments: []split.Segment{{StartMs: 0, EndMs: 30_000, DupOf: "old.mp4"}}},
 		{ClipHash: "short", Segments: []split.Segment{{StartMs: 0, EndMs: 4_000}}},
 		{ClipHash: "unchecked", Segments: []split.Segment{{StartMs: 0, EndMs: 30_000}}},
 		{ClipHash: "already-ambiguous", Segments: []split.Segment{{StartMs: 0, EndMs: 30_000, Looked: true}}},
 	}}
-	s := NewSplitStage(nil, queue).
+	s := New(nil, queue).
 		WithAutoConfirm(*gatePolicy(), func() time.Duration { return 10 * time.Second }).
 		WithSegmentVision(&SegmentVision{
 			Tools: &spanTools{}, Provider: &fixedVision{}, Budget: func() int { return 1 },
 		})
 
-	hashes, err := s.resumableReviewHashes(context.Background())
+	hashes, err := s.ResumableReviewHashes(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -644,9 +601,9 @@ func TestSplitStage_ResumesOnlyReviewsItCanImprove(t *testing.T) {
 	}
 
 	// With splitting off the person still decides, so a looked-at reel stays with them.
-	off := NewSplitStage(nil, queue).
-		WithAutoConfirm(AutoSplitPolicy{Enabled: func() bool { return false }}, func() time.Duration { return 10 * time.Second })
-	hashes, err = off.resumableReviewHashes(context.Background())
+	off := New(nil, queue).
+		WithAutoConfirm(filler.AutoSplitPolicy{Enabled: func() bool { return false }}, func() time.Duration { return 10 * time.Second })
+	hashes, err = off.ResumableReviewHashes(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -659,18 +616,18 @@ func TestSplitStage_ResumesOnlyReviewsItCanImprove(t *testing.T) {
 // at restart and on the slow re-check cadence. The re-check cadence takes nothing else; the restart
 // scan, with splitting on, takes every reel with cuts (#4409).
 func TestSplitStage_RequeuesReviewsHoldingAnUncheckedSegment(t *testing.T) {
-	ready := func(hash string, seg split.Segment) SplitProposal {
-		return SplitProposal{ClipHash: hash, Segments: []split.Segment{seg}}
+	ready := func(hash string, seg split.Segment) filler.SplitProposal {
+		return filler.SplitProposal{ClipHash: hash, Segments: []split.Segment{seg}}
 	}
-	queue := proposalQueue{proposals: []SplitProposal{
+	queue := proposalQueue{proposals: []filler.SplitProposal{
 		ready("unchecked", split.Segment{StartMs: 0, EndMs: 30_000, Looked: true, DedupUnchecked: true}),
 		ready("checked", split.Segment{StartMs: 0, EndMs: 30_000, Looked: true}),
 	}}
-	s := NewSplitStage(nil, queue).WithAutoConfirm(*gatePolicy(), func() time.Duration { return 10 * time.Second })
+	s := New(nil, queue).WithAutoConfirm(*gatePolicy(), func() time.Duration { return 10 * time.Second })
 
 	for name, pick := range map[string]func(context.Context) (map[string]struct{}, error){
-		"restart scan":    s.resumableReviewHashes,
-		"recheck cadence": s.uncheckedReviewHashes,
+		"restart scan":    s.ResumableReviewHashes,
+		"recheck cadence": s.UncheckedReviewHashes,
 	} {
 		hashes, err := pick(context.Background())
 		if err != nil {
@@ -704,7 +661,7 @@ func (s *spanTools) FrameHintsIn(context.Context, string, int64, int64, int) (to
 func TestSegmentVisionRecordsTheWholeCutJudgement(t *testing.T) {
 	tools := &spanTools{frames: [][]byte{[]byte("opening"), []byte("closing")}}
 	model := &fixedVision{answer: `{"visibleText":"ACME","role":"commercial","roleReason":"offer","whole":"several","wholeReason":"two brands"}`}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: tools, Provider: model, Taxa: seedTaxa{}, Budget: func() int { return 10 },
 	})
 	segments := twoSegments()
@@ -769,7 +726,7 @@ func (m *scriptedMeter) LoudnessWindows(_ context.Context, _ string, from, to, w
 func TestSegmentVisionMeasuresEachCutsSound(t *testing.T) {
 	meter := &scriptedMeter{through: map[int64]bool{30_000: true}}
 	model := &fixedVision{answer: `{"role":"commercial","whole":"one"}`}
-	s := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: &spanTools{frames: [][]byte{[]byte("f")}}, Loudness: meter, Provider: model, Taxa: seedTaxa{},
 		Budget: func() int { return 0 }, // no looks this pass: the sound is measured anyway
 	})

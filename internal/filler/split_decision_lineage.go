@@ -1,9 +1,18 @@
 package filler
 
 import (
+	"time"
+
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/split"
 )
+
+// reassessProposalStructure adds the proposal's retained per-span role evidence to the immutable
+// detector facts. Evidence for a span that does not exactly match the deterministic plan remains
+// auditable but cannot become a role claim.
+func reassessProposalStructure(proposal SplitProposal, assessedAt time.Time) (split.Assessment, error) {
+	return split.Reassess(proposal.Source, proposal.Structure, proposal.StructureDecision, proposal.Segments, assessedAt)
+}
 
 type structureDecisionIntervalAuthority struct {
 	sha256 string

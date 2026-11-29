@@ -1,6 +1,6 @@
 //go:build eval
 
-package filler
+package splitstage
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/filler/visiongrounding"
 	"github.com/loomarr/loomarr/internal/media/tools"
@@ -31,7 +32,7 @@ import (
 //   - part:    the first or second half of an ad, as a cut at a dip inside one would hold it.
 //
 // Every cut sits inside a reel, between other ads, as the split stage meets it. Each is judged by
-// the production verdict (`cutVerdict`, with edges taken as corroborated), so the gate is on what
+// the production verdict (`filler.CutVerdict`, with edges taken as corroborated), so the gate is on what
 // would air: a cut that is not one spot and would be made (LOOMARR_SPLIT_EVAL_MAX_FALSE_ONE,
 // default 0.05). Dropping a real single ad only costs inventory; that rate is reported, not gated.
 //
@@ -39,7 +40,7 @@ import (
 // counts only, never a file name, title or the model's prose: the repo is public.
 //
 //	LOOMARR_SPLIT_EVAL_ADS=/path/to/ads LLM_PROVIDER=custom LLM_URL=... LLM_MODEL=... \
-//	  LLM_API_KEY_FILE=... go test -tags eval -run TestSplitWholeCutEval -v -timeout 2h ./internal/filler/
+//	  LLM_API_KEY_FILE=... go test -tags eval -run TestSplitWholeCutEval -v -timeout 2h ./internal/filler/splitstage/
 
 type wholeCutCase struct {
 	kind           string // one | several | part
@@ -87,10 +88,10 @@ func TestSplitWholeCutEval(t *testing.T) {
 	ffmpeg, ffprobe, work, ads, cases := wholeCutEvalCases(t, adsDir)
 
 	ff := tools.NewFFmpegTools(ffmpeg, ffprobe, "", "", work)
-	stage := NewSplitStage(nil, nil).WithSegmentVision(&SegmentVision{
+	stage := New(nil, nil).WithSegmentVision(&SegmentVision{
 		Tools: ff, Loudness: ff, Provider: provider, Taxa: seedTaxa{}, Budget: func() int { return 1 },
 	})
-	pol := &AutoSplitPolicy{Enabled: func() bool { return true }}
+	pol := &filler.AutoSplitPolicy{Enabled: func() bool { return true }}
 	report := wholeCutReport{
 		Model: model, Prompt: visiongrounding.SplitPromptVersion, Keyframes: split.WholeCutKeyframes,
 		Ads: len(ads), Kinds: map[string]*wholeCutTally{}, MaxFalseCut: maxFalseCut,
@@ -115,8 +116,8 @@ func TestSplitWholeCutEval(t *testing.T) {
 		if s.Sound.Clean() {
 			tally.SoundClean++
 		}
-		verdict := cutVerdict(s, pol, 0, 120*time.Second)
-		cut := verdict == AutoSplitOK
+		verdict := filler.CutVerdict(s, pol, 0, 120*time.Second)
+		cut := verdict == filler.AutoSplitOK
 		if cut {
 			tally.WouldCut++
 			tally.Verdicts["ok"]++

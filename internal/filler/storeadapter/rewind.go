@@ -6,6 +6,7 @@ import (
 
 	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/records"
+	"github.com/loomarr/loomarr/internal/filler/splitstage"
 )
 
 // SplitProposalArtworkOwner is the image owner kind of a split proposal's segment artwork.
@@ -29,13 +30,13 @@ func DeleteSplitProposalArtwork(ctx context.Context, st imageRefDeleter, proposa
 // single-writer story the store conformance suite pins.
 type Rewind struct {
 	rewindRows
-	filler.SplitStageStore
+	splitstage.ClipStore
 	st records.Store
 }
 
 // NewRewind returns the rewind seam over st.
 func NewRewind(st records.Store) Rewind {
-	return Rewind{rewindRows: st, SplitStageStore: st, st: st}
+	return Rewind{rewindRows: st, ClipStore: st, st: st}
 }
 
 // DeleteSplitProposal drops the proposal's artwork with it.

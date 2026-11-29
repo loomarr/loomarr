@@ -1,4 +1,4 @@
-package filler
+package splitstage
 
 import (
 	"bytes"
@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/loomarr/loomarr/internal/filler/clips"
-	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
@@ -33,7 +32,7 @@ func TestGround_WarnsWhenItReadEveryCutAndLearnedNothing(t *testing.T) {
 	// V54b stopped being a reason to drop one. Using the real failure is both faithful and immune
 	// to that: what makes it ground nothing is the taxonomy, which still refuses it.
 	model := &fixedVision{answer: `{"visibleText":"<the on-screen text you can read, verbatim; empty if none>","brand":"","era":0,"category":"toys|cereal|cars|tech|fast_food|movie_trailer|candy|games|psa|ident|bumper|general"}`}
-	s := NewSplitStage(nil, nil).WithLogger(log).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithLogger(log).WithSegmentVision(&SegmentVision{
 		Tools:    &spanTools{frames: [][]byte{[]byte("\xff\xd8jpeg\xff\xd9")}},
 		Provider: model, Taxa: seedTaxa{}, ClipDir: "/clips",
 		Budget: func() int { return 10 },
@@ -62,7 +61,7 @@ func TestGround_WarnsWhenItReadEveryCutAndLearnedNothing(t *testing.T) {
 func TestGround_DoesNotWarnWhenItLearnedSomething(t *testing.T) {
 	log, buf := capture()
 	model := &fixedVision{answer: `{"category":"toys","visibleText":"TOYBURROW MEGA SALE"}`}
-	s := NewSplitStage(nil, nil).WithLogger(log).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithLogger(log).WithSegmentVision(&SegmentVision{
 		Tools:    &spanTools{frames: [][]byte{[]byte("\xff\xd8jpeg\xff\xd9")}},
 		Provider: model, Taxa: seedTaxa{}, ClipDir: "/clips",
 		Budget: func() int { return 10 },
@@ -81,13 +80,13 @@ func TestGround_SaysWhyItDidNotRun(t *testing.T) {
 	frames := &spanTools{frames: [][]byte{[]byte("\xff\xd8jpeg\xff\xd9")}}
 	for _, tc := range []struct {
 		name, want string
-		stage      func(*slog.Logger) *SplitStage
+		stage      func(*slog.Logger) *Stage
 	}{
-		{"vision not wired", "not wired", func(l *slog.Logger) *SplitStage {
-			return NewSplitStage(nil, nil).WithLogger(l)
+		{"vision not wired", "not wired", func(l *slog.Logger) *Stage {
+			return New(nil, nil).WithLogger(l)
 		}},
-		{"zero budget", "budget is zero", func(l *slog.Logger) *SplitStage {
-			return NewSplitStage(nil, nil).WithLogger(l).WithSegmentVision(&SegmentVision{
+		{"zero budget", "budget is zero", func(l *slog.Logger) *Stage {
+			return New(nil, nil).WithLogger(l).WithSegmentVision(&SegmentVision{
 				Tools: frames, Provider: &fixedVision{answer: "{}"}, Taxa: seedTaxa{},
 				Budget: func() int { return 0 },
 			})
@@ -106,7 +105,7 @@ func TestGround_SaysWhyItDidNotRun(t *testing.T) {
 // A provider outage is reported with its error, not swallowed by the `break`.
 func TestGround_ReportsAProviderRefusal(t *testing.T) {
 	log, buf := capture()
-	s := NewSplitStage(nil, nil).WithLogger(log).WithSegmentVision(&SegmentVision{
+	s := New(nil, nil).WithLogger(log).WithSegmentVision(&SegmentVision{
 		Tools:    &spanTools{frames: [][]byte{[]byte("\xff\xd8jpeg\xff\xd9")}},
 		Provider: &fixedVision{err: context.DeadlineExceeded}, Taxa: seedTaxa{},
 		Budget: func() int { return 10 },
@@ -120,41 +119,5 @@ func TestGround_ReportsAProviderRefusal(t *testing.T) {
 	}
 	if !strings.Contains(out, "deadline exceeded") {
 		t.Errorf("the provider's error is missing, so the cause is still unknown:\n%s", out)
-	}
-}
-
-// ⚠ The regression: the summary once read `Hold[0].HoldReason`, so a single doubtful-boundary
-// segment sorting first spoke for 36 dropped for another reason — and sent the operator to a
-// threshold that was never consulted.
-func TestHoldSummary_ReportsTheMajorityReasonNotTheFirst(t *testing.T) {
-	hold := []split.Segment{{HoldReason: string(RejectBoundaryUncertain)}}
-	for range 36 {
-		hold = append(hold, split.Segment{HoldReason: string(RejectNotOneSpot)})
-	}
-	part := SplitPartition{Hold: hold}
-
-	reason, shared, total := part.HoldSummary()
-	if reason != RejectNotOneSpot || shared != 36 || total != 37 {
-		t.Errorf("HoldSummary = (%q, %d, %d), want (%q, 36, 37)", reason, shared, total, RejectNotOneSpot)
-	}
-	// The note must show the SHARE, so the majority reason is visibly not the whole story.
-	note := holdNote(part)
-	if !strings.Contains(note, "36 of 37 cuts") {
-		t.Errorf("note = %q, want it to state the share", note)
-	}
-	if !strings.Contains(note, string(RejectNotOneSpot)) {
-		t.Errorf("note = %q, want the majority reason", note)
-	}
-}
-
-// When every held segment agrees there is no share to state — "37 cuts: …" reads better than
-// "37 of 37".
-func TestHoldNote_OmitsTheShareWhenUnanimous(t *testing.T) {
-	var hold []split.Segment
-	for range 3 {
-		hold = append(hold, split.Segment{HoldReason: string(RejectNotOneSpot)})
-	}
-	if note := holdNote(SplitPartition{Hold: hold}); note != "3 cuts: "+string(RejectNotOneSpot) {
-		t.Errorf("note = %q", note)
 	}
 }

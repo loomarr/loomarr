@@ -209,11 +209,24 @@ func (sp *Splitter) WithSplitArtwork(writer SplitArtworkWriter) *Splitter {
 	return sp
 }
 
+// HasArtwork reports whether a representative-frame sink is attached.
+func (sp *Splitter) HasArtwork() bool { return sp.artwork != nil }
+
+// Now reads the splitter's clock; a Splitter with none reads the wall clock.
+func (sp *Splitter) Now() time.Time {
+	if sp.now != nil {
+		return sp.now()
+	}
+	return time.Now()
+}
+
 // splitArtworkPerPass bounds image work independently of reel size. It is implementation policy,
 // not a user-facing knob: a long proposal resumes through the existing split rung.
 const splitArtworkPerPass = 12
 
-func (sp *Splitter) prepareArtwork(ctx context.Context, p SplitProposal) (SplitProposal, int, error) {
+// PrepareArtwork readies one bounded batch of a proposal's representative frames, and returns the
+// updated proposal with the count of segments still waiting.
+func (sp *Splitter) PrepareArtwork(ctx context.Context, p SplitProposal) (SplitProposal, int, error) {
 	if p.ArtworkPrepared {
 		return p, 0, nil
 	}
@@ -224,7 +237,7 @@ func (sp *Splitter) prepareArtwork(ctx context.Context, p SplitProposal) (SplitP
 			p.Segments[i].ArtworkChecked = true
 		}
 		p.ArtworkPrepared = true
-		if err := sp.saveProposal(ctx, p); err != nil {
+		if err := sp.SaveProposal(ctx, p); err != nil {
 			return p, 0, err
 		}
 		return p, 0, nil
@@ -269,7 +282,7 @@ func (sp *Splitter) prepareArtwork(ctx context.Context, p SplitProposal) (SplitP
 		}
 	}
 	p.ArtworkPrepared = pending == 0
-	if err := sp.saveProposal(ctx, p); err != nil {
+	if err := sp.SaveProposal(ctx, p); err != nil {
 		return p, pending, err
 	}
 	if sp.log != nil && attempted > 0 {
@@ -445,7 +458,7 @@ func mergeGrounding(onto, from []split.Segment) []split.Segment {
 			out[i].RoleEvidence = &roleEvidence
 		}
 		if out[i].NameOrigin == SplitNameFallback && g.NameOrigin == SplitNameModelProposed {
-			if name, evidence, ok := groundSegmentName(g.Name, g.NameEvidence); ok {
+			if name, evidence, ok := GroundSegmentName(g.Name, g.NameEvidence); ok {
 				out[i].Name = name
 				out[i].NameOrigin = g.NameOrigin
 				out[i].NameEvidence = evidence
@@ -493,13 +506,13 @@ func (sp *Splitter) Propose(ctx context.Context, clipHash string) (*SplitProposa
 	}
 	for {
 		var done bool
-		p, done, err = sp.advanceProposal(ctx, clipHash, p)
+		p, done, err = sp.AdvanceProposal(ctx, clipHash, p)
 		if err != nil {
 			return nil, err
 		}
 		if done {
 			for p.Ready() && !p.ArtworkPrepared {
-				pValue, pending, artworkErr := sp.prepareArtwork(ctx, *p)
+				pValue, pending, artworkErr := sp.PrepareArtwork(ctx, *p)
 				if artworkErr != nil {
 					return nil, artworkErr
 				}
@@ -513,9 +526,9 @@ func (sp *Splitter) Propose(ctx context.Context, clipHash string) (*SplitProposa
 	}
 }
 
-// advanceProposal performs one durable unit of work. The scheduled pipeline invokes one unit per
+// AdvanceProposal performs one durable unit of work. The scheduled pipeline invokes one unit per
 // pass; the explicit operator path loops under its longer request context.
-func (sp *Splitter) advanceProposal(ctx context.Context, clipHash string, p *SplitProposal) (*SplitProposal, bool, error) {
+func (sp *Splitter) AdvanceProposal(ctx context.Context, clipHash string, p *SplitProposal) (*SplitProposal, bool, error) {
 	clip, found, err := sp.store.GetClip(ctx, clipHash)
 	if err != nil {
 		return p, false, err
@@ -551,7 +564,7 @@ func (sp *Splitter) advanceProposal(ctx context.Context, clipHash string, p *Spl
 			p.Detection.CoarseSegments = segs
 			p.Detection.Discarded = append([]tools.Interval(nil), dropped.Spans...)
 			p.Dropped = dropped
-			if err := sp.saveProposal(ctx, *p); err != nil {
+			if err := sp.SaveProposal(ctx, *p); err != nil {
 				return p, false, err
 			}
 			return p, false, nil
@@ -562,7 +575,7 @@ func (sp *Splitter) advanceProposal(ctx context.Context, clipHash string, p *Spl
 		}
 		if sourceWasUnbound {
 			p.Source = source
-			if err := sp.saveProposal(ctx, *p); err != nil {
+			if err := sp.SaveProposal(ctx, *p); err != nil {
 				return p, false, err
 			}
 		}
@@ -571,7 +584,7 @@ func (sp *Splitter) advanceProposal(ctx context.Context, clipHash string, p *Spl
 			if languageErr != nil {
 				return p, false, languageErr
 			}
-			if err := sp.saveProposal(ctx, *p); err != nil {
+			if err := sp.SaveProposal(ctx, *p); err != nil {
 				return p, false, err
 			}
 			return p, done, nil
@@ -611,7 +624,7 @@ func (sp *Splitter) advanceProposal(ctx context.Context, clipHash string, p *Spl
 				return p, false, fmt.Errorf("no usable segments detected in %s (everything was under %dms — filler.min_duration)", clipHash, floor.ms())
 			}
 		}
-		if err := sp.saveProposal(ctx, *p); err != nil {
+		if err := sp.SaveProposal(ctx, *p); err != nil {
 			return p, false, err
 		}
 		return p, false, nil
@@ -629,7 +642,7 @@ func (sp *Splitter) advanceProposal(ctx context.Context, clipHash string, p *Spl
 	base := strings.TrimSuffix(clip.Name, filepath.Ext(clip.Name))
 	for i := range segs {
 		if segs[i].Name == "" {
-			segs[i].Name = fallbackSegmentName(base, i+1)
+			segs[i].Name = FallbackSegmentName(base, i+1)
 			segs[i].NameOrigin = SplitNameFallback
 		}
 	}
@@ -668,7 +681,7 @@ func (sp *Splitter) advanceProposal(ctx context.Context, clipHash string, p *Spl
 	// ⚠ ONE scoring pass, ONE writer, and it runs LAST — after rescue has redrawn spans and dedup
 	// has flagged duplicates, so every fact the ladder reads is final. Scoring earlier would
 	// stamp numbers the rest of Propose then invalidates (§10 V34).
-	scoreBoundaries(segs)
+	ScoreBoundaries(segs)
 	structure, err := split.AssessDetection(p.Source, *p.Detection, segs, sp.now().UTC())
 	if err != nil {
 		return p, false, fmt.Errorf("assess source structure: %w", err)
@@ -754,13 +767,16 @@ func sourcedGaps(blacks, silences []tools.Interval) []detectedGap {
 	return gaps
 }
 
-func (sp *Splitter) saveProposal(ctx context.Context, p SplitProposal) error {
+// SaveProposal persists the proposal as given. The write outlives the caller's cancellation, under
+// its own five-second timeout.
+func (sp *Splitter) SaveProposal(ctx context.Context, p SplitProposal) error {
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	return sp.store.UpsertSplitProposal(saveCtx, p)
 }
 
-func (sp *Splitter) resolveEmpty(ctx context.Context, proposalID string) error {
+// ResolveEmpty settles a proposal that has no cuts left to make.
+func (sp *Splitter) ResolveEmpty(ctx context.Context, proposalID string) error {
 	p, err := sp.store.GetSplitProposal(ctx, proposalID)
 	if err != nil {
 		return err

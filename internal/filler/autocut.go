@@ -46,7 +46,7 @@ func AutoCuttable(p SplitProposal, pol *AutoSplitPolicy, minClipDuration time.Du
 	}
 	var out SplitPartition
 	for _, s := range p.Segments {
-		if why := cutVerdict(s, pol, minClipDuration, maxDur); why != AutoSplitOK {
+		if why := CutVerdict(s, pol, minClipDuration, maxDur); why != AutoSplitOK {
 			s.HoldReason = string(why)
 			out.Hold = append(out.Hold, s)
 			continue
@@ -56,10 +56,10 @@ func AutoCuttable(p SplitProposal, pol *AutoSplitPolicy, minClipDuration time.Du
 	return out
 }
 
-// cutVerdict is why one cut may or may not be made unattended. The detector's own refusals and the
+// CutVerdict is why one cut may or may not be made unattended. The detector's own refusals and the
 // length come first, then where it was cut, then what the whole cut is. Each is a refusal: nothing
 // here is a score that could stand in for another.
-func cutVerdict(s split.Segment, pol *AutoSplitPolicy, minClipDuration, maxDur time.Duration) AutoSplitReject {
+func CutVerdict(s split.Segment, pol *AutoSplitPolicy, minClipDuration, maxDur time.Duration) AutoSplitReject {
 	switch {
 	case s.Unsplittable:
 		return RejectUnsplittable
