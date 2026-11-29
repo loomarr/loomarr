@@ -13,10 +13,10 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
 	"github.com/loomarr/loomarr/internal/filler/visionstage"
-	"github.com/loomarr/loomarr/internal/media/creative"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/llm"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
+	"github.com/loomarr/loomarr/internal/testkit/fillerfixture"
 )
 
 // The vision rung (§10 V44's job, V51b's stage) — the expensive LAST tier. Its risk is the same as
@@ -82,8 +82,9 @@ func (f *fakeVisionStore) ListTaxa(_ context.Context) ([]taxonomy.Taxon, error) 
 
 // scriptedVision is a MediaTools whose only real method is Keyframes, returning a fixed set of JPEG
 // stand-ins (any non-empty bytes — the rung never decodes them, only forwards them to the provider)
-// or an error. The rest satisfy the interface and are never called by this rung.
+// or an error. This rung never calls the rest.
 type scriptedVision struct {
+	fillerfixture.SilentTools
 	frames             [][]byte
 	err                error
 	calls, spanCalls   int
@@ -108,18 +109,6 @@ func (s *scriptedVision) Keyframes(_ context.Context, _ string, _ int) ([][]byte
 	s.calls++
 	return s.frames, s.err
 }
-
-func (s *scriptedVision) Chapters(context.Context, string) ([]tools.Chapter, error) { return nil, nil }
-func (s *scriptedVision) Boundaries(context.Context, string, int64, int64) ([]tools.Interval, []tools.Interval, error) {
-	return nil, nil, nil
-}
-func (s *scriptedVision) Transcribe(context.Context, string, int64, int64) ([]tools.TranscriptSegment, error) {
-	return nil, nil
-}
-func (s *scriptedVision) Fingerprint(context.Context, string, int64, int64) (creative.Fingerprint, error) {
-	return creative.Fingerprint{}, nil
-}
-func (s *scriptedVision) Cut(context.Context, string, int64, int64, string) error { return nil }
 
 // scriptedProvider is a VisionProvider that returns one fixed JSON answer (or an error), and counts
 // its calls so a test can assert the model was (or was not) asked.

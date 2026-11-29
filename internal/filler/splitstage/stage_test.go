@@ -12,10 +12,9 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
-	"github.com/loomarr/loomarr/internal/media/creative"
-	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/llm"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
+	"github.com/loomarr/loomarr/internal/testkit/fillerfixture"
 )
 
 // The split-time grounder is the only thing that looks at a cut: text classification at split time
@@ -27,6 +26,7 @@ import (
 // spanTools records the spans it was asked to frame, so a test can prove the grounder scoped its
 // extraction to each SEGMENT rather than re-framing the whole compilation N times.
 type spanTools struct {
+	fillerfixture.SilentTools
 	spans  [][2]int64
 	counts []int
 	frames [][]byte
@@ -36,18 +36,7 @@ type spanTools struct {
 func (s *spanTools) KeyframesIn(context.Context, string, int64, int64, int) ([][]byte, error) {
 	return nil, errors.New("vision call used unbounded KeyframesIn; it must use VisionKeyframesIn")
 }
-func (s *spanTools) Keyframes(context.Context, string, int) ([][]byte, error)  { return s.frames, s.err }
-func (s *spanTools) Chapters(context.Context, string) ([]tools.Chapter, error) { return nil, nil }
-func (s *spanTools) Boundaries(context.Context, string, int64, int64) ([]tools.Interval, []tools.Interval, error) {
-	return nil, nil, nil
-}
-func (s *spanTools) Transcribe(context.Context, string, int64, int64) ([]tools.TranscriptSegment, error) {
-	return nil, nil
-}
-func (s *spanTools) Fingerprint(context.Context, string, int64, int64) (creative.Fingerprint, error) {
-	return creative.Fingerprint{}, nil
-}
-func (s *spanTools) Cut(context.Context, string, int64, int64, string) error { return nil }
+func (s *spanTools) Keyframes(context.Context, string, int) ([][]byte, error) { return s.frames, s.err }
 
 type fixedVision struct {
 	answer      string
@@ -649,10 +638,6 @@ func (s *spanTools) VisionKeyframesIn(_ context.Context, _ string, startMs, endM
 	s.spans = append(s.spans, [2]int64{startMs, endMs})
 	s.counts = append(s.counts, n)
 	return s.frames, s.err
-}
-
-func (s *spanTools) FrameHintsIn(context.Context, string, int64, int64, int) (tools.FrameHint, error) {
-	return tools.FrameHint{}, nil
 }
 
 // The split look judges each cut as a whole (#4409): its answer lands on the segment, frames are

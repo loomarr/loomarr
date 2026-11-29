@@ -6,7 +6,7 @@ Code that exists for tests and never ships in the server: the shared test double
 
 One area of the [package map](../package-map.md#start-here).
 
-**Imports from other areas:** any, by design — library (15), platform (13), proposals (7), channels (6), playout (4), media (3), filler (2), people (2)
+**Imports from other areas:** any, by design — library (15), platform (13), proposals (7), channels (6), media (5), playout (4), filler (2), people (2)
 
 ## Packages
 
@@ -26,6 +26,8 @@ One area of the [package map](../package-map.md#start-here).
   The public synthetic approval-to-schedule fixtures for #1103.
 - **`testkit/execfixture`** · 1 importer
   Owns filesystem-backed executable test doubles without importing application packages.
+- **`testkit/fillerfixture`** · → `media/creative`, `media/tools`
+  The fakes the filler stage tests share.
 - **`testkit/httpfixture`**
   Shared no-network HTTP test seams without importing any application adapter.
 - **`testkit/imagetestkit`** · → `media/images`, `testkit`

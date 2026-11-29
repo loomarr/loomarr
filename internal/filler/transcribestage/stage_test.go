@@ -11,9 +11,9 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/transcribestage"
-	"github.com/loomarr/loomarr/internal/media/creative"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
+	"github.com/loomarr/loomarr/internal/testkit/fillerfixture"
 )
 
 // The transcribe rung (§10 V44's job, V51b's stage). Its whole risk is COST: Whisper is ~341s a
@@ -45,8 +45,9 @@ func (f *fakeTranscribeStore) SetClipTranscript(_ context.Context, path, transcr
 }
 
 // scriptedTools is a MediaTools whose only real method is Transcribe, returning a fixed set of
-// utterances (or an error). The rest satisfy the interface and are never called by this rung.
+// utterances (or an error). This rung never calls the rest.
 type scriptedTools struct {
+	fillerfixture.SilentTools
 	segs  []tools.TranscriptSegment
 	err   error
 	calls int
@@ -56,19 +57,6 @@ func (s *scriptedTools) Transcribe(context.Context, string, int64, int64) ([]too
 	s.calls++
 	return s.segs, s.err
 }
-
-func (s *scriptedTools) Chapters(context.Context, string) ([]tools.Chapter, error) { return nil, nil }
-func (s *scriptedTools) Boundaries(context.Context, string, int64, int64) ([]tools.Interval, []tools.Interval, error) {
-	return nil, nil, nil
-}
-func (s *scriptedTools) Fingerprint(context.Context, string, int64, int64) (creative.Fingerprint, error) {
-	return creative.Fingerprint{}, nil
-}
-func (s *scriptedTools) KeyframesIn(context.Context, string, int64, int64, int) ([][]byte, error) {
-	return nil, nil
-}
-func (s *scriptedTools) Keyframes(context.Context, string, int) ([][]byte, error) { return nil, nil }
-func (s *scriptedTools) Cut(context.Context, string, int64, int64, string) error  { return nil }
 
 // utter is a one-line whisper utterance.
 func utter(text string) tools.TranscriptSegment {
@@ -262,12 +250,4 @@ func TestTranscribeStage_OffStatesAreInapplicableWithAReason(t *testing.T) {
 	if tools.calls != 0 {
 		t.Errorf("transcribed %d times with the rung off", tools.calls)
 	}
-}
-
-func (s *scriptedTools) VisionKeyframesIn(context.Context, string, int64, int64, int) ([][]byte, error) {
-	return nil, nil
-}
-
-func (s *scriptedTools) FrameHintsIn(context.Context, string, int64, int64, int) (tools.FrameHint, error) {
-	return tools.FrameHint{}, nil
 }
