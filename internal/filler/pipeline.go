@@ -12,7 +12,6 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/platform/logchange"
-	
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
