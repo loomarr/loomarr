@@ -31,6 +31,7 @@ import (
 	"github.com/loomarr/loomarr/internal/playout"
 	"github.com/loomarr/loomarr/internal/playout/admission"
 	"github.com/loomarr/loomarr/internal/playout/backendtransition"
+	playoutguide "github.com/loomarr/loomarr/internal/playout/guide"
 	"github.com/loomarr/loomarr/internal/playout/livetvpublish"
 	"github.com/loomarr/loomarr/internal/playout/resolve"
 	"github.com/loomarr/loomarr/internal/playout/tunarr"
@@ -243,7 +244,7 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 		// Give the scheduler a resolver so program slots carry the Library's runtime before the
 		// Tunarr push, and an episode resolver so a series entry expands into the Library's
 		// episodes (§9, #2151 step 16).
-		meta := resolve.ItemMetadata{Facts: st}
+		meta := playoutguide.ItemMetadata{Facts: st}
 		avail := channels.NewStoreAvailability(rootCtx, st, meta.ItemDurationMs, channels.LibraryEpisodeResolver(st))
 		// Bulk duration resolution, so a cycle layout costs ONE Library read instead of one per
 		// movie (§9 N+1).

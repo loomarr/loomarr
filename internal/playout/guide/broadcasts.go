@@ -1,4 +1,4 @@
-package resolve
+package guide
 
 import (
 	"context"
@@ -13,8 +13,8 @@ import (
 
 // BroadcastsBetween resolves a channel's programme timeline for the XMLTV guide (§9.1, V6b).
 //
-// Deliberately on the SAME type as AiringNow. The rolling window on air reads the SAME cycle as
-// the encoder (airingCycle); only other windows use CyclePreview as a forecast.
+// The rolling window on air reads the SAME cycle as the encoder (AcceptedCycle, which
+// resolve.Resolver.AiringNow airs); only other windows use CyclePreview as a forecast.
 //
 // `at` is the window's START, not `now`. CyclePreview evaluates curation rules at an instant —
 // a rule that switches the channel to horror at 21:00 changes the lineup — and a guide built at
@@ -38,7 +38,7 @@ import (
 // needs to know where the deck rotates. The window is part of the same CyclePreview answer, so
 // carrying it costs nothing and saves the caller re-deriving the rule > channel > default
 // precedence (and getting it subtly different).
-func (r *Resolver) cycleAt(
+func (r *Guide) cycleAt(
 	ctx context.Context, channelID string, at time.Time,
 ) ([]schedule.Slot, time.Duration, error) {
 	if r.cycles == nil || r.channels == nil {
@@ -116,7 +116,7 @@ const maxGuideSegments = 8
 //
 // A window of 0 (WindowFull / unbounded) means the deck never rotates, so one segment is the
 // whole answer.
-func (r *Resolver) segmentedBroadcasts(
+func (r *Guide) segmentedBroadcasts(
 	ctx context.Context, channelID string, from, to time.Time,
 	project func(slots []schedule.Slot, epoch, segFrom, segTo time.Time) []timeline.Broadcast,
 ) ([]timeline.Broadcast, error) {
@@ -127,7 +127,7 @@ func (r *Resolver) segmentedBroadcasts(
 // segmentedTimeline is segmentedBroadcasts plus forecastFrom, the instant the window on air hands
 // over: a broadcast starting at or after it is a forecast. It is zero when nothing is accepted yet,
 // since the window on air is then forecast too.
-func (r *Resolver) segmentedTimeline(
+func (r *Guide) segmentedTimeline(
 	ctx context.Context, channelID string, from, to time.Time,
 	project func(slots []schedule.Slot, epoch, segFrom, segTo time.Time) []timeline.Broadcast,
 ) (bs []timeline.Broadcast, forecastFrom time.Time, err error) {
@@ -224,7 +224,7 @@ type guideLeg struct {
 // One segment failing must not empty the guide — keep what we have. The grid renders a shorter
 // forecast rather than nothing, the same posture the per-channel failure takes in
 // api.channelGuide.
-func (r *Resolver) carryOverLegs(ctx context.Context, channelID string, live airingCycle, from, to time.Time) []guideLeg {
+func (r *Guide) carryOverLegs(ctx context.Context, channelID string, live airingCycle, from, to time.Time) []guideLeg {
 	var legs []guideLeg
 	liveOpened := schedule.WindowStart(live.epoch, live.window, live.zone)
 	// A `from` between the live window's opening and its anchor still needs the window before:
@@ -269,7 +269,7 @@ func (r *Resolver) carryOverLegs(ctx context.Context, channelID string, live air
 // fixedAnchorLegs lays out the timeline of a channel that cannot carry over (Tunarr-backed; see
 // CarriesOver): every rolling window is walked from the channel's one fixed anchor and cut at the
 // window's edges, because that is where the backend swaps the list.
-func (r *Resolver) fixedAnchorLegs(ctx context.Context, channelID string, live airingCycle, from, to time.Time) []guideLeg {
+func (r *Guide) fixedAnchorLegs(ctx context.Context, channelID string, live airingCycle, from, to time.Time) []guideLeg {
 	var legs []guideLeg
 	onAir := schedule.WindowStart(r.now(), live.window, live.zone)
 	for segFrom := from; segFrom.Before(to) && len(legs) < maxGuideSegments; {
@@ -302,7 +302,7 @@ func earlier(a, b time.Time) time.Time {
 	return b
 }
 
-func (r *Resolver) BroadcastsBetween(
+func (r *Guide) BroadcastsBetween(
 	ctx context.Context, channelID string, from, to time.Time,
 ) ([]timeline.Broadcast, error) {
 	bs, err := r.segmentedBroadcasts(ctx, channelID, from, to, timeline.BroadcastsBetween)
@@ -316,7 +316,7 @@ func (r *Resolver) BroadcastsBetween(
 // BroadcastsWithPending is BroadcastsBetween plus pending acquisitions, for the time grid
 // (V13b). Same CyclePreview, same epoch, same arithmetic — only the projection differs, so the
 // grid cannot disagree with the encoder about what airs when.
-func (r *Resolver) BroadcastsWithPending(
+func (r *Guide) BroadcastsWithPending(
 	ctx context.Context, channelID string, from, to time.Time,
 ) ([]timeline.Broadcast, error) {
 	bs, err := r.segmentedBroadcasts(ctx, channelID, from, to, timeline.BroadcastsWithPending)
@@ -336,7 +336,7 @@ func (r *Resolver) BroadcastsWithPending(
 //
 // BEST-EFFORT, like the metadata pass: a store hiccup leaves the blocks exactly as they were.
 // A hover card missing one line is far better than a guide that fails to load.
-func (r *Resolver) attachProvenance(ctx context.Context, bs []timeline.Broadcast) {
+func (r *Guide) attachProvenance(ctx context.Context, bs []timeline.Broadcast) {
 	if r.titles == nil || len(bs) == 0 {
 		return
 	}
@@ -370,7 +370,7 @@ func (r *Resolver) attachProvenance(ctx context.Context, bs []timeline.Broadcast
 //
 // BEST-EFFORT BY DESIGN. A failure leaves the broadcasts exactly as they were — titles and times
 // intact — because a guide with thin entries is far better than no guide.
-func (r *Resolver) attachMetadata(ctx context.Context, bs []timeline.Broadcast) {
+func (r *Guide) attachMetadata(ctx context.Context, bs []timeline.Broadcast) {
 	if r.itemFacts == nil || len(bs) == 0 {
 		return
 	}

@@ -26,6 +26,7 @@ import (
 	"github.com/loomarr/loomarr/internal/playout/admission"
 	"github.com/loomarr/loomarr/internal/playout/backendtransition"
 	"github.com/loomarr/loomarr/internal/playout/classprobe"
+	playoutguide "github.com/loomarr/loomarr/internal/playout/guide"
 	"github.com/loomarr/loomarr/internal/playout/hls"
 	"github.com/loomarr/loomarr/internal/playout/livetvpublish"
 	"github.com/loomarr/loomarr/internal/playout/resolve"
@@ -197,6 +198,22 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 			Go: owner.goOnDemand, Log: log,
 		})
 	}
+	// The read side (§9.1): what airs when, for the XMLTV guide, the grid and the stored upcoming
+	// airings. It reads the same accepted cycle the resolver airs.
+	playoutGuide := playoutguide.New(playoutguide.Config{
+		Engine: channelEngine,
+		// The arranged-cycle cache's channel read (playout/guide's cyclecache.go): the guide
+		// re-arranges every channel on every poll, which profiled as 53% of the request's CPU.
+		// GUIDE PATHS ONLY — AiringNow stays on the live computation, so a cache bug degrades a
+		// grid rather than a broadcast.
+		Channels: st,
+		// The store, narrowed to GetTitle — the grid's provenance line reads acquisition
+		// state and must not be able to change it.
+		Titles:    st,
+		ItemFacts: st,
+		Now:       time.Now,
+		Log:       log,
+	})
 	playoutRes = resolve.New(resolve.Config{
 		// Loomarr measures each source itself, once per revision, so playout never asks the media
 		// server or re-probes a file at airtime (beta.8 G7). Sources are read directly through the
@@ -217,20 +234,14 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 		Engine:               channelEngine, Now: time.Now,
 		Metrics:  deps.metrics,
 		GoDetect: owner.goOnDemand,
-		// The store, narrowed to GetTitle — the grid's provenance line reads acquisition
-		// state and must not be able to change it.
-		Titles: st,
-		// Same store, narrowed to the one write the resolver legitimately makes: counting
+		// The store, narrowed to the one write the resolver legitimately makes: counting
 		// a filler clip as having aired (V28).
 		ClipPlays: st,
 		// Airing history (§5, programming-design §3.1): the same store, narrowed to the one
 		// write. Recording what actually aired is what lets placement prefer titles that
 		// have NOT been on recently — memory the scheduler has no other source for.
 		Airings: st,
-		// The arranged-cycle cache's channel read (playout/resolve's cyclecache.go): the
-		// guide re-arranges every channel on every poll, which profiled as 53% of the
-		// request's CPU. GUIDE PATHS ONLY — AiringNow stays on the live computation, so a
-		// cache bug degrades a grid rather than a broadcast.
+		// The accepted cycle and each channel's audio, subtitle and codec policy.
 		Channels: st,
 		// The store, narrowed to the single derived-column write ComputeChannelCodec makes
 		// (§9.1 V50): persist the majority broadcast codec measured from the channel's content.
@@ -239,7 +250,6 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 		LibraryAudio: st,
 		LibraryFile:  st,
 		LibraryVideo: st,
-		ItemFacts:    st,
 		Tier:         func() string { return settings.PlayoutQualityTier.Get(set) },
 		Encoder:      func() string { return settings.PlayoutEncoder.Get(set) },
 		// The operator's HDR curve: the probe measures it and the budget prices HDR by it.
@@ -276,7 +286,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	})
 	// Each committed reconcile of an internal-playout channel stores its next two days from the
 	// guide's own walk, so a title's next airing is one indexed read (#4476).
-	engineHooks := channels.PlayoutHooks{Upcoming: upcomingIndex{guide: playoutRes, store: st, log: log}}
+	engineHooks := channels.PlayoutHooks{Upcoming: upcomingIndex{guide: playoutGuide, store: st, log: log}}
 	// One measurement worker, tied to the app's lifetime.
 	owner.goRun(playoutRes.RunMeasurer)
 	owner.goRun(subtitleReader.Run)
@@ -438,7 +448,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	// on the returned generation, which lets package tests assert the real wiring without
 	// mutable package state crossing concurrent builds.
 	capturePlayoutResolver(playoutRes)
-	playoutGuideSvc = playoutRes
+	playoutGuideSvc = playoutGuide
 	log.Info("internal playout registered",
 		"ffmpeg", settings.PlayoutFFmpegPath.Get(set), "max_channels_cap", settings.PlayoutMaxChannels.Get(set))
 

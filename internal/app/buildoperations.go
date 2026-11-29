@@ -33,7 +33,6 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/metrics"
 	"github.com/loomarr/loomarr/internal/platform/settings"
 	"github.com/loomarr/loomarr/internal/platform/store"
-	"github.com/loomarr/loomarr/internal/playout/resolve"
 	"github.com/loomarr/loomarr/internal/playout/tunarr"
 )
 
@@ -94,7 +93,7 @@ type operationsInput struct {
 	desiredSettings       resolved
 	refreshSecretRedactor func()
 	tmdbClient            *tmdb.Client
-	playoutResolver       *resolve.Resolver
+	playoutGuide          nownext.BroadcastReader // nil without internal playout
 	appliedBackend        func(context.Context) (string, error)
 	protection            *secretprotection.Manager
 	secretRedactor        *settings.Redactor
@@ -105,7 +104,7 @@ func buildOperations(in operationsInput) (operationsBuild, error) {
 	libraryClient, secrets, readGeneratedSecret := in.libraryClient, in.secrets, in.readGeneratedSecret
 	eventBus, emitter, registry, log, metricRecorder := in.events, in.emitter, in.jobs, in.log, in.metrics
 	desiredSet, refreshSecretRedactor, tmdbClient := in.desiredSettings, in.refreshSecretRedactor, in.tmdbClient
-	playoutResolver, appliedBackend := in.playoutResolver, in.appliedBackend
+	playoutGuide, appliedBackend := in.playoutGuide, in.appliedBackend
 	protection, secretRedactor := in.protection, in.secretRedactor
 
 	restart, bootConfig := buildRestart(overrides, log)
@@ -170,7 +169,7 @@ func buildOperations(in operationsInput) (operationsBuild, error) {
 	result := operationsBuild{
 		backups: backups, restart: restart, bootConfig: bootConfig,
 		auth:  authResult,
-		guide: buildGuide(st, set, playoutResolver, appliedBackend, metricRecorder),
+		guide: buildGuide(st, set, playoutGuide, appliedBackend, metricRecorder),
 		settings: buildSettings(
 			st, set, desiredSet, secrets, libraryClient, tmdbClient,
 			refreshSecretRedactor, readGeneratedSecret, triggerHealth, emitter.SettingsChanged, log,
@@ -382,16 +381,12 @@ func buildAuth(
 func buildGuide(
 	st operationsStore,
 	set resolved,
-	playoutResolver *resolve.Resolver,
+	internalGuide nownext.BroadcastReader,
 	appliedBackend func(context.Context) (string, error),
 	metricRecorder *metrics.Recorder,
 ) guideapi.GuideReader {
 	if st == nil {
 		return nil
-	}
-	var internalGuide nownext.BroadcastReader
-	if playoutResolver != nil {
-		internalGuide = playoutResolver
 	}
 	return guideReader{router: nownext.New(nownext.Config{
 		Tunarr: guideAdapter{

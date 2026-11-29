@@ -1,4 +1,4 @@
-package resolve
+package guide
 
 import (
 	"context"
@@ -32,7 +32,7 @@ func TestUpcomingMatchesGuideAcrossTurn(t *testing.T) {
 	turn := timeline.CarryOverEnd(committed, w0, schedule.NextWindowStart(w0, decks.window, zone))
 
 	now := turn.Add(-3 * time.Hour)
-	r := deckResolver(decks, w0, now)
+	r := deckGuide(decks, w0, now)
 	r.now = func() time.Time { return now }
 
 	stored, err := r.UpcomingProgrammes(ctx, "ch1", now, now.Add(48*time.Hour))

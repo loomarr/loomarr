@@ -11,12 +11,12 @@ import (
 
 	"github.com/loomarr/loomarr/internal/platform/store/channeldatastore"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
-	"github.com/loomarr/loomarr/internal/playout/resolve"
+	playoutguide "github.com/loomarr/loomarr/internal/playout/guide"
 )
 
-type fakeUpcomingGuide []resolve.UpcomingProgramme
+type fakeUpcomingGuide []playoutguide.UpcomingProgramme
 
-func (f fakeUpcomingGuide) UpcomingProgrammes(context.Context, string, time.Time, time.Time) ([]resolve.UpcomingProgramme, error) {
+func (f fakeUpcomingGuide) UpcomingProgrammes(context.Context, string, time.Time, time.Time) ([]playoutguide.UpcomingProgramme, error) {
 	return f, nil
 }
 

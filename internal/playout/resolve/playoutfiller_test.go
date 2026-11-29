@@ -40,8 +40,10 @@ func (stubCycle) RollingWindow(schedule.ChannelPolicy, time.Time) (time.Duration
 
 func (stubCycle) Calendar() schedule.Calendar { return schedule.Calendar{} }
 
-func (stubCycle) ForecastKey(ctx context.Context, ch channelstore.Channel, at time.Time) (uint64, bool) {
-	return sharedForecastKeys.ForecastKey(ctx, ch, at)
+// ForecastKey is the guide cache's key, which the resolver never asks for: it reads the accepted
+// cycle, never a cached forecast.
+func (stubCycle) ForecastKey(context.Context, channelstore.Channel, time.Time) (uint64, bool) {
+	return 0, false
 }
 
 func (stubCycle) CarriesOver(context.Context, schedule.ChannelPolicy) (bool, error) {
@@ -153,9 +155,9 @@ func testPlayoutAnchor() time.Time { return time.Unix(1_700_000_000, 0).UTC() }
 // deck; playout simply was not reading it.
 func TestAiringNow_ReadsThePersistedAcceptedCycle(t *testing.T) {
 	t.Parallel()
-	preview := &countingCycle{slots: []schedule.Slot{{
+	preview := &countingCycle{stubCycle: stubCycle{slots: []schedule.Slot{{
 		Kind: schedule.SlotProgram, Title: "mutable preview", LibraryItemID: "preview", DurationMs: 60000,
-	}}}
+	}}}}
 	accepted := &stubChannels{}
 	accepted.ch.PlayoutAnchor = testPlayoutAnchor()
 	accepted.ch.Desired = []schedule.Slot{{

@@ -7,12 +7,12 @@ import (
 
 	"github.com/loomarr/loomarr/internal/platform/store/channeldatastore"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
-	"github.com/loomarr/loomarr/internal/playout/resolve"
+	playoutguide "github.com/loomarr/loomarr/internal/playout/guide"
 )
 
-// upcomingGuide is the guide's walk the upcoming index reads (resolve.Resolver).
+// upcomingGuide is the guide's walk the upcoming index reads (playoutguide.Guide).
 type upcomingGuide interface {
-	UpcomingProgrammes(ctx context.Context, channelID string, from, to time.Time) ([]resolve.UpcomingProgramme, error)
+	UpcomingProgrammes(ctx context.Context, channelID string, from, to time.Time) ([]playoutguide.UpcomingProgramme, error)
 }
 
 // upcomingWriter is the one store write the upcoming index makes.

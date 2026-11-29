@@ -226,7 +226,7 @@ func buildHandler(
 	watermarks.withOriginals(suggestions.images)
 	subtitleDecoder.bind(suggestions.imageWorker)
 	fillers := buildFillerSubsystem(
-		st, set, fillerLayout, log, libraryClient, eventBus, emitter, jobReg, playoutRes, channelSvc,
+		st, set, fillerLayout, log, libraryClient, eventBus, emitter, jobReg, playoutRes, channelsBuilt.playoutGuide, channelSvc,
 		foundation.processDiagnostics, foundation.storageGovernor, foundation.metrics, suggestions.images,
 		playbackHeadroomFor(channelsBuilt.resourceBudget), owner, foundation.reloadHolidays,
 		interactiveLLM, pods,
@@ -243,7 +243,7 @@ func buildHandler(
 
 	operations, err := buildOperations(operationsInput{
 		buildCore: core, stores: st, database: databaseOf(st), desiredSettings: desiredSet, refreshSecretRedactor: refreshSecretRedactor,
-		tmdbClient: tmdbClient, playoutResolver: playoutRes, appliedBackend: appliedBackendContext,
+		tmdbClient: tmdbClient, playoutGuide: channelsBuilt.playoutGuide, appliedBackend: appliedBackendContext,
 		protection: foundation.protection, secretRedactor: foundation.secretRedactor,
 	})
 	if err != nil {

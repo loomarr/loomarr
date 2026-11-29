@@ -16,6 +16,7 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
+	playoutguide "github.com/loomarr/loomarr/internal/playout/guide"
 	"github.com/loomarr/loomarr/internal/playout/resolve"
 	"github.com/loomarr/loomarr/internal/proposals/accept"
 	"github.com/loomarr/loomarr/internal/proposals/quality"
@@ -26,10 +27,10 @@ import (
 type playoutStore interface {
 	store.SettingStore
 	store.ChannelStore
-	resolve.TitleReader
+	playoutguide.TitleReader
 	resolve.ClipPlayRecorder
 	resolve.AiringRecorder
-	resolve.ChannelReader
+	playoutguide.ChannelReader
 	resolve.CodecWriter
 	resolve.LibraryAudioReader
 	resolve.LibraryFileReader
