@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { LIMIT, lineCount, shrink, violations } from "./check-route-size.mjs";
+import { isRouteFile, LIMIT, lineCount, shrink, violations } from "./check-route-size.mjs";
 
 describe("route-size ratchet", () => {
+  it("measures the `-` page bodies TanStack Router leaves out of the route tree", () => {
+    assert.equal(isRouteFile("-channel-programming.tsx"), true);
+    assert.equal(isRouteFile("info.tsx"), true);
+    assert.equal(isRouteFile("-channel-programming.test.tsx"), false);
+    assert.equal(isRouteFile("info.stories.tsx"), false);
+  });
+
   it("counts lines without the trailing newline", () => {
     assert.equal(lineCount("a\nb\n"), 2);
   });
