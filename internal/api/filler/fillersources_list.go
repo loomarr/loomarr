@@ -119,7 +119,7 @@ func (s *Handlers) listFillerSources(ctx context.Context, _ *struct{}) (*fillerS
 				// A scanned folder whose button did nothing would read as broken; the store's
 				// `Fetchable()`/`Scannable()` pair is what keeps a folder out of a PULL plan,
 				// which is the distinction that actually matters.
-				Fetchable: canFetchRow(src, s.filler != nil) && eligible,
+				Fetchable: canFetchRow(src, s.roles.Sources != nil) && eligible,
 				// ⚠ Only a provider that implements Searcher can be searched in place. A "search"
 				// box on a YouTube playlist would have nothing to query: yt-dlp enumerates a
 				// playlist, it does not search YouTube, and offering the box would be a control
@@ -364,7 +364,7 @@ func providerNode(id, kind, label, detail string, enabled bool, children []Fille
 // sourceSearchable reports whether a source of this kind can be searched in place.
 func (s *Handlers) sourceSearchable(kind string) bool {
 	_, ok := s.sourceProviders.Searcher(source.ID(kind))
-	return ok && s.filler != nil
+	return ok && s.roles.Sources != nil
 }
 
 // sourcePageURL is the source's page at its provider, or "" when the provider has none.

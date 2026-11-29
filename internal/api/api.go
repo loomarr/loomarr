@@ -158,7 +158,7 @@ func Router(log *slog.Logger, opts Options) http.Handler {
 	}
 	libraryapi.New(libraryDeps).Register(humaAPI)
 	fillerDeps := fillerapi.Deps{
-		Log: log, Store: opts.Store, LiveSettings: opts.LiveSettings, Settings: opts.Settings, Filler: opts.Filler.Service,
+		Log: log, Store: opts.Store, LiveSettings: opts.LiveSettings, Settings: opts.Settings, Roles: opts.Filler.Roles,
 		FillerLayout: opts.Filler.Layout, FillerResearch: opts.Filler.Research, FillerDefects: opts.Filler.Defects,
 		Channels: opts.Channels.Service, Pods: opts.Guide.Pods, IntakeLanguages: opts.Filler.IntakeLanguages,
 		SourceProviders: opts.Filler.SourceProviders, PlaysCounted: opts.Playout.Resolver != nil, Now: opts.Now,

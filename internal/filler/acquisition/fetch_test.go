@@ -64,23 +64,27 @@ func (f *fetchStub) list(source acquisition.FetchSource, limit int) ([]source.It
 	f.listLimits = append(f.listLimits, limit)
 	return f.offers, f.enumErr
 }
-func (f *fetchStub) IngestSource(_ context.Context, sourceID, sourceKind string, urls []string) (string, error) {
-	f.sourceID = sourceID
-	f.sourceKind = sourceKind
+func (f *fetchStub) Ingest(_ context.Context, req acquisition.IngestRequest) (string, error) {
+	if err := req.Validate(); err != nil {
+		return "", err
+	}
+	if req.Origin != acquisition.OriginSource {
+		return "", fmt.Errorf("the fetcher queued a %q ingest", req.Origin)
+	}
+	targets := req.AcquisitionTargets()
+	for _, target := range targets {
+		f.queuedIDs = append(f.queuedIDs, target.RemoteID)
+		f.queuedGaps = append(f.queuedGaps, target.Gap)
+	}
+	f.sourceID = req.SourceID
+	f.sourceKind = req.SourceKind
 	if f.ingestErr != nil {
 		return "", f.ingestErr
 	}
-	f.queued = append(f.queued, urls...)
-	return "job-1", nil
-}
-func (f *fetchStub) IngestSourceItems(ctx context.Context, sourceID, sourceKind string, items []source.Item) (string, error) {
-	urls := make([]string, 0, len(items))
-	for _, item := range items {
-		f.queuedIDs = append(f.queuedIDs, item.ID)
-		f.queuedGaps = append(f.queuedGaps, item.Gap)
-		urls = append(urls, item.URL)
+	for _, target := range targets {
+		f.queued = append(f.queued, target.URL)
 	}
-	return f.IngestSource(ctx, sourceID, sourceKind, urls)
+	return "job-1", nil
 }
 func (f *fetchStub) MarkFetched(_ context.Context, id string, at time.Time) error {
 	if f.stamped == nil {

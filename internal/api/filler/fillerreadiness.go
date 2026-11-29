@@ -150,10 +150,10 @@ func (s *Handlers) getFillerAcquisition(ctx context.Context, in *getFillerAcquis
 }
 
 func (s *Handlers) fillerReadiness(ctx context.Context, _ *struct{}) (*fillerReadinessOutput, error) {
-	if s.filler == nil {
+	if s.roles.Readiness == nil {
 		return nil, httpcore.NotImplemented("Filler isn't set up", "Set up commercials and filler before checking readiness.")
 	}
-	readiness, err := s.filler.Readiness(ctx)
+	readiness, err := s.roles.Readiness.Readiness(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -161,10 +161,10 @@ func (s *Handlers) fillerReadiness(ctx context.Context, _ *struct{}) (*fillerRea
 }
 
 func (s *Handlers) previewFillerStorageCleanup(ctx context.Context, _ *struct{}) (*fillerStorageCleanupPreviewOutput, error) {
-	if s.filler == nil {
+	if s.roles.Readiness == nil {
 		return nil, httpcore.NotImplemented("Filler isn't set up", "Set up commercials and filler before checking storage.")
 	}
-	preview, err := s.filler.PreviewStorageCleanup(ctx)
+	preview, err := s.roles.Readiness.PreviewStorageCleanup(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -172,10 +172,10 @@ func (s *Handlers) previewFillerStorageCleanup(ctx context.Context, _ *struct{})
 }
 
 func (s *Handlers) cleanupFillerStorage(ctx context.Context, _ *struct{}) (*fillerStorageCleanupResultOutput, error) {
-	if s.filler == nil {
+	if s.roles.Readiness == nil {
 		return nil, httpcore.NotImplemented("Filler isn't set up", "Set up commercials and filler before cleaning storage.")
 	}
-	result, err := s.filler.CleanupStorage(ctx)
+	result, err := s.roles.Readiness.CleanupStorage(ctx)
 	if err != nil {
 		return nil, err
 	}

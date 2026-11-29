@@ -14,7 +14,7 @@ import (
 
 func TestIngestPull_RequiresApprovalCommit(t *testing.T) {
 	a := fillerServiceAdapter{fetcher: successfulClipIngestor{}, providers: testFillerProviders()}
-	if _, err := a.IngestPull(t.Context(), "pull", []acquisition.AcquisitionTarget{{Kind: "archive", URL: "https://archive.org/details/one"}}, nil); err == nil {
+	if _, err := a.Ingest(t.Context(), pullIngest("pull", []acquisition.AcquisitionTarget{{Kind: "archive", URL: "https://archive.org/details/one"}}, nil)); err == nil {
 		t.Fatal("pull ingest accepted no approval commit")
 	}
 }
@@ -28,13 +28,13 @@ func TestIngestPull_CommitFailureNeverLaunches(t *testing.T) {
 			return nil
 		},
 	}
-	_, err := a.IngestPull(t.Context(), "pull", []acquisition.AcquisitionTarget{{SourceID: "classic", Kind: "archive", URL: "https://archive.org/details/one"}},
+	_, err := a.Ingest(t.Context(), pullIngest("pull", []acquisition.AcquisitionTarget{{SourceID: "classic", Kind: "archive", URL: "https://archive.org/details/one"}},
 		func(_ context.Context, run acquisition.AcquisitionRun) error {
 			if run.Status != acquisition.RunQueued || run.ID != "uncommitted" || run.PullID != "pull" {
 				t.Errorf("commit received wrong run: %+v", run)
 			}
 			return commitErr
-		})
+		}))
 	if !errors.Is(err, commitErr) {
 		t.Fatalf("ingest = %v, want commit failure", err)
 	}
@@ -88,7 +88,7 @@ func TestIngestPull_PostCommitInterruption(t *testing.T) {
 						}
 					}()
 				}
-				if _, err := a.IngestPull(t.Context(), p.ID, targets, commit); !errors.Is(err, interruption) {
+				if _, err := a.Ingest(t.Context(), pullIngest(p.ID, targets, commit)); !errors.Is(err, interruption) {
 					t.Errorf("launch = %v, want interruption", err)
 				}
 			}()
@@ -111,7 +111,7 @@ func TestIngestPull_PostCommitInterruption(t *testing.T) {
 				t.Fatal(err)
 			}
 			a.acquisitions = st
-			if _, err := a.IngestPull(t.Context(), p.ID, targets, commit); !errors.Is(err, records.ErrPullNotPending) {
+			if _, err := a.Ingest(t.Context(), pullIngest(p.ID, targets, commit)); !errors.Is(err, records.ErrPullNotPending) {
 				t.Fatalf("retry after reopening = %v, want conflict before launch", err)
 			}
 			decision, err := st.GetPull(t.Context(), p.ID)

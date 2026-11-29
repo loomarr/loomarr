@@ -225,8 +225,8 @@ type rewindFillerClipInput struct {
 }
 
 func (s *Handlers) rewindFillerClip(ctx context.Context, in *rewindFillerClipInput) (*struct{}, error) {
-	rewinder, ok := s.filler.(Rewinder)
-	if !ok {
+	rewinder := s.roles.Rewinder
+	if rewinder == nil {
 		return nil, huma.Error501NotImplemented("the filler pipeline is not configured")
 	}
 	if _, err := s.store.GetClip(ctx, in.Body.Hash); errors.Is(err, store.ErrNotFound) {
@@ -595,10 +595,10 @@ type syncFillerOutput struct {
 }
 
 func (s *Handlers) syncFiller(ctx context.Context, _ *struct{}) (*syncFillerOutput, error) {
-	if s.filler == nil || s.featureOff(ctx, "filler") {
+	if s.roles.Catalog == nil || s.featureOff(ctx, "filler") {
 		return nil, httpcore.NotImplemented("Filler isn't set up", "Enable filler in Settings to sync a commercial and bumper catalog.")
 	}
-	total, added, updated, pruned, err := s.filler.Sync(ctx)
+	total, added, updated, pruned, err := s.roles.Catalog.Sync(ctx)
 	// ⚠ A switched-off drop-folder is not a failure, and must not be reported as one. Left as a
 	// 502 it reads "your media server is broken" — sending the operator to check a connection
 	// that is fine — when the true answer is a switch they flipped themselves, on this page.
@@ -632,13 +632,13 @@ type ingestFillerOutput struct {
 // to hours, so the response carries a job id and progress arrives on the SSE bus — the
 // same contract as the §8.1 model pull.
 func (s *Handlers) ingestFiller(ctx context.Context, in *ingestFillerInput) (*ingestFillerOutput, error) {
-	if s.filler == nil {
+	if s.roles.Catalog == nil {
 		return nil, httpcore.NotImplemented("Filler isn't set up", "Enable filler in Settings to sync a commercial and bumper catalog.")
 	}
-	// ⚠ `IngestAsked`, not `Ingest`: this is the one path where an OPERATOR named the target, so
-	// it is the one path that registers a source. Auto-fetch and approved pulls carry the items
+	// ⚠ `OriginAsked`, not `OriginManual`: this is the one path where an OPERATOR named the target,
+	// so it is the one path that registers a source. Auto-fetch and approved pulls carry the items
 	// inside an already-registered collection and must not add a row per clip.
-	jobID, err := s.filler.IngestAsked(ctx, in.Body.URLs)
+	jobID, err := s.roles.Catalog.Ingest(ctx, acquisition.IngestRequest{Origin: acquisition.OriginAsked, URLs: in.Body.URLs})
 	if errors.Is(err, acquisition.ErrProviderPaused) {
 		return nil, httpcore.Conflict("That provider is paused",
 			"Resume it under Filler → Sources before downloading from it.")

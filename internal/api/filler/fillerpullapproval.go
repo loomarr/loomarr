@@ -32,7 +32,7 @@ func (s *Handlers) approveFillerPull(ctx context.Context, in *approveFillerPullI
 	if s.store == nil {
 		return nil, huma.Error501NotImplemented("no store configured")
 	}
-	if s.filler == nil {
+	if s.roles.Pulls == nil {
 		return nil, httpcore.NotImplemented("Filler isn't set up",
 			"Set up commercials and filler before approving a pull.")
 	}
@@ -133,8 +133,11 @@ func (s *Handlers) approveFillerPull(ctx context.Context, in *approveFillerPullI
 	p.Note = strings.TrimSpace(in.Body.Note)
 	p.DecidedAt = time.Now().UTC()
 	p.DecidedBy = httpcore.AuditActor(ctx)
-	if _, err := s.filler.IngestPull(ctx, p.ID, targets, func(commitCtx context.Context, run acquisition.AcquisitionRun) error {
-		return s.store.CommitPullApproval(commitCtx, p, run)
+	if _, err := s.roles.Pulls.Ingest(ctx, acquisition.IngestRequest{
+		Origin: acquisition.OriginPull, PullID: p.ID, Targets: targets,
+		Commit: func(commitCtx context.Context, run acquisition.AcquisitionRun) error {
+			return s.store.CommitPullApproval(commitCtx, p, run)
+		},
 	}); err != nil {
 		if errors.Is(err, records.ErrPullNotPending) {
 			return nil, httpcore.Conflict("That pull has already been decided or started", "Another decision or acquisition already owns this pull. Review its history before proposing a new one.")

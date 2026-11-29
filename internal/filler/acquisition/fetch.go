@@ -174,13 +174,7 @@ type FetchStore interface {
 // ⚠ The SAME path a queued search result or an approved pull uses. A second downloader is the
 // shape §10 rejects by name, and it is how one route would quietly stop honouring the lifecycle.
 type FetchIngestor interface {
-	IngestSource(ctx context.Context, sourceID, sourceKind string, urls []string) (string, error)
-}
-
-// IdentifiedFetchIngestor is the V66 production seam: scheduled selection retains provider item
-// identity into the durable manifest. The URL-only interface remains for narrow older embeddings.
-type IdentifiedFetchIngestor interface {
-	IngestSourceItems(ctx context.Context, sourceID, sourceKind string, items []source.Item) (string, error)
+	Ingest(ctx context.Context, req IngestRequest) (string, error)
 }
 
 // Fetcher polls registered sources.
@@ -407,16 +401,7 @@ func (f *Fetcher) retryDownloads(ctx context.Context, res *FetchResult) error {
 	}
 	for _, g := range order {
 		items := byGroup[g]
-		var err error
-		if identified, ok := f.ingest.(IdentifiedFetchIngestor); ok {
-			_, err = identified.IngestSourceItems(ctx, g.sourceID, g.kind, items)
-		} else {
-			urls := make([]string, 0, len(items))
-			for _, item := range items {
-				urls = append(urls, item.URL)
-			}
-			_, err = f.ingest.IngestSource(ctx, g.sourceID, g.kind, urls)
-		}
+		_, err := f.ingest.Ingest(ctx, IngestRequest{Origin: OriginSource, SourceID: g.sourceID, SourceKind: g.kind, Items: items})
 		if err != nil {
 			f.log.Warn("filler auto-fetch: could not queue failed downloads for a retry; they wait",
 				"source", g.sourceID, "items", len(items), "err", err)
@@ -828,10 +813,8 @@ func (c *sourceCheck) candidates(items []source.Item) []Candidate {
 // pass's counts and the source's last-fetched stamp.
 func (c *sourceCheck) queue(ctx context.Context, selected []Decision, b sourceBudget) error {
 	p, f, src := c.pass, c.pass.f, c.src
-	urls := make([]string, 0, len(selected))
 	items := make([]source.Item, 0, len(selected))
 	for _, decision := range selected {
-		urls = append(urls, decision.Candidate.URL)
 		items = append(items, source.Item{
 			ID: decision.Candidate.Identity.RemoteID, URL: decision.Candidate.URL,
 			Title: decision.Candidate.Title, License: decision.Candidate.License,
@@ -840,23 +823,18 @@ func (c *sourceCheck) queue(ctx context.Context, selected []Decision, b sourceBu
 			Gap: decision.Gap,
 		})
 	}
-	var err error
-	if identified, ok := f.ingest.(IdentifiedFetchIngestor); ok {
-		_, err = identified.IngestSourceItems(ctx, src.ID, src.Kind, items)
-	} else {
-		_, err = f.ingest.IngestSource(ctx, src.ID, src.Kind, urls)
-	}
+	_, err := f.ingest.Ingest(ctx, IngestRequest{Origin: OriginSource, SourceID: src.ID, SourceKind: src.Kind, Items: items})
 	if err != nil {
 		return c.fail(ctx, "queue", "queue", "filler auto-fetch: queueing failed", err)
 	}
-	c.outcomes[source.OutcomeQueued] += len(urls)
+	c.outcomes[source.OutcomeQueued] += len(items)
 	// Only a successful queue becomes in-pass state. A failed queue must leave an exact
 	// identity eligible for a healthy retry later in this pass.
 	for _, decision := range selected {
 		p.inPass[decision.Candidate.Identity.Key()] = RemoteQueued
 	}
-	p.res.Queued += len(urls)
-	p.providerQueued[src.Kind] += len(urls)
+	p.res.Queued += len(items)
+	p.providerQueued[src.Kind] += len(items)
 	// ⚠ Stamped only AFTER a successful queue, and only when something was actually queued —
 	// a source whose whole page was already catalogued completes in run without reaching
 	// this. "Last fetched" must mean "last brought something in", or a source that has been
@@ -1007,10 +985,8 @@ func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[
 		return 0, nil
 	}
 	items := make([]source.Item, 0, len(selection.Selected))
-	urls := make([]string, 0, len(selection.Selected))
 	for _, decision := range selection.Selected {
 		c := decision.Candidate
-		urls = append(urls, c.URL)
 		items = append(items, source.Item{ID: c.Identity.RemoteID, URL: c.URL, Title: c.Title,
 			License: c.License, ObservedYear: c.ObservedYear, PublishedAt: c.PublishedAt,
 			DurationMS: c.DurationMS, Height: c.Height, Gap: decision.Gap})
@@ -1018,11 +994,9 @@ func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[
 	if len(items) == 0 {
 		return 0, nil
 	}
-	if identified, ok := f.ingest.(IdentifiedFetchIngestor); ok {
-		_, err = identified.IngestSourceItems(ctx, OpenSearchSourceID, string(f.open.Provider()), items)
-	} else {
-		_, err = f.ingest.IngestSource(ctx, OpenSearchSourceID, string(f.open.Provider()), urls)
-	}
+	_, err = f.ingest.Ingest(ctx, IngestRequest{
+		Origin: OriginSource, SourceID: OpenSearchSourceID, SourceKind: string(f.open.Provider()), Items: items,
+	})
 	if err != nil {
 		f.log.Warn("filler auto-fetch: queueing open-search hits failed", "err", err)
 		return 0, nil

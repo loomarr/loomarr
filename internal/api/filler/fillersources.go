@@ -569,7 +569,7 @@ func (s *Handlers) registerFillerSources(api huma.API) {
 }
 
 func (s *Handlers) suggestFillerSources(ctx context.Context, in *fillerSourceSuggestionsInput) (*fillerSourceSuggestionsOutput, error) {
-	if s.filler == nil || s.store == nil {
+	if s.roles.Sources == nil || s.store == nil {
 		return nil, huma.Error501NotImplemented("filler source discovery is not available on this instance")
 	}
 	if err := s.requireFillerProviderEnabled(ctx, in.Kind); err != nil {
@@ -597,7 +597,7 @@ func (s *Handlers) suggestFillerSources(ctx context.Context, in *fillerSourceSug
 	if limit <= 0 || limit > 8 {
 		limit = 8
 	}
-	results, err := s.filler.SuggestSources(ctx, in.Kind, query, limit)
+	results, err := s.roles.Sources.SuggestSources(ctx, in.Kind, query, limit)
 	if err != nil {
 		if errors.Is(err, acquisition.ErrInvalidSourceReference) {
 			return nil, httpcore.Unprocessable("That search could not be used", err.Error())
@@ -619,13 +619,13 @@ func (s *Handlers) suggestFillerSources(ctx context.Context, in *fillerSourceSug
 }
 
 func (s *Handlers) resolveFillerSource(ctx context.Context, in *resolveFillerSourceInput) (*resolveFillerSourceOutput, error) {
-	if s.filler == nil || s.store == nil {
+	if s.roles.Sources == nil || s.store == nil {
 		return nil, huma.Error501NotImplemented("filler source discovery is not available on this instance")
 	}
 	if err := s.requireFillerProviderEnabled(ctx, in.Kind); err != nil {
 		return nil, err
 	}
-	result, err := s.filler.ResolveSource(ctx, in.Kind, strings.TrimSpace(in.Body.Input))
+	result, err := s.roles.Sources.ResolveSource(ctx, in.Kind, strings.TrimSpace(in.Body.Input))
 	if err != nil {
 		if errors.Is(err, acquisition.ErrInvalidSourceReference) {
 			return nil, httpcore.Unprocessable("That source could not be verified", err.Error())
@@ -681,7 +681,7 @@ func (s *Handlers) requireFillerProviderEnabled(ctx context.Context, kind string
 }
 
 func (s *Handlers) queueFillerSourceItem(ctx context.Context, in *queueFillerSourceItemInput) (*queueFillerSourceItemOutput, error) {
-	if s.filler == nil {
+	if s.roles.Sources == nil {
 		return nil, httpcore.NotImplemented("Filler isn't set up", "Enable filler before adding clips from a source.")
 	}
 	sources, err := s.store.ListFillerSources(ctx)
@@ -708,9 +708,10 @@ func (s *Handlers) queueFillerSourceItem(ctx context.Context, in *queueFillerSou
 		return nil, httpcore.Conflict("That source service is paused", "Turn it back on before adding a clip from it.")
 	}
 
-	jobID, err := s.filler.IngestSourceItems(ctx, selected.ID, selected.Kind, []source.Item{{
-		ID: in.Body.RemoteID, URL: in.Body.URL,
-	}})
+	jobID, err := s.roles.Sources.Ingest(ctx, acquisition.IngestRequest{
+		Origin: acquisition.OriginSource, SourceID: selected.ID, SourceKind: selected.Kind,
+		Items: []source.Item{{ID: in.Body.RemoteID, URL: in.Body.URL}},
+	})
 	if errors.Is(err, acquisition.ErrProviderPaused) {
 		return nil, httpcore.Conflict("That source service is paused", "Turn it back on before adding a clip from it.")
 	}
@@ -794,13 +795,13 @@ type fetchFillerSourceInput struct {
 }
 
 func (s *Handlers) fetchFillerSource(ctx context.Context, in *fetchFillerSourceInput) (*fetchFillerSourceOutput, error) {
-	if s.filler == nil {
+	if s.roles.Sources == nil {
 		return nil, huma.Error501NotImplemented("filler sync is not available on this instance")
 	}
 	if strings.TrimSpace(in.ID) == "" {
 		return nil, httpcore.Unprocessable("Choose a source", "Look for new clips from one source at a time.")
 	}
-	fetchResult, err := s.filler.Fetch(ctx, in.ID)
+	fetchResult, err := s.roles.Sources.Fetch(ctx, in.ID)
 	if err != nil {
 		if errors.Is(err, operator.ErrIngestUnavailable) {
 			return nil, httpcore.Conflict("Downloading isn't available on this install",
@@ -817,7 +818,7 @@ func (s *Handlers) fetchFillerSource(ctx context.Context, in *fetchFillerSourceI
 		}
 		return nil, huma.Error502BadGateway("fetch remote filler", err)
 	}
-	total, added, updated, pruned, err := s.filler.Sync(ctx)
+	total, added, updated, pruned, err := s.roles.Sources.Sync(ctx)
 	// Same reason as the sync route: a source the operator switched off is an answer, not a
 	// gateway failure. This is the "Fetch now" on the very row carrying the switch.
 	if errors.Is(err, cliplibrary.ErrSourceDisabled) {

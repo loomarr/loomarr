@@ -7,7 +7,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/loomarr/loomarr/internal/api/httpcore"
-	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
@@ -103,10 +102,6 @@ type FillerFetchStatusDTO struct {
 	MaxCatalog   int    `json:"maxCatalog,omitempty"`
 }
 
-type fillerFetchStatusService interface {
-	FetchStatus(context.Context) (acquisition.FetchStatus, error)
-}
-
 func (s *Handlers) registerFillerWatch(api huma.API) {
 	huma.Register(api, httpcore.WithRole(huma.Operation{
 		OperationID: "filler-watch", Method: http.MethodGet, Path: "/v1/filler/watch",
@@ -186,7 +181,7 @@ func (s *Handlers) fillerWatch(ctx context.Context, _ *struct{}) (*fillerWatchOu
 
 	out.Body.SourcesOn, out.Body.SourcesReady, out.Body.SourcesTotal = on, ready, total
 	out.Body.Clips = clipCount
-	if svc, ok := s.filler.(fillerFetchStatusService); ok {
+	if svc := s.roles.FetchStatus; svc != nil {
 		status, serr := svc.FetchStatus(ctx)
 		if serr != nil {
 			if s.log != nil {

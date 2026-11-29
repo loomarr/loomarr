@@ -124,12 +124,10 @@ func (f listingProvider) List(ctx context.Context, src source.Source, _ source.L
 	return source.Listing{Items: items, Checkpoint: src.Checkpoint, ReplaceOutcomes: true}, err
 }
 
-type fetchIngestorFunc func(context.Context, string, string, []string) (string, error)
+type fetchIngestorFunc func(context.Context, acquisition.IngestRequest) (string, error)
 
-func (f fetchIngestorFunc) IngestSource(
-	ctx context.Context, sourceID, sourceKind string, urls []string,
-) (string, error) {
-	return f(ctx, sourceID, sourceKind, urls)
+func (f fetchIngestorFunc) Ingest(ctx context.Context, req acquisition.IngestRequest) (string, error) {
+	return f(ctx, req)
 }
 
 func TestFillerFetchJobSelectsDueGlobalAndPerSourcePoliciesThroughTheApplicationAdapter(t *testing.T) {
@@ -191,7 +189,7 @@ func TestFillerFetchJobSelectsDueGlobalAndPerSourcePoliciesThroughTheApplication
 			func() pod.Geography { return pod.Geography{Country: "US"} }),
 
 		providers,
-		fetchIngestorFunc(func(context.Context, string, string, []string) (string, error) {
+		fetchIngestorFunc(func(context.Context, acquisition.IngestRequest) (string, error) {
 			t.Fatal("an empty provider listing must not enqueue an ingest")
 			return "", nil
 		}),
