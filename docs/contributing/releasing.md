@@ -203,7 +203,7 @@ the release identity from `web/scripts/apple-testflight-config.cjs`.
 The environment has no required reviewer (a maintainer decision): the reviewed, merge-queue-tested
 merge is the review. `release-verify` pins the triggers, inputs, both jobs, the matrix, the
 environment, and every script step's command, environment, and condition
-(`internal/platform/releaseverify/apple_testflight_workflow.go`).
+(`internal/tooling/releaseverify/apple_testflight_workflow.go`).
 
 ### One-time Apple setup
 
@@ -404,7 +404,7 @@ parts over GitHub's 2 GiB asset limit, and checks every published asset's digest
 - `project/evidence/source-distribution-<date>.json` and `project/evidence/ffmpeg-pin-<date>.md`;
 - the `ffmpeg-pin` block in `THIRD_PARTY_NOTICES.md`.
 
-`internal/platform/releaseverify` fails unless the pinned build's source release is recorded with both
+`internal/tooling/releaseverify` fails unless the pinned build's source release is recorded with both
 binaries, the source, the recipe and the cache.
 
 The `ffmpeg-pin-refresh.yml` workflow runs it every Monday and on dispatch (`dry_run` stages only).
