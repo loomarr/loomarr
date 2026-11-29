@@ -158,8 +158,8 @@ const GenerationFailed: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByLabelText(CHANGE), "add more action");
     await userEvent.click(canvas.getByRole("button", { name: SUGGEST }));
-    FakeEventSource.broadcast("suggestion", { jobId: "job-1", phase: "failed" });
-    await canvas.findByText(/couldn't complete/i);
+    FakeEventSource.broadcast("suggestion", { jobId: "job-1", phase: "failed", round: 0 });
+    await canvas.findByText(/couldn't update this channel/i);
   },
 };
 
