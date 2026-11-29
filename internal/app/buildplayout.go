@@ -54,7 +54,7 @@ type playoutBuild struct {
 
 type playoutDeps struct {
 	rootCtx               context.Context
-	store                 playoutStore
+	store                 playoutStores
 	invalidations         invalidationHandle
 	settings              resolved
 	owner                 *generationLifecycle
@@ -206,11 +206,11 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 		// re-arranges every channel on every poll, which profiled as 53% of the request's CPU.
 		// GUIDE PATHS ONLY — AiringNow stays on the live computation, so a cache bug degrades a
 		// grid rather than a broadcast.
-		Channels: st,
+		Channels: st.channels,
 		// The store, narrowed to GetTitle — the grid's provenance line reads acquisition
 		// state and must not be able to change it.
-		Titles:    st,
-		ItemFacts: st,
+		Titles:    st.titles,
+		ItemFacts: st.itemFacts,
 		Now:       time.Now,
 		Log:       log,
 	})
@@ -218,7 +218,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 		// Loomarr measures each source itself, once per revision, so playout never asks the media
 		// server or re-probes a file at airtime (beta.8 G7). Sources are read directly through the
 		// path map, never through Emby.
-		Analyses:     st,
+		Analyses:     st.analyses,
 		MeasureTools: measure.DefaultTools(ffmpegBin, playout.FFprobeBeside(ffmpegBin)),
 		// The capacity probe's tone-map self-check reports to Current Health.
 		OnTonemap: func(check classprobe.TonemapCheck) {
@@ -226,7 +226,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 				deps.startup.Observe(diagnostics.StartupCheckPlayoutTonemap, obs)
 			}
 		},
-		Subtitles:            st,
+		Subtitles:            st.subtitles,
 		SubtitleCues:         subtitleReader,
 		SubtitleBurns:        burns,
 		InitialMaxChannels:   deps.initialMaxChannels,
@@ -236,20 +236,20 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 		GoDetect: owner.goOnDemand,
 		// The store, narrowed to the one write the resolver legitimately makes: counting
 		// a filler clip as having aired (V28).
-		ClipPlays: st,
+		ClipPlays: st.clipPlays,
 		// Airing history (§5, programming-design §3.1): the same store, narrowed to the one
 		// write. Recording what actually aired is what lets placement prefer titles that
 		// have NOT been on recently — memory the scheduler has no other source for.
-		Airings: st,
+		Airings: st.airings,
 		// The accepted cycle and each channel's audio, subtitle and codec policy.
-		Channels: st,
+		Channels: st.channels,
 		// The store, narrowed to the single derived-column write ComputeChannelCodec makes
 		// (§9.1 V50): persist the majority broadcast codec measured from the channel's content.
-		Codecs: st,
+		Codecs: st.codecs,
 		// The Library's tracks for a file the scanner read: audio selection's first answer.
-		LibraryAudio: st,
-		LibraryFile:  st,
-		LibraryVideo: st,
+		LibraryAudio: st.audio,
+		LibraryFile:  st.files,
+		LibraryVideo: st.video,
 		Tier:         func() string { return settings.PlayoutQualityTier.Get(set) },
 		Encoder:      func() string { return settings.PlayoutEncoder.Get(set) },
 		// The operator's HDR curve: the probe measures it and the budget prices HDR by it.
@@ -277,7 +277,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 		// next programme rather than the next restart. The prober derives ffprobe from the
 		// ffmpeg path — the two ship together, so an operator who moved one moved both.
 		AudioLanguage:      func() string { return settings.PlayoutAudioLanguage.Get(set) },
-		Inventory:          inventory.New(st),
+		Inventory:          inventory.New(st.inventory),
 		ProbeSource:        playout.FFprobeSourceNextTo(settings.PlayoutFFmpegPath.Get(set), deps.processDiagnostics),
 		ProbeTracks:        playout.FFprobeTracksNextTo(settings.PlayoutFFmpegPath.Get(set), deps.processDiagnostics),
 		ProbeFormat:        playout.FFprobeFormatNextTo(settings.PlayoutFFmpegPath.Get(set), deps.processDiagnostics),
@@ -286,7 +286,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	})
 	// Each committed reconcile of an internal-playout channel stores its next two days from the
 	// guide's own walk, so a title's next airing is one indexed read (#4476).
-	engineHooks := channels.PlayoutHooks{Upcoming: upcomingIndex{guide: playoutGuide, store: st, log: log}}
+	engineHooks := channels.PlayoutHooks{Upcoming: upcomingIndex{guide: playoutGuide, store: st.upcoming, log: log}}
 	// One measurement worker, tied to the app's lifetime.
 	owner.goRun(playoutRes.RunMeasurer)
 	owner.goRun(subtitleReader.Run)
@@ -305,10 +305,10 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	// failing probe delays convergence, never startup. Idempotent — ComputeChannelCodec
 	// writes the measured majority every time — so there is no "already backfilled" marker,
 	// and every boot repeats the (bounded) lineup probes.
-	if st != nil {
+	if st.channels != nil {
 		// After Build: it reads the channel engine, whose pods the filler subsystem sets later.
 		owner.goBootPass(func(ctx context.Context) {
-			chans, lerr := st.ListChannels(ctx)
+			chans, lerr := st.channels.ListChannels(ctx)
 			if lerr != nil {
 				log.Warn("playout: broadcast-codec backfill skipped (channel list failed)", "err", lerr)
 				return
@@ -349,9 +349,9 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	// Every transport hop uses one durable eligibility decision, including SQLite's raw
 	// playlist/program chain. Postgres additionally closes the process-wide listener gate
 	// whenever notification continuity cannot be proved.
-	backendView = backendtransition.NewDurableView(st)
+	backendView = backendtransition.NewDurableView(st.settings)
 	durablePlayoutEligibility := func(ctx context.Context, channelID string) (bool, error) {
-		return durableInternalTransportPlayable(ctx, st, backendView, channelID)
+		return durableInternalTransportPlayable(ctx, st.channels, backendView, channelID)
 	}
 	if deps.invalidations != nil {
 		lifecycleGate = &playoutAdmissionGate{}
@@ -425,9 +425,9 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 		return liveTVURLsFor(deps.programmer, target, settings.ServerPublicURL.Get(set), tok, log), nil
 	}
 	builtBackendController, err := buildBackendTransition(rootCtx, backendTransitionDependencies{
-		store: st, fleet: channelEngine,
+		store: st.settings, fleet: channelEngine,
 		publisher: &backendPublisher{connector: liveTVConnector, urls: backendURLs, log: log},
-		cutover:   inheritedInternalCutover{channels: st, playout: playoutSvc},
+		cutover:   inheritedInternalCutover{channels: st.channels, playout: playoutSvc},
 		desired:   resolveDesiredBackend,
 	})
 	if err != nil {
@@ -436,7 +436,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	backendController = builtBackendController
 	if lifecycleGate != nil {
 		lifecycle := &postgresPlayoutLifecycle{
-			store: st, handle: deps.invalidations, checkpoint: backendView, origin: origin, gate: lifecycleGate, log: log,
+			store: st.channels, handle: deps.invalidations, checkpoint: backendView, origin: origin, gate: lifecycleGate, log: log,
 		}
 		if err := lifecycle.Start(rootCtx, owner); err != nil {
 			return playoutBuild{}, fmt.Errorf("start postgres playout lifecycle: %w", err)

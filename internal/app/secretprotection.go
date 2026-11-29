@@ -8,11 +8,12 @@ import (
 	"github.com/loomarr/loomarr/internal/people/keyrotation"
 	"github.com/loomarr/loomarr/internal/people/notifications"
 	"github.com/loomarr/loomarr/internal/people/secretprotection"
+	"github.com/loomarr/loomarr/internal/platform/store"
 )
 
 // buildSecretProtection opens the secret-protection manager over the store, locating the
 // installation key from the data directory and the SQLite file's path.
-func buildSecretProtection(ctx context.Context, st foundationStore, db databaseHandle, dataDir string, log *slog.Logger) (*secretprotection.Manager, error) {
+func buildSecretProtection(ctx context.Context, st secretprotection.DataKeyRepository, db databaseHandle, dataDir string, log *slog.Logger) (*secretprotection.Manager, error) {
 	return secretprotection.Boot(ctx, st, secretprotection.BootOptions{
 		DataDir: dataDir, DatabasePath: db.sqlitePath, Log: log,
 	})
@@ -22,11 +23,11 @@ func buildSecretProtection(ctx context.Context, st foundationStore, db databaseH
 // status to the API's.
 type encryptionAPI struct{ service keyrotation.Service }
 
-func buildEncryptionService(st foundationStore, manager *secretprotection.Manager) system.EncryptionService {
-	if st == nil || manager == nil {
+func buildEncryptionService(settings store.SettingStore, destinations store.NotificationStore, manager *secretprotection.Manager) system.EncryptionService {
+	if settings == nil || manager == nil {
 		return nil
 	}
-	return encryptionAPI{service: keyrotation.New(manager, st, notifications.NewProtectedRepository(st, manager))}
+	return encryptionAPI{service: keyrotation.New(manager, settings, notifications.NewProtectedRepository(destinations, manager))}
 }
 
 func (e encryptionAPI) Status(ctx context.Context) (system.EncryptionStatus, error) {

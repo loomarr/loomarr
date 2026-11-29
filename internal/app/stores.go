@@ -10,10 +10,12 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/library/inventory"
 	"github.com/loomarr/loomarr/internal/library/resolvers"
+	"github.com/loomarr/loomarr/internal/people/contact"
 	"github.com/loomarr/loomarr/internal/platform/holidayvocab"
 	"github.com/loomarr/loomarr/internal/platform/housekeeping"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
+	"github.com/loomarr/loomarr/internal/platform/store/identitystore"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 	playoutguide "github.com/loomarr/loomarr/internal/playout/guide"
@@ -22,84 +24,153 @@ import (
 	"github.com/loomarr/loomarr/internal/proposals/quality"
 )
 
-// playoutStore is what playout, its backend transition and its lifecycle reach. A builder that
-// hands the store to many consumers takes one interface like this, naming their roles.
-type playoutStore interface {
-	store.SettingStore
-	store.ChannelStore
-	playoutguide.TitleReader
-	resolve.ClipPlayRecorder
-	resolve.AiringRecorder
-	playoutguide.ChannelReader
-	resolve.CodecWriter
-	resolve.LibraryAudioReader
-	resolve.LibraryFileReader
-	resolve.LibraryVideoReader
-	resolve.LibrarySubtitleReader
-	librarystore.LibraryItemFactsReader
-	inventory.Repository
-	inventory.AnalysisStore
-	upcomingWriter
+// A builder takes a struct of the roles it hands on, not the aggregate store.Store: the struct says
+// what the builder can reach. Each is filled from the one store Build holds; a nil store leaves
+// every role nil, and the builder skips what needs persistence.
+
+// playoutStores is what playout, its backend transition and its lifecycle reach.
+type playoutStores struct {
+	settings  store.SettingStore
+	channels  store.ChannelStore
+	titles    playoutguide.TitleReader
+	clipPlays resolve.ClipPlayRecorder
+	airings   resolve.AiringRecorder
+	codecs    resolve.CodecWriter
+	audio     resolve.LibraryAudioReader
+	files     resolve.LibraryFileReader
+	video     resolve.LibraryVideoReader
+	subtitles resolve.LibrarySubtitleReader
+	itemFacts librarystore.LibraryItemFactsReader
+	inventory inventory.Repository
+	analyses  inventory.AnalysisStore
+	upcoming  upcomingWriter
 }
 
-// channelsStore adds what the channel engine and its sweep reach.
-type channelsStore interface {
-	playoutStore
-	channels.EngineStore
-	channels.AvailabilityStore
-	quality.ObservationRecorder
-	librarystore.LibraryEpisodeReader
-	librarystore.LibraryTitleReader
-	resolvers.OwnCollections
+func newPlayoutStores(st store.Store) playoutStores {
+	if st == nil {
+		return playoutStores{}
+	}
+	return playoutStores{
+		settings: st, channels: st, titles: st, clipPlays: st, airings: st, codecs: st,
+		audio: st, files: st, video: st, subtitles: st, itemFacts: st,
+		inventory: st, analyses: st, upcoming: st,
+	}
 }
 
-// operationsStore is what settings, sign-in, jobs, the guide and notifications reach.
-type operationsStore interface {
-	store.SettingStore
-	store.UserStore
-	store.ChannelStore
-	store.TitleStore
-	store.ScheduledJobStore
-	store.InvitationStore
-	store.PasswordRecoveryStore
+// channelsStores adds what the channel engine and its sweep reach.
+type channelsStores struct {
+	playout      playoutStores
+	engine       channels.EngineStore
+	availability channels.AvailabilityStore
+	observations quality.ObservationRecorder
+	episodes     librarystore.LibraryEpisodeReader
+	library      librarystore.LibraryTitleReader
+	collections  resolvers.OwnCollections
+}
+
+func newChannelsStores(st store.Store) channelsStores {
+	if st == nil {
+		return channelsStores{}
+	}
+	return channelsStores{
+		playout: newPlayoutStores(st), engine: st, availability: st, observations: st,
+		episodes: st, library: st, collections: st,
+	}
+}
+
+// operationsStores is what settings, sign-in, jobs, the guide and notifications reach.
+type operationsStores struct {
+	settings      store.SettingStore
+	users         store.UserStore
+	channels      store.ChannelStore
+	jobs          store.ScheduledJobStore
+	invitations   store.InvitationStore
+	recovery      store.PasswordRecoveryStore
+	notifications store.NotificationStore
+}
+
+func newOperationsStores(st store.Store) operationsStores {
+	if st == nil {
+		return operationsStores{}
+	}
+	return operationsStores{
+		settings: st, users: st, channels: st, jobs: st,
+		invitations: st, recovery: st, notifications: st,
+	}
+}
+
+// productSource is what a product notification looks up: who follows a reference, and the channel.
+type productSource struct {
 	store.NotificationStore
+	store.ChannelStore
 }
 
-// foundationStore is what boot reaches: settings, secrets, diagnostics and the language model.
-type foundationStore interface {
+// metricsSource is what the metrics recorder samples.
+type metricsSource struct {
 	store.CountStore
 	store.TableRowStore
-	store.InteractiveOperationStore
-	holidayvocab.Lister
-	store.SettingStore
-	store.SecretProtectionStore
-	store.DiagnosticStore
-	store.ClientCrashStore
-	store.ActivityStore
-	store.NotificationStore
 }
 
-// artworkStore is what the image service's owners and jobs read and write.
-type artworkStore interface {
-	clipstore.ImageStore
-	store.ChannelStore
-	store.ClipStore
-	store.TitleStore
-	store.UserStore
+// recoveryAccounts is who password recovery looks up: the account and where to reach it.
+type recoveryAccounts interface {
+	GetUserByName(ctx context.Context, name string) (identitystore.User, error)
+	GetContactAddresses(ctx context.Context, userID string) (contact.Set, error)
 }
 
-// watermarkStore is what the channel bug reads.
-type watermarkStore interface {
-	store.ChannelStore
-	store.SettingStore
-	clipstore.ImageStore
+// recoverySource is what password recovery reads: its own tokens and those accounts.
+type recoverySource struct {
+	store.PasswordRecoveryStore
+	recoveryAccounts
 }
 
-// podStore is what pod assembly reads.
-type podStore interface {
-	store.FillerBreakStore
-	store.ClipStore
-	store.AiringStore
+// foundationStores is what boot reaches: settings, secrets, diagnostics and the language model.
+type foundationStores struct {
+	counts        store.CountStore
+	rows          store.TableRowStore
+	interactive   store.InteractiveOperationStore
+	holidays      holidayvocab.Lister
+	settings      store.SettingStore
+	dataKeys      store.SecretProtectionStore
+	diagnostics   store.DiagnosticStore
+	clientCrashes store.ClientCrashStore
+	activity      store.ActivityStore
+}
+
+func newFoundationStores(st store.Store) foundationStores {
+	if st == nil {
+		return foundationStores{}
+	}
+	return foundationStores{
+		counts: st, rows: st, interactive: st, holidays: st, settings: st, dataKeys: st,
+		diagnostics: st, clientCrashes: st, activity: st,
+	}
+}
+
+// artworkStores is what the image jobs read and write.
+type artworkStores struct {
+	images clipstore.ImageStore
+	clips  store.ClipStore
+}
+
+func newArtworkStores(st store.Store) artworkStores {
+	if st == nil {
+		return artworkStores{}
+	}
+	return artworkStores{images: st, clips: st}
+}
+
+// podStores is what pod assembly reads.
+type podStores struct {
+	breaks  store.FillerBreakStore
+	clips   store.ClipStore
+	airings store.AiringStore
+}
+
+func newPodStores(st store.Store) podStores {
+	if st == nil {
+		return podStores{}
+	}
+	return podStores{breaks: st, clips: st, airings: st}
 }
 
 // databaseHandle is what boot and operations need from the database itself rather than from a role.
@@ -143,10 +214,7 @@ func invalidationsOf(st store.Store) invalidationHandle {
 	return st
 }
 
-// approvalStores is what the approval builder hands on. A builder takes a struct of the roles it
-// hands on, not the aggregate store.Store: the struct says what the builder can reach. Each is
-// filled from the one store Build holds; a nil store leaves every role nil, and the builder skips
-// what needs persistence.
+// approvalStores is what the approval builder hands on.
 type approvalStores struct {
 	binder       approval.Store
 	approver     accept.ApproveStore

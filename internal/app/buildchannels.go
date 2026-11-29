@@ -79,7 +79,7 @@ type buildCore struct {
 type channelsInput struct {
 	buildCore
 	// stores is nil without persistence; invalidations is nil unless the backend publishes them.
-	stores                 channelsStore
+	stores                 channelsStores
 	invalidations          invalidationHandle
 	capturePlayoutResolver func(*resolve.Resolver)
 	activity               *activity.Recorder
@@ -186,7 +186,7 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 	// `residentVRAM` above: it is SET where the programmer is built, and READ far below where the
 	// binder is assembled. Nil until assigned, which numbering treats as "Loomarr's store only".
 	var chanNumbers approval.NumberSource
-	if st != nil {
+	if st.engine != nil {
 		prog := tunarr.NewDynamicObserved(set.tunarrConfig(), metricRecorder)
 		// Every production caller supplies an explicit URL snapshot from the durable checkpoint.
 		// The connector's fixed fallback is empty so accidentally using a compatibility helper
@@ -244,8 +244,8 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 		// Give the scheduler a resolver so program slots carry the Library's runtime before the
 		// Tunarr push, and an episode resolver so a series entry expands into the Library's
 		// episodes (§9, #2151 step 16).
-		meta := playoutguide.ItemMetadata{Facts: st}
-		avail := channels.NewStoreAvailability(rootCtx, st, meta.ItemDurationMs, channels.LibraryEpisodeResolver(st))
+		meta := playoutguide.ItemMetadata{Facts: st.playout.itemFacts}
+		avail := channels.NewStoreAvailability(rootCtx, st.availability, meta.ItemDurationMs, channels.LibraryEpisodeResolver(st.episodes))
 		// Bulk duration resolution, so a cycle layout costs ONE Library read instead of one per
 		// movie (§9 N+1).
 		avail = channels.WithBulkDurations(avail, bulkDurations(meta))
@@ -290,16 +290,16 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 			// library (§389 amendment): without this a fail-closed audience ceiling drops
 			// it and the channel plays nothing (§9). Uses the same library client the
 			// availability resolver does.
-			Ratings: resolvers.NewRatings(st),
+			Ratings: resolvers.NewRatings(st.library),
 			// Stamp household collection membership so scope.collections enforces with no library
 			// I/O on the scheduling path (programming-design §2.2). The resolver reads the
 			// collections into a reverse index cached behind a TTL.
-			BoxSets: resolvers.NewBoxSets(st, 15*time.Minute),
+			BoxSets: resolvers.NewBoxSets(st.collections, 15*time.Minute),
 			// Emit a `channel` SSE frame after each reconcile so the UI updates live — the
 			// "no manual rebuild" model (§9). The emitter already fans to the event bus.
 			Notifier: emitter,
 			Metrics:  metricRecorder,
-			Quality:  quality.NewSchedulingRecorder(st, log),
+			Quality:  quality.NewSchedulingRecorder(st.observations, log),
 		}
 		// A reconcile that has to MOVE a channel because Tunarr already occupies its number is an
 		// operator-facing fact that must outlive a log line (§9 V54) — the number is what a viewer
@@ -318,7 +318,7 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 		if in.tmdb != nil {
 			engineCfg.Franchises = resolvers.NewFranchises(in.tmdb)
 		}
-		channelEngine = channels.New(st, pusher, avail, transportFreshness, engineCfg, time.Now, log)
+		channelEngine = channels.New(st.engine, pusher, avail, transportFreshness, engineCfg, time.Now, log)
 		channelSvc = channelEngine
 
 		// Now that the scheduler engine exists, give the emitter its backfill
@@ -328,9 +328,9 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 		// sweep interval.
 		emitter.setEngine(channelEngine)
 
-		backendView = backendtransition.NewDurableView(st)
+		backendView = backendtransition.NewDurableView(st.playout.settings)
 		playoutBuilt, err := buildPlayout(playoutDeps{
-			rootCtx: rootCtx, store: st, invalidations: in.invalidations, settings: set, owner: owner,
+			rootCtx: rootCtx, store: st.playout, invalidations: in.invalidations, settings: set, owner: owner,
 			captureResolver: capturePlayoutResolver, secrets: secrets,
 			readSecret: readGeneratedSecret, events: eventBus, layout: fillerLayout,
 			channels: channelEngine, liveTVConnector: liveTVConnector, backendView: backendView,
@@ -361,7 +361,7 @@ func buildChannels(in channelsInput) (channelBuild, error) {
 		// The channel sweep is a scheduler job (§18.1): the desired-vs-actual Sweep (with its own
 		// ClaimDueChannels lease), driven by River. The Runner's lease/batch are constructed
 		// here; it has no standalone loop.
-		chSweep := channels.NewRunner(channelEngine, st, chEvery, 2*chEvery, 50, time.Now, log)
+		chSweep := channels.NewRunner(channelEngine, st.playout.channels, chEvery, 2*chEvery, 50, time.Now, log)
 		jobReg.Add(channelMaintenanceJob(chSweep, log, func(ctx context.Context) error {
 			return backendController.ApplyCurrent(ctx, resolveDesiredBackend)
 		}, func(ctx context.Context) error {
