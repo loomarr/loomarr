@@ -56,10 +56,8 @@ func TestAggregateStoreMethodsDoNotGrow(t *testing.T) {
 const widestStoreRole = 26
 
 // wideStoreRoles are the roles above widestStoreRole today, at their current size; each may only
-// shrink. UserStore keeps device pairing beside sessions on purpose: both answer who may act.
-var wideStoreRoles = map[string]int{
-	"UserStore": 34,
-}
+// shrink. It is empty while every role fits the cap.
+var wideStoreRoles = map[string]int{}
 
 func TestStoreRolesStayNarrow(t *testing.T) {
 	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join("platform", "store", "store.go"), nil, 0)
