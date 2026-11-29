@@ -25,11 +25,13 @@ describe("PageHeader", () => {
     act(() => title.current?.focus());
     expect(document.activeElement).toBe(heading);
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
-    expect(heading.style.outline).toBe("2px solid var(--actionFocus)");
+    // The amber look is drawn by the box around the heading.
+    const ring = () => getComputedStyle(heading.parentElement as HTMLElement).outlineWidth;
+    expect(ring()).toBe("2px");
 
     act(() => heading.blur());
     expect(heading).not.toHaveAttribute("tabindex");
-    expect(heading.style.outline).toBe("");
+    expect(ring()).toBe("0px");
   });
 
   it("keeps page-level actions inside the shared header", () => {

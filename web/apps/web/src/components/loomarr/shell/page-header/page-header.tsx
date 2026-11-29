@@ -15,29 +15,42 @@ const Title = ({
   const [held, setHeld] = useState(false);
   const focus = useFocusLook();
   useImperativeHandle(handle, () => ({ focus: () => setHeld(true) }), []);
-  // The heading can take focus only once the tab index is on it.
+  // The heading can take focus only once the tab index is on it. If focus doesn't land (the header
+  // is hidden at that moment), it lets go, so a later hand-off can try again.
   useEffect(() => {
-    if (held) heading.current?.focus({ preventScroll: true });
+    if (!held) return;
+    heading.current?.focus({ preventScroll: true });
+    if (typeof document !== "undefined" && document.activeElement !== heading.current) setHeld(false);
   }, [held]);
+  // The amber look is drawn by the box around the heading, a design-system part, so the heading
+  // itself carries no inline style.
   return (
-    <Text
-      as="h1"
-      textRole="title"
-      {...(held
-        ? {
-            tabIndex: -1,
-            onFocus: focus.onFocus,
-            onBlur: () => {
-              focus.onBlur(undefined);
-              setHeld(false);
-            },
-            style: { outline: focus.focused ? "2px solid var(--actionFocus)" : "none" },
-          }
-        : {})}
-      ref={heading as never}
+    <Stack
+      alignSelf="flex-start"
+      borderRadius={4}
+      outlineColor="$actionFocus"
+      outlineOffset={2}
+      outlineStyle="solid"
+      outlineWidth={held && focus.focused ? 2 : 0}
     >
-      {children}
-    </Text>
+      <Text
+        as="h1"
+        textRole="title"
+        {...(held
+          ? {
+              tabIndex: -1,
+              onFocus: focus.onFocus,
+              onBlur: () => {
+                focus.onBlur(undefined);
+                setHeld(false);
+              },
+            }
+          : {})}
+        ref={heading as never}
+      >
+        {children}
+      </Text>
+    </Stack>
   );
 };
 
