@@ -90,6 +90,26 @@ describe("LibraryPage's tabs across the Collections route", () => {
     }
   });
 
+  // The keyed change's signal is spent once: Back, or a later visit, builds the page without it.
+  it("do not take focus again on Back after a keyed change, and keep one Back step", async () => {
+    view.width = 1440;
+    const router = renderTabs();
+    await screen.findByRole("tablist", { name: "What to show" });
+    act(() => tab("Shows").focus());
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(document.activeElement).toBe(tab("Collections")));
+
+    // Focus moves elsewhere, the page is left for another and then returned to.
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    await act(async () => {
+      await router.navigate({ to: "/library", search: { kind: "series" } as never });
+    });
+    await waitFor(() => expect(tab("Shows")).toHaveAttribute("aria-selected", "true"));
+    expect(tab("Shows")).not.toHaveFocus();
+    // The keyed change replaced its entry, so the history holds only the visits made by navigation.
+    expect(router.history.length).toBe(2);
+  });
+
   it("do not take focus after a pointer click", async () => {
     view.width = 1440;
     const router = renderTabs();

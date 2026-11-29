@@ -13,7 +13,7 @@ import {
   type LibrarySort,
 } from "@loomarr/ui";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/auth/use-auth";
 import { useHouseholdTimeZone } from "@/channels/use-household-time-zone";
@@ -149,14 +149,12 @@ interface LibraryPageProps {
 
 const NO_FILTERS: LibraryUrlFilters = {};
 
-// A tab chosen with the keys can change route, which builds the page again: the history entry
-// says to put focus back on the tab.
-declare module "@tanstack/react-router" {
-  interface HistoryState {
-    focusTabs?: boolean;
-  }
-}
-const FOCUS_TABS = { state: { focusTabs: true } };
+// A tab chosen with the keys can change route, which builds the page again, so the page puts focus
+// back on the tab. The signal is one-shot and lives here, not in history: a refresh or Back to this
+// page never takes focus on its own. A keyed tab change replaces its history entry, so arrowing
+// across the tabs leaves one Back step, as a click does.
+const tabFocus = { pending: false };
+const FROM_KEYS = { replace: true } as const;
 
 const LibraryPage = ({
   filter,
@@ -167,7 +165,11 @@ const LibraryPage = ({
   view = "titles",
 }: LibraryPageProps) => {
   const navigate = useNavigate();
-  const focusTabs = useLocation({ select: (location) => location.state.focusTabs });
+  // Read on the page's first render and spent once it has mounted.
+  const [focusTabs] = useState(() => tabFocus.pending);
+  useEffect(() => {
+    tabFocus.pending = false;
+  }, []);
   const queryClient = useQueryClient();
   const timeZone = useHouseholdTimeZone();
   const { isAdmin, isLoading: authLoading } = useAuth();
@@ -258,12 +260,14 @@ const LibraryPage = ({
   const showWall = (
     next: LibraryUrlFilters & { kind?: typeof kind; sort?: typeof recent; genre?: string },
     fromKeys?: boolean,
-  ) =>
+  ) => {
+    tabFocus.pending = Boolean(fromKeys);
     void navigate({
       to: "/library",
       search: { ...next, q: settled || undefined },
-      ...(fromKeys ? FOCUS_TABS : {}),
+      ...(fromKeys ? FROM_KEYS : {}),
     });
+  };
   const shown = { ...filters, kind, sort: recent, genre };
 
   return (
@@ -319,11 +323,12 @@ const LibraryPage = ({
         loading={items.isPending}
         onEndReached={loadMore}
         focusTabs={focusTabs}
-        onFilterChange={(next, fromKeys) =>
-          next === "collections"
-            ? void navigate({ to: "/library/collections", ...(fromKeys ? FOCUS_TABS : {}) })
-            : showWall({ ...shown, kind: next === "all" ? undefined : next }, fromKeys)
-        }
+        onFilterChange={(next, fromKeys) => {
+          if (next !== "collections")
+            return showWall({ ...shown, kind: next === "all" ? undefined : next }, fromKeys);
+          tabFocus.pending = Boolean(fromKeys);
+          void navigate({ to: "/library/collections", ...(fromKeys ? FROM_KEYS : {}) });
+        }}
         filtering={{
           ...filtering,
           filters,
