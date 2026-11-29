@@ -19,7 +19,7 @@ One area of the [package map](../package-map.md#start-here).
   Delivers the messages an account depends on: invitation emails and password-recovery emails.
 - **`people/auth`** · 5 importers · → `library/mediaserver`, `people/access`, `people/contact`, `platform/store`, `platform/store/identitystore`
   Issues and validates Loomarr sessions (design §11).
-- **`people/contact`** · 6 importers
+- **`people/contact`** · 7 importers
   Owns person contact-address identity and normalization (§11).
 - **`people/keyrotation`** · 1 importer · → `people/protectedsettings`, `people/secretprotection`, `platform/settings`
   Operator's view of database secret encryption: whether it is active, and rotating the data key, which reseals every protected setting and every stored notification destination under the new key.

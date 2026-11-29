@@ -156,7 +156,7 @@ func buildHandler(
 	owner *generationLifecycle,
 	capturePlayoutResolver func(*resolve.Resolver),
 ) (http.Handler, *slog.Logger, func() string, error) {
-	foundation, err := buildFoundation(rootCtx, st, databaseOf(st), log, ov, owner)
+	foundation, err := buildFoundation(rootCtx, newFoundationStores(st), databaseOf(st), log, ov, owner)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -187,7 +187,7 @@ func buildHandler(
 	// previews pods through it. It reads nothing at construction.
 	var pods *pod.Adapter
 	if st != nil {
-		pods = buildPodAdapter(st, set, calendar, log).WithMetrics(foundation.metrics)
+		pods = buildPodAdapter(newPodStores(st), set, calendar, log).WithMetrics(foundation.metrics)
 	}
 
 	core := buildCore{
@@ -196,7 +196,7 @@ func buildHandler(
 		events: eventBus, emitter: emitter, jobs: jobReg, log: log, metrics: foundation.metrics,
 	}
 	channelsBuilt, err := buildChannels(channelsInput{
-		buildCore: core, stores: st, invalidations: invalidationsOf(st),
+		buildCore: core, stores: newChannelsStores(st), invalidations: invalidationsOf(st),
 		capturePlayoutResolver: capturePlayoutResolver, activity: activityRec,
 		fillerLayout: fillerLayout, processDiagnostics: foundation.processDiagnostics,
 		storageGovernor: foundation.storageGovernor, watermarks: watermarks, calendar: calendar,
@@ -242,7 +242,7 @@ func buildHandler(
 		"checked by Current Health once the scheduler is running", currenthealth.ScheduledTasksRoute, "")
 
 	operations, err := buildOperations(operationsInput{
-		buildCore: core, stores: st, database: databaseOf(st), desiredSettings: desiredSet, refreshSecretRedactor: refreshSecretRedactor,
+		buildCore: core, stores: newOperationsStores(st), database: databaseOf(st), desiredSettings: desiredSet, refreshSecretRedactor: refreshSecretRedactor,
 		tmdbClient: tmdbClient, playoutGuide: channelsBuilt.playoutGuide, appliedBackend: appliedBackendContext,
 		protection: foundation.protection, secretRedactor: foundation.secretRedactor,
 	})

@@ -35,8 +35,8 @@ const (
 // It returns the fetcher so interactive callers can share it — the icon picker adopts a poster on
 // an operator's request and warms it synchronously (iconAdapter). Sharing the instance rather than
 // building a second one keeps the SSRF allowlist and the concurrency cap identical whoever asks.
-func registerImageJobs(ctx context.Context, reg *jobs.Registry, svc *images.Service, clips artworkStore, layout cliplibrary.Layout, set resolved, rec *activity.Recorder, log *slog.Logger) *images.Fetcher {
-	st := storeadapter.New(clips)
+func registerImageJobs(ctx context.Context, reg *jobs.Registry, svc *images.Service, stores artworkStores, layout cliplibrary.Layout, set resolved, rec *activity.Recorder, log *slog.Logger) *images.Fetcher {
+	st := storeadapter.New(stores.images)
 	fetcher := images.NewFetcher(svc, st,
 		func() bool { return settings.ImagesRemoteFetchEnabled.Get(set) },
 		func() int { return imageRemoteConcurrency },
@@ -51,10 +51,10 @@ func registerImageJobs(ctx context.Context, reg *jobs.Registry, svc *images.Serv
 
 	// ⚠ The adoption pass, and it is what makes the clip half of §22 real: without it, artwork
 	// keeps living only as files under FILLER_DIR and every clip surface stays on the legacy route.
-	// `clips` is the underlying store rather than the image-shaped adapter — this job speaks to the
-	// CLIPS table, which the image adapter deliberately knows nothing about.
+	// It takes the clip role rather than the image-shaped adapter — this job speaks to the CLIPS
+	// table, which the image adapter deliberately knows nothing about.
 	reg.Add(images.AdoptJobSpec(images.NewAdoptJob(svc, artworkAdoptStore{
-		st:        clips,
+		st:        stores.clips,
 		fillerDir: layout.ClipDir(),
 	}, nil, log)))
 

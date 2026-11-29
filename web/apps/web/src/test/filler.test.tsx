@@ -23,7 +23,7 @@ import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/rea
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Toaster } from "sonner";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { routeTree } from "@/routeTree.gen";
 import { FakeEventSource } from "@/test/fake-event-source";
 import { me } from "@/test/fixtures/users";
@@ -224,6 +224,22 @@ const renderAt = (path: string) => {
   );
   return router;
 };
+
+// The first render of a route transforms and evaluates its lazy chunks. That is the slowest part
+// of a cold page test and it stretches with CPU load, so it happens here rather than inside the
+// first test's 5 s budget (#4587).
+beforeAll(async () => {
+  const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+  await Promise.all(
+    ["/filler/incoming", "/filler/library", "/filler/taxonomy"].flatMap((path) =>
+      router
+        .matchRoutes(path)
+        .map((match) =>
+          router.loadRouteChunk(router.routesById[match.routeId as keyof typeof router.routesById]),
+        ),
+    ),
+  );
+});
 
 describe("Filler page", () => {
   it("exposes one current Filler destination and one document heading on Incoming", async () => {

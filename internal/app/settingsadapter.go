@@ -14,6 +14,7 @@ import (
 	"github.com/loomarr/loomarr/internal/people/secretprotection"
 	"github.com/loomarr/loomarr/internal/platform/llm"
 	"github.com/loomarr/loomarr/internal/platform/settings"
+	"github.com/loomarr/loomarr/internal/platform/store"
 )
 
 // settingsAdapter maps the settings subsystem (settings.Service + settings.Secrets
@@ -25,7 +26,7 @@ import (
 type settingsAdapter struct {
 	svc        *settings.Service
 	secrets    *settings.Secrets
-	store      operationsStore
+	store      store.SettingStore
 	log        *slog.Logger
 	protection *secretprotection.Manager
 	// refreshRedactor re-snapshots every generated and app-managed secret after a
