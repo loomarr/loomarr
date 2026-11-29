@@ -9,13 +9,13 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/api"
-	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 )
 
 func completeSourceCheck(t *testing.T, st records.Combined, id string, checkedAt time.Time) {
@@ -315,7 +315,7 @@ func TestFillerWatch_CountsAreIncomingsTotals(t *testing.T) {
 		}
 	}
 	putClip(t, st, clips.Clip{Hash: "reel", Path: "reel.mp4", Name: "Reel", Held: true, IsComposite: true})
-	if err := st.UpsertSplitProposal(t.Context(), filler.SplitProposal{
+	if err := st.UpsertSplitProposal(t.Context(), splitjob.SplitProposal{
 		ID: "split-1", ClipHash: "reel", CreatedAt: now,
 		Segments: []split.Segment{{Index: 0, StartMs: 0, EndMs: 30_000, Name: "first clip"}},
 	}); err != nil {

@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
@@ -34,7 +34,7 @@ type splitRows interface {
 // interfaces.
 type Split struct {
 	splitRows
-	filler.SplitProposals
+	splitjob.SplitProposals
 	st   SplitStore
 	wake Wake
 }
@@ -46,8 +46,8 @@ func NewSplit(st SplitStore, wake Wake) Split {
 
 // Ports is the splitter's storage: the adapter where it adds behaviour, the store itself where it
 // satisfies a port as it is.
-func (a Split) Ports() filler.SplitPorts {
-	return filler.SplitPorts{SplitCatalog: a, SplitFingerprints: a.st, SplitChildMeta: a.st, SplitProposals: a}
+func (a Split) Ports() splitjob.SplitPorts {
+	return splitjob.SplitPorts{SplitCatalog: a, SplitFingerprints: a.st, SplitChildMeta: a.st, SplitProposals: a}
 }
 
 // GetClip reports an absent clip as not found rather than as an error.
@@ -81,7 +81,7 @@ func clipsByPath(ctx context.Context, st clipPathReader, paths []string) []clips
 }
 
 // UpsertSplitProposal drops the artwork of the proposal this one replaces.
-func (a Split) UpsertSplitProposal(ctx context.Context, p filler.SplitProposal) error {
+func (a Split) UpsertSplitProposal(ctx context.Context, p splitjob.SplitProposal) error {
 	var replaced string
 	if proposals, err := a.st.ListSplitProposals(ctx); err == nil {
 		for _, existing := range proposals {
@@ -104,7 +104,7 @@ func (a Split) DeleteSplitProposal(ctx context.Context, id string) error {
 }
 
 // CompleteSplitConfirmation drops the consumed proposal's artwork.
-func (a Split) CompleteSplitConfirmation(ctx context.Context, completion filler.SplitCompletion) (int, error) {
+func (a Split) CompleteSplitConfirmation(ctx context.Context, completion splitjob.SplitCompletion) (int, error) {
 	n, err := a.st.CompleteSplitConfirmation(ctx, completion)
 	if err == nil {
 		DeleteSplitProposalArtwork(ctx, a.st, completion.ProposalID)
@@ -116,10 +116,10 @@ func (a Split) CompleteSplitConfirmation(ctx context.Context, completion filler.
 // not import `internal/platform/store` (Tier 3), and the distinction is load-bearing rather than cosmetic:
 // the split rung must tell "the proposal was confirmed under me" apart from a real write failure,
 // because the first is a normal outcome and the second must fail the pass.
-func (a Split) UpdateSplitProposal(ctx context.Context, p filler.SplitProposal) error {
+func (a Split) UpdateSplitProposal(ctx context.Context, p splitjob.SplitProposal) error {
 	err := a.st.UpdateSplitProposal(ctx, p)
 	if errors.Is(err, store.ErrNotFound) {
-		return fmt.Errorf("%w: %s", filler.ErrProposalGone, p.ID)
+		return fmt.Errorf("%w: %s", splitjob.ErrProposalGone, p.ID)
 	}
 	return err
 }

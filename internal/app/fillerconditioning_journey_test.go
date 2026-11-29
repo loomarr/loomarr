@@ -17,6 +17,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/probestage"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/filler/transcodestage"
 	"github.com/loomarr/loomarr/internal/media/tools"
@@ -282,7 +283,7 @@ func TestFillerConditioningJourney_ConfirmedChildBecomesAdmissionReady(t *testin
 		t.Fatalf("composite source changed before split: %q, %v", parentBytes, err)
 	}
 
-	splitter := filler.NewSplitter(storeadapter.NewSplit(st, nil).Ports(), splitFakeTools{chapters: []tools.Chapter{
+	splitter := splitjob.NewSplitter(storeadapter.NewSplit(st, nil).Ports(), splitFakeTools{chapters: []tools.Chapter{
 		{StartMs: 10_000, EndMs: 40_000, Title: "Reviewed advert"},
 	}}, nil, drop, func() time.Duration { return 10 * time.Second },
 		func() string { return "conditioning-proposal" }, time.Now, nil)

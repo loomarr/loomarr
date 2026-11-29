@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/loomarr/loomarr/internal/api/httpcore"
 	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/platform/settings"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
@@ -210,7 +212,7 @@ func (s *Handlers) incomingHelpGroup(ctx context.Context, cursorValue string) (I
 	if err != nil {
 		return IncomingHelpGroupDTO{}, err
 	}
-	proposals, err := s.store.ListReadySplitProposalsAfter(ctx, filler.SplitProposalCursor{
+	proposals, err := s.store.ListReadySplitProposalsAfter(ctx, splitjob.SplitProposalCursor{
 		BeforeCreatedAt: beforeAt, BeforeID: beforeID,
 	}, incomingPageLimit+1)
 	if err != nil {

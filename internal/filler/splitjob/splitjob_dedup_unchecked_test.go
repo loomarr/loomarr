@@ -1,4 +1,4 @@
-package filler_test
+package splitjob_test
 
 import (
 	"context"
@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/media/creative"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -178,7 +178,7 @@ func TestPropose_DedupMarksSegmentsItCouldNotCheck(t *testing.T) {
 
 // uncheckedProposal proposes a two-segment reel whose second segment cannot be fingerprinted, with
 // one readable clip in the catalog, and returns what a later pass needs to re-check it.
-func uncheckedProposal(t *testing.T) (*splitMemStore, *fakeTools, *filler.Splitter, *filler.SplitProposal) {
+func uncheckedProposal(t *testing.T) (*splitMemStore, *fakeTools, *splitjob.Splitter, *splitjob.SplitProposal) {
 	t.Helper()
 	st := newSplitMemStore()
 	hash := seedCompilation(st, "comps/clean.mp4", 60_000)
@@ -202,7 +202,7 @@ func uncheckedProposal(t *testing.T) (*splitMemStore, *fakeTools, *filler.Splitt
 
 // gateReady makes the proposal's segments pass every other part of the unattended cut, so only the
 // duplicate check decides: corroborated edges, a clean sound and a look that saw one whole advert.
-func gateReady(p filler.SplitProposal) filler.SplitProposal {
+func gateReady(p splitjob.SplitProposal) splitjob.SplitProposal {
 	segs := append([]split.Segment(nil), p.Segments...)
 	for i := range segs {
 		segs[i].BoundaryConfidence = 90
@@ -218,8 +218,8 @@ func TestRecheckDedup_ReleasesAHeldSegmentOnceTheCheckWorks(t *testing.T) {
 	st, fake, splitter, p := uncheckedProposal(t)
 	pol := policy(true, 85, 120*time.Second)
 
-	first := filler.AutoCuttable(gateReady(*p), pol, 0)
-	if len(first.Confirm) != 1 || len(first.Hold) != 1 || first.Hold[0].HoldReason != string(filler.RejectDedupUnchecked) {
+	first := splitjob.AutoCuttable(gateReady(*p), pol, 0)
+	if len(first.Confirm) != 1 || len(first.Hold) != 1 || first.Hold[0].HoldReason != string(splitjob.RejectDedupUnchecked) {
 		t.Fatalf("first pass = %+v, want one confirmed and the unchecked one held", first)
 	}
 
@@ -239,7 +239,7 @@ func TestRecheckDedup_ReleasesAHeldSegmentOnceTheCheckWorks(t *testing.T) {
 	if err != nil || stored.Segments[1].DedupUnchecked {
 		t.Fatalf("stored = %+v, %v; the check result was not persisted", stored.Segments, err)
 	}
-	second := filler.AutoCuttable(gateReady(stored), pol, 0)
+	second := splitjob.AutoCuttable(gateReady(stored), pol, 0)
 	if len(second.Confirm) != 2 || len(second.Hold) != 0 {
 		t.Fatalf("second pass = %+v, want both confirmed", second)
 	}
@@ -266,8 +266,8 @@ func TestRecheckDedup_ReleasesSegmentsHeldByAnUnreadableCatalogClip(t *testing.T
 		t.Fatal(err)
 	}
 	pol := policy(true, 85, 120*time.Second)
-	first := filler.AutoCuttable(gateReady(*p), pol, 0)
-	if len(first.Confirm) != 0 || len(first.Hold) != 2 || first.Hold[0].HoldReason != string(filler.RejectDedupUnchecked) {
+	first := splitjob.AutoCuttable(gateReady(*p), pol, 0)
+	if len(first.Confirm) != 0 || len(first.Hold) != 2 || first.Hold[0].HoldReason != string(splitjob.RejectDedupUnchecked) {
 		t.Fatalf("first pass = %+v, want both segments held as unchecked", first)
 	}
 
@@ -285,7 +285,7 @@ func TestRecheckDedup_ReleasesSegmentsHeldByAnUnreadableCatalogClip(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if second := filler.AutoCuttable(gateReady(stored), pol, 0); len(second.Confirm) != 2 || len(second.Hold) != 0 {
+	if second := splitjob.AutoCuttable(gateReady(stored), pol, 0); len(second.Confirm) != 2 || len(second.Hold) != 0 {
 		t.Fatalf("second pass = %+v, want both confirmed", second)
 	}
 }

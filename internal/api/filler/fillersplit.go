@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/api/httpcore"
-	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/language"
 	"github.com/loomarr/loomarr/internal/filler/operator"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/platform/store"
 )
 
@@ -82,8 +82,8 @@ type SplitReviewProposalDTO struct {
 	// CurrentLanguages is what intake admits now, the channels' commercial languages (#2030
 	// decision 13); empty admits every language. Review offers a recheck when the two differ. When
 	// the channels cannot be read it repeats CheckedLanguages, so no recheck is offered on a guess.
-	CurrentLanguages   []string                        `json:"currentLanguages"`
-	LanguageExclusions []filler.SplitLanguageExclusion `json:"languageExclusions,omitempty"`
+	CurrentLanguages   []string                          `json:"currentLanguages"`
+	LanguageExclusions []splitjob.SplitLanguageExclusion `json:"languageExclusions,omitempty"`
 }
 
 type getFillerSplitOutput struct {
@@ -175,10 +175,10 @@ func (s *Handlers) confirmFillerSplit(ctx context.Context, in *confirmFillerSpli
 		case errors.Is(err, store.ErrNotFound):
 			return nil, httpcore.NotFound("Split proposal not found",
 				"That proposal doesn't exist — it may have been confirmed already, or replaced by a re-run of detection.")
-		case errors.Is(err, filler.ErrSplitParentNotHeld):
+		case errors.Is(err, splitjob.ErrSplitParentNotHeld):
 			return nil, httpcore.Conflict("This clip is already filed",
 				"Only a recording held for split review can be cut. This clip is already in the catalog, so these cuts can't be confirmed — reject the proposal instead.")
-		case errors.Is(err, filler.ErrSplitValidation):
+		case errors.Is(err, splitjob.ErrSplitValidation):
 			return nil, httpcore.ProblemWithCause(http.StatusUnprocessableEntity, "Invalid cut list",
 				"The edited segments are outside the clip, overlap, or too short — fix the cuts and try again.", err)
 		default:

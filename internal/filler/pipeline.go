@@ -323,6 +323,11 @@ type PipelineResult struct {
 // spent, no backoff is taken, and the clip resumes exactly where it stopped on the next pass.
 var ErrDeferred = errors.New("filler pipeline: the pass ended before this stage finished")
 
+// ErrConditioningOwnershipMismatch means durable conditioning publication evidence no longer
+// belongs to the catalog transition it claims. This is a safe review outcome; infrastructure
+// failures must remain errors so the pipeline retries them.
+var ErrConditioningOwnershipMismatch = errors.New("filler: conditioning publication ownership mismatch")
+
 // ErrAIUnavailable marks a stage that could not reach its AI backend: the model is down, busy, or
 // out of its spending cap. It says nothing about the clip, so the rung waits (aiHoldWait) without
 // spending an attempt, and the clip is neither skipped past the rung nor failed.

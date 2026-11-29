@@ -1,7 +1,7 @@
 // Package storeadapter bridges the store's filler rows to the ports the filler packages declare.
 //
 // Each adapter translates a store type into the domain type a filler seam speaks (a query row into
-// a `filler.SweepableProposal`; a clip row is `clipstore.Clip` on both sides) and keeps the few rules
+// a `splitjob.SweepableProposal`; a clip row is `clipstore.Clip` on both sides) and keeps the few rules
 // that belong to the translation itself, such as which clips a work list includes and which store
 // error means which domain error. A method the seam takes exactly as the store has it is the
 // store's own, promoted through an embedded role. The composition root builds one adapter per seam.

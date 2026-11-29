@@ -24,6 +24,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/source"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 	"github.com/loomarr/loomarr/internal/platform/store"
@@ -124,7 +125,7 @@ type Config struct {
 	Now          func() time.Time
 	// Splitter / SplitClips back compilation splitting (§10, V34). nil Splitter ⇒
 	// no drop-folder configured ⇒ Split/ConfirmSplit answer ErrSplitUnavailable.
-	Splitter   *filler.Splitter
+	Splitter   *splitjob.Splitter
 	SplitClips storeadapter.Split
 	// Pipeline is the ingest pipeline (§10 V51b), so the operator-triggered paths reach the same
 	// machinery the cron driver does: a confirmed split enrols its segments, and an ingest nudges
@@ -496,7 +497,7 @@ func (a *Operator) Split(ctx context.Context, clipID string) (string, error) {
 	if err := a.c.Operations.UpsertInteractiveOperation(ctx, operation); err != nil {
 		return "", fmt.Errorf("queue filler split: %w", err)
 	}
-	var proposal *filler.SplitProposal
+	var proposal *splitjob.SplitProposal
 	err := a.c.Start(a.c.Timeout, func(operationCtx context.Context) error {
 		operation.Status = operationstore.InteractiveOperationRunning
 		operation.UpdatedAt = now().UTC()
@@ -556,8 +557,8 @@ func (a *Operator) persistInteractiveOperation(ctx context.Context, operation op
 }
 
 // ConfirmSplit commits the operator's reviewed cut list (§10, V34) — straight
-// through to the splitter, whose validation errors (filler.ErrSplitValidation),
-// filed parent (filler.ErrSplitParentNotHeld) and missing-proposal
+// through to the splitter, whose validation errors (splitjob.ErrSplitValidation),
+// filed parent (splitjob.ErrSplitParentNotHeld) and missing-proposal
 // (store.ErrNotFound) the API maps to 422/409/404.
 func (a *Operator) ConfirmSplit(ctx context.Context, proposalID string, segments []split.Segment) error {
 	if a.c.Splitter == nil {

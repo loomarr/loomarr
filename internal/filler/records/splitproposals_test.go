@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/structure"
 )
 
@@ -44,12 +44,12 @@ func TestSplitProposalProjectedStructureRoundTripRequiresPairedArtifact(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	proposal := filler.SplitProposal{ID: "proposal", ClipHash: source.ClipHash, Source: source, Structure: &assessment, StructureDecision: &artifact}
+	proposal := splitjob.SplitProposal{ID: "proposal", ClipHash: source.ClipHash, Source: source, Structure: &assessment, StructureDecision: &artifact}
 	raw, err := marshalSplitProposal(proposal)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var replayed filler.SplitProposal
+	var replayed splitjob.SplitProposal
 	if err := unmarshalSplitProposal(string(raw), &replayed); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestSplitProposalProjectedStructureRoundTripRequiresPairedArtifact(t *testi
 }
 
 func TestUnmarshalSplitProposal_AcceptsLegacyBareSegmentArray(t *testing.T) {
-	var p filler.SplitProposal
+	var p splitjob.SplitProposal
 	err := unmarshalSplitProposal(`[{"index":0,"startMs":0,"endMs":30000,"name":"legacy"}]`, &p)
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestUnmarshalSplitProposal_AcceptsLegacyBareSegmentArray(t *testing.T) {
 }
 
 func TestUnmarshalSplitProposalRejectsArtworkForAnotherSpan(t *testing.T) {
-	var proposal filler.SplitProposal
+	var proposal splitjob.SplitProposal
 	err := unmarshalSplitProposal(`{
 		"version":11,
 		"segments":[{"index":0,"startMs":0,"endMs":30000,"name":"first"}],
@@ -99,7 +99,7 @@ func TestMarshalSplitProposalRejectsRoleEvidenceForAnotherSpan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proposal := filler.SplitProposal{
+	proposal := splitjob.SplitProposal{
 		ID: "proposal", ClipHash: source.ClipHash, Source: source,
 		Segments: []split.Segment{{StartMs: 0, EndMs: 30_001, RoleEvidence: &evidence}},
 	}
@@ -142,7 +142,7 @@ func TestMarshalSplitProposalRejectsStructureDecisionForAnotherSource(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	proposal := filler.SplitProposal{ID: "proposal", ClipHash: source.ClipHash, Source: source, StructureDecision: &artifact}
+	proposal := splitjob.SplitProposal{ID: "proposal", ClipHash: source.ClipHash, Source: source, StructureDecision: &artifact}
 	if _, err := marshalSplitProposal(proposal); err == nil || !strings.Contains(err.Error(), "does not bind") {
 		t.Fatalf("source-binding error = %v", err)
 	}

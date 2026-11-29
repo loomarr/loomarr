@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 )
 
 // testClipPipelineRetireSettledReel pins #4421: a split reel Loomarr fetched is let go once every
@@ -60,7 +60,7 @@ func testClipPipelineRetireSettledReel(t *testing.T, newStore NewStoreFunc) {
 	add("unenrolled-piece", unenrolled, false, "", "")
 	byHand := reel("by-hand", "")
 	proposed := reel("proposed", "run-5")
-	if err := s.UpsertSplitProposal(ctx, filler.SplitProposal{
+	if err := s.UpsertSplitProposal(ctx, splitjob.SplitProposal{
 		ID: "left-over", ClipHash: proposed, CreatedAt: now,
 		Segments: []split.Segment{{StartMs: 0, EndMs: 10_000, Name: "leftover"}},
 	}); err != nil {

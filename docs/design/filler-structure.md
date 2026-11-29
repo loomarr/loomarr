@@ -149,7 +149,7 @@ Its design and measurements are archived in
    black, silent tail of a fade are seen. A run one detector alone saw is a gap only when it is long
    enough on its own (0.1 s of black, 0.3 s of silence); a shorter one counts only where the other
    detector agrees, so a pause in speech or a dark frame never cuts an ad (#4409). The split corpus
-   (`internal/filler/splitcorpus_test.go`) stitches known ads with each kind of join and pins what
+   (`internal/filler/splitjob/splitcorpus_test.go`) stitches known ads with each kind of join and pins what
    the boundary evidence makes of them. Black and silence cannot see a hard cut between ads, nor tell
    a dip to black inside an ad from a short gap between two, so the corpus also keeps those joins as
    cases only a judgement of the whole cut can refuse.

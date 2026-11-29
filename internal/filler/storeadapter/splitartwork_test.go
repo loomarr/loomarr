@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	imagestore "github.com/loomarr/loomarr/internal/media/images/storeadapter"
 	"github.com/loomarr/loomarr/internal/testkit/imagetestkit"
@@ -18,7 +18,7 @@ func TestSplitArtworkIsIngestedUnderItsProposal(t *testing.T) {
 	st := catalogStore(t)
 	// The image reference's owner is a foreign key to the proposal, so the ingest fails if the
 	// adapter names another owner.
-	if err := st.UpsertSplitProposal(t.Context(), filler.SplitProposal{ID: "p", ClipHash: "ready", CreatedAt: time.Now()}); err != nil {
+	if err := st.UpsertSplitProposal(t.Context(), splitjob.SplitProposal{ID: "p", ClipHash: "ready", CreatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	service := imagetestkit.NewService(t, t.TempDir(), "", imagestore.New(st))

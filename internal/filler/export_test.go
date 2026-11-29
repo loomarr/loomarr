@@ -6,7 +6,6 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/pod"
-	"github.com/loomarr/loomarr/internal/filler/split"
 )
 
 // The helpers below are test entry points into production code. None of them is reached from a
@@ -39,12 +38,4 @@ func SummarizePipelines(rows []pipelinestate.ClipPipeline, at time.Time) pipelin
 // SidecarFetchedMarkFor is the fetched mark for a source with no acquisition run.
 func SidecarFetchedMarkFor(sourceID string) map[string]any {
 	return asset.SidecarFetchedMarkForAcquisition(sourceID, "")
-}
-
-func structureDecisionSHA256ForInterval(proposal SplitProposal, segment split.Segment) string {
-	authority, ok := structureDecisionAuthorityForInterval(proposal, segment)
-	if !ok {
-		return ""
-	}
-	return authority.sha256
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/operator"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/probestage"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/splitstage"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/filler/transcodestage"
@@ -177,7 +178,7 @@ func buildFetcher(set resolved, layout cliplibrary.Layout, log *slog.Logger, art
 // rather than guessed (§15).
 //
 // The LLM provider wires whenever one is configured because splitting is operator-invoked.
-func buildSplitter(stores splitterStores, set resolved, layout cliplibrary.Layout, log *slog.Logger, wake *operator.ChannelWake, recorder *metrics.Recorder, governor *storagegovernor.Governor, imageService *images.Service) *filler.Splitter {
+func buildSplitter(stores splitterStores, set resolved, layout cliplibrary.Layout, log *slog.Logger, wake *operator.ChannelWake, recorder *metrics.Recorder, governor *storagegovernor.Governor, imageService *images.Service) *splitjob.Splitter {
 	dir := layout.ClipDir()
 	if dir == "" {
 		return nil
@@ -188,7 +189,7 @@ func buildSplitter(stores splitterStores, set resolved, layout cliplibrary.Layou
 	tools := buildFillerMediaTools(set, recorder)
 
 	// The same live minimum is enforced during detection and at the scan boundary (§10 V34).
-	splitter := filler.NewSplitter(storeadapter.NewSplit(stores.split, wake).Ports(), tools, splitProvider, dir,
+	splitter := splitjob.NewSplitter(storeadapter.NewSplit(stores.split, wake).Ports(), tools, splitProvider, dir,
 		func() time.Duration { return settings.FillerMinDuration.Get(set) }, newID, time.Now, log).
 		WithStorageGovernor(governor)
 	if imageService != nil {
@@ -267,7 +268,7 @@ func intakeLanguages(st channelLister, set resolved) func(context.Context) (stri
 // ladder explain an install rather than merely show gaps in it. Do not make registration
 // conditional to "clean up" the nil cases.
 func buildPipeline(stores pipelineStores, channels channelLister, set resolved, layout cliplibrary.Layout, log *slog.Logger, emitter *eventEmitter,
-	splitter *filler.Splitter, wake *operator.ChannelWake,
+	splitter *splitjob.Splitter, wake *operator.ChannelWake,
 	processDiagnostics *diagnostics.ProcessManager, storageGovernor *storagegovernor.Governor,
 	recorder *metrics.Recorder, headroom filler.PlaybackHeadroom,
 	playoutHost *hostcapability.Host, checkReplacement transcodestage.ReplacementCheck,
@@ -382,12 +383,12 @@ func buildPipeline(stores pipelineStores, channels channelLister, set resolved, 
 		// cannot make this decision. Attach the same detector and intake languages to the
 		// splitter: both scheduled and explicitly requested proposals finish bounded per-segment
 		// checks before becoming reviewable, and confirmed children reuse the result.
-		splitter.WithSegmentLanguage(filler.SegmentLanguagePolicy{
+		splitter.WithSegmentLanguage(splitjob.SegmentLanguagePolicy{
 			Detector: langDetect,
 			Want:     wantLanguages,
 			Budget:   func() int { return settings.FillerPipelineMaxWhisper.Get(set) },
 		})
-		autoSplitPolicy := &filler.AutoSplitPolicy{
+		autoSplitPolicy := &splitjob.AutoSplitPolicy{
 			Enabled:       func() bool { return settings.FillerAutosplitEnabled.Get(set) },
 			MinConfidence: func() int { return settings.FillerAutosplitMinConfidence.Get(set) },
 			MaxDuration:   func() time.Duration { return settings.FillerAutosplitMaxDuration.Get(set) },

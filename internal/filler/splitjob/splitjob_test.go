@@ -1,4 +1,4 @@
-package filler_test
+package splitjob_test
 
 import (
 	"bytes"
@@ -25,6 +25,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/research"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/splitstage"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
 	"github.com/loomarr/loomarr/internal/media/creative"
@@ -166,7 +167,7 @@ func (f *fakeTools) Cut(_ context.Context, in string, start, end int64, out stri
 type splitMemStore struct {
 	mu           sync.Mutex
 	clips        map[string]clipstore.Clip
-	proposals    map[string]filler.SplitProposal
+	proposals    map[string]splitjob.SplitProposal
 	claims       map[string]string
 	fingerprints map[string]creative.Fingerprint
 	// roundTripProposals makes the fake cross the same JSON durability boundary as the SQL store.
@@ -204,13 +205,13 @@ type recoveringClaimStore struct {
 	firstRenewals      atomic.Int32
 }
 
-func (s *recoveringClaimStore) AcquireSplitProposalClaim(ctx context.Context, id, token string, at, expiresAt time.Time) (filler.SplitProposal, error) {
+func (s *recoveringClaimStore) AcquireSplitProposalClaim(ctx context.Context, id, token string, at, expiresAt time.Time) (splitjob.SplitProposal, error) {
 	if token == "owner-b" && s.recover.Load() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		p, ok := s.proposals[id]
 		if !ok {
-			return filler.SplitProposal{}, filler.ErrProposalGone
+			return splitjob.SplitProposal{}, splitjob.ErrProposalGone
 		}
 		s.claims[id] = token
 		return p, nil
@@ -236,7 +237,7 @@ func (s *blockingGenerationStore) ReplaceSplitChildren(context.Context, string, 
 	return 0, errors.New("injected generation failure")
 }
 
-func (s *blockingGenerationStore) CompleteSplitConfirmation(context.Context, filler.SplitCompletion) (int, error) {
+func (s *blockingGenerationStore) CompleteSplitConfirmation(context.Context, splitjob.SplitCompletion) (int, error) {
 	close(s.reached)
 	<-s.release
 	return 0, errors.New("injected generation failure")
@@ -318,21 +319,21 @@ func (s *failingSplitStore) DeleteSplitProposal(ctx context.Context, id string) 
 	return s.splitMemStore.DeleteSplitProposal(ctx, id)
 }
 
-func (s *failingSplitStore) UpdateSplitProposal(ctx context.Context, proposal filler.SplitProposal) error {
+func (s *failingSplitStore) UpdateSplitProposal(ctx context.Context, proposal splitjob.SplitProposal) error {
 	if err := s.fail("partial proposal"); err != nil {
 		return err
 	}
 	return s.splitMemStore.UpdateSplitProposal(ctx, proposal)
 }
 
-func (s *failingSplitStore) CompletePartialSplitConfirmation(ctx context.Context, completion filler.SplitPartialCompletion) error {
+func (s *failingSplitStore) CompletePartialSplitConfirmation(ctx context.Context, completion splitjob.SplitPartialCompletion) error {
 	if err := s.fail("partial proposal"); err != nil {
 		return err
 	}
 	return s.splitMemStore.CompletePartialSplitConfirmation(ctx, completion)
 }
 
-func (s *failingSplitStore) CompleteSplitConfirmation(ctx context.Context, completion filler.SplitCompletion) (int, error) {
+func (s *failingSplitStore) CompleteSplitConfirmation(ctx context.Context, completion splitjob.SplitCompletion) (int, error) {
 	// These are deliberately checked before the in-memory commit. They model failures at each
 	// statement inside the production transaction; none may leak an intermediate durable state.
 	for _, operation := range []string{"composite", "pipeline filing", "parent filing", "proposal", "generation"} {
@@ -345,7 +346,7 @@ func (s *failingSplitStore) CompleteSplitConfirmation(ctx context.Context, compl
 
 func newSplitMemStore() *splitMemStore {
 	return &splitMemStore{
-		clips: map[string]clipstore.Clip{}, proposals: map[string]filler.SplitProposal{},
+		clips: map[string]clipstore.Clip{}, proposals: map[string]splitjob.SplitProposal{},
 		claims: map[string]string{}, fingerprints: map[string]creative.Fingerprint{}, pipelines: map[string]pipelinestate.ClipPipeline{},
 	}
 }
@@ -480,9 +481,9 @@ func (m *splitMemStore) ReplaceSplitChildren(_ context.Context, parentHash strin
 	}
 	return retired, nil
 }
-func (m *splitMemStore) CompleteSplitConfirmation(ctx context.Context, completion filler.SplitCompletion) (int, error) {
+func (m *splitMemStore) CompleteSplitConfirmation(ctx context.Context, completion splitjob.SplitCompletion) (int, error) {
 	if m.claims[completion.ProposalID] != completion.ClaimToken {
-		return 0, filler.ErrProposalClaimed
+		return 0, splitjob.ErrProposalClaimed
 	}
 	parent, ok := m.clips[completion.ParentHash]
 	if !ok || !parent.Held {
@@ -564,7 +565,7 @@ func (m *splitMemStore) MarkPipelineComplete(_ context.Context, hash string, at 
 	m.pipelines[hash] = row
 	return nil
 }
-func (m *splitMemStore) UpsertSplitProposal(_ context.Context, p filler.SplitProposal) error {
+func (m *splitMemStore) UpsertSplitProposal(_ context.Context, p splitjob.SplitProposal) error {
 	for id, existing := range m.proposals {
 		if existing.ClipHash == p.ClipHash && id != p.ID {
 			delete(m.proposals, id) // one proposal per clip, like the store's UNIQUE
@@ -577,7 +578,7 @@ func (m *splitMemStore) UpsertSplitProposal(_ context.Context, p filler.SplitPro
 	return nil
 }
 
-func durableProposalCopy(p filler.SplitProposal) filler.SplitProposal {
+func durableProposalCopy(p splitjob.SplitProposal) splitjob.SplitProposal {
 	copy := p
 	if p.Segments != nil {
 		raw, _ := json.Marshal(p.Segments)
@@ -591,30 +592,30 @@ func durableProposalCopy(p filler.SplitProposal) filler.SplitProposal {
 	}
 	if p.Language != nil {
 		raw, _ := json.Marshal(p.Language)
-		var language filler.SplitLanguageProgress
+		var language splitjob.SplitLanguageProgress
 		_ = json.Unmarshal(raw, &language)
 		copy.Language = &language
 	}
 	return copy
 }
-func (m *splitMemStore) GetSplitProposal(_ context.Context, id string) (filler.SplitProposal, error) {
+func (m *splitMemStore) GetSplitProposal(_ context.Context, id string) (splitjob.SplitProposal, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	p, ok := m.proposals[id]
 	if !ok {
-		return filler.SplitProposal{}, fmt.Errorf("not found")
+		return splitjob.SplitProposal{}, fmt.Errorf("not found")
 	}
 	return p, nil
 }
-func (m *splitMemStore) AcquireSplitProposalClaim(_ context.Context, id, token string, _, _ time.Time) (filler.SplitProposal, error) {
+func (m *splitMemStore) AcquireSplitProposalClaim(_ context.Context, id, token string, _, _ time.Time) (splitjob.SplitProposal, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	p, ok := m.proposals[id]
 	if !ok {
-		return filler.SplitProposal{}, filler.ErrProposalGone
+		return splitjob.SplitProposal{}, splitjob.ErrProposalGone
 	}
 	if owner := m.claims[id]; owner != "" && owner != token {
-		return filler.SplitProposal{}, filler.ErrProposalClaimed
+		return splitjob.SplitProposal{}, splitjob.ErrProposalClaimed
 	}
 	m.claims[id] = token
 	return p, nil
@@ -623,7 +624,7 @@ func (m *splitMemStore) RenewSplitProposalClaim(_ context.Context, id, token str
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.claims[id] != token {
-		return filler.ErrProposalClaimed
+		return splitjob.ErrProposalClaimed
 	}
 	return nil
 }
@@ -631,7 +632,7 @@ func (m *splitMemStore) ReleaseSplitProposalClaim(_ context.Context, id, token s
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.claims[id] != token {
-		return filler.ErrProposalClaimed
+		return splitjob.ErrProposalClaimed
 	}
 	delete(m.claims, id)
 	return nil
@@ -640,8 +641,8 @@ func (m *splitMemStore) DeleteSplitProposal(_ context.Context, id string) error 
 	delete(m.proposals, id)
 	return nil
 }
-func (m *splitMemStore) ListSplitProposals(context.Context) ([]filler.SplitProposal, error) {
-	out := make([]filler.SplitProposal, 0, len(m.proposals))
+func (m *splitMemStore) ListSplitProposals(context.Context) ([]splitjob.SplitProposal, error) {
+	out := make([]splitjob.SplitProposal, 0, len(m.proposals))
 	for _, p := range m.proposals {
 		out = append(out, p)
 	}
@@ -651,23 +652,23 @@ func (m *splitMemStore) ListSplitProposals(context.Context) ([]filler.SplitPropo
 // ⚠ REFUSES to insert, exactly as the real store does. A fake that happily created the row would
 // hide the resurrection race this method exists to prevent — the class this repo has already been
 // bitten by twice (a double that never refuses cannot catch a write-through-a-dead-handle bug).
-func (m *splitMemStore) UpdateSplitProposal(_ context.Context, p filler.SplitProposal) error {
+func (m *splitMemStore) UpdateSplitProposal(_ context.Context, p splitjob.SplitProposal) error {
 	_, ok := m.proposals[p.ID]
 	if !ok {
-		return fmt.Errorf("%w: %s", filler.ErrProposalGone, p.ID)
+		return fmt.Errorf("%w: %s", splitjob.ErrProposalGone, p.ID)
 	}
 	m.proposals[p.ID] = p
 	return nil
 }
-func (m *splitMemStore) CompletePartialSplitConfirmation(_ context.Context, completion filler.SplitPartialCompletion) error {
+func (m *splitMemStore) CompletePartialSplitConfirmation(_ context.Context, completion splitjob.SplitPartialCompletion) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	p := completion.Proposal
 	if m.claims[p.ID] != completion.ClaimToken {
-		return filler.ErrProposalClaimed
+		return splitjob.ErrProposalClaimed
 	}
 	if _, ok := m.proposals[p.ID]; !ok {
-		return filler.ErrProposalGone
+		return splitjob.ErrProposalGone
 	}
 	for _, hash := range completion.ActivateHashes {
 		pipeline, ok := m.pipelines[hash]
@@ -743,21 +744,21 @@ func stageParentForSplitReview(st *splitMemStore, hash string) {
 
 // splitTestStore is one store serving all four of the splitter's ports.
 type splitTestStore interface {
-	filler.SplitCatalog
-	filler.SplitFingerprints
-	filler.SplitChildMeta
-	filler.SplitProposals
+	splitjob.SplitCatalog
+	splitjob.SplitFingerprints
+	splitjob.SplitChildMeta
+	splitjob.SplitProposals
 }
 
-func portsOf(st splitTestStore) filler.SplitPorts {
-	return filler.SplitPorts{SplitCatalog: st, SplitFingerprints: st, SplitChildMeta: st, SplitProposals: st}
+func portsOf(st splitTestStore) splitjob.SplitPorts {
+	return splitjob.SplitPorts{SplitCatalog: st, SplitFingerprints: st, SplitChildMeta: st, SplitProposals: st}
 }
 
-func newSplitter(st splitTestStore, tools tools.MediaTools, provider *testkit.LLM, dropDir string) *filler.Splitter {
+func newSplitter(st splitTestStore, tools tools.MediaTools, provider *testkit.LLM, dropDir string) *splitjob.Splitter {
 	return newSplitterLogging(st, tools, provider, dropDir, nil)
 }
 
-func newSplitterLogging(st splitTestStore, tools tools.MediaTools, provider *testkit.LLM, dropDir string, log *slog.Logger) *filler.Splitter {
+func newSplitterLogging(st splitTestStore, tools tools.MediaTools, provider *testkit.LLM, dropDir string, log *slog.Logger) *splitjob.Splitter {
 	materializeSplitSources(st, dropDir)
 	var p llm.Provider
 	if provider != nil {
@@ -767,7 +768,7 @@ func newSplitterLogging(st splitTestStore, tools tools.MediaTools, provider *tes
 	// ⚠ The REAL default (10s), not 0. The suite should exercise the number production runs with:
 	// a splitter built with no floor would pass tests that the live 10s floor then fails, which is
 	// exactly how the sub-floor problem stayed invisible until it was measured on a real reel.
-	return filler.NewSplitter(portsOf(st), tools, p, dropDir,
+	return splitjob.NewSplitter(portsOf(st), tools, p, dropDir,
 		func() time.Duration { return 10 * time.Second },
 		func() string { n++; return fmt.Sprintf("sp_%d", n) },
 		func() time.Time { return time.Unix(1_800_000_000, 0).UTC() }, log)
@@ -786,7 +787,7 @@ func splitFixtureIdentity(path string) string {
 	return id
 }
 
-func materializeSplitSources(st filler.SplitCatalog, root string) {
+func materializeSplitSources(st splitjob.SplitCatalog, root string) {
 	clips, err := st.ListClips(context.Background())
 	if err != nil {
 		panic(fmt.Sprintf("list split fixture clips: %v", err))
@@ -1055,7 +1056,7 @@ func TestPropose_ExcludesConfidentLanguageMismatchBeforeReview(t *testing.T) {
 		{20_000, 40_000}: "es",
 		{40_000, 60_000}: language.None,
 	}}
-	sp := newSplitter(st, tools, nil, t.TempDir()).WithSegmentLanguage(filler.SegmentLanguagePolicy{
+	sp := newSplitter(st, tools, nil, t.TempDir()).WithSegmentLanguage(splitjob.SegmentLanguagePolicy{
 		Detector: detector,
 		Want:     func(context.Context) (string, error) { return "en", nil },
 		Budget:   func() int { return 10 },
@@ -1072,7 +1073,7 @@ func TestPropose_ExcludesConfidentLanguageMismatchBeforeReview(t *testing.T) {
 		t.Fatalf("language exclusions = %+v, want one exact receipt", proposal.LanguageExclusions)
 	}
 	excluded := proposal.LanguageExclusions[0]
-	if excluded.StartMs != 20_000 || excluded.EndMs != 40_000 || excluded.Name != "Spanish advert" || excluded.DetectedLanguage != "es" || excluded.ExpectedLanguage != "en" || excluded.Reason != filler.SplitExclusionLanguageMismatch {
+	if excluded.StartMs != 20_000 || excluded.EndMs != 40_000 || excluded.Name != "Spanish advert" || excluded.DetectedLanguage != "es" || excluded.ExpectedLanguage != "en" || excluded.Reason != splitjob.SplitExclusionLanguageMismatch {
 		t.Fatalf("language exclusion = %+v, want the omitted interval and reason", excluded)
 	}
 	if len(proposal.Segments) != 2 {
@@ -1111,7 +1112,7 @@ func TestPropose_KeepsEveryLanguageAChannelAirs(t *testing.T) {
 	detector := &spanLanguageDetector{answers: map[[2]int64]string{
 		{0, 20_000}: "en", {20_000, 40_000}: "es", {40_000, 60_000}: "fr",
 	}}
-	sp := newSplitter(st, tools, nil, t.TempDir()).WithSegmentLanguage(filler.SegmentLanguagePolicy{
+	sp := newSplitter(st, tools, nil, t.TempDir()).WithSegmentLanguage(splitjob.SegmentLanguagePolicy{
 		Detector: detector,
 		Want:     func(context.Context) (string, error) { return "spa, EN", nil },
 		Budget:   func() int { return 10 },
@@ -1139,7 +1140,7 @@ func TestPropose_AFailedChannelReadFailsThePass(t *testing.T) {
 	tools := &fakeTools{chapters: []tools.Chapter{
 		{StartMs: 0, EndMs: 20_000, Title: "One"}, {StartMs: 20_000, EndMs: 40_000, Title: "Two"},
 	}}
-	sp := newSplitter(st, tools, nil, t.TempDir()).WithSegmentLanguage(filler.SegmentLanguagePolicy{
+	sp := newSplitter(st, tools, nil, t.TempDir()).WithSegmentLanguage(splitjob.SegmentLanguagePolicy{
 		Detector: &spanLanguageDetector{answers: map[[2]int64]string{}},
 		Want:     func(context.Context) (string, error) { return "", errors.New("db down") },
 		Budget:   func() int { return 10 },
@@ -1160,7 +1161,7 @@ func TestPropose_KeepsUnknownAndFailedLanguageChecksReviewable(t *testing.T) {
 		answers: map[[2]int64]string{{0, 20_000}: ""},
 		errors:  map[[2]int64]error{{20_000, 40_000}: errors.New("detector timed out")},
 	}
-	sp := newSplitter(st, tools, nil, t.TempDir()).WithSegmentLanguage(filler.SegmentLanguagePolicy{
+	sp := newSplitter(st, tools, nil, t.TempDir()).WithSegmentLanguage(splitjob.SegmentLanguagePolicy{
 		Detector: detector,
 		Want:     func(context.Context) (string, error) { return "en", nil },
 		Budget:   func() int { return 10 },
@@ -1176,13 +1177,13 @@ func TestPropose_KeepsUnknownAndFailedLanguageChecksReviewable(t *testing.T) {
 	if !proposal.Segments[0].LanguageChecked || proposal.Segments[0].Language != "" {
 		t.Errorf("unknown language was not recorded honestly: %+v", proposal.Segments[0])
 	}
-	if proposal.Segments[0].LanguageReason != filler.SplitLanguageInconclusive {
+	if proposal.Segments[0].LanguageReason != splitjob.SplitLanguageInconclusive {
 		t.Errorf("unknown language reason = %q, want inconclusive", proposal.Segments[0].LanguageReason)
 	}
 	if !proposal.Segments[1].LanguageChecked || proposal.Segments[1].LanguageNote != "Language could not be checked" {
 		t.Errorf("failed check was not retained for review: %+v", proposal.Segments[1])
 	}
-	if proposal.Segments[1].LanguageReason != filler.SplitLanguageFailed {
+	if proposal.Segments[1].LanguageReason != splitjob.SplitLanguageFailed {
 		t.Errorf("failed language reason = %q, want failed", proposal.Segments[1].LanguageReason)
 	}
 }
@@ -1195,7 +1196,7 @@ func TestPropose_UnavailableLanguageBackendLeavesCandidatesReviewable(t *testing
 		{StartMs: 20_000, EndMs: 40_000, Title: "Second advert"},
 	}}
 	detector := &spanLanguageDetector{unavailable: "the language model is not installed"}
-	sp := newSplitter(st, tools, nil, t.TempDir()).WithSegmentLanguage(filler.SegmentLanguagePolicy{
+	sp := newSplitter(st, tools, nil, t.TempDir()).WithSegmentLanguage(splitjob.SegmentLanguagePolicy{
 		Detector: detector,
 		Want:     func(context.Context) (string, error) { return "en", nil },
 		Budget:   func() int { return 10 },
@@ -1215,7 +1216,7 @@ func TestPropose_UnavailableLanguageBackendLeavesCandidatesReviewable(t *testing
 		if !segment.LanguageChecked || segment.Language != "" || segment.LanguageNote != detector.unavailable {
 			t.Errorf("unavailable outcome was not explained on %+v", segment)
 		}
-		if segment.LanguageReason != filler.SplitLanguageUnavailable {
+		if segment.LanguageReason != splitjob.SplitLanguageUnavailable {
 			t.Errorf("unavailable language reason = %q, want unavailable", segment.LanguageReason)
 		}
 	}
@@ -1235,7 +1236,7 @@ func TestSplitStage_ResumesBoundedLanguageChecksBeforeReview(t *testing.T) {
 		{20_000, 40_000}: "es",
 		{40_000, 60_000}: language.None,
 	}}
-	splitter := newSplitter(st, tools, nil, t.TempDir()).WithSegmentLanguage(filler.SegmentLanguagePolicy{
+	splitter := newSplitter(st, tools, nil, t.TempDir()).WithSegmentLanguage(splitjob.SegmentLanguagePolicy{
 		Detector: detector,
 		Want:     func(context.Context) (string, error) { return "en", nil },
 		Budget:   func() int { return 1 },
@@ -1294,7 +1295,7 @@ func TestSplitStage_ResolvesAnEntirelyMismatchedCompilationWithoutAskingForRevie
 		{0, 20_000}:      "pl",
 		{20_000, 40_000}: "pl",
 	}}
-	splitter := newSplitter(st, tools, nil, t.TempDir()).WithSegmentLanguage(filler.SegmentLanguagePolicy{
+	splitter := newSplitter(st, tools, nil, t.TempDir()).WithSegmentLanguage(splitjob.SegmentLanguagePolicy{
 		Detector: detector,
 		Want:     func(context.Context) (string, error) { return "en", nil },
 		Budget:   func() int { return 10 },
@@ -1683,7 +1684,7 @@ func TestSplitStage_WithoutVisionCutsNothingAndHoldsNothing(t *testing.T) {
 	}
 	hash = bindCompilationIdentity(t, st, hash, filepath.Join(drop, "comps/1987.mp4"))
 	stageParentForSplitReview(st, hash)
-	p := filler.SplitProposal{
+	p := splitjob.SplitProposal{
 		ID: "sp_existing", ClipHash: hash, CreatedAt: time.Now(),
 		Segments: []split.Segment{
 			{Index: 0, StartMs: 0, EndMs: 30_000, Name: "already have it", DupOf: "old/ad.mp4"},
@@ -1697,7 +1698,7 @@ func TestSplitStage_WithoutVisionCutsNothingAndHoldsNothing(t *testing.T) {
 	}
 	tools := &fakeTools{}
 	stage := splitstage.New(newSplitter(st, tools, nil, drop), st).WithAutoConfirm(
-		filler.AutoSplitPolicy{
+		splitjob.AutoSplitPolicy{
 			Enabled:       func() bool { return true },
 			MinConfidence: func() int { return 85 },
 			MaxDuration:   func() time.Duration { return 2 * time.Minute },
@@ -1729,7 +1730,7 @@ func TestSplitStage_AllDiscardedFinishesWithoutAnEmptyReview(t *testing.T) {
 	parent := st.clips[hash]
 	parent.Held = true
 	st.clips[hash] = parent
-	p := filler.SplitProposal{
+	p := splitjob.SplitProposal{
 		ID: "sp_duplicates", ClipHash: hash, CreatedAt: time.Now(),
 		Segments: []split.Segment{{StartMs: 0, EndMs: 30_000, DupOf: "old/ad.mp4"}},
 	}
@@ -1737,7 +1738,7 @@ func TestSplitStage_AllDiscardedFinishesWithoutAnEmptyReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	stage := splitstage.New(newSplitter(st, &fakeTools{}, nil, t.TempDir()), st).
-		WithAutoConfirm(filler.AutoSplitPolicy{Enabled: func() bool { return true }}, func() time.Duration { return 10 * time.Second })
+		WithAutoConfirm(splitjob.AutoSplitPolicy{Enabled: func() bool { return true }}, func() time.Duration { return 10 * time.Second })
 
 	out, err := stage.Run(context.Background(), st.clips[hash])
 	if err != nil {
@@ -1768,7 +1769,7 @@ func TestSplitStage_DropsACutThatIsNotOneWholeSpot(t *testing.T) {
 func dropsCutJudged(t *testing.T, whole split.WholeCut) {
 	st := newSplitMemStore()
 	hash := seedCompilation(st, "comps/unclassified.mp4", 30_000)
-	p := filler.SplitProposal{
+	p := splitjob.SplitProposal{
 		ID: "sp_unclassified", ClipHash: hash, CreatedAt: time.Now(),
 		Segments: []split.Segment{{
 			Index: 0, StartMs: 0, EndMs: 30_000, Name: "a cut", Looked: true,
@@ -1782,7 +1783,7 @@ func dropsCutJudged(t *testing.T, whole split.WholeCut) {
 		t.Fatal(err)
 	}
 	stage := splitstage.New(newSplitter(st, &fakeTools{}, nil, t.TempDir()), st).WithAutoConfirm(
-		filler.AutoSplitPolicy{
+		splitjob.AutoSplitPolicy{
 			Enabled:       func() bool { return true },
 			MinConfidence: func() int { return 85 },
 			MaxDuration:   func() time.Duration { return 2 * time.Minute },
@@ -1797,8 +1798,8 @@ func dropsCutJudged(t *testing.T, whole split.WholeCut) {
 	if out.Verdict != pipelinestate.VerdictContinue || len(out.Spawned) != 0 {
 		t.Fatalf("result = %+v, want the cut dropped and the reel settled", out)
 	}
-	if !strings.Contains(out.Note, string(filler.RejectNotOneSpot)) {
-		t.Errorf("note = %q, want %q", out.Note, filler.RejectNotOneSpot)
+	if !strings.Contains(out.Note, string(splitjob.RejectNotOneSpot)) {
+		t.Errorf("note = %q, want %q", out.Note, splitjob.RejectNotOneSpot)
 	}
 	if _, ok := st.proposals[p.ID]; ok {
 		t.Error("the proposal was left for a person to review")
@@ -1829,7 +1830,7 @@ func TestConfirm_WritesReviewedSegments(t *testing.T) {
 		{30_500, 60_500}: language.None,
 		{61_000, 91_000}: "en",
 	}}
-	sp := newSplitter(st, tools, nil, drop).WithSegmentLanguage(filler.SegmentLanguagePolicy{
+	sp := newSplitter(st, tools, nil, drop).WithSegmentLanguage(splitjob.SegmentLanguagePolicy{
 		Detector: detector,
 		Want:     func(context.Context) (string, error) { return "en", nil },
 		Budget:   func() int { return 10 },
@@ -2449,7 +2450,7 @@ func TestConfirm_DurableFailureCannotExposeAnAirablePartialGeneration(t *testing
 				{StartMs: 0, EndMs: 30_000, Title: "First"},
 				{StartMs: 30_000, EndMs: 60_000, Title: "Second"},
 			}}
-			sp := filler.NewSplitter(portsOf(store), tools, nil, drop, func() time.Duration { return 0 },
+			sp := splitjob.NewSplitter(portsOf(store), tools, nil, drop, func() time.Duration { return 0 },
 				func() string { return "generation-failure" }, time.Now, discardLog())
 			proposal, err := sp.Propose(context.Background(), parentHash)
 			if err != nil {
@@ -2516,7 +2517,7 @@ func TestConfirm_ConcurrentSyncDuringGenerationFailureSeesOnlyBoundHeldChildrenT
 		{StartMs: 0, EndMs: 30_000, Title: "First"},
 		{StartMs: 30_000, EndMs: 60_000, Title: "Second"},
 	}}
-	sp := filler.NewSplitter(portsOf(store), tools, nil, drop, func() time.Duration { return 0 },
+	sp := splitjob.NewSplitter(portsOf(store), tools, nil, drop, func() time.Duration { return 0 },
 		func() string { return "concurrent-generation-failure" }, time.Now, discardLog())
 	proposal, err := sp.Propose(context.Background(), parentHash)
 	if err != nil {
@@ -2628,7 +2629,7 @@ func TestConfirm_MediaDeleteFailureRetainsOwnerLineageAndRebuildsHeld(t *testing
 		Hash: parentHash, Path: "parent.mp4", Name: "Parent", DurationMs: 30_000, Held: true,
 	}}
 	stageParentForSplitReview(base, parentHash)
-	proposal := filler.SplitProposal{
+	proposal := splitjob.SplitProposal{
 		ID: "delete-denied", ClipHash: parentHash, CreatedAt: time.Now(),
 		Segments: []split.Segment{{StartMs: 0, EndMs: 30_000, Name: "one"}},
 	}
@@ -2661,7 +2662,7 @@ func TestConfirm_MediaDeleteFailureRetainsOwnerLineageAndRebuildsHeld(t *testing
 		}
 		return os.WriteFile(filepath.Join(childFull, "open-handle"), []byte("delete denied"), 0o600)
 	}
-	sp := filler.NewSplitter(portsOf(store), &fakeTools{}, nil, drop, func() time.Duration { return 0 },
+	sp := splitjob.NewSplitter(portsOf(store), &fakeTools{}, nil, drop, func() time.Duration { return 0 },
 		func() string { return "delete-owner" }, time.Now, discardLog())
 	if _, err := sp.Confirm(ctx, proposal.ID, proposal.Segments); err == nil {
 		t.Fatal("Confirm succeeded despite generation failure")
@@ -2706,7 +2707,7 @@ func TestConfirm_ReSplitReplacesOldChildrenOnlyWhenComplete(t *testing.T) {
 	stageParentForSplitReview(st, parentHash)
 	sp := newSplitter(st, &fakeTools{}, nil, drop)
 
-	oldProposal := filler.SplitProposal{
+	oldProposal := splitjob.SplitProposal{
 		ID: "old", ClipHash: parentHash, CreatedAt: time.Now(),
 		Segments: []split.Segment{
 			{StartMs: 0, EndMs: 30_000, Name: "old one"},
@@ -2721,7 +2722,7 @@ func TestConfirm_ReSplitReplacesOldChildrenOnlyWhenComplete(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	newProposal := filler.SplitProposal{
+	newProposal := splitjob.SplitProposal{
 		ID: "new", ClipHash: parentHash, CreatedAt: time.Now().Add(time.Second), ArtworkPrepared: true,
 		Segments: []split.Segment{
 			{StartMs: 0, EndMs: 20_000, Name: "new one", ArtworkChecked: true, ArtworkImageHash: "image-one"},
@@ -2833,7 +2834,7 @@ func TestConfirm_ReSplitFailureKeepsTheSelectedGenerationAndPublishesNoReplaceme
 			}}
 			stageParentForSplitReview(base, parentHash)
 			sp := newSplitter(base, &fakeTools{}, nil, drop)
-			oldProposal := filler.SplitProposal{ID: "old", ClipHash: parentHash, CreatedAt: time.Now(), Segments: []split.Segment{
+			oldProposal := splitjob.SplitProposal{ID: "old", ClipHash: parentHash, CreatedAt: time.Now(), Segments: []split.Segment{
 				{StartMs: 0, EndMs: 30_000, Name: "old one"},
 				{StartMs: 30_000, EndMs: 60_000, Name: "old two"},
 			}}
@@ -2849,7 +2850,7 @@ func TestConfirm_ReSplitFailureKeepsTheSelectedGenerationAndPublishesNoReplaceme
 				{StartMs: 0, EndMs: 20_000, Name: "new one", Tags: []string{"toys"}},
 				{StartMs: 20_000, EndMs: 60_000, Name: "new two", Tags: []string{"toys"}},
 			}
-			newProposal := filler.SplitProposal{ID: "new", ClipHash: parentHash, CreatedAt: time.Now().Add(time.Second), Segments: newSegments}
+			newProposal := splitjob.SplitProposal{ID: "new", ClipHash: parentHash, CreatedAt: time.Now().Add(time.Second), Segments: newSegments}
 			if err := base.UpsertSplitProposal(ctx, newProposal); err != nil {
 				t.Fatal(err)
 			}
@@ -2962,7 +2963,7 @@ func TestConfirm_CancellationAfterFinalExactComparisonPublishesAndWritesNothing(
 	base.clips[parentHash] = clipstore.Clip{Clip: clips.Clip{
 		Hash: parentHash, Path: "parent.mp4", Name: "Parent", DurationMs: 30_000, Held: true,
 	}}
-	proposal := filler.SplitProposal{ID: "cancel", ClipHash: parentHash, CreatedAt: time.Now(), Segments: []split.Segment{
+	proposal := splitjob.SplitProposal{ID: "cancel", ClipHash: parentHash, CreatedAt: time.Now(), Segments: []split.Segment{
 		{StartMs: 0, EndMs: 30_000, Name: "child"},
 	}}
 	if err := base.UpsertSplitProposal(context.Background(), proposal); err != nil {
@@ -3025,16 +3026,16 @@ func TestConfirm_StaleRollbackCannotDeleteRecoveredWinnersMedia(t *testing.T) {
 		Hash: parentHash, Path: "parent.mp4", Name: "Parent", DurationMs: 30_000, Held: true,
 	}}
 	stageParentForSplitReview(base, parentHash)
-	proposal := filler.SplitProposal{
+	proposal := splitjob.SplitProposal{
 		ID: "proposal-recovery", ClipHash: parentHash, CreatedAt: time.Now(),
 		Segments: []split.Segment{{StartMs: 0, EndMs: 30_000, Name: "one"}},
 	}
 	if err := base.UpsertSplitProposal(ctx, proposal); err != nil {
 		t.Fatal(err)
 	}
-	first := filler.NewSplitter(portsOf(store), &fakeTools{}, nil, drop,
+	first := splitjob.NewSplitter(portsOf(store), &fakeTools{}, nil, drop,
 		func() time.Duration { return 10 * time.Second }, func() string { return "owner-a" }, time.Now, nil)
-	second := filler.NewSplitter(portsOf(store), &fakeTools{}, nil, drop,
+	second := splitjob.NewSplitter(portsOf(store), &fakeTools{}, nil, drop,
 		func() time.Duration { return 10 * time.Second }, func() string { return "owner-b" }, time.Now, nil)
 
 	firstErr := make(chan error, 1)
@@ -3057,7 +3058,7 @@ func TestConfirm_StaleRollbackCannotDeleteRecoveredWinnersMedia(t *testing.T) {
 		t.Fatal(err)
 	}
 	close(store.releaseFirst)
-	if err := <-firstErr; !errors.Is(err, filler.ErrProposalClaimed) && !errors.Is(err, filler.ErrProposalGone) {
+	if err := <-firstErr; !errors.Is(err, splitjob.ErrProposalClaimed) && !errors.Is(err, splitjob.ErrProposalGone) {
 		t.Fatalf("stale confirmer = %v, want fenced error", err)
 	}
 	if _, err := os.Stat(final); err != nil {

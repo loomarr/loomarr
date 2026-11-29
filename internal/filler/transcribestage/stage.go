@@ -14,6 +14,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/language"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
+	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
@@ -108,7 +109,7 @@ func (s *Stage) Observe(ctx context.Context, c clipstore.Clip) (filler.StageResu
 	}
 	pipelinestate.ReportProgress(ctx, pipelinestate.StageTranscribe, 100)
 
-	text := filler.TranscriptText(segs)
+	text := split.TranscriptText(segs)
 	wordless := text == ""
 	if wordless {
 		// ⚠ The NON-EMPTY sentinel, never a literal "". See TranscriptNone: `""`-vs-`""` is not a

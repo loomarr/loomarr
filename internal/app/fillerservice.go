@@ -16,6 +16,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/source"
 	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/platform/events"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
@@ -43,7 +44,7 @@ type fillerServiceAdapter struct {
 	readiness    operator.ReadinessStore
 	pool         func(context.Context) (pod.PoolReport, error)
 	now          func() time.Time
-	splitter     *filler.Splitter
+	splitter     *splitjob.Splitter
 	splitClips   storeadapter.Split
 	pipeline     *filler.Pipeline
 	autoFetch    *acquisition.Fetcher
