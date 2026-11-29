@@ -35,17 +35,17 @@ const find = (host: unknown, selector: string) => {
 const AMBER = "rgb(255, 176, 32)";
 
 describe("one focus ring", () => {
-  it("shows an unfilled Action's amber border, with its outline there but unseen", () => {
+  it("shows an unfilled Action's focus as one amber band: its border and an outline flush against it", () => {
     const { container } = renderUi(<Action tone="secondary">Cancel</Action>);
     const button = find(container, "button");
     act(() => button.focus());
 
     expect(button.style.borderTopColor).toBe(AMBER);
-    // Forced colours repaint a transparent solid outline, so focus still shows there, and an
-    // outline that is spoken for leaves the browser none of its own to add.
+    // A solid outline is spoken for, so the browser adds none of its own, and forced colours
+    // repaint it, so focus still shows there.
     expect(button.style.outlineStyle).toBe("solid");
     expect(button.style.outlineWidth).toBe("2px");
-    expect(button.style.outlineColor).toBe("transparent");
+    expect(button.style.outlineColor).toBe(AMBER);
   });
 
   it("gives a select the amber border on focus, and takes it away on blur", () => {
@@ -60,7 +60,7 @@ describe("one focus ring", () => {
     const select = find(container, "select");
     act(() => select.focus());
     expect(select.style.borderColor).toBe("var(--actionFocus)");
-    expect(select.style.outline).toBe("2px solid transparent");
+    expect(select.style.outline).toBe("2px solid var(--actionFocus)");
 
     act(() => select.blur());
     expect(select.style.borderColor).toBe("var(--borderControl)");

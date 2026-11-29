@@ -53,8 +53,10 @@ const CompactSelect = <Value extends string>({
         maxWidth: "100%",
         minHeight: semanticTargets[density],
         opacity: disabled ? 0.62 : 1,
-        // One ring, the border. A transparent outline is what forced colours paint instead.
-        outline: focused ? "2px solid transparent" : "none",
+        // Focus is the one amber band every control draws: the border and a 2px outline flush
+        // against it, taking no room. Forced colours repaint the outline.
+        outline: focused ? "2px solid var(--actionFocus)" : "none",
+        outlineOffset: 0,
         // The wider border takes its extra pixel from the padding, so the words stay put.
         paddingInline: semanticSpace.control - (borderWidth - 1),
         width: width ?? "100%",
