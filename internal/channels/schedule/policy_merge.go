@@ -2,7 +2,7 @@ package schedule
 
 import (
 	"reflect"
-	"sort"
+	"slices"
 
 	"github.com/loomarr/loomarr/internal/platform/rating"
 )
@@ -14,15 +14,25 @@ import (
 // hand-restores fields, and a new field is preserved by default (out := current) unless a
 // method deliberately overwrites it.
 
-// The OperatorSet field-paths — the proposal-owned fields an operator can pin by editing.
-// Field-level granularity (whole scope/audience/…): editing any sub-field pins the field.
+// PinnedField names a proposal-owned field an operator pins by editing it. The values are stored in
+// policy_json. Granularity is the whole field: editing any part of scope or audience pins it.
+type PinnedField string
+
 const (
-	pathScope      = "scope"
-	pathAudience   = "audience"
-	pathSeparation = "separation"
-	pathOrdering   = "ordering"
-	pathSeasonal   = "seasonal"
+	PinScope      PinnedField = "scope"
+	PinAudience   PinnedField = "audience"
+	PinSeparation PinnedField = "separation"
+	PinOrdering   PinnedField = "ordering"
+	PinSeasonal   PinnedField = "seasonal"
 )
+
+func (f PinnedField) pinnable() bool {
+	switch f {
+	case PinScope, PinAudience, PinSeparation, PinOrdering, PinSeasonal:
+		return true
+	}
+	return false
+}
 
 // MergeFromProposal materializes a fresh proposal onto the channel (approve / refine /
 // re-curation). Proposal-owned fields refresh from `incoming` UNLESS the operator has
@@ -35,12 +45,12 @@ const (
 // may be tightened by a stricter proposal, never loosened (§4 safety outranks stickiness).
 func (current ChannelPolicy) MergeFromProposal(incoming ChannelPolicy) ChannelPolicy {
 	out := current // keeps OperatorPolicy, OperatorSet, and any future field
-	pinned := pathSet(current.OperatorSet)
+	pinned := pinSet(current.OperatorSet)
 
-	if !pinned[pathScope] {
+	if !pinned[PinScope] {
 		out.Scope = incoming.Scope
 	}
-	if pinned[pathAudience] {
+	if pinned[PinAudience] {
 		// Pinned: operator's audience is sticky — but a STRICTER proposal ceiling still
 		// applies (you can always get safer), never a looser one (§4).
 		out.Audience = current.Audience
@@ -48,13 +58,13 @@ func (current ChannelPolicy) MergeFromProposal(incoming ChannelPolicy) ChannelPo
 	} else {
 		out.Audience = incoming.Audience
 	}
-	if !pinned[pathSeparation] {
+	if !pinned[PinSeparation] {
 		out.Separation = incoming.Separation
 	}
-	if !pinned[pathOrdering] {
+	if !pinned[PinOrdering] {
 		out.Ordering = incoming.Ordering
 	}
-	if !pinned[pathSeasonal] {
+	if !pinned[PinSeasonal] {
 		out.Seasonal = incoming.Seasonal
 	}
 	out.Rules = mergeRules(current.Rules, incoming.Rules)
@@ -111,38 +121,38 @@ func (current ChannelPolicy) MergeFromOperator(incoming ChannelPolicy) ChannelPo
 		out.Growth = current.Growth
 	}
 
-	set := pathSet(current.OperatorSet)
+	set := pinSet(current.OperatorSet)
 	// pin marks a field operator-dirty only when it CHANGED and the new value is non-empty.
 	// An edit that empties a field instead UNPINS it, so the field returns to proposal
 	// ownership rather than being frozen blank.
-	pin := func(path string, changed, empty bool) {
+	pin := func(field PinnedField, changed, empty bool) {
 		switch {
 		case !changed:
 			// Untouched: whatever the field's pin state was, it stays. A no-op PATCH must
 			// never change ownership.
 		case empty:
-			delete(set, path)
+			delete(set, field)
 		default:
-			set[path] = true
+			set[field] = true
 		}
 	}
 
-	pin(pathScope,
+	pin(PinScope,
 		!reflect.DeepEqual(current.Scope, incoming.Scope),
 		reflect.DeepEqual(incoming.Scope, ScopePolicy{}))
-	pin(pathAudience,
+	pin(PinAudience,
 		current.Audience != incoming.Audience,
 		incoming.Audience == AudiencePolicy{})
-	pin(pathSeparation,
+	pin(PinSeparation,
 		current.Separation != incoming.Separation,
 		incoming.Separation == SeparationPolicy{})
-	pin(pathOrdering,
+	pin(PinOrdering,
 		current.Ordering != incoming.Ordering,
 		incoming.Ordering == OrderInherit)
-	pin(pathSeasonal,
+	pin(PinSeasonal,
 		!reflect.DeepEqual(current.Seasonal, incoming.Seasonal),
 		reflect.DeepEqual(incoming.Seasonal, SeasonalPolicy{}))
-	out.OperatorSet = sortedPaths(set)
+	out.OperatorSet = sortedPins(set)
 	return out
 }
 
@@ -182,22 +192,22 @@ func tighterCeiling(a, b rating.Rating) rating.Rating {
 	}
 }
 
-func pathSet(paths []string) map[string]bool {
-	s := make(map[string]bool, len(paths))
-	for _, p := range paths {
-		s[p] = true
+func pinSet(fields []PinnedField) map[PinnedField]bool {
+	s := make(map[PinnedField]bool, len(fields))
+	for _, f := range fields {
+		s[f] = true
 	}
 	return s
 }
 
-func sortedPaths(set map[string]bool) []string {
+func sortedPins(set map[PinnedField]bool) []PinnedField {
 	if len(set) == 0 {
 		return nil
 	}
-	out := make([]string, 0, len(set))
-	for p := range set {
-		out = append(out, p)
+	out := make([]PinnedField, 0, len(set))
+	for f := range set {
+		out = append(out, f)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }

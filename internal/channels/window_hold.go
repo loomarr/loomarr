@@ -84,7 +84,7 @@ type decisionPolicy struct {
 	Growth            *schedule.GrowthPolicy    `json:"growth,omitempty"`
 	Playout           *schedule.PlayoutPolicy   `json:"playout,omitempty"`
 	Watermark         *schedule.WatermarkPolicy `json:"watermark,omitempty"`
-	OperatorSet       []string                  `json:"operatorSet,omitempty"`
+	OperatorSet       []schedule.PinnedField    `json:"operatorSet,omitempty"`
 	AutomaticUnrated  schedule.UnratedPolicy    `json:"automaticUnrated,omitempty"`
 }
 

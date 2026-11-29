@@ -34,12 +34,11 @@ type ChannelPolicy struct {
 	// OperatorPolicy — never LLM-emitted; edited only on the channel page and always
 	// preserved across a re-approval.
 	OperatorPolicy
-	// OperatorSet lists the proposal-owned field paths the operator has explicitly set
-	// ("scope", "audience", "ordering", …). MergeFromProposal skips any field
-	// named here, so an operator edit is STICKY — a later refine/re-curation cannot silently
-	// revert it (§8.2). Bookkeeping only; rides policy_json, so it needs no migration.
-	// There are five pinnable fields (scope, audience, separation, ordering, seasonal).
-	OperatorSet []string `json:"operatorSet,omitempty" maxItems:"5"`
+	// OperatorSet lists the proposal-owned fields the operator has explicitly set.
+	// MergeFromProposal skips any field named here, so an operator edit is STICKY — a later
+	// refine/re-curation cannot silently revert it (§8.2). Bookkeeping only; rides policy_json,
+	// so it needs no migration. Validate refuses a name outside PinnedField's constants.
+	OperatorSet []PinnedField `json:"operatorSet,omitempty" maxItems:"5"`
 	// AutomaticUnrated is what audience.unrated's unset value resolves to under this ceiling. The
 	// API fills it on read (WithAutomaticUnrated); enforcement never reads it and it is never
 	// stored.
