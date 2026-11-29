@@ -192,7 +192,7 @@ func TestLivePremium_PackagerServesHDR10(t *testing.T) {
 	var stream bytes.Buffer
 	seen := map[string]bool{}
 	var seconds float64
-	// A real ffmpeg produces the media, so the playlist is polled as a player does.
+	// A real ffmpeg produces the media on its own clock, so the playlist is polled for it.
 	waitfor.Eventually(t, 2*time.Minute, "30 s of premium media", func() bool {
 		pl, ok, err := o.OpenAsset(ctx, "ch", "4k-hevc-hdr.m3u8", false)
 		if err != nil || !ok {

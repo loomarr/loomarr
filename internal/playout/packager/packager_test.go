@@ -703,9 +703,15 @@ func TestRunAheadBackPressure(t *testing.T) {
 func runAheadBackPressure(t *testing.T) {
 	dir := t.TempDir()
 	var produced atomic.Int64
+	// The encoder has 10 one-second fragments. The bubble's clock moves only when every goroutine
+	// is parked, so an unbounded source would hang an unpaced packager instead of failing below.
+	gate := make(chan struct{}, 10)
+	for range cap(gate) {
+		gate <- struct{}{}
+	}
 	sched := func(ctx context.Context, _ time.Time) (Item, error) {
 		return Item{Label: "prog", Duration: time.Hour, Open: func(ictx context.Context, slot Slot) (io.ReadCloser, error) {
-			return &countingReader{r: synth{label: "prog"}.encode(t, ictx, slot), n: &produced}, nil
+			return &countingReader{r: synth{label: "prog", gate: gate}.encode(t, ictx, slot), n: &produced}, nil
 		}}, nil
 	}
 	p, err := New(Config{FPS: testFPS, Dir: dir, RunAhead: 2 * time.Second}, sched, readySlate(testSlate(t)))
