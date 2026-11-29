@@ -19,6 +19,7 @@ const PlayoutDiagnostics = ({
   onOpenChannel?: (id: string) => void;
 }) => {
   const { query, runs, page, canGoNewer, canGoOlder, newer, older, firstPage } = useProcessRuns(filters);
+  // Stays above the loading, empty and error branches, or a reload loses the list's scroll position.
   const list = useProcessVirtualizer(runs);
   const selected =
     runs.find((run) => run.id === filters.processId) ?? (filters.processId ? undefined : runs[0]);
