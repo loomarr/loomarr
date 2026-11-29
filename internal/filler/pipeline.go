@@ -21,7 +21,7 @@ import (
 // sweeps.
 //
 // ⚠ **Sequential, one clip at a time, and that is a design choice rather than a simplification.**
-// Whisper is ~341s per clip under QEMU (measured; see stage_transcribe.go) and ffmpeg
+// Whisper is ~341s per clip under QEMU (measured; see filler/transcribestage) and ffmpeg
 // competes with playout for the GPU (§8.1's eviction note, §9.1's cost-aware admission), so a
 // worker pool would turn a catalog import into a live-channel outage. It is also what makes the
 // SSE story work: at most one clip is running, so "forty clips × eight stages" never arrives at

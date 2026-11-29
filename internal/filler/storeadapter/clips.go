@@ -104,7 +104,7 @@ func (a Language) ListClips(ctx context.Context, f filler.ClipQuery) ([]clipstor
 	return listWorkClips(ctx, a.st, f)
 }
 
-// Transcribe bridges the store → filler.TranscribeClipStore (§10 V44). Its work list
+// Transcribe bridges the store → transcribestage.ClipStore (§10 V44). Its work list
 // has the language gate's polarity (listWorkClips).
 type Transcribe struct {
 	transcribeRows
