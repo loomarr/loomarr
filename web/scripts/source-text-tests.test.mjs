@@ -10,12 +10,10 @@ const WEB = fileURLToPath(new URL("..", import.meta.url));
 // sourceTextAllowlist maps a web-relative test file to why it still reads source as text. It is a
 // ratchet: an entry that no longer reads source fails, and a new entry needs a reason.
 //
-// TEMPORARY entries are owed a conversion. The on-device workshop (.rnstorybook, native-stories)
-// resolves its imports only through an app's Metro bundle, so no JS test runner here can load it
-// yet; each converts once the workshop gets a resolvable test home.
+// TEMPORARY entries are owed a conversion. The TV capture controller (.rnstorybook/tv-ui.tsx)
+// resolves its imports only through an app's Metro bundle, so no JS test runner here loads it
+// yet; it converts once it gets a resolvable test home.
 const sourceTextAllowlist = {
-  "packages/design-system/tests/native-story-theme.test.ts":
-    "TEMPORARY: matches .rnstorybook/preview.tsx and native-stories CSF; load them as modules once the workshop resolves outside Metro",
   "scripts/capture-tv-native-references.test.mjs":
     "TEMPORARY: matches .rnstorybook/tv-ui.tsx; render the capture controller once the workshop resolves outside Metro",
   "apps/web/tests/e2e/temporal-reviewer.spec.ts":
