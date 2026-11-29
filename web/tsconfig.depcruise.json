@@ -1,11 +1,13 @@
 {
   // Resolution-only config for dependency-cruiser (.dependency-cruiser.cjs), which reads one
   // tsconfig for the whole workspace. It carries every app's path alias so `@/...` imports
-  // resolve to files the rules can check; it compiles nothing.
+  // resolve to files the rules can check; it compiles nothing. `@loomarr/design-system` is for the
+  // on-device workshop preview, which sits outside every package.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "paths": {
-      "@/*": ["./apps/web/src/*"]
+      "@/*": ["./apps/web/src/*"],
+      "@loomarr/design-system": ["./packages/design-system/index.ts"]
     }
   },
   "files": []
