@@ -1,4 +1,4 @@
-import type { SettingControlProps } from "../setting-control";
+import type { SettingControlProps } from "../setting-field.type";
 
 type ScheduleControlProps = SettingControlProps;
 
