@@ -13,7 +13,7 @@
     "apps/web/src/channels/channel-on-screen-logo/channel-on-screen-logo.tsx": {
       "inlineStyle": 1
     },
-    "apps/web/src/channels/channel-watch/channel-watch.tsx": {
+    "apps/web/src/channels/channel-watch/tuning-overlay/tuning-overlay.tsx": {
       "inlineStyle": 1
     },
     "apps/web/src/channels/guide-page/guide-page.tsx": {
