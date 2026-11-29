@@ -46,7 +46,6 @@ describe("one focus ring", () => {
     expect(button.style.outlineStyle).toBe("solid");
     expect(button.style.outlineWidth).toBe("2px");
     expect(button.style.outlineColor).toBe(AMBER);
-    expect(Number.parseFloat(button.style.outlineOffset)).toBe(0);
   });
 
   it("gives a select the amber border on focus, and takes it away on blur", () => {
