@@ -26,7 +26,7 @@ func TestGround_KeepsOnlyWhatTheVisibleTextSupports(t *testing.T) {
 		t.Fatalf("tags = %v, want burger resolved to fast_food", got.Tags)
 	}
 
-	out.Brand, out.Era = "Coca-Cola", 1990
+	out.Brand, out.Era = "Brightfizz", 1990
 	got = visiongrounding.Ground(out, forest)
 	if got.Brand != "" || got.Era != 0 || got.EstimatedDecade != 1990 {
 		t.Fatalf("grounded = %+v, want the unseen brand and year dropped and the decade estimated", got)
