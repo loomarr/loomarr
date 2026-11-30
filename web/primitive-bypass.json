@@ -16,7 +16,7 @@
     "apps/web/src/channels/channel-watch/tuning-overlay/tuning-overlay.tsx": {
       "inlineStyle": 1
     },
-    "apps/web/src/channels/guide-page/guide-page.tsx": {
+    "apps/web/src/channels/guide-page/guide-body/guide-body.tsx": {
       "inlineStyle": 2
     },
     "apps/web/src/channels/guide-page/guide-toolbar/guide-toolbar.tsx": {
