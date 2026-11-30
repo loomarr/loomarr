@@ -1,7 +1,4 @@
 import * as channelsApi from "@loomarr/api/endpoints/channels";
-import type { ChannelDTOStrategy } from "@loomarr/api/models/channelDTOStrategy";
-import type { ChannelPolicy } from "@loomarr/api/models/channelPolicy";
-import type { LineupEntryDTO } from "@loomarr/api/models/lineupEntryDTO";
 import { unwrap } from "@loomarr/api/unwrap";
 import { Action, Disclosure, Stack, Text } from "@loomarr/design-system";
 import { useChannelRulesDraft } from "@/channels/use-channel-rules-draft";
@@ -17,6 +14,7 @@ import { ChannelProgrammingChanges } from "@/components/loomarr/channels/channel
 import { ChannelRulesEditor } from "@/components/loomarr/channels/channel-rules-editor";
 import { ChannelSeasonal } from "@/components/loomarr/channels/channel-seasonal";
 import { ChannelSeriesScope } from "@/components/loomarr/channels/channel-series-scope";
+import type { ChannelProgrammingProps } from "./channel-programming.type";
 
 // ChannelProgramming — the unified "what plays, and when" surface (design.md §12). Lineup,
 // Programming rules and Refine with AI are ONE surface with a visible hierarchy rather than
@@ -39,22 +37,6 @@ import { ChannelSeriesScope } from "@/components/loomarr/channels/channel-series
 // One cycle preview serves both the series-level lineup and the episode-level "what airs"
 // question, rather than two separate lists. It follows the rules DRAFT while one is
 // dirty, so what you are looking at is what applying would ship.
-
-interface ChannelProgrammingProps {
-  channelId: string;
-  channelName: string;
-  lineup: LineupEntryDTO[];
-  policy: ChannelPolicy;
-  onPolicyChange: (next: ChannelPolicy) => void;
-  // The channel's stored playback strategy. Not part of ChannelPolicy and read only here:
-  // policy.ordering is the one editable play-order knob, whose unset option names this fallback.
-  strategy?: ChannelDTOStrategy;
-  // Whether a member's request made the channel (`ChannelDTO.fromRequest`). Auto-curate re-runs
-  // that request (programming-design.md §8.2), so a hand-made channel has nothing to re-evaluate —
-  // the control says so instead of offering a setting the job would skip.
-  fromRequest?: boolean;
-  onRefined: () => void;
-}
 
 // Block — one intent-sized step of the Programming surface. The first task opens; secondary
 // tuning stays quiet until requested. Closed content remains reachable to find-in-page through
