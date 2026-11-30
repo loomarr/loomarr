@@ -68,7 +68,7 @@ func utter(text string) tools.TranscriptSegment {
 //
 // ⚠ Hash is DERIVED from the path rather than equal to it. A fixture that sets the two to the same
 // string cannot tell a hash-keyed call from a path-keyed one, which is how two shipped bugs
-// survived their own tests (see records/conformance_filler_test.go).
+// survived their own tests (see records/conformance_filler_helpers_test.go).
 func transcribeClip(path, transcript string) clipstore.Clip {
 	return clipstore.Clip{Clip: clips.Clip{
 		Hash: path + "-hash", Path: path, Name: path, Role: clips.Commercial,

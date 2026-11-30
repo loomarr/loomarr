@@ -257,7 +257,7 @@ type SplitProposal struct {
 	// "compilation … no longer in the catalog" for a clip sitting in the catalog. An operator
 	// could open a 41-segment reel, edit it, and never commit it. It survived because the
 	// splitter's test store keys its map on `Path`, so the fixture answered a question
-	// production's store does not (the same collapsed-key class `records/conformance_filler_test.go` records).
+	// production's store does not (the same collapsed-key class `records/conformance_filler_helpers_test.go` records).
 	//
 	// ⚠ The CATALOG PATH still comes from the clip row rather than being reconstructed from this
 	// identity. V66 additionally persists `Source` below: that is the exact evidence/playback asset
