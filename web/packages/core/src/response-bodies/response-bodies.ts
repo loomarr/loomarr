@@ -15,6 +15,8 @@ import {
 import { SystemVersionResponse } from "@loomarr/api/zod/system";
 import { z } from "zod";
 
+import { type FieldTable, fieldTable } from "./field-table";
+
 // openEnum accepts any string for a field the contract lists as an enum, keeping the listed type,
 // so an older client keeps working when a newer server adds a value.
 const openEnum = <S extends z.ZodType>(_listed: S) =>
@@ -23,27 +25,9 @@ const openEnum = <S extends z.ZodType>(_listed: S) =>
 // Long lists are checked for the fields the client's own logic reads, and each item passes through
 // as the server sent it. Validating and copying every field of a large Guide costs more than
 // parsing its JSON, and a television reads the Guide often.
-// Each check names the `typeof` its field has in T, and a trailing `?` marks a field the server may
-// leave out (a `null` still fails). A name that disagrees with T does not compile.
-type TypeName<V> = V extends number ? "number" : V extends string ? "string" : never;
-type FieldTypes<T> = {
-  [K in keyof T]?: undefined extends T[K] ? `${TypeName<NonNullable<T[K]>>}?` : TypeName<NonNullable<T[K]>>;
-};
-
-const itemCheck = <T>(fields: FieldTypes<T>) => {
-  const checked = (Object.entries(fields) as [string, string][]).map(([name, type]) => {
-    const optional = type.endsWith("?");
-    return { name, optional, type: optional ? type.slice(0, -1) : type };
-  });
-  return (value: unknown): value is T => {
-    if (typeof value !== "object" || value === null) return false;
-    for (const { name, optional, type } of checked) {
-      const field = (value as Record<string, unknown>)[name];
-      if (optional && field === undefined) continue;
-      if (typeof field !== type) return false;
-    }
-    return true;
-  };
+const itemCheck = <T>(fields: FieldTable<T>) => {
+  const problems = fieldTable<T>(fields);
+  return (value: unknown): value is T => problems(value).length === 0;
 };
 
 const listOf = <T>(check: (value: unknown) => value is T) =>

@@ -10,24 +10,10 @@
 import type { DatabaseTable } from "@loomarr/api/models/databaseTable";
 
 import type { EventPayloads, EventType } from "../../events/events.type";
+import { type EveryField, fieldTable } from "../field-table";
 
-type Kind<V> = V extends string
-  ? "string"
-  : V extends number
-    ? "number"
-    : V extends boolean
-      ? "boolean"
-      : V extends unknown[]
-        ? "array"
-        : never;
-
-// Every field of T, each with the `typeof` it must have; a trailing `?` marks one the server may
-// leave out (a `null` still fails). A payload the contract leaves open takes an empty table.
-type Fields<T> = {
-  [K in keyof T]-?: undefined extends T[K] ? `${Kind<NonNullable<T[K]>>}?` : Kind<NonNullable<T[K]>>;
-};
-
-const EVENT_BODIES: { [T in EventType]: Fields<EventPayloads[T]> } = {
+// A payload the contract leaves open takes an empty table.
+const EVENT_BODIES: { [T in EventType]: EveryField<EventPayloads[T]> } = {
   access: {},
   activity: {},
   channel: { channelId: "string", status: "string" },
@@ -93,29 +79,14 @@ const EVENT_BODIES: { [T in EventType]: Fields<EventPayloads[T]> } = {
   viewing: {},
 };
 
-const DATABASE_TABLE: Fields<DatabaseTable> = { copied: "number", source: "number", table: "string" };
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const badFields = (value: Record<string, unknown>, fields: object): string[] =>
-  (Object.entries(fields) as [string, string][])
-    .filter(([name, expected]) => {
-      const field = value[name];
-      const optional = expected.endsWith("?");
-      if (optional && field === undefined) return false;
-      const kind = optional ? expected.slice(0, -1) : expected;
-      return kind === "array" ? !Array.isArray(field) : typeof field !== kind;
-    })
-    .map(([name]) => name);
+const DATABASE_TABLE: EveryField<DatabaseTable> = { copied: "number", source: "number", table: "string" };
+const databaseTableProblems = fieldTable<DatabaseTable>(DATABASE_TABLE);
 
 /** What is wrong with a frame's payload, by field name; empty when it is the shape its type declares. */
 const frameProblems = (type: EventType, body: unknown): string[] => {
-  if (!isObject(body)) return ["(the payload)"];
-  const bad = badFields(body, EVENT_BODIES[type]);
-  const tables = type === "database" ? body.tables : undefined;
-  if (Array.isArray(tables) && !tables.every((t) => isObject(t) && !badFields(t, DATABASE_TABLE).length))
-    bad.push("tables");
+  const bad = fieldTable<object>(EVENT_BODIES[type])(body);
+  const tables = type === "database" ? (body as { tables?: unknown } | null)?.tables : undefined;
+  if (Array.isArray(tables) && !tables.every((t) => !databaseTableProblems(t).length)) bad.push("tables");
   return bad;
 };
 
