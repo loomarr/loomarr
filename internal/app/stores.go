@@ -178,7 +178,7 @@ type curatedStores struct {
 	sources records.FillerSourceStore
 }
 
-func newCuratedStores(st records.Store) curatedStores {
+func newCuratedStores(st records.FillerSourceStore) curatedStores {
 	if st == nil {
 		return curatedStores{}
 	}
@@ -193,7 +193,15 @@ type syncerStores struct {
 	inferior  filler.InferiorCopyStore
 }
 
-func newSyncerStores(st records.Store) syncerStores {
+// syncerSource is what newSyncerStores fills the sync's roles from.
+type syncerSource interface {
+	records.FillerSourceStore
+	storeadapter.SyncStore
+	filler.AcquisitionManifestStore
+	filler.InferiorCopyStore
+}
+
+func newSyncerStores(st syncerSource) syncerStores {
 	if st == nil {
 		return syncerStores{}
 	}
@@ -205,7 +213,7 @@ type splitterStores struct {
 	split storeadapter.SplitStore
 }
 
-func newSplitterStores(st records.Store) splitterStores {
+func newSplitterStores(st storeadapter.SplitStore) splitterStores {
 	if st == nil {
 		return splitterStores{}
 	}
@@ -226,7 +234,21 @@ type pipelineStores struct {
 	taxa          splitstage.TaxaLister
 }
 
-func newPipelineStores(st records.Store) pipelineStores {
+// pipelineSource is what newPipelineStores fills the pipeline's roles from.
+type pipelineSource interface {
+	readyPipelineStore
+	storeadapter.PipelineClipStore
+	storeadapter.SplitStore
+	storeadapter.AiringStore
+	storeadapter.RewindStore
+	storeadapter.DefectStore
+	storeadapter.LanguageStore
+	storeadapter.TranscribeStore
+	storeadapter.VisionStore
+	splitstage.TaxaLister
+}
+
+func newPipelineStores(st pipelineSource) pipelineStores {
 	if st == nil {
 		return pipelineStores{}
 	}
