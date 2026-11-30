@@ -9,21 +9,10 @@ import {
   subtitleChoices,
   useChannelSubtitles,
 } from "@loomarr/core/channel-subtitles";
-import { formatGuideTime } from "@loomarr/core/guide";
 import { Stack } from "@loomarr/design-system";
-import {
-  PlayerChrome,
-  PlayerDetailsPanel,
-  PlayerVolume,
-  playbarFromTimeline,
-  rungFor,
-  surfCardsFromGuide,
-  useSurfCards,
-  watermarkOf,
-} from "@loomarr/ui/watching";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { rungFor, watermarkOf } from "@loomarr/ui/watching";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { VideoPlayer, type VideoPlayerChrome } from "@/components/loomarr/player/video-player";
-import { TunerLoader } from "@/components/loomarr/shell/tuner-loader";
 import { copyText } from "@/lib/copy-text";
 import { useCoarsePointer } from "@/lib/use-coarse-pointer";
 import { usePhoneWidth } from "@/lib/use-phone-width";
@@ -44,10 +33,15 @@ import { PausedCover } from "./paused-cover";
 import { qualityOptionsFor } from "./quality-options";
 import { sheetFor } from "./sheet-for";
 import { StoppedCover } from "./stopped-cover";
-import { untilNowEnds } from "./until-now-ends";
+import { TuningOverlay } from "./tuning-overlay";
 import { useExpiryNotice } from "./use-expiry-notice";
 import { useStationIdent } from "./use-station-ident";
+import { useSurfReadout } from "./use-surf-readout";
+import { useTuneRecord } from "./use-tune-record";
 import { useVolumeLevel } from "./use-volume-level";
+import { useWatchTimeline } from "./use-watch-timeline";
+import { WatchChrome } from "./watch-chrome";
+import { watchPlaybar } from "./watch-playbar";
 
 // ChannelWatch — the full-bleed `/watch/$id` player: play a channel live in the browser (§9, #2088).
 //
@@ -101,23 +95,7 @@ const ChannelWatch = ({ channel, isAdmin, onLeave, player, channels }: ChannelWa
   );
   useExpiryNotice(channel.id, player.liveTransport.state.noticeRevision);
 
-  // Whether the player holds a picture: once any channel has played here, a switch leaves its last
-  // frame held in the <video> while the next one loads (VideoPlayer's held poster), and the tuner's
-  // wash drains it. ChannelWatch stays mounted across a switch, so this outlives the channel prop.
-  // Before the first frame (a cold start) there is nothing under the loader to drain.
-  const [heldFrame, setHeldFrame] = useState(false);
-  useEffect(() => {
-    if (player.status === "playing") setHeldFrame(true);
-  }, [player.status]);
-
-  // Recents record a tune once it settles, never a warm or a channel surfed past (the API's rule):
-  // once per channel, on its first frame.
-  const settledRef = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (player.status !== "playing" || settledRef.current === channel.id) return;
-    settledRef.current = channel.id;
-    onTuneSettled?.(channel.id);
-  }, [player.status, channel.id, onTuneSettled]);
+  const heldFrame = useTuneRecord(player.status, channel.id, onTuneSettled);
 
   // The first play of the session is muted, with a pill to undo it (§9.3).
   const [startedMuted, setStartedMuted] = useState(false);
@@ -133,26 +111,7 @@ const ChannelWatch = ({ channel, isAdmin, onLeave, player, channels }: ChannelWa
   });
   const tracksBody = unwrap(tracks.data);
 
-  // The chrome's data — the channel's schedule strip (programmes and the breaks between them, each
-  // with its stills and every spot in a break). A schedule change reads it again on the channel's
-  // frame; time alone changes it as the airing on now ends, so it is read again then (#3352).
-  const timeline = channelsApi.useChannelTimeline(channel.id, undefined, {
-    query: { enabled: !paused, retry: false },
-  });
-  const timelineBody = unwrap(timeline.data);
-  const airings = timelineBody?.airings ?? [];
-  const serverAtProjection = timelineBody?.serverNowMs;
-  const serverNowMs =
-    serverAtProjection === undefined
-      ? undefined
-      : serverAtProjection + Math.max(0, Date.now() - timeline.dataUpdatedAt);
-  const nowEndsInMs = untilNowEnds(airings, serverAtProjection);
-  const { refetch: refetchTimeline } = timeline;
-  useEffect(() => {
-    if (paused || nowEndsInMs === undefined) return;
-    const timer = setTimeout(() => void refetchTimeline(), nowEndsInMs);
-    return () => clearTimeout(timer);
-  }, [paused, nowEndsInMs, refetchTimeline]);
+  const { airings, serverNowMs } = useWatchTimeline(channel.id, paused);
   const viewerTimeMs = player.liveTransport.state.viewerTimeMs;
   useWatchTelemetry({
     channelId: channel.id,
@@ -190,23 +149,7 @@ const ChannelWatch = ({ channel, isAdmin, onLeave, player, channels }: ChannelWa
   const signature = tuning && tunePhase !== "flip";
   const channelLabel = `CH ${osdChannel.number} · ${osdChannel.name}`;
 
-  // The lower third and the playbar, read from the timeline the way every client reads it (§9). The
-  // live edge is the server's clock, projected forward since the read; until the first read it is
-  // this machine's.
-  const filler = osdChannel.policy?.filler;
-  const chromeData = playbarFromTimeline({
-    airings,
-    channel: {
-      ...(osdChannel.decade === undefined ? {} : { decade: osdChannel.decade }),
-      era: filler?.era,
-      name: osdChannel.name,
-      number: String(osdChannel.number),
-      place: filler?.geography?.place,
-    },
-    live: player.liveTransport.state,
-    nowMs: serverNowMs ?? Date.now(),
-    playheadMs: viewerTimeMs,
-  });
+  const chromeData = watchPlaybar(osdChannel, airings, player.liveTransport.state, serverNowMs, viewerTimeMs);
   const { info, startOverMs } = chromeData;
   // The hold (a wait of 1.5 s or more): the programme's fanart, from the rung this screen will draw.
   const holdArt = chromeData.band.backdrop;
@@ -264,22 +207,7 @@ const ChannelWatch = ({ channel, isAdmin, onLeave, player, channels }: ChannelWa
   });
   const copyDetails = (text: string) => void copyText(text);
 
-  // The number readout, top right of the frame, drawn by the chrome (it keeps it clear of the
-  // watermark): the digits so far, dashed out to the longest channel number, over "Enter channel" or,
-  // for a number no channel has, "No such channel". On a solid ink backing (§9.2), white, never amber.
-  // Flipping (§9.2): each Channel key tunes at once, and the cards ride along in the band's place; the
-  // band is down, so the readout names the channel.
-  const guide = channels?.guide;
-  const surfCards = useMemo(
-    () => (guide ? surfCardsFromGuide(player.catalog, guide.layout, guide.nowMs) : []),
-    [player.catalog, guide],
-  );
-  const surf = useSurfCards(surfCards, channel.id, player.flipKey);
-  const readout = entry.digits
-    ? { digits: entry.missed ? entry.digits : entry.digits.padEnd(entry.width, "–"), missed: entry.missed }
-    : surf
-      ? { digits: String(osdChannel.number), name: osdChannel.name, quiet: true }
-      : undefined;
+  const { readout, surf } = useSurfReadout(channels?.guide, player, osdChannel, entry);
   // The channel's bug is burned into the picture; the chrome keeps out of its corner (§9.6, #2772).
   const watermark = watermarkOf(channel.policy?.watermark);
 
@@ -352,94 +280,39 @@ const ChannelWatch = ({ channel, isAdmin, onLeave, player, channels }: ChannelWa
         />
         <HideForIdent hide={chrome.hide} ident={ident} />
         {errorCover ?? (
-          <PlayerChrome
-            band={chromeData.band}
+          <WatchChrome
             captions={subtitles.lines}
-            density={density}
-            formatTime={formatGuideTime}
+            chrome={chrome}
+            chromeData={chromeData}
+            detailRows={detailRows}
+            detailsOpen={detailsOpen}
+            hasAirings={airings.length > 0}
             ident={ident}
-            layout={onPhone ? "portrait" : "overlay"}
-            keys={{
-              density,
-              // Last is a key everywhere (§9.7); a phone's More has no row for it.
-              last: last && goLast ? { number: last.number, onPress: goLast } : undefined,
-              moreOpen: sheet === "more",
-              onChannelDown: player.canSurf ? () => player.step(-1) : undefined,
-              onChannelUp: player.canSurf ? () => player.step(1) : undefined,
-              onMore: () => toggleSheet("more"),
-              onTogglePlay: chrome.toggle,
-              playing: chrome.playing,
-              pointer: !touch,
-              // Volume is desktop's: a phone's own buttons set it.
-              volume: touch
-                ? undefined
-                : {
-                    muted: chrome.muted,
-                    onPress: () => {
-                      closeSheet();
-                      setVolumeFlash(0);
-                      setVolumeOpen((open) => !open);
-                    },
-                    open: volumeOpen,
-                  },
-            }}
-            live={live}
-            menu={
-              volumeShown ? (
-                <PlayerVolume
-                  muted={chrome.muted}
-                  onVolume={(level) => {
-                    chrome.setVolume(level);
-                    chrome.setMuted(level === 0);
-                  }}
-                  volume={chrome.volume}
-                />
-              ) : inMenu ? (
-                opened
-              ) : undefined
-            }
-            onGoLive={chrome.goLive}
-            readout={readout}
-            {...(surf ? { surf } : {})}
-            panel={
-              detailsOpen && !touch ? (
-                <PlayerDetailsPanel
-                  density={density}
-                  onClose={() => setDetailsOpen(false)}
-                  onCopy={copyDetails}
-                  rows={detailRows}
-                />
-              ) : undefined
-            }
+            inMenu={inMenu}
+            last={last && goLast ? { number: last.number, onPress: goLast } : undefined}
+            onCloseDetails={() => setDetailsOpen(false)}
+            onCopyDetails={copyDetails}
             onLeave={onLeave}
-            // The film strip is the band's foot on a pointer device (§9.2); a phone's is in More.
-            schedule={
-              !touch && airings.length > 0
-                ? {
-                    info: sheet === "info",
-                    onSeek: chrome.seekTo,
-                    playheadMs: viewerTimeMs,
-                    segments: chromeData.segments,
-                    window: chromeData.window,
-                  }
-                : undefined
-            }
-            sheet={inMenu ? undefined : opened}
-            utilities={{
-              audioOpen: sheet === "audio",
-              density,
-              fullscreen: chrome.fullscreen,
-              onAudio: () => toggleSheet("audio"),
-              onFullscreen: chrome.toggleFullscreen,
-              onSubtitles: () => toggleSheet("subtitles"),
-              pointer: !touch,
-              subtitlesOn,
-              subtitlesOpen: sheet === "subtitles",
+            onPhone={onPhone}
+            onToggleVolume={() => {
+              closeSheet();
+              setVolumeFlash(0);
+              setVolumeOpen((open) => !open);
             }}
-            unmute={startedMuted && chrome.muted ? () => chrome.setMuted(false) : undefined}
-            // The quiet flip keeps the band up (§9.4); only the full signature hides it.
-            visible={onPhone || (chrome.controlsShown && !signature)}
-            watermark={onPhone ? undefined : watermark}
+            opened={opened}
+            player={player}
+            readout={readout}
+            sheet={sheet}
+            signature={signature}
+            startedMuted={startedMuted}
+            subtitlesOn={subtitlesOn}
+            surf={surf}
+            toggleSheet={toggleSheet}
+            touch={touch}
+            viewerTimeMs={viewerTimeMs}
+            volumeOpen={volumeOpen}
+            volumeShown={volumeShown}
+            watermark={watermark}
           />
         )}
       </>
@@ -453,31 +326,16 @@ const ChannelWatch = ({ channel, isAdmin, onLeave, player, channels }: ChannelWa
       live
       liveTransport={player.liveTransport}
       renderChrome={renderChrome}
-      // The tuner "acquiring signal" overlay covers the warm-up beat (cold encoder, first segment
-      // not cut yet) so the viewer sees a channel tuning in, not a black frame. Only while loading —
-      // an error draws its own cover, and a playing stream needs no overlay.
-      // Under it, the tuned channel's still (decoded on demand for a cold channel) replaces the
-      // previous channel's held frame, so the picture already belongs to the channel being tuned.
-      // The loader's wash covers both (#1620): it drains a held frame on a switch, and a still that
-      // lands later arrives already under the snow, so the readout never sits on a picture.
+      // The tuning overlay shows only while loading: an error draws its own cover, and a playing
+      // stream needs no overlay.
       overlay={
         signature ? (
-          <>
-            {player.stillURL && (
-              <img
-                src={player.stillURL}
-                alt=""
-                style={{
-                  height: "100%",
-                  inset: 0,
-                  objectFit: "contain",
-                  position: "absolute",
-                  width: "100%",
-                }}
-              />
-            )}
-            <TunerLoader backdrop={holdBackdrop} channel={osdChannel} heldFrame={heldFrame} />
-          </>
+          <TuningOverlay
+            backdrop={holdBackdrop}
+            channel={osdChannel}
+            heldFrame={heldFrame}
+            stillURL={player.stillURL}
+          />
         ) : undefined
       }
       onShortcut={onShortcut}
