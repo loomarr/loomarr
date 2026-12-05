@@ -2,7 +2,7 @@ import type { ApprovalEditDTO } from "@loomarr/api/models/approvalEditDTO";
 import type { EpisodeSelection } from "@loomarr/api/models/episodeSelection";
 import type { ProposalItem } from "@loomarr/api/models/proposalItem";
 import type { ReactNode } from "react";
-import type { MovieCollectionChoice } from "@/suggest/movie-collection-choices";
+import type { MovieCollectionChoice } from "@/components/loomarr/ai/movie-collection-choices";
 
 interface ProposalEditProps {
   // The proposal's two pick lists, as the queue already renders them. Both are needed:

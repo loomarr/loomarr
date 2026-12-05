@@ -2,8 +2,8 @@ import { getProposalOutlook } from "@loomarr/api/endpoints/proposals";
 import type { ApprovalEditDTO } from "@loomarr/api/models/approvalEditDTO";
 import type { Proposal } from "@loomarr/api/models/proposal";
 import { useQuery } from "@tanstack/react-query";
-import { useHouseholdTimeZone } from "@/channels/use-household-time-zone";
 import { ProposalOutlook } from "@/components/loomarr/ai/proposal-outlook";
+import { useHouseholdTimeZone } from "@/lib/use-household-time-zone";
 
 interface LiveProposalOutlookProps {
   id: string;

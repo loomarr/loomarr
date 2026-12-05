@@ -4,7 +4,7 @@ import { createTestQueryClient, renderUi } from "@loomarr/test-support";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PREVIEW_DEBOUNCE_MS } from "@/channels/use-channel-rules-draft";
+import { PREVIEW_DEBOUNCE_MS } from "@/lib/preview-debounce";
 import { ChannelProgrammingChanges } from "./channel-programming-changes";
 
 // Most tests drive the mutation's returned shape, not the wire. The last block swaps the real

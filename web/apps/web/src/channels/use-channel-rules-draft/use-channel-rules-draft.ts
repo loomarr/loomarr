@@ -3,12 +3,8 @@ import type { ChannelPolicy } from "@loomarr/api/models/channelPolicy";
 import { unwrap } from "@loomarr/api/unwrap";
 import { useEffect, useState } from "react";
 import { ignoreFailure, useChannelSave } from "@/channels/use-channel-save";
+import { PREVIEW_DEBOUNCE_MS } from "@/lib/preview-debounce";
 import type { ChannelRulesDraft } from "./use-channel-rules-draft.type";
-
-// Matches the filler sandbox's debounce deliberately. Both drafts live on the channel page,
-// and two different settle rhythms would make editing rules and editing filler feel like
-// different applications.
-const PREVIEW_DEBOUNCE_MS = 300;
 
 // canonicalize — a stable string identity for a policy, used for BOTH the dirty check and the
 // debounce key.

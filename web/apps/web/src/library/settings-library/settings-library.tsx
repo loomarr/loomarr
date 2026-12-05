@@ -1,7 +1,7 @@
 import * as libraryApi from "@loomarr/api/endpoints/library";
 import { LibrarySettings } from "@loomarr/ui";
-import { useHouseholdTimeZone } from "@/channels/use-household-time-zone";
 import { ErrorState } from "@/components/loomarr/feedback/error-state";
+import { useHouseholdTimeZone } from "@/lib/use-household-time-zone";
 import { readyTitleOf } from "../ready-title";
 import { useFolderBrowser } from "../use-folder-browser";
 import { useLibraryFolders } from "../use-library-folders";

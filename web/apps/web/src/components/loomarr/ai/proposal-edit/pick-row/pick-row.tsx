@@ -1,5 +1,5 @@
 import { Action, Badge, Details, Stack, Text, Toggle } from "@loomarr/design-system";
-import { friendlyTitleRationale } from "@/suggest/suggestion-language";
+import { friendlyTitleRationale } from "@/components/loomarr/ai/suggestion-language";
 import { episodeSelectionLabel } from "../../episode-selection-label";
 import { itemDetails, seasonLabel, stateLabel } from "../pick-model";
 import type { PickRowProps } from "./pick-row.type";

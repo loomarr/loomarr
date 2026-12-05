@@ -1,5 +1,5 @@
 import type { IconName } from "@loomarr/design-system";
-import { isWatchRoute } from "@/channels/channel-nav-highlight";
+import { isWatchRoute } from "@/components/loomarr/shell/channel-nav-highlight";
 import type { NavTo } from "../../app-shell/app-shell.type";
 
 // Alt A (maintainer-approved, #1785/#1659 evidence 2026-10-03): the bar's first three are ALWAYS

@@ -1,6 +1,6 @@
 import { Badge, Stack, Text } from "@loomarr/design-system";
 import { useState } from "react";
-import { useHouseholdTimeZone } from "@/channels/use-household-time-zone";
+import { useHouseholdTimeZone } from "@/lib/use-household-time-zone";
 import { EmptyState, ErrorState } from "../../feedback";
 import { ActiveRuleBar } from "./active-rule-bar";
 import type { ChannelCyclePreviewProps } from "./channel-cycle-preview.type";

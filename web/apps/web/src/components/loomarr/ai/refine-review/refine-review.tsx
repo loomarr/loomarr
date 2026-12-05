@@ -5,11 +5,11 @@ import type { Range } from "@loomarr/api/models/range";
 import { tidyGoDuration } from "@loomarr/core/format";
 import { Action, Card, Icon, icons, Stack, Text } from "@loomarr/design-system";
 import { seasonalModeLabel } from "@loomarr/ui/channels";
+import { friendlyTitleRationale } from "@/components/loomarr/ai/suggestion-language";
 import { seasonalModeOf } from "@/components/loomarr/channels/channel-seasonal";
 import { eraOf } from "@/lib/era-dates";
 import { playOrderLabel } from "@/lib/play-order-copy";
 import { datesMode } from "@/lib/policy-overrides";
-import { friendlyTitleRationale } from "@/suggest/suggestion-language";
 import type { CurrentLineupItem, RefineReviewProps } from "./refine-review.type";
 
 // --- programming-policy deltas (§8.2) --------------------------------------------------

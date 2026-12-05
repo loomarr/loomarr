@@ -3,7 +3,7 @@ import { GuideAiringKind } from "@loomarr/api/models/guideAiringKind";
 import { unwrap } from "@loomarr/api/unwrap";
 import { formatGuideEpisode, formatGuideTime } from "@loomarr/core/guide";
 import { Badge, Stack, Surface, Text } from "@loomarr/design-system";
-import { useHouseholdTimeZone } from "@/channels/use-household-time-zone";
+import { useHouseholdTimeZone } from "@/lib/use-household-time-zone";
 import type { ChannelUpcomingProps } from "./channel-upcoming.type";
 
 // ChannelUpcoming — the viewer-facing "what's on later" strip (P7 / plan finding 5): the

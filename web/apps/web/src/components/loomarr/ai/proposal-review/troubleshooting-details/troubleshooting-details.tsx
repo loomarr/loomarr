@@ -1,5 +1,8 @@
 import { Details, Stack, Text } from "@loomarr/design-system";
-import { friendlyCandidateName, friendlyProposalRationale } from "@/suggest/suggestion-language";
+import {
+  friendlyCandidateName,
+  friendlyProposalRationale,
+} from "@/components/loomarr/ai/suggestion-language";
 import { ProposalOutlookDiagnostics } from "../../proposal-outlook";
 import { catalogDecision } from "../review-copy";
 import type { TroubleshootingDetailsProps } from "./troubleshooting-details.type";

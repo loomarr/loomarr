@@ -4,12 +4,12 @@ import { Action, Card, Field, Icon, icons, LoadingStrip, Stack, Surface, Text } 
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { RefineReview } from "@/components/loomarr/ai/refine-review";
+import { suggestionFailureCopy } from "@/components/loomarr/ai/suggestion-failure-copy";
+import { useElapsed } from "@/components/loomarr/ai/use-elapsed";
 import { ErrorState } from "@/components/loomarr/feedback/error-state";
 import { GenerationProgress } from "@/components/loomarr/feedback/generation-progress";
 import { useAppForm } from "@/lib/app-form";
-import { suggestionFailureCopy } from "@/suggest/suggestion-failure-copy";
 import { useChannelRefine } from "@/suggest/use-channel-refine";
-import { useElapsed } from "@/suggest/use-elapsed";
 import type { RefinePanelProps } from "./refine-panel.type";
 
 type PanelState = "idle" | "open" | "running" | "landed";

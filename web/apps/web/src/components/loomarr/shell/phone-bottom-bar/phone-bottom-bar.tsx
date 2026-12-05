@@ -12,7 +12,7 @@ import {
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Pressable } from "react-native";
-import { channelNavHighlight } from "@/channels/channel-nav-highlight";
+import { channelNavHighlight } from "@/components/loomarr/shell/channel-nav-highlight";
 import {
   type PhoneDestination,
   type PhoneDestinationKey,

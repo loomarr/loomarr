@@ -2,7 +2,7 @@ import * as searchApi from "@loomarr/api/endpoints/search";
 import type { ProposalItem } from "@loomarr/api/models/proposalItem";
 import { unwrap } from "@loomarr/api/unwrap";
 import { provisionKey } from "@loomarr/core/provision";
-import { movieCollectionKeys } from "@/suggest/movie-collection-choices";
+import { movieCollectionKeys } from "@/components/loomarr/ai/movie-collection-choices";
 import type { ProposalEditProps } from "../proposal-edit.type";
 
 type Options = {

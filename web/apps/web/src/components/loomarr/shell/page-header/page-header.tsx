@@ -1,5 +1,5 @@
 import { Stack, Text, useFocusLook } from "@loomarr/design-system";
-import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { type ComponentRef, type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { PageHeaderProps, PageHeaderTitle } from "./page-header.type";
 
 // The level-one heading. It joins the focus order only while a page has handed it focus, and then
@@ -11,7 +11,7 @@ const Title = ({
   children: PageHeaderProps["title"];
   handle?: Ref<PageHeaderTitle>;
 }) => {
-  const heading = useRef<HTMLHeadingElement>(null);
+  const heading = useRef<ComponentRef<typeof Text>>(null);
   const [held, setHeld] = useState(false);
   const focus = useFocusLook();
   useImperativeHandle(handle, () => ({ focus: () => setHeld(true) }), []);
@@ -46,7 +46,7 @@ const Title = ({
               },
             }
           : {})}
-        ref={heading as never}
+        ref={heading}
       >
         {children}
       </Text>

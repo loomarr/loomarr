@@ -1,7 +1,7 @@
 {
   "note": "Web source files over 400 lines, maintained by web/scripts/check-component-size.mjs. Counts may only fall: `pnpm component-size:update` shrinks them. Never raise one to pass the check.",
   "files": {
-    "src/components/loomarr/channels/channel-lineup-editor/channel-lineup-editor.tsx": 482,
+    "src/channels/channel-lineup-editor/channel-lineup-editor.tsx": 482,
     "src/components/loomarr/people/invitation-dialog/invitation-dialog.tsx": 440,
     "src/components/loomarr/people/person-detail/person-detail.tsx": 458,
     "src/components/loomarr/shell/app-shell/app-shell.tsx": 431,

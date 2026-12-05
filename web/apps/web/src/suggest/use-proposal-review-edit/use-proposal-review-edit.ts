@@ -4,7 +4,7 @@ import type { ProposalItem } from "@loomarr/api/models/proposalItem";
 import type { ProposalJourneyProposalDTO } from "@loomarr/api/models/proposalJourneyProposalDTO";
 import { provisionKey } from "@loomarr/core/provision";
 import { useCallback, useEffect, useState } from "react";
-import { isSuggestionExpansion, MAX_SUGGESTION_OPTIONS } from "../suggestion-expansion";
+import { isSuggestionExpansion, MAX_SUGGESTION_OPTIONS } from "@/components/loomarr/ai/suggestion-expansion";
 
 const keyFor = (jobId: string) => `loomarr.proposalReviewEdit.${jobId}`;
 const stateKeyFor = (jobId: string) => `loomarr.proposalReviewState.${jobId}`;

@@ -10,6 +10,9 @@
     "apps/web/src/channels/channel-identity-field/channel-identity-field.tsx": {
       "inlineStyle": 1
     },
+    "apps/web/src/channels/channel-lineup-editor/channel-lineup-editor.tsx": {
+      "inlineStyle": 1
+    },
     "apps/web/src/channels/channel-on-screen-logo/channel-on-screen-logo.tsx": {
       "inlineStyle": 1
     },
@@ -48,9 +51,6 @@
     },
     "apps/web/src/components/loomarr/channels/channel-icon-field/channel-icon-field.tsx": {
       "inlineStyle": 4
-    },
-    "apps/web/src/components/loomarr/channels/channel-lineup-editor/channel-lineup-editor.tsx": {
-      "inlineStyle": 1
     },
     "apps/web/src/components/loomarr/channels/channel-policy-fields/dates-fields/dates-fields.tsx": {
       "inlineStyle": 1

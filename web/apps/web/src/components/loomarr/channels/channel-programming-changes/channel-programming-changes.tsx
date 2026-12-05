@@ -7,7 +7,7 @@ import { unwrap } from "@loomarr/api/unwrap";
 import { formatGuideEpisode, formatGuideTime } from "@loomarr/core/guide";
 import { Stack, Text, VisuallyHidden } from "@loomarr/design-system";
 import { type ComponentProps, useEffect, useState } from "react";
-import { PREVIEW_DEBOUNCE_MS } from "@/channels/use-channel-rules-draft";
+import { PREVIEW_DEBOUNCE_MS } from "@/lib/preview-debounce";
 import { useBelowSm } from "@/lib/use-phone-width";
 import { EmptyState, ErrorState } from "../../feedback";
 import type { ChannelProgrammingChangesProps } from "./channel-programming-changes.type";

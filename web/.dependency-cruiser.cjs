@@ -131,6 +131,14 @@ module.exports = {
       to: { path: "node_modules/lucide-react/" },
     },
     {
+      name: "loomarr-components-never-import-app-domains",
+      comment:
+        "components/loomarr is the app's presentational layer. A domain (suggest, channels) imports its components; a component takes a domain's hooks and helpers as props or lives under that domain (#4706).",
+      severity: "error",
+      from: { path: "^apps/web/src/components/loomarr/" },
+      to: { path: "^apps/web/src/(suggest|channels)/" },
+    },
+    {
       name: "packages-never-import-apps",
       comment: "A package serves the apps; it never reaches back into one.",
       severity: "error",

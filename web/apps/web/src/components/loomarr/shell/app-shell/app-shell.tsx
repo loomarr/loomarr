@@ -12,7 +12,7 @@ import {
 import { SearchButton } from "@loomarr/ui";
 import { Link, useLocation } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
-import { channelNavHighlight } from "@/channels/channel-nav-highlight";
+import { channelNavHighlight } from "@/components/loomarr/shell/channel-nav-highlight";
 import { commandShortcutAria, commandShortcutLabel } from "@/lib/platform";
 import { usePhoneWidth } from "@/lib/use-phone-width";
 import type { AppShellProps, NavItem, NavTo, WatchNavItem } from "./app-shell.type";

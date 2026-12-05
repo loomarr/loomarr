@@ -12,7 +12,7 @@ import {
   Text,
   TextLink,
 } from "@loomarr/design-system";
-import { useEffect, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
 import type { SourceSearchProps } from "./source-search.type";
 
 // SourceSearch — the Sources tab's per-source search expander (§10, V35).
@@ -90,7 +90,7 @@ const SourceSearch = ({
   // any browser old enough to lack it). That is the correct degradation — the panel works and
   // is merely less frugal — and it is why the caller must de-duplicate rather than trusting
   // this to fire once per id.
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<ComponentRef<typeof Stack>>(null);
   // ⚠ A STRING of the ids, and the effect depends on it alone. `results` is a fresh array on
   // every render, so depending on it re-creates the observer continuously — and listing both
   // (which a first cut did, with a comment claiming otherwise) makes the string pointless,
@@ -100,7 +100,7 @@ const SourceSearch = ({
     const rowIds = ids ? ids.split(",") : [];
     if (!onVisible || rowIds.length === 0) return;
     const root = listRef.current;
-    if (!root || typeof IntersectionObserver === "undefined") {
+    if (!(root instanceof HTMLElement) || typeof IntersectionObserver === "undefined") {
       onVisible(rowIds);
       return;
     }
@@ -167,7 +167,7 @@ const SourceSearch = ({
               : pluralize(visibleResults.length, "match", "matches")}
           </Text>
 
-          <Stack gap="2" ref={listRef as never} render="ul">
+          <Stack gap="2" ref={listRef} render="ul">
             {visibleResults.map((clip) => {
               const acquisition = queueStatus?.[clip.id];
               const parts = metaParts(clip, stats?.[clip.id]);

@@ -22,9 +22,9 @@ import { Action, Badge, Card, Chip, Field, Stack, Text, Tooltip } from "@loomarr
 import { type ReactNode, useState } from "react";
 import { useChannelLineup } from "@/channels/use-channel-lineup";
 import { ErrorState } from "@/components/loomarr/feedback/error-state";
+import { SearchCommand } from "@/components/loomarr/shell/search-command";
 import { DiscoveryFeedbackControls, useDiscoveryFeedback } from "@/discovery-feedback";
 import { useAppForm } from "@/lib/app-form";
-import { SearchCommand } from "../../shell";
 import type { ChannelLineupEditorProps } from "./channel-lineup-editor.type";
 
 // keyOf — the SAME provisioning-key derivation RefineReview uses (its `keyOf`, over
