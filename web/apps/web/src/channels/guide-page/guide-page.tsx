@@ -4,41 +4,27 @@ import { pluralize } from "@loomarr/core/format";
 import {
   formatGuideTime,
   formatGuideTimeRange,
-  type GuideAiringLayout,
-  type GuideChannelLayout,
-  type GuideNavigationDirection,
   type GuideSelection,
   layoutGuide,
-  moveGuideSelection,
   useGuideWindow,
 } from "@loomarr/core/guide";
 import { Action, SegmentedControl, Stack } from "@loomarr/design-system";
-import {
-  GuideCompact,
-  type GuideFilter,
-  GuideGrid,
-  GuideNowNext,
-  GuidePhoneHeader,
-  GuideProgrammeDetail,
-} from "@loomarr/ui/guide";
+import { GuidePhoneHeader } from "@loomarr/ui/guide";
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/auth/use-auth";
-import { EmptyState } from "@/components/loomarr/feedback/empty-state";
 import { ErrorState } from "@/components/loomarr/feedback/error-state";
-import { ServedImage } from "@/components/loomarr/served-image";
 import { PageHeader } from "@/components/loomarr/shell/page-header";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { usePhoneWidth } from "@/lib/use-phone-width";
 import { useRouteContent } from "@/lib/use-route-content";
-import { ChannelRowMenu } from "../channel-row-menu";
 import { DEFAULT_WINDOW_MINUTES, guideHourOf, guideWindow } from "../guide-window";
 import { useGuideDay } from "../use-guide-day";
+import { GuideBody } from "./guide-body";
 import {
   cachedGuideZone,
   dayOffsetOf,
-  FORWARD_DAYS,
   GUIDE_VIEWS,
   type GuideView,
   RETENTION_DAYS,
@@ -47,6 +33,9 @@ import {
 } from "./guide-page-model";
 import { GuideRefreshNotice } from "./guide-refresh-notice";
 import { GuideToolbar } from "./guide-toolbar";
+import { useFailureFocus } from "./use-failure-focus";
+import { useGuideAnswer } from "./use-guide-answer";
+import { useNeighbourPrefetch } from "./use-neighbour-prefetch";
 
 // The Guide — THE channels surface (§12), headed "Channels". One row per channel, time the
 // shared axis. It answers both halves of the question in one place: "what do I have" and
@@ -68,19 +57,6 @@ import { GuideToolbar } from "./guide-toolbar";
 // wall clock, so pushing "time passed" over SSE would be pure waste — a frame per second per
 // viewer to transmit something every client can compute. SSE is reserved for the genuine
 // invalidation (a lineup changed).
-
-// The programme card's art: the shared ServedImage (ThumbHash placeholder, sized sources),
-// contained rather than cropped so it still identifies what will air.
-const renderArtwork = (airing: GuideAiringLayout) =>
-  airing.source.thumbImage ? (
-    <ServedImage image={airing.source.thumbImage} alt="" sizes="360px" fit="contain" />
-  ) : airing.source.thumbUrl ? (
-    <img
-      src={airing.source.thumbUrl}
-      alt=""
-      style={{ height: "100%", objectFit: "contain", width: "100%" }}
-    />
-  ) : undefined;
 
 const GuidePage = () => {
   // The tab is named for the nav item that opens it, as every other page's is.
@@ -152,6 +128,7 @@ const GuidePage = () => {
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [viewOptionsOpen]);
+
   // The window lives in guide-window.ts, shared with the route's prefetch loader: TODAY's start
   // is quantised to a minute so a hover-prefetch and the click that follows address the SAME
   // react-query key. An unquantised window recomputes `from` between the two and warms an entry
@@ -183,24 +160,15 @@ const GuidePage = () => {
     { query: { retry: false, placeholderData: keepPreviousData } },
   );
 
-  // Warm the windows one click away — an hour either side (the stepper) and tomorrow at the same
-  // offset (the day picker's next stop) — once the CURRENT one has really loaded. Not while the
-  // displayed data is still the previous window's placeholder, or a click would fan out requests
-  // for windows the operator has already left. `prefetchQuery` honours the client's staleTime, so
-  // settling on the same window twice does not refetch.
-  const settled = guide.isSuccess && !guide.isPlaceholderData;
-  useEffect(() => {
-    if (!settled || nowNextView) return;
-    const neighbours = [
-      { hourShift: hourShift - 1, dayOffset },
-      { hourShift: hourShift + 1, dayOffset },
-      ...(dayOffset < FORWARD_DAYS ? [{ hourShift, dayOffset: dayOffset + 1 }] : []),
-    ];
-    for (const n of neighbours) {
-      const w = guideWindow({ at: anchorMs, windowMinutes, startHour, timeZone, ...n });
-      void queryClient.prefetchQuery(channelsApi.getChannelGuideQueryOptions(w));
-    }
-  }, [settled, nowNextView, queryClient, anchorMs, dayOffset, hourShift, windowMinutes, startHour, timeZone]);
+  useNeighbourPrefetch({
+    enabled: guide.isSuccess && !guide.isPlaceholderData && !nowNextView,
+    anchorMs,
+    dayOffset,
+    hourShift,
+    windowMinutes,
+    startHour,
+    timeZone,
+  });
 
   // Live update needs no listener here: a `channel` frame means a lineup actually changed (a
   // reconcile completed), and the SSE bus invalidates every cached `/v1/guide` window —
@@ -208,28 +176,12 @@ const GuidePage = () => {
   // becoming available fires BEFORE the backfill that places it, so refetching there would race
   // and often return the pre-backfill lineup.
 
-  // The newest window that answered. TanStack v5 drops `placeholderData` once the query errors, so
-  // a NEW window that fails (a span, a day, two hours on) has no data at all; the Guide the viewer
-  // was just looking at stays on screen instead, under the notice, and only a page that has never
-  // answered is given to the error.
-  const answered = unwrap(guide.data);
-  const [lastAnswered, setLastAnswered] = useState(answered);
-  if (answered && answered !== lastAnswered) setLastAnswered(answered);
-  const body = answered ?? lastAnswered;
-  // The notice, once a window has failed, holds through its retry (the query is pending again, with
-  // no error) until a window answers, so it stays mounted under the focus on its button.
-  const [noticeUp, setNoticeUp] = useState(false);
-  if (guide.error && !noticeUp) setNoticeUp(true);
-  if (noticeUp && guide.isSuccess && !guide.isPlaceholderData) setNoticeUp(false);
-  // The window on screen is the last good one, not the one that failed.
-  const showingEarlierWindow =
-    noticeUp && body !== undefined && (answered === undefined || guide.isPlaceholderData);
-  // The same for a Guide that never answered: its error page holds through the retry (the query is
-  // pending again, with no error), so its button keeps the focus the viewer put on it.
-  const [firstError, setFirstError] = useState<unknown>(null);
-  if (guide.error && !body && guide.error !== firstError) setFirstError(guide.error);
-  if (body && firstError !== null) setFirstError(null);
-  const firstFailed = body === undefined && firstError !== null;
+  const { body, noticeUp, showingEarlierWindow, firstError, firstFailed } = useGuideAnswer({
+    answered: unwrap(guide.data),
+    error: guide.error,
+    isSuccess: guide.isSuccess,
+    isPlaceholderData: guide.isPlaceholderData,
+  });
   // A cold page with nothing cached reads the device's zone until the first answer names the
   // household's.
   useEffect(() => {
@@ -254,25 +206,11 @@ const GuidePage = () => {
   );
   const selected = useMemo(() => reconcileSelection(layout, selection, nowMs), [layout, selection, nowMs]);
 
-  // A retry that works takes the notice (or the error page) away, and the focus on its button with
-  // it, to the page. Focus goes instead to the Guide's home: the grid's Tab stop, or the page's main
-  // region (the skip link's target) when no grid is drawn. A viewer who moved focus on keeps it.
-  const failedUp = noticeUp || firstFailed;
-  const wasFailedUp = useRef(false);
-  const [focusRequest, setFocusRequest] = useState(0);
   const gridDrawn = layout !== undefined && !nowNextView && !phoneWidth;
-  useEffect(() => {
-    const was = wasFailedUp.current;
-    wasFailedUp.current = failedUp;
-    if (!was || failedUp) return;
-    if (document.activeElement && document.activeElement !== document.body) return;
-    if (gridDrawn) setFocusRequest((n) => n + 1);
-    else document.getElementById("main-content")?.focus();
-  }, [failedUp, gridDrawn]);
+  const focusRequest = useFailureFocus(noticeUp || firstFailed, gridDrawn);
 
   // The phone grid's filters read the viewer's favourites and recents (#1778's lists), and the
   // Now/Next list puts the favourites first (#2787).
-  const [filter, setFilter] = useState<GuideFilter>("all");
   const mine = channelsApi.useMyChannels({ query: { retry: false, enabled: phoneWidth || nowNextView } });
   const mineBody = unwrap(mine.data);
   const myChannels = useMemo(
@@ -282,31 +220,6 @@ const GuidePage = () => {
         recentIds: mineBody.recent.map((r) => r.channelId),
       },
     [mineBody],
-  );
-  const onMove = useCallback(
-    (direction: GuideNavigationDirection) => {
-      if (!layout || !selected) return undefined;
-      const moved = moveGuideSelection(layout, selected, direction);
-      if (!moved.boundary) setSelection(moved.selection);
-      return moved;
-    },
-    [layout, selected],
-  );
-  // A guide row or block tunes its channel (#2088): the channel page itself opens on Info, not Watch.
-  const onOpenChannel = useCallback(
-    (id: string) => void navigate({ to: "/watch/$id", params: { id } }),
-    [navigate],
-  );
-  // A channel's name opens its page, where the row menu's other actions are one step away (#2745).
-  const onOpenChannelInfo = useCallback(
-    (id: string) => void navigate({ to: "/channels/$id", params: { id } }),
-    [navigate],
-  );
-  const renderRowMenu = useCallback(
-    (ch: GuideChannelLayout["source"]) => (
-      <ChannelRowMenu channel={{ id: ch.channelId, name: ch.name, status: ch.status }} />
-    ),
-    [],
   );
 
   // A failed refetch of a Guide already on screen (an SSE invalidation, a window revisited) keeps it
@@ -408,101 +321,19 @@ const GuidePage = () => {
         />
       )}
 
-      {isEmpty ? (
-        // No channels yet is a real, expected state on a fresh install — not an error. The
-        // one next action (§6) goes to the same request page the header links to, worded for
-        // who is asking.
-        //
-        // ⚠ The LABEL matches the header's exactly, and the panel it opens is titled the same:
-        // one action, one name, never a second wording such as "Describe your first channel".
-        // ⚠ No static behind it (#2789): snow is for entry moments only (login, the wizard
-        // and the player's tune-in), so a resting page stays still.
-        //
-        // No scanline sweeps over the bars either: to register on a small element it has to be
-        // scaled up and brightened, at which point it dominates a surface whose whole job is to
-        // stay calm and point at one button. A sweep is an attention-grabber, and "Dead air" is a
-        // RESTING state.
-        <Stack align="center" flexBasis="0%" flexGrow={1} flexShrink={1} justify="center" padding={40}>
-          <EmptyState
-            // The state family's own static colour bars lead the panel (#2783): a test card is
-            // what a set showed when nothing was broadcasting. Still, like the page around it.
-            title="Dead air"
-            description="No channels yet. Describe the channel you want and Loomarr builds the lineup."
-            action={{
-              label: isAdmin ? "Add a channel" : "Request a channel",
-              onClick: () => void navigate({ to: "/requests/new" }),
-            }}
-          />
-        </Stack>
-      ) : (
-        // Desktop browsing uses the full available width with contextual previews.
-        <Stack direction="row" flexBasis="0%" flexGrow={1} flexShrink={1} minHeight={0} position="relative">
-          {/* The next window is still loading and the grid below is the PREVIOUS one. An
-                overlaid hairline, not a toolbar addition, so the chrome never shifts. */}
-          {guide.isPlaceholderData && (
-            <Stack
-              aria-label="Loading guide"
-              data-pulse="loading"
-              height={2}
-              left={0}
-              pointerEvents="none"
-              position="absolute"
-              right={0}
-              role="status"
-              style={{ backgroundColor: "var(--color-signal)" }}
-              top={0}
-              zIndex={30}
-            />
-          )}
-          {layout && nowNextView ? (
-            // The guide opens on the Now/Next list (#2766, #2787, the Direction mock): one row per
-            // channel, no time grid, favourites first. A row tunes its channel, a long-press or its ⋯
-            // opens the channel's info, and the full grid is one tap away.
-            <GuideNowNext
-              favouriteIds={myChannels?.favouriteIds}
-              layout={layout}
-              nowMs={nowMs}
-              onOpenChannelInfo={onOpenChannelInfo}
-              onWatch={onOpenChannel}
-              wide={!phoneWidth}
-            />
-          ) : layout && phoneWidth ? (
-            // The phone's Full grid view: the native compact grid (#1785, mocks 5d/5f, decision N6): the number
-            // column, the filter chips, and the tapped programme docked with Watch.
-            <GuideCompact
-              layout={layout}
-              nowMs={nowMs}
-              myChannels={myChannels}
-              filter={filter}
-              onFilterChange={setFilter}
-              selection={selected}
-              onSelect={setSelection}
-              onWatch={(id) => void navigate({ to: "/watch/$id", params: { id } })}
-              renderArtwork={renderArtwork}
-            />
-          ) : layout ? (
-            <GuideGrid
-              focusRequest={focusRequest}
-              layout={layout}
-              nowMs={nowMs}
-              onMove={onMove}
-              onOpenChannel={onOpenChannel}
-              onOpenChannelInfo={onOpenChannelInfo}
-              onSelect={setSelection}
-              renderRowMenu={renderRowMenu}
-              selection={selected}
-              renderPreview={(previewSelection) => (
-                <GuideProgrammeDetail
-                  focused={false}
-                  layout={layout}
-                  renderArtwork={renderArtwork}
-                  selection={previewSelection}
-                />
-              )}
-            />
-          ) : null}
-        </Stack>
-      )}
+      <GuideBody
+        focusRequest={focusRequest}
+        isAdmin={isAdmin}
+        isEmpty={isEmpty}
+        isPlaceholderData={guide.isPlaceholderData}
+        layout={layout}
+        myChannels={myChannels}
+        nowMs={nowMs}
+        nowNextView={nowNextView}
+        onSelect={setSelection}
+        phoneWidth={phoneWidth}
+        selected={selected}
+      />
     </Stack>
   );
 };
