@@ -14,13 +14,13 @@ const rules = vi.hoisted(() => ({
   discard: vi.fn(),
 }));
 vi.mock("@/channels/use-channel-rules-draft", () => ({ useChannelRulesDraft: () => rules }));
-vi.mock("@/channels/use-household-time-zone", () => ({ useHouseholdTimeZone: () => "UTC" }));
+vi.mock("@/lib/use-household-time-zone", () => ({ useHouseholdTimeZone: () => "UTC" }));
 vi.mock("@loomarr/api/endpoints/channels", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@loomarr/api/endpoints/channels")>()),
   useGetProgrammingVocabulary: () => ({ data: undefined }),
   usePreviewChannelCycle: () => ({ data: undefined }),
 }));
-vi.mock("@/components/loomarr/ai/refine-panel", () => ({ RefinePanel: () => null }));
+vi.mock("@/suggest/refine-panel", () => ({ RefinePanel: () => null }));
 vi.mock("@/components/loomarr/channels/channel-auto-curate", () => ({ ChannelAutoCurate: () => null }));
 vi.mock("@/components/loomarr/channels/channel-collections-scope", () => ({
   ChannelCollectionsScope: () => null,
@@ -29,7 +29,7 @@ vi.mock("@/components/loomarr/channels/channel-cycle-preview", () => ({ ChannelC
 vi.mock("@/components/loomarr/channels/channel-defaults-summary", () => ({
   ChannelDefaultsSummary: () => null,
 }));
-vi.mock("@/components/loomarr/channels/channel-lineup-editor", () => ({ ChannelLineupEditor: () => null }));
+vi.mock("@/channels/channel-lineup-editor", () => ({ ChannelLineupEditor: () => null }));
 vi.mock("@/components/loomarr/channels/channel-policy-fields", () => ({ ChannelPolicyFields: () => null }));
 vi.mock("@/components/loomarr/channels/channel-programming-changes", () => ({
   ChannelProgrammingChanges: () => null,

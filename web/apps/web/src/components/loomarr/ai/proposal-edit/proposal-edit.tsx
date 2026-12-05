@@ -1,7 +1,7 @@
 import type { SearchCandidate } from "@loomarr/api/models/searchCandidate";
 import { provisionKey } from "@loomarr/core/provision";
 import { Action, Field, Stack, Text } from "@loomarr/design-system";
-import { MovieCollectionChoices } from "@/suggest/movie-collection-choices";
+import { MovieCollectionChoices } from "@/components/loomarr/ai/movie-collection-choices";
 import { MoreSuggestions } from "./more-suggestions";
 import { buildPicks, type Keyed, proposalItemFromCandidate, withCollectionMembers } from "./pick-model";
 import { PickRow } from "./pick-row";

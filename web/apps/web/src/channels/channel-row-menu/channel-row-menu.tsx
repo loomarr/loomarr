@@ -15,8 +15,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useAuth } from "@/auth/use-auth";
+import { useDeleteConfirm } from "@/components/loomarr/channels/use-delete-confirm";
 import { ignoreFailure, useChannelSave } from "../use-channel-save";
-import { useDeleteConfirm } from "../use-delete-confirm";
 import type { ChannelRowMenu as ChannelRowMenuProps } from "./channel-row-menu.type";
 
 // swallow — stop a click from bubbling to the row's <Link> (the whole card navigates). The

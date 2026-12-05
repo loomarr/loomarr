@@ -1,6 +1,6 @@
 import { Action, Card, Stack, Text } from "@loomarr/design-system";
 import { useState } from "react";
-import { useDeleteConfirm } from "@/channels/use-delete-confirm";
+import { useDeleteConfirm } from "@/components/loomarr/channels/use-delete-confirm";
 import type { ChannelDangerZoneProps } from "./channel-danger-zone.type";
 
 // ChannelDangerZone — the destructive-actions section (frontend-design §6: an isolated

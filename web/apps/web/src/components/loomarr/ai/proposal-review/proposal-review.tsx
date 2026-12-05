@@ -6,7 +6,7 @@ import {
   selectedLineupContext,
   suggestionExpansionIntent,
   suggestionIdentity,
-} from "@/suggest/suggestion-expansion";
+} from "@/components/loomarr/ai/suggestion-expansion";
 import { ProposalEdit } from "../proposal-edit";
 import { ProposalOutlook } from "../proposal-outlook";
 import { ApprovalFooter } from "./approval-footer";

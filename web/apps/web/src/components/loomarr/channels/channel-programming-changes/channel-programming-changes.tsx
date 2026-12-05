@@ -7,7 +7,7 @@ import { unwrap } from "@loomarr/api/unwrap";
 import { formatGuideEpisode, formatGuideTime } from "@loomarr/core/guide";
 import { Stack, Text, VisuallyHidden } from "@loomarr/design-system";
 import { type ComponentProps, useEffect, useState } from "react";
-import { PREVIEW_DEBOUNCE_MS } from "@/channels/use-channel-rules-draft";
+import { afterPreviewSettles } from "@/lib/preview-debounce";
 import { useBelowSm } from "@/lib/use-phone-width";
 import { EmptyState, ErrorState } from "../../feedback";
 import type { ChannelProgrammingChangesProps } from "./channel-programming-changes.type";
@@ -109,11 +109,10 @@ const ChannelProgrammingChanges = ({ channelId, draftPolicy, timeZone }: Channel
   // biome-ignore lint/correctness/useExhaustiveDependencies: draftKey IS the dependency
   useEffect(() => {
     if (!draftKey) return;
-    const t = setTimeout(() => {
+    return afterPreviewSettles(() => {
       setSentKey(draftKey);
       changes.mutate({ id: channelId, data: { policy: JSON.parse(draftKey) as ChannelPolicy } });
-    }, PREVIEW_DEBOUNCE_MS);
-    return () => clearTimeout(t);
+    });
   }, [channelId, draftKey]);
 
   const current = draftKey !== "" && sentKey === draftKey;

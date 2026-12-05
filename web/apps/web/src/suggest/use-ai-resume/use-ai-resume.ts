@@ -1,7 +1,7 @@
 import type { ApprovalEditDTO } from "@loomarr/api/models/approvalEditDTO";
 import type { ProposalItem } from "@loomarr/api/models/proposalItem";
 import { useEffect, useState } from "react";
-import { suggestionExpansionIntent } from "../suggestion-expansion";
+import { suggestionExpansionIntent } from "@/components/loomarr/ai/suggestion-expansion";
 import type { SuggestionRun } from "../use-suggestion-run";
 
 interface PendingResume {

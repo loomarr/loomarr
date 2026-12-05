@@ -12,9 +12,10 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useChannelSave } from "@/channels/use-channel-save";
 import { eraDates } from "@/lib/era-dates";
+import { PREVIEW_DEBOUNCE_MS } from "@/lib/preview-debounce";
 import { channel } from "@/test/fixtures/channels";
 import { server } from "@/test/msw/server";
-import { canonicalize, PREVIEW_DEBOUNCE_MS, useChannelRulesDraft } from "./use-channel-rules-draft";
+import { canonicalize, useChannelRulesDraft } from "./use-channel-rules-draft";
 
 const makeWrapper = () => {
   const client = createTestQueryClient();

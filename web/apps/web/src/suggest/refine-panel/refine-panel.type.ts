@@ -1,5 +1,5 @@
 import type { ChannelPolicy } from "@loomarr/api/models/channelPolicy";
-import type { CurrentLineupItem } from "../refine-review";
+import type { CurrentLineupItem } from "@/components/loomarr/ai/refine-review";
 
 interface RefinePanelProps {
   channelId: string;

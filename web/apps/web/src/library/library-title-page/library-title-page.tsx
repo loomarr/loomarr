@@ -8,10 +8,10 @@ import { LibraryTitle, LibraryTitleMissing } from "@loomarr/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useAuth } from "@/auth/use-auth";
-import { useHouseholdTimeZone } from "@/channels/use-household-time-zone";
 import { ErrorState } from "@/components/loomarr/feedback/error-state";
 import { ServedImage } from "@/components/loomarr/served-image";
 import { useDocumentTitle } from "@/lib/use-document-title";
+import { useHouseholdTimeZone } from "@/lib/use-household-time-zone";
 import { useRefetchAt } from "@/lib/use-refetch-at";
 import {
   toastRemoved,

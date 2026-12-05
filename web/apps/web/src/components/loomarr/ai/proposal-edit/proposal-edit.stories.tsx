@@ -1,7 +1,7 @@
 import type { ProposalItem, SearchOutputBody } from "@loomarr/api";
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { MovieCollectionChoice } from "@/suggest/movie-collection-choices";
+import type { MovieCollectionChoice } from "@/components/loomarr/ai/movie-collection-choices";
 import { widthFrame } from "@/test/story-utils";
 import { ProposalEdit } from "./proposal-edit";
 

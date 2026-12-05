@@ -1,19 +1,19 @@
 import * as channelsApi from "@loomarr/api/endpoints/channels";
 import { unwrap } from "@loomarr/api/unwrap";
 import { Action, Disclosure, Stack, Text } from "@loomarr/design-system";
+import { ChannelLineupEditor } from "@/channels/channel-lineup-editor";
 import { useChannelRulesDraft } from "@/channels/use-channel-rules-draft";
-import { useHouseholdTimeZone } from "@/channels/use-household-time-zone";
-import { RefinePanel } from "@/components/loomarr/ai/refine-panel";
 import { ChannelAutoCurate } from "@/components/loomarr/channels/channel-auto-curate";
 import { ChannelCollectionsScope } from "@/components/loomarr/channels/channel-collections-scope";
 import { ChannelCyclePreview } from "@/components/loomarr/channels/channel-cycle-preview";
 import { ChannelDefaultsSummary } from "@/components/loomarr/channels/channel-defaults-summary";
-import { ChannelLineupEditor } from "@/components/loomarr/channels/channel-lineup-editor";
 import { ChannelPolicyFields } from "@/components/loomarr/channels/channel-policy-fields";
 import { ChannelProgrammingChanges } from "@/components/loomarr/channels/channel-programming-changes";
 import { ChannelRulesEditor } from "@/components/loomarr/channels/channel-rules-editor";
 import { ChannelSeasonal } from "@/components/loomarr/channels/channel-seasonal";
 import { ChannelSeriesScope } from "@/components/loomarr/channels/channel-series-scope";
+import { useHouseholdTimeZone } from "@/lib/use-household-time-zone";
+import { RefinePanel } from "@/suggest/refine-panel";
 import type { ChannelProgrammingProps } from "./channel-programming.type";
 
 // ChannelProgramming — the unified "what plays, and when" surface (design.md §12). Lineup,
