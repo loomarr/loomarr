@@ -38,7 +38,7 @@ var providerLiteralAllowlist = map[string]string{
 	"internal/filler/acquisition/compilations.go":   "filler domain rule keyed on the folder kind; follow-up passes the provider's Description instead",
 	"internal/filler/curated.go":                    "filler domain rule keyed on fetched kinds; follow-up passes the provider's Description instead",
 	"internal/filler/sync.go":                       "scan dispatch by kind; follow-up moves scanning onto the scanned providers",
-	"internal/filler/acquisition/fetch.go":          "fetch plan excludes scanned kinds; follow-up asks the registry",
+	"internal/filler/acquisition/fetch_source.go":   "fetch plan excludes scanned kinds; follow-up asks the registry",
 	"internal/filler/research/model.go":             "maps a research model's provider names, which include aliases such as archive.org",
 	"internal/filler/records/fillersource_model.go": "the store's Fetchable/Scannable split by kind; follow-up asks the registry",
 	"cmd/demo-library/seed.go":                      "an HTTP client of the API that seeds the demo; it reads the wire kind and has no registry",
