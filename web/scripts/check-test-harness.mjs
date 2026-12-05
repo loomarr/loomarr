@@ -1,6 +1,8 @@
 // The test-harness ledger (#4706). A universal package's component test mounts with `renderUi` from
 // @loomarr/test-support (or Testing Library's `render`), not with a React root it creates itself.
-// This counts the `createRoot(...)` calls in each test file.
+// This counts the `createRoot(...)` calls in each test file, and, in a second section, its
+// `new QueryClient(...)` calls: a test builds its client with `createTestQueryClient` or takes the
+// one `renderUi` returns.
 //
 // The committed ledger (test-harness.json) is a ratchet, like primitive-bypass.json: the check fails
 // when a file's count rises or a file is new to it, and `--write` only lowers counts and drops
@@ -14,7 +16,7 @@ const webRoot = fileURLToPath(new URL("../", import.meta.url));
 const ledgerPath = join(webRoot, "test-harness.json");
 
 const LEDGER_NOTE =
-  "createRoot calls left in tests, maintained by web/scripts/check-test-harness.mjs. Counts may only fall: mount with renderUi from @loomarr/test-support and run `pnpm test-harness:update`. Never raise one to pass the check. The packages/design-system files keep their own roots because a dependency on test-support is a package cycle; the packages/ui/tests/library-* files belong to the library redesign (#4641).";
+  "createRoot calls (files) and `new QueryClient` calls (queryClients) left in tests, maintained by web/scripts/check-test-harness.mjs. Counts may only fall: mount with renderUi from @loomarr/test-support and run `pnpm test-harness:update`. Never raise one to pass the check. The packages/design-system files keep their own roots because a dependency on test-support is a package cycle; the packages/ui/tests/library-* files belong to the library redesign (#4641).";
 
 const isTestFile = (path) => /\.test\.tsx?$/.test(path) || /\/tests\/.*\.tsx?$/.test(path);
 
@@ -26,32 +28,55 @@ const testFiles = (directory) =>
     return isTestFile(path.split(sep).join("/")) ? [path] : [];
   });
 
-const countRoots = (source, { jsx = true } = {}) => {
-  // A `.ts` file reads `<T>value` as a type assertion, which the jsx plugin would refuse.
-  const ast = parse(source, { sourceType: "module", plugins: jsx ? ["typescript", "jsx"] : ["typescript"] });
-  // `createRoot(...)`, `ReactDOM.createRoot(...)`, and whatever name an import gives it.
-  const names = new Set(["createRoot"]);
-  for (const statement of ast.program.body) {
-    if (statement.type !== "ImportDeclaration" || statement.source.value !== "react-dom/client") continue;
-    for (const specifier of statement.specifiers) {
-      if (specifier.imported?.name === "createRoot") names.add(specifier.local.name);
-    }
-  }
+// A `.ts` file reads `<T>value` as a type assertion, which the jsx plugin would refuse.
+const parseSource = (source, jsx) =>
+  parse(source, { sourceType: "module", plugins: jsx ? ["typescript", "jsx"] : ["typescript"] });
+
+const countMatching = (ast, matches) => {
   let count = 0;
   const visit = (node) => {
     if (Array.isArray(node)) return node.forEach(visit);
     if (!node || typeof node.type !== "string") return;
-    if (node.type === "CallExpression" && names.has((node.callee.property ?? node.callee).name)) count += 1;
+    if (matches(node)) count += 1;
     Object.values(node).forEach(visit);
   };
   visit(ast.program);
   return count;
 };
 
-const compare = (ledger, current) =>
+const importedNames = (ast, module, name) => {
+  const names = new Set([name]);
+  for (const statement of ast.program.body) {
+    if (statement.type !== "ImportDeclaration" || statement.source.value !== module) continue;
+    for (const specifier of statement.specifiers) {
+      if (specifier.imported?.name === name) names.add(specifier.local.name);
+    }
+  }
+  return names;
+};
+
+const countRoots = (source, { jsx = true } = {}) => {
+  const ast = parseSource(source, jsx);
+  // `createRoot(...)`, `ReactDOM.createRoot(...)`, and whatever name an import gives it.
+  const names = importedNames(ast, "react-dom/client", "createRoot");
+  return countMatching(
+    ast,
+    (node) => node.type === "CallExpression" && names.has((node.callee.property ?? node.callee).name),
+  );
+};
+
+// `new QueryClient(...)`, under whatever name the import gives it. A test builds its client with
+// `createTestQueryClient` or takes the one `renderUi` returns.
+const countQueryClients = (source, { jsx = true } = {}) => {
+  const ast = parseSource(source, jsx);
+  const names = importedNames(ast, "@tanstack/react-query", "QueryClient");
+  return countMatching(ast, (node) => node.type === "NewExpression" && names.has(node.callee.name));
+};
+
+const compare = (ledger, current, what = "createRoot") =>
   Object.entries(current)
     .filter(([file, count]) => count > (ledger[file] ?? 0))
-    .map(([file, count]) => `${file}: ${count} createRoot call(s), ledger allows ${ledger[file] ?? 0}`);
+    .map(([file, count]) => `${file}: ${count} ${what} call(s), ledger allows ${ledger[file] ?? 0}`);
 
 const shrink = (ledger, current) =>
   Object.fromEntries(
@@ -60,20 +85,25 @@ const shrink = (ledger, current) =>
       .map(([file, count]) => [file, Math.min(count, current[file])]),
   );
 
-const scan = () =>
+const scanWith = (count, { skip = () => false } = {}) =>
   Object.fromEntries(
     ["apps", "packages"]
       .flatMap((root) => testFiles(join(webRoot, root)))
-      .map((path) => [
-        relative(webRoot, path).split(sep).join("/"),
-        countRoots(readFileSync(path, "utf8"), { jsx: path.endsWith(".tsx") }),
-      ])
-      .filter(([, count]) => count > 0)
+      .map((path) => [relative(webRoot, path).split(sep).join("/"), path])
+      .filter(([file]) => !skip(file))
+      .map(([file, path]) => [file, count(readFileSync(path, "utf8"), { jsx: path.endsWith(".tsx") })])
+      .filter(([, n]) => n > 0)
       .sort(([a], [b]) => a.localeCompare(b)),
   );
 
-const save = (files) =>
-  writeFileSync(ledgerPath, `${JSON.stringify({ note: LEDGER_NOTE, files }, null, 2)}\n`);
+const scan = () => ({
+  files: scanWith(countRoots),
+  // test-support owns `createTestQueryClient`, the one place a test client is built.
+  queryClients: scanWith(countQueryClients, { skip: (file) => file.startsWith("packages/test-support/") }),
+});
+
+const save = (ledger) =>
+  writeFileSync(ledgerPath, `${JSON.stringify({ note: LEDGER_NOTE, ...ledger }, null, 2)}\n`);
 
 const main = () => {
   const current = scan();
@@ -83,16 +113,33 @@ const main = () => {
     save(current);
     return;
   }
-  const ledger = JSON.parse(readFileSync(ledgerPath, "utf8")).files;
-  const failures = compare(ledger, current);
+  const ledger = JSON.parse(readFileSync(ledgerPath, "utf8"));
+  // A section the ledger lacks is recorded by `--write`, like a missing ledger.
+  const missing = Object.keys(current).filter((section) => !ledger[section]);
+  if (missing.length > 0 && !write) {
+    throw new Error(`test-harness.json lacks ${missing.join(", ")}; run \`pnpm test-harness:update\``);
+  }
+  const failures = [
+    ...(ledger.files ? compare(ledger.files, current.files) : []),
+    ...(ledger.queryClients ? compare(ledger.queryClients, current.queryClients, "new QueryClient") : []),
+  ];
   if (failures.length > 0) {
-    console.error(`${failures.join("\n")}\nMount with renderUi from @loomarr/test-support.`);
+    console.error(
+      `${failures.join("\n")}\nMount with renderUi from @loomarr/test-support, and build a client with createTestQueryClient (or take the one renderUi returns).`,
+    );
     process.exitCode = 1;
     return;
   }
-  if (write) save(shrink(ledger, current));
+  if (write) {
+    save({
+      files: ledger.files ? shrink(ledger.files, current.files) : current.files,
+      queryClients: ledger.queryClients
+        ? shrink(ledger.queryClients, current.queryClients)
+        : current.queryClients,
+    });
+  }
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
 
-export { compare, countRoots, shrink };
+export { compare, countQueryClients, countRoots, shrink };
