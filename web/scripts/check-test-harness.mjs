@@ -18,7 +18,10 @@ const ledgerPath = join(webRoot, "test-harness.json");
 const LEDGER_NOTE =
   "createRoot calls (files) and `new QueryClient` calls (queryClients) left in tests, maintained by web/scripts/check-test-harness.mjs. Counts may only fall: mount with renderUi from @loomarr/test-support and run `pnpm test-harness:update`. Never raise one to pass the check. The packages/design-system files keep their own roots because a dependency on test-support is a package cycle; the packages/ui/tests/library-* files belong to the library redesign (#4641). packages/core/tests/events.test.ts keeps its QueryClients because core is a layer-1 package that the dependency-cruiser boundary forbids from depending on test-support.";
 
-const isTestFile = (path) => /\.test\.tsx?$/.test(path) || /\/tests\/.*\.tsx?$/.test(path);
+// A test file, a file under a tests/ folder, or a shared helper under src/test/ (where wrappers that
+// many tests mount live).
+const isTestFile = (path) =>
+  /\.test\.tsx?$/.test(path) || /\/tests\/.*\.tsx?$/.test(path) || /\/src\/test\/.*\.tsx?$/.test(path);
 
 const testFiles = (directory) =>
   readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -65,12 +68,34 @@ const countRoots = (source, { jsx = true } = {}) => {
   );
 };
 
-// `new QueryClient(...)`, under whatever name the import gives it. A test builds its client with
+const queryModules = ["@tanstack/react-query", "@tanstack/query-core"];
+
+const namespaceNames = (ast, modules) =>
+  new Set(
+    ast.program.body
+      .filter(
+        (statement) => statement.type === "ImportDeclaration" && modules.includes(statement.source.value),
+      )
+      .flatMap((statement) => statement.specifiers)
+      .filter((specifier) => specifier.type === "ImportNamespaceSpecifier")
+      .map((specifier) => specifier.local.name),
+  );
+
+// `new QueryClient(...)`, under whatever name an import from react-query or query-core gives it,
+// and `new RQ.QueryClient(...)` through a namespace import. A test builds its client with
 // `createTestQueryClient` or takes the one `renderUi` returns.
 const countQueryClients = (source, { jsx = true } = {}) => {
   const ast = parseSource(source, jsx);
-  const names = importedNames(ast, "@tanstack/react-query", "QueryClient");
-  return countMatching(ast, (node) => node.type === "NewExpression" && names.has(node.callee.name));
+  const names = new Set(queryModules.flatMap((module) => [...importedNames(ast, module, "QueryClient")]));
+  const namespaces = namespaceNames(ast, queryModules);
+  return countMatching(ast, (node) => {
+    if (node.type !== "NewExpression") return false;
+    const { callee } = node;
+    if (callee.type === "MemberExpression") {
+      return namespaces.has(callee.object.name) && callee.property.name === "QueryClient";
+    }
+    return names.has(callee.name);
+  });
 };
 
 const compare = (ledger, current, what = "createRoot") =>
@@ -142,4 +167,4 @@ const main = () => {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
 
-export { compare, countQueryClients, countRoots, shrink };
+export { compare, countQueryClients, countRoots, isTestFile, shrink };
