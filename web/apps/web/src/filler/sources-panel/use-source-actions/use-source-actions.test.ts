@@ -3,7 +3,8 @@ import {
   getFetchFillerSourceMockHandler,
   getSetFillerSourceEnabledMockHandler,
 } from "@loomarr/api/msw";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { createElement, type ReactNode } from "react";
@@ -14,9 +15,7 @@ import { useSourceActions } from "./use-source-actions";
 // One client per test file would leak cache between tests, and a client built inside the wrapper
 // would be rebuilt on every render — dropping the mutation state under test.
 const wrapperFor = () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  const client = createTestQueryClient();
   return ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
 };
 

@@ -8,8 +8,8 @@ import {
   getSettingsListMockHandler,
   getUpdateChannelMockHandler,
 } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -28,9 +28,7 @@ import { ChannelFiller } from "./channel-filler";
 // throws without a router even in a unit). RouterHarness renders `content` AS its route, so the
 // query provider wraps the component INSIDE it — both resolve.
 const renderSection = (ui: ReactNode) => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  const client = createTestQueryClient();
   return renderUi(
     <RouterHarness content={<QueryClientProvider client={client}>{ui}</QueryClientProvider>} />,
   );

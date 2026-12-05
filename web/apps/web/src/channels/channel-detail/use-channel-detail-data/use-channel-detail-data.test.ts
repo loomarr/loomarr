@@ -1,11 +1,11 @@
 import * as channelsApi from "@loomarr/api/endpoints/channels";
-import { QueryClient } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
 import { describe, expect, it } from "vitest";
 import { invalidateChannelDetail } from "./use-channel-detail-data";
 
 describe("invalidateChannelDetail", () => {
   it("marks the channel's five reads stale and leaves another channel's alone", () => {
-    const client = new QueryClient();
+    const client = createTestQueryClient();
     const mine = [
       channelsApi.getGetChannelQueryKey("ch1"),
       channelsApi.getChannelsNowNextQueryKey(),

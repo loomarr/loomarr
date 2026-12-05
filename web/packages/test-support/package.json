@@ -6,7 +6,8 @@
   "description": "The shared harness for tests of Loomarr's universal packages.",
   "exports": {
     ".": "./index.ts",
-    "./css": "./css.ts"
+    "./css": "./css.ts",
+    "./query": "./query.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

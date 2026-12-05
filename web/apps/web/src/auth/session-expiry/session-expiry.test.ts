@@ -1,6 +1,7 @@
 import { getMeMockHandler } from "@loomarr/api/msw";
 import { customFetch } from "@loomarr/api/mutator";
-import { QueryClient } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import type { QueryClient } from "@tanstack/react-query";
 import { waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +31,7 @@ afterEach(() => {
 });
 
 const signedIn = async () => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createTestQueryClient();
   server.use(getMeMockHandler(member));
   await queryClient.fetchQuery(meQueryOptions());
   const onSignedOut = vi.fn();
@@ -78,7 +79,7 @@ describe("watchSessionExpiry", () => {
   });
 
   it("does nothing for a viewer who was never signed in", async () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryClient = createTestQueryClient();
     const onSignedOut = vi.fn();
     stops.push(watchSessionExpiry(queryClient, onSignedOut));
     server.use(refuse("get", "/v1/channels"), refuse("get", "/v1/auth/me"));

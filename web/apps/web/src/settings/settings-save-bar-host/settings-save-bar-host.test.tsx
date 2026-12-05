@@ -1,5 +1,5 @@
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
@@ -69,7 +69,7 @@ const StageTwoEdits = () => {
 
 const renderHost = ({
   twoEdits = false,
-  client = new QueryClient(),
+  client = createTestQueryClient(),
 }: {
   twoEdits?: boolean;
   client?: QueryClient;
@@ -130,7 +130,7 @@ describe("SettingsSaveBarHost", () => {
   });
 
   it("refetches every settings-derived read on save, including AI status", async () => {
-    const client = new QueryClient();
+    const client = createTestQueryClient();
     await client.prefetchQuery({ queryKey: ["/v1/system/llm"], queryFn: () => "status" });
     await client.prefetchQuery({ queryKey: ["/v1/settings"], queryFn: () => "list" });
     renderHost({ client });

@@ -1,4 +1,5 @@
-import { QueryClient } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support/query";
+import type { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   browserEventStreamFactory,
@@ -16,7 +17,7 @@ import {
 
 describe("invalidateByPrefix", () => {
   it("invalidates only queries whose URL key matches the prefix", async () => {
-    const qc = new QueryClient();
+    const qc = createTestQueryClient();
     // Seed three cached queries keyed like orval's fetch client ([url, params]).
     await qc.prefetchQuery({ queryKey: ["/v1/titles", { state: "wanted" }], queryFn: () => "t" });
     await qc.prefetchQuery({ queryKey: ["/v1/channels"], queryFn: () => "c" });
@@ -104,7 +105,7 @@ describe("settings invalidation", () => {
   ];
 
   it("maps the settings frame to every settings-derived query and nothing else", async () => {
-    const qc = new QueryClient();
+    const qc = createTestQueryClient();
     for (const key of derived) await qc.prefetchQuery({ queryKey: key, queryFn: () => "x" });
     await qc.prefetchQuery({ queryKey: ["/v1/channels"], queryFn: () => "c" });
 
@@ -120,7 +121,7 @@ describe("settings invalidation", () => {
     ["the settings frame", (qc: QueryClient) => invalidateForFrame(qc, "settings", {})],
     ["the writer's own save", (qc: QueryClient) => invalidateSettings(qc)],
   ])("refetches the household's zone on %s", async (_name, invalidate) => {
-    const qc = new QueryClient();
+    const qc = createTestQueryClient();
     await qc.prefetchQuery({ queryKey: ["/v1/household"], queryFn: () => "h" });
     await qc.prefetchQuery({ queryKey: ["/v1/channels"], queryFn: () => "c" });
 
@@ -131,7 +132,7 @@ describe("settings invalidation", () => {
   });
 
   it("gives the save paths the same mapping through invalidateSettings", async () => {
-    const qc = new QueryClient();
+    const qc = createTestQueryClient();
     await qc.prefetchQuery({ queryKey: ["/v1/system/llm"], queryFn: () => "x" });
 
     invalidateSettings(qc);
@@ -262,7 +263,7 @@ describe("a stream that opens", () => {
   });
 
   it("refetches every read a frame feeds, whatever the frame would have said", async () => {
-    const qc = new QueryClient();
+    const qc = createTestQueryClient();
     const fed = [
       ["/v1/library/status"],
       ["/v1/library/items", { limit: 60 }],
@@ -282,7 +283,7 @@ describe("a stream that opens", () => {
   // An upgrade restarts the server, so its stream drops; coming back is the one cue that the
   // version may have changed.
   it("reads the server's version again, which only a restart changes", async () => {
-    const qc = new QueryClient();
+    const qc = createTestQueryClient();
     await qc.prefetchQuery({ queryKey: ["/v1/system/version"], queryFn: () => "1.0.0" });
 
     await invalidateMissedFrames(qc);

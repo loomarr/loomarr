@@ -11,7 +11,8 @@ import {
   getPreviewChannelProgrammingMockHandler,
 } from "@loomarr/api/msw";
 import { LoomarrProvider } from "@loomarr/design-system";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -113,9 +114,7 @@ const renderChannel = (
     ...appHandlers(),
   );
 
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  const queryClient = createTestQueryClient();
   const router = createRouter({
     routeTree,
     context: { queryClient },

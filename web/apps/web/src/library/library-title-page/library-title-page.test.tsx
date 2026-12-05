@@ -1,8 +1,8 @@
 import { getListLibraryItemsQueryKey } from "@loomarr/api/endpoints/library";
 import type { LibraryItemFileDTO } from "@loomarr/api/models/libraryItemFileDTO";
 import { getGetLibraryItemMockHandler, getMeMockHandler } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -65,7 +65,7 @@ const echo = {
 };
 
 const renderPage = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   return renderUi(
     <QueryClientProvider client={client}>
       <LibraryTitlePage id="90000003" />
@@ -368,7 +368,7 @@ describe("LibraryTitlePage", () => {
   const removeCopy = async (
     restore: () => Response,
     press: "once" | "double" = "once",
-    client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+    client = createTestQueryClient(),
   ) => {
     const restored = vi.fn();
     const copy: LibraryItemFileDTO = {
@@ -411,7 +411,7 @@ describe("LibraryTitlePage", () => {
   });
 
   it("reads the shelf again after a removal, by its generated key", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     const shelf = getListLibraryItemsQueryKey({ limit: 1 });
     client.setQueryData(shelf, {});
     await removeCopy(() => new HttpResponse(null, { status: 204 }), "once", client);
@@ -469,7 +469,7 @@ describe("LibraryTitlePage", () => {
       http.post("*/v1/library/items/:id/check", () => new HttpResponse(null, { status: 204 })),
     );
     // A cache that would otherwise hand the same answer back.
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+    const client = createTestQueryClient({ defaultOptions: { queries: { staleTime: 60_000 } } });
     renderUi(
       <QueryClientProvider client={client}>
         <LibraryTitlePage id="90000003" />

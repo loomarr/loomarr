@@ -1,6 +1,7 @@
 import type { ProposalJourneyDTO } from "@loomarr/api";
 import { getGetProposalJobMockHandler, getSubmitProposalMockHandler } from "@loomarr/api/msw";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { useLocation, useSearch } from "@tanstack/react-router";
 import { act, render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -29,9 +30,7 @@ const renderFlow = (initialPath: string) => {
     latest.href = useLocation({ select: (location) => location.href });
     return <p>{latest.flow.stage}</p>;
   };
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  const client = createTestQueryClient();
   render(
     <QueryClientProvider client={client}>
       <RouterHarness initialPath={initialPath} content={<Probe />} />

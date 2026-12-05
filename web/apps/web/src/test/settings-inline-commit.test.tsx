@@ -6,8 +6,8 @@ import {
   getSystemLlmSelectMockHandler,
   getSystemLlmStatusMockHandler,
 } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -30,9 +30,7 @@ import { server } from "@/test/msw/server";
 // the same way by TasksPage's own suite (settings/tasks-page), which mounts it without the
 // provider and asserts the run request.
 const mount = (ui: ReactNode) => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  const client = createTestQueryClient();
   return renderUi(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 };
 

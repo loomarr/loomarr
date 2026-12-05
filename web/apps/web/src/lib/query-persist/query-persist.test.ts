@@ -1,4 +1,5 @@
-import { dehydrate, QueryClient } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { dehydrate } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type CacheStore,
@@ -36,7 +37,7 @@ const memoryUser = (initial?: string): LastUser & { id: string | undefined } => 
 };
 
 const successOf = (key: readonly unknown[], data: unknown) => {
-  const qc = new QueryClient();
+  const qc = createTestQueryClient();
   qc.setQueryData(key, data);
   return qc.getQueryCache().find({ queryKey: key });
 };
@@ -79,7 +80,7 @@ describe("which reads are persisted", () => {
   });
 
   it("does not persist a read that has not succeeded", () => {
-    const qc = new QueryClient();
+    const qc = createTestQueryClient();
     const query = qc.getQueryCache().build(qc, { queryKey: ["/v1/channels"] });
     expect(shouldPersistQuery(query)).toBe(false);
   });
@@ -95,7 +96,7 @@ describe("the persisted cache", () => {
   });
 
   const storedFor = (userId: string, buster = BUILD): StoredCache => {
-    const qc = new QueryClient();
+    const qc = createTestQueryClient();
     qc.setQueryData(["/v1/channels"], { status: 200, data: [{ id: "ch_1" }] });
     return {
       userId,
@@ -103,7 +104,7 @@ describe("the persisted cache", () => {
     };
   };
 
-  const start = async (store: CacheStore, lastUser: LastUser, qc = new QueryClient()) => {
+  const start = async (store: CacheStore, lastUser: LastUser, qc = createTestQueryClient()) => {
     stop = await startQueryPersistence({ queryClient: qc, buildId: BUILD, store, lastUser });
     return qc;
   };

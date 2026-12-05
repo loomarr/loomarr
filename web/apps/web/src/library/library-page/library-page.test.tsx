@@ -9,8 +9,8 @@ import {
   getListLibraryNeedsMockHandler,
   getMeMockHandler,
 } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -68,7 +68,7 @@ const facets = {
 };
 
 const renderPage = (props: Parameters<typeof LibraryPage>[0] = { filter: "all", search: "" }) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   return renderUi(
     <QueryClientProvider client={client}>
       <LibraryPage {...props} />
@@ -118,7 +118,7 @@ describe("LibraryPage", () => {
         return HttpResponse.json({ needs: [], orders: [], problems: [] });
       }),
     );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     renderUi(
       <QueryClientProvider client={client}>
         <LibraryPage filter="all" search="" />
@@ -163,7 +163,7 @@ describe("LibraryPage", () => {
         return HttpResponse.json({ items, total: items.length });
       }),
     );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     renderUi(
       <QueryClientProvider client={client}>
         <LoomarrEventsProvider>
@@ -436,7 +436,7 @@ describe("LibraryPage", () => {
         });
       }),
     );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     const page = (filter: "movie" | "series") => (
       <QueryClientProvider client={client}>
         <LibraryPage filter={filter} search="" />
@@ -621,7 +621,7 @@ describe("LibraryPage", () => {
   it("forgets a jump when the tab changes, and does not revive it on the way back", async () => {
     let release = () => {};
     const wall = longWall({ hold: new Promise<void>((resolve) => (release = resolve)) });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     const page = (filter: "all" | "movie") => (
       <QueryClientProvider client={client}>
         <LibraryPage filter={filter} search="" />
@@ -641,7 +641,7 @@ describe("LibraryPage", () => {
 
   it("keeps as many titles when the list is read again after a deep jump", async () => {
     const wall = longWall();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     const page = (
       <QueryClientProvider client={client}>
         <LibraryPage filter="all" search="" />
@@ -811,7 +811,7 @@ describe("LibraryPage", () => {
   };
   const renderRouted = (start: Parameters<typeof Routed>[0]["start"]) =>
     renderUi(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={createTestQueryClient()}>
         <Routed start={start} />
       </QueryClientProvider>,
     );

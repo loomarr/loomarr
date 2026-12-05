@@ -1,5 +1,5 @@
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
@@ -21,7 +21,7 @@ const renderOutput = (status: number) => {
     http.get("/v1/diagnostics/processes/process-1/output", () => new HttpResponse(null, { status })),
   );
   renderUi(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <ProcessOutput run={run} />
     </QueryClientProvider>,
   );

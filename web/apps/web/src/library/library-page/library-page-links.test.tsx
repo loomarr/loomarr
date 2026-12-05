@@ -8,8 +8,8 @@ import {
   getListLibraryNeedsMockHandler,
   getMeMockHandler,
 } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -60,7 +60,7 @@ const renderTabs = () => {
     routeTree: root.addChildren([wall, collections]),
     history: createMemoryHistory({ initialEntries: ["/library?kind=series"] }),
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   renderUi(
     <QueryClientProvider client={client}>
       <RouterProvider router={router as never} />
@@ -150,7 +150,7 @@ describe("LibraryPage's cards", () => {
       routeTree: root.addChildren([wall, title]),
       history: createMemoryHistory({ initialEntries: ["/library"] }),
     });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     renderUi(
       <QueryClientProvider client={client}>
         <RouterProvider router={router as never} />

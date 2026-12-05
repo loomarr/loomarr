@@ -1,6 +1,7 @@
 import type { FillerAcquisitionRunDTO } from "@loomarr/api/models/fillerAcquisitionRunDTO";
 import { getGetFillerAcquisitionMockHandler, getQueueFillerSourceItemMockHandler } from "@loomarr/api/msw";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -13,9 +14,7 @@ import { QUEUED_CLIP_JOBS_KEY, readQueuedClipJobs, useQueuedClipJobs } from "./u
 // The client is built once per hook, outside the wrapper: a client created inside it would be rebuilt
 // on every render and drop the state under test.
 const wrapperFor = () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  const client = createTestQueryClient();
   return ({ children }: { children: ReactNode }) =>
     createElement(QueryClientProvider, { client }, createElement(LoomarrEventsProvider, null, children));
 };

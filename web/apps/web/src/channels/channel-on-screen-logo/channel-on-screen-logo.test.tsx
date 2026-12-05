@@ -6,7 +6,8 @@ import {
   getUploadChannelWatermarkMockHandler,
 } from "@loomarr/api/msw";
 import { LoomarrProvider } from "@loomarr/design-system";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -53,7 +54,7 @@ describe("ChannelOnScreenLogo", () => {
     );
     const policy = { seasonal: { holidays: ["halloween"] }, watermark: { look: "tint" as const } };
     const savePolicy = vi.fn();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     render(
       <QueryClientProvider client={client}>
         <LoomarrProvider theme="dark">
@@ -97,7 +98,7 @@ describe("ChannelOnScreenLogo", () => {
         HttpResponse.arrayBuffer(new ArrayBuffer(8), { headers: { "Content-Type": "image/png" } }),
       ),
     );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     const ui = (p: ChannelPolicy) => (
       <QueryClientProvider client={client}>
         <LoomarrProvider theme="dark">
@@ -190,7 +191,7 @@ describe("ChannelOnScreenLogo", () => {
         </LoomarrProvider>
       );
     };
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     render(
       <QueryClientProvider client={client}>
         <Page />

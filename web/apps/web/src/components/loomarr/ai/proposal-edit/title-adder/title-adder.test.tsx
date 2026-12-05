@@ -1,5 +1,5 @@
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -7,7 +7,7 @@ import { TitleAdder } from "./title-adder";
 
 const renderAdder = (editable: boolean) =>
   renderUi(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <TitleAdder editable={editable} existingKeys={new Set()} onAdd={vi.fn()} />
     </QueryClientProvider>,
   );
