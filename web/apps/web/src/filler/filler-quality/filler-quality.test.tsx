@@ -1,6 +1,7 @@
 import type { FillerDefectReportDTO, FillerDefectRowDTO } from "@loomarr/core/filler-defects";
 import { LoomarrProvider } from "@loomarr/design-system";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -10,7 +11,7 @@ import { server } from "@/test/msw/server";
 import { FillerQuality } from "./filler-quality";
 
 const wrapper = ({ children }: { children: ReactNode }) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   return (
     <QueryClientProvider client={client}>
       <LoomarrProvider theme="dark">{children}</LoomarrProvider>

@@ -5,7 +5,8 @@ import {
   getSubmitProposalMockHandler,
 } from "@loomarr/api/msw";
 import type { SuggestionEventPhase } from "@loomarr/core/events";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -19,7 +20,7 @@ const emit = (jobId: string, phase: SuggestionEventPhase) =>
   act(() => FakeEventSource.broadcast("suggestion", { jobId, phase, round: 0 }));
 
 const makeWrapper = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>
       <LoomarrEventsProvider>{children}</LoomarrEventsProvider>

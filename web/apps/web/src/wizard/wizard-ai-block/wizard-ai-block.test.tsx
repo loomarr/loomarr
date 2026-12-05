@@ -6,8 +6,8 @@ import {
   getSystemLlmDiscoverMockHandler,
   getSystemLlmStatusMockHandler,
 } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -64,7 +64,7 @@ const stubAi = (probe: Pick<SystemLLMStatus, "reachable" | "model">) =>
   );
 
 const renderBlock = () => {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = createTestQueryClient();
   return renderUi(
     <QueryClientProvider client={qc}>
       <WizardAiBlock />

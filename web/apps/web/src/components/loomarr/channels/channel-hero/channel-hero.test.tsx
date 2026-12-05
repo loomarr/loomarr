@@ -1,8 +1,8 @@
 import type { GuideAiring } from "@loomarr/api/models/guideAiring";
 import type { ImageDTO } from "@loomarr/api/models/imageDTO";
 import { getChannelTimelineMockHandler } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
@@ -10,7 +10,7 @@ import { server } from "@/test/msw/server";
 import { ChannelHero } from "./channel-hero";
 
 const wrapper = ({ children }: { children: ReactNode }) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createTestQueryClient();
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 };
 

@@ -1,6 +1,6 @@
 import { getChannelsNowNextMockHandler, getGetChannelMockHandler, getMeMockHandler } from "@loomarr/api/msw";
-import { cleanup, renderUi, screen } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, createTestQueryClient, renderUi, screen } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { routeTree } from "@/routeTree.gen";
@@ -19,7 +19,7 @@ const open = (role: "admin" | "member") => {
     getGetChannelMockHandler(channel({ status: "paused", number: 7 })),
     ...appHandlers(),
   );
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createTestQueryClient();
   const router = settleOnTeardown(
     createRouter({
       routeTree,

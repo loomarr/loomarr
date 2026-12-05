@@ -7,8 +7,8 @@ import {
 } from "@loomarr/api/msw";
 import { CHANNEL_TEMPLATES } from "@loomarr/core/templates";
 import { LoomarrProvider } from "@loomarr/design-system";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement, ReactNode } from "react";
@@ -19,7 +19,7 @@ import { server } from "@/test/msw/server";
 import { ManualChannelBuilder } from "./manual-channel-builder";
 
 const makeWrapper = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>
       <LoomarrEventsProvider>{children}</LoomarrEventsProvider>

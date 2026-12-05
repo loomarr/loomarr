@@ -4,8 +4,8 @@ import {
   getListTaxonomyMockHandler,
   getMeMockHandler,
 } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -16,7 +16,7 @@ import { RouterHarness } from "@/test/story-utils";
 import { FillerManage } from "./filler-manage";
 
 const wrapper = ({ children }: { children: ReactNode }) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   return (
     <QueryClientProvider client={client}>
       <RouterHarness content={children} initialPath="/filler/manage" />

@@ -8,7 +8,8 @@ import {
   getPreviewChannelProgrammingMockHandler,
 } from "@loomarr/api/msw";
 import { LoomarrProvider } from "@loomarr/design-system";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
@@ -51,7 +52,7 @@ describe("Programming tab household time", () => {
     );
     // Only the clock is faked: msw and Testing Library keep their real timers.
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryClient = createTestQueryClient();
     const router = createRouter({
       routeTree,
       context: { queryClient },

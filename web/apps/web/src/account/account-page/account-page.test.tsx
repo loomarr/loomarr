@@ -3,8 +3,16 @@ import {
   getMeMockHandler,
   getRevokeSessionMockHandler,
 } from "@loomarr/api/msw";
-import { cleanup, renderUi, screen, userEvent, waitFor, within } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  cleanup,
+  createTestQueryClient,
+  renderUi,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { routeTree } from "@/routeTree.gen";
@@ -34,7 +42,7 @@ const open = (local: boolean) => {
     }),
     ...appHandlers(),
   );
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createTestQueryClient();
   const router = settleOnTeardown(
     createRouter({
       routeTree,

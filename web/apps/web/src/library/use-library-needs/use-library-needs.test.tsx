@@ -1,6 +1,7 @@
 import type { ImageDTO } from "@loomarr/api/models/imageDTO";
 import { getListLibraryNeedsMockHandler } from "@loomarr/api/msw";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { PropsWithChildren } from "react";
@@ -9,9 +10,7 @@ import { server } from "@/test/msw/server";
 import { useLibraryNeeds } from "./use-library-needs";
 
 const wrapper = ({ children }: PropsWithChildren) => (
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    {children}
-  </QueryClientProvider>
+  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
 );
 
 const candidate = (value: string, name: string, nameMatches: boolean) => ({

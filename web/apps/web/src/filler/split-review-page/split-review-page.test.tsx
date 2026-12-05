@@ -7,8 +7,8 @@ import {
   getRewindFillerClipMockHandler,
   getSettingsListMockHandler,
 } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -125,7 +125,7 @@ const stubSplit = (me: MeBody = ADMIN, current: string[] = ["en"]) => {
 };
 
 const renderPage = (initialEntry = "/filler/splits/sp-1") => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createTestQueryClient();
   const rootRoute = createRootRoute({ component: Outlet });
   // The production route's own search validation, so `from=` is exercised as the app reads it.
   const reviewRoute = createRoute({

@@ -1,5 +1,6 @@
 import { getGetCurrentHealthMockHandler } from "@loomarr/api/msw";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
@@ -56,7 +57,7 @@ const report = (state: "healthy" | "degraded" | "unhealthy", updatedAt = 2) => (
 });
 
 const renderNotice = (enabled = true) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   return {
     client,
     view: render(

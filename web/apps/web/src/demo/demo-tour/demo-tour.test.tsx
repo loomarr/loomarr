@@ -1,6 +1,7 @@
 import { getSetupStateMockHandler } from "@loomarr/api/msw";
 import { LoomarrProvider } from "@loomarr/design-system";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -39,7 +40,7 @@ const Layout = () => {
 };
 
 const renderTour = (path = "/home") => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createTestQueryClient();
   const rootRoute = createRootRoute({ component: Layout });
   const page = (routePath: string) =>
     createRoute({ getParentRoute: () => rootRoute, path: routePath, component: () => <p>{routePath}</p> });

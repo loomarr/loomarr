@@ -1,6 +1,7 @@
 import type { Proposal, ProposalJourneyDTO } from "@loomarr/api";
 import { getGetProposalJobMockHandler, getRefineChannelMockHandler } from "@loomarr/api/msw";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
@@ -9,7 +10,7 @@ import { server } from "@/test/msw/server";
 import { useChannelRefine } from "./use-channel-refine";
 
 const makeWrapper = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
