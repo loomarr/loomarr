@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_SENTINEL, audioChoices, audioOptions, withSaved } from "./audio-options";
+import { AUTO_SENTINEL, audioChoices, audioOptions, withSaved } from "../channel-audio";
 
 describe("audioOptions", () => {
   it("leads with Auto, then one entry per distinct language the airing media carries", () => {

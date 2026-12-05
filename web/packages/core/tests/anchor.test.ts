@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { anchorOf, parseDocHref } from "./anchor";
+import { anchorOf, parseDocHref } from "../anchor";
 
 // Every deep-link the API emits on a setup check (internal/api/setup.go). Duplicated here
 // deliberately — the point is to prove the FE's slugger agrees with the BE's, and
@@ -21,7 +21,7 @@ const DOC_HREFS = [
   "troubleshooting#livetv",
 ];
 
-const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
 const headingsOf = (markdown: string): string[] =>
   markdown

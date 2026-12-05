@@ -1,6 +1,6 @@
 import type { ProposalJourneyProgressDTO } from "@loomarr/api/models/proposalJourneyProgressDTO";
 import { describe, expect, it } from "vitest";
-import { pickCount, progressLine } from "./progress-line";
+import { pickCount, progressLine } from "../requests";
 
 const progress = (over: Partial<ProposalJourneyProgressDTO>): ProposalJourneyProgressDTO => ({
   stage: "choosing",

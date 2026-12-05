@@ -1,7 +1,7 @@
 import { ApiError } from "@loomarr/api/mutator";
 import { describe, expect, it, vi } from "vitest";
 
-import { createAccountSource } from "./account";
+import { createAccountSource } from "../account";
 
 describe("account source", () => {
   it("reads the name and role from the generated me route", async () => {

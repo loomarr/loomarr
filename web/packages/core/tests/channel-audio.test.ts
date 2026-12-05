@@ -1,7 +1,7 @@
 import { ApiError } from "@loomarr/api/mutator";
 import { describe, expect, it, vi } from "vitest";
 
-import { createChannelAudioSource } from "./channel-audio";
+import { createChannelAudioSource } from "../channel-audio";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 

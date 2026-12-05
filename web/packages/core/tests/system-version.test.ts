@@ -1,7 +1,7 @@
 import { ApiError } from "@loomarr/api/mutator";
 import { describe, expect, it, vi } from "vitest";
 
-import { createServerVersionSource } from "./system-version";
+import { createServerVersionSource } from "../system-version";
 
 describe("server version source", () => {
   it("uses the generated route and marks modified builds", async () => {

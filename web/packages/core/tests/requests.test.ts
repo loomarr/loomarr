@@ -7,10 +7,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createRequestsController,
   createRequestsPort,
+  type RequestsPort,
   requestsInTab,
   requestsNeedsYouCount,
-} from "./requests";
-import type { RequestsPort } from "./requests.type";
+} from "../requests";
 
 const journey = (over: Partial<ProposalJourneyDTO> = {}): ProposalJourneyDTO => ({
   actions: [],

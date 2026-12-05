@@ -7,7 +7,7 @@ import {
   playableCatalog,
 } from "@loomarr/player";
 import { createPlayUrlSourcePort } from "@loomarr/player/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // A source whose mint succeeds and whose start is the real play-URL start over a fake server: an
 // Error is a request that never reached it, a Response is its answer.
@@ -498,6 +498,14 @@ describe("player controller neighbour warming", () => {
 });
 
 describe("player controller warmed-source reuse", () => {
+  // Advancing a fake clock by zero lets the warm's settled continuations store its source.
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("tunes a warmed neighbour with its exact signed source instead of minting again", async () => {
     const list: PlayerChannel[] = [1, 2, 3].map((n) => ({
       id: `ch${n}`,
@@ -514,7 +522,7 @@ describe("player controller warmed-source reuse", () => {
     const { controller, transport } = harness({ mint, warm });
     await controller.reconcile(list);
     await vi.waitFor(() => expect(warm).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.advanceTimersByTimeAsync(0);
     mint.mockClear();
 
     await controller.step(1);
@@ -543,7 +551,7 @@ describe("player controller warmed-source reuse", () => {
     const { controller, transport } = harness({ mint, warm });
     await controller.reconcile(list);
     await vi.waitFor(() => expect(warm).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.advanceTimersByTimeAsync(0);
     const order: string[] = [];
     vi.mocked(transport.replace).mockImplementation(() => {
       order.push(`replace ${controller.getSnapshot().channel?.id}`);
@@ -573,7 +581,7 @@ describe("player controller warmed-source reuse", () => {
     const { controller } = harness({ mint, warm }, { onTune });
     await controller.reconcile(list);
     await vi.waitFor(() => expect(warm).toHaveBeenCalledTimes(2));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.advanceTimersByTimeAsync(0);
 
     await controller.step(1);
     await controller.tuneNumber("4");
@@ -600,6 +608,13 @@ describe("player controller warmed-source reuse", () => {
 });
 
 describe("player controller channel still", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const list: PlayerChannel[] = [1, 2, 3].map((n) => ({
     id: `ch${n}`,
     inAppPlayable: true,
@@ -626,7 +641,7 @@ describe("player controller channel still", () => {
     const { controller } = harness({ mint, warm });
     await controller.reconcile(list);
     await vi.waitFor(() => expect(controller.getSnapshot().status).not.toBe("empty"));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.advanceTimersByTimeAsync(0);
     const seen: (string | undefined)[] = [];
     controller.subscribe((snapshot) => {
       if (snapshot.status === "tuning") seen.push(snapshot.stillUri);

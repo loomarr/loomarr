@@ -1,8 +1,8 @@
 import type { ProposalJourneyProgressDTO } from "@loomarr/api/models/proposalJourneyProgressDTO";
-import type { SuggestionPhase } from "@loomarr/core/events";
+import type { SuggestionEventPhase } from "@loomarr/core/events";
 
 interface GenerationProgressProps {
-  phase: SuggestionPhase;
+  phase: SuggestionEventPhase;
   // Retained at the shared boundary for event compatibility; the calm progress surface
   // deliberately does not expose model loop rounds to the user.
   round?: number;

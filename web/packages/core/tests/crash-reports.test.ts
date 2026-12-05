@@ -284,7 +284,7 @@ describe("global error handler", () => {
 describe("crash report sender", () => {
   it("posts the report as JSON to the crash endpoint and answers the status", async () => {
     const fetcher = vi.fn<typeof fetch>(async () => new Response('{"id":"c1"}', { status: 202 }));
-    const report = { ...device, breadcrumbs: [], kind: "js-fatal", message: "x", occurredAt: "now" } as const;
+    const report = { ...device, breadcrumbs: [], kind: "js-fatal" as const, message: "x", occurredAt: "now" };
 
     expect(await createCrashReportSender(fetcher)(report)).toBe(202);
     expect(fetcher).toHaveBeenCalledWith("/v1/diagnostics/client-crashes", {

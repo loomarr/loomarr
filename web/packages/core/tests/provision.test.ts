@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { provisionKey } from "./provision";
+import { provisionKey } from "../provision";
 
 // Parity with Go's `provision.Title.Key()` (internal/library/provision/title.go:52). The cases below are
 // the branches that function has, in its order — if it changes, this fails rather than the

@@ -41,7 +41,7 @@ interface Port {
 const ports: Port[] = [
   {
     name: "guide",
-    read: (request) => createGuideSourcePort(request).load({ fromMs: 0, toMs: 5 }, signal),
+    read: (request) => createGuideSourcePort(request).load({ from: 0, to: 5 }, signal),
     newerBody: () => ({
       ...newer,
       channels: [
@@ -123,8 +123,7 @@ describe.each(ports)("the $name read", ({ read, newerBody, expected, wrongBody }
 });
 
 describe("the guide's optional fields", () => {
-  const load = (body: () => unknown) =>
-    createGuideSourcePort(serve(body)).load({ fromMs: 0, toMs: 5 }, signal);
+  const load = (body: () => unknown) => createGuideSourcePort(serve(body)).load({ from: 0, to: 5 }, signal);
 
   it("accepts them set or left out", async () => {
     await expect(load(guideWith({ programCount: 3 }, { series: "Kettle Kids" }))).resolves.toBeDefined();

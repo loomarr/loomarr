@@ -22,7 +22,7 @@ import {
   pluralize,
   tidyGoDuration,
   topicLabel,
-} from "./format";
+} from "../format";
 
 describe("Go-duration wire strings", () => {
   it("drops the zero units Go's Duration.String() writes", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clipMediaURL } from "./clip-thumb";
+import { clipMediaURL } from "../clip-thumb";
 
 // §10 V45a: a clip's wire identity is its content HASH — hex, no slashes, no special
 // characters — so the route is a plain `/v1/filler/media/{hash}` with a single

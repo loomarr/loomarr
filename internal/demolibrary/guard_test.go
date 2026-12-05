@@ -188,7 +188,6 @@ var migratedTests = []string{
 	"web/apps/web/src/suggest/manual-channel-builder/",
 	"web/apps/web/src/test/",
 	"web/apps/web/tests/e2e/",
-	"web/packages/core/src/",
 	"web/packages/core/tests/",
 	"web/packages/player/tests/",
 	// The activity feed and the ui and ui-tv packages' tests (slice 17).

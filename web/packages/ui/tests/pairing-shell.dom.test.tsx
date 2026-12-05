@@ -427,6 +427,8 @@ describe("TV pairing offer", () => {
   // QR code for a second device, and the sheet closes the moment the session pairs.
   it("approves a phone in its browser sheet and closes the sheet once paired", async () => {
     let approved = false;
+    // The session waits between polls until the test releases it.
+    let wake = () => {};
     const session = new PairingSession({
       createTransport: () => ({
         poll: vi.fn(async () =>
@@ -445,7 +447,10 @@ describe("TV pairing offer", () => {
         })),
       }),
       deviceName: "iPhone Loomarr",
-      sleep: () => new Promise((resolve) => setTimeout(resolve, 5)),
+      sleep: () =>
+        new Promise<void>((resolve) => {
+          wake = resolve;
+        }),
       store: {
         clear: vi.fn(async () => undefined),
         read: vi.fn(async () => undefined),
@@ -489,7 +494,10 @@ describe("TV pairing offer", () => {
     expect(approvalBrowser.close).not.toHaveBeenCalled();
 
     approved = true;
-    await vi.waitFor(() => expect(session.snapshot().status).toBe("paired"));
+    await vi.waitFor(() => {
+      wake();
+      expect(session.snapshot().status).toBe("paired");
+    });
     await vi.waitFor(() => expect(approvalBrowser.close).toHaveBeenCalledTimes(1));
     act(() => root.unmount());
     session.stop();

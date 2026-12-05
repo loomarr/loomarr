@@ -1,7 +1,7 @@
 import * as systemApi from "@loomarr/api/endpoints/system";
 import type { SystemLLMPullOperationDTO } from "@loomarr/api/models/systemLLMPullOperationDTO";
 import { getSystemLlmPullMockHandler, getSystemLlmPullOperationMockHandler } from "@loomarr/api/msw";
-import type { LlmPullEvent } from "@loomarr/core/events";
+import type { LLMPullEvent } from "@loomarr/core/events";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { delay, HttpResponse, http } from "msw";
@@ -46,7 +46,7 @@ const serve = (initial: SystemLLMPullOperationDTO) => {
 };
 
 // One llm_pull frame for the download, as the backend sends it.
-const pullFrame = (over: Partial<LlmPullEvent>): LlmPullEvent => ({
+const pullFrame = (over: Partial<LLMPullEvent>): LLMPullEvent => ({
   jobId: "pull-1",
   model: "qwen3:8b",
   status: "pulling layer",
