@@ -324,7 +324,7 @@ func writeCheckBugOf(dir string, target checkTarget) (*ffargs.Watermark, error) 
 		return nil, err
 	}
 	wm.Kernel = kernel
-	if !ffargs.SafeGraphPath.MatchString(wm.Straight) {
+	if !ffargs.SafeGraphPath(wm.Straight) {
 		return nil, errors.New("scratch directory path needs escaping: " + dir)
 	}
 	return wm, nil

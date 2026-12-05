@@ -16,7 +16,7 @@ func TestWriteBlendKernel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Dir(path) != dir || !ffargs.SafeGraphPath.MatchString(path) || !strings.HasPrefix(filepath.Base(path), "blend-bug-") {
+	if filepath.Dir(path) != dir || !ffargs.SafeGraphPath(path) || !strings.HasPrefix(filepath.Base(path), "blend-bug-") {
 		t.Errorf("kernel path %q", path)
 	}
 	got, err := os.ReadFile(path)

@@ -37,9 +37,9 @@ func (b *builder) burning() bool {
 		why = "the GPU overlay failed this host's self-check"
 	case b.burn.Width <= 0 || b.burn.Height <= 0:
 		why = fmt.Sprintf("bad canvas %dx%d", b.burn.Width, b.burn.Height)
-	case !SafeGraphPath.MatchString(b.burn.List):
+	case !SafeGraphPath(b.burn.List):
 		why = "the list's path would need escaping in the filter graph"
-	case b.host.Family == encode.FamilyVAAPI && (b.burn.Kernel == "" || !SafeGraphPath.MatchString(b.burn.Kernel)):
+	case b.host.Family == encode.FamilyVAAPI && (b.burn.Kernel == "" || !SafeGraphPath(b.burn.Kernel)):
 		why = "no usable blend kernel file for the VAAPI overlay"
 	}
 	if why != "" {

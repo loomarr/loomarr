@@ -102,9 +102,13 @@ func activeInOutput(src media.MediaFormat, out OutputProfile) media.Rect {
 	}
 }
 
-// SafeGraphPath is what may be spliced into a filter graph unescaped. Rendered bugs live under the
+// safeGraphPath is what may be spliced into a filter graph unescaped. Rendered bugs live under the
 // data directory with generated names, so anything else is refused rather than escaped.
-var SafeGraphPath = regexp.MustCompile(`^[A-Za-z0-9/._-]+$`)
+var safeGraphPath = regexp.MustCompile(`^[A-Za-z0-9/._-]+$`)
+
+// SafeGraphPath reports whether path may be spliced into a filter graph unescaped. The pattern
+// stays unexported so no other package can loosen it.
+func SafeGraphPath(path string) bool { return safeGraphPath.MatchString(path) }
 
 // overlay reports whether this item carries the bug on this host, declaring why not when one was
 // asked for. The software and generic families never do: their filters run on the CPU.
@@ -127,11 +131,11 @@ func (b *builder) overlay() bool {
 		why = "the GPU overlay failed this host's self-check"
 	case b.wm.Width <= 0 || b.wm.Height <= 0 || b.wm.Width%2 != 0 || b.wm.Height%2 != 0:
 		why = fmt.Sprintf("bad bug size %dx%d", b.wm.Width, b.wm.Height)
-	case !SafeGraphPath.MatchString(b.wm.Straight):
+	case !SafeGraphPath(b.wm.Straight):
 		why = "the bug's path would need escaping in the filter graph"
 	case b.host.Family == encode.FamilyVAAPI && b.wm.Kernel == "":
 		why = "no blend kernel file for the VAAPI overlay"
-	case b.host.Family == encode.FamilyVAAPI && !SafeGraphPath.MatchString(b.wm.Kernel):
+	case b.host.Family == encode.FamilyVAAPI && !SafeGraphPath(b.wm.Kernel):
 		why = "the blend kernel's path would need escaping in the filter graph"
 	}
 	if why != "" {

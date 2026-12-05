@@ -64,7 +64,7 @@ func TestBurnInWriteListAndLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Dir(path) != dir || !ffargs.SafeGraphPath.MatchString(path) {
+	if filepath.Dir(path) != dir || !ffargs.SafeGraphPath(path) {
 		t.Errorf("list at %q: beside the stills, and safe in a filter graph", path)
 	}
 	remove()
