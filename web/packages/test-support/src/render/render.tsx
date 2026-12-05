@@ -3,7 +3,7 @@ import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type RenderOptions, type RenderResult, render } from "@testing-library/react";
 import { Fragment, type PropsWithChildren, type ReactNode } from "react";
 
-import { createTestQueryClient } from "./query-client";
+import { createTestQueryClient } from "../query-client";
 
 type RenderUiOptions = RenderOptions & {
   theme?: LoomarrTheme;
