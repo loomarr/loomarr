@@ -130,7 +130,7 @@ var areas = []area{
 			"guide, from the same accepted cycle the stream airs. `playout/capability` measures what this " +
 			"host can encode, which the resolver plays through.",
 		Packages: []string{
-			"playout", "playout/media", "playout/admission", "playout/classprobe", "playout/hls", "playout/packager", "playout/bench", "playout/watermark", "playout/watermark/raster", "playout/channelbug", "playout/tunarr",
+			"playout", "playout/media", "playout/ffargs", "playout/admission", "playout/classprobe", "playout/hls", "playout/packager", "playout/bench", "playout/watermark", "playout/watermark/raster", "playout/channelbug", "playout/tunarr",
 			"playout/tunarr/tunarrtest", "playout/livetvpublish", "playout/backendtransition",
 			"playout/landiscovery", "playout/subtitles", "playout/timeline", "playout/guide", "playout/resolve", "playout/capability",
 		},

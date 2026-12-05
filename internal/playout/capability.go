@@ -13,6 +13,7 @@ import (
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/platform/diagnostics"
 	"github.com/loomarr/loomarr/internal/playout/admission"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
@@ -306,7 +307,7 @@ func trialEncodeObserved(ctx context.Context, ffmpegPath string, enc encode.Enco
 	// exactly what testsrc's CPU frames are: the upload, then the family's GPU scale/pad and encoder.
 	// A filter-graph mismatch (CPU frames into a GPU encoder, a GPU filter missing from the build) is
 	// one of the real cold-path failures, so the trial must exercise it. No tone-map: testsrc is SDR.
-	pipe, err := Build(encode.HostFor(enc, false, encode.GPUFilters{}), media.MediaFormat{}, ChannelOutput(probe))
+	pipe, err := ffargs.Build(encode.HostFor(enc, false, encode.GPUFilters{}), media.MediaFormat{}, ChannelOutput(probe))
 	if err != nil {
 		return Capability{Encoder: enc, Available: true, Err: err.Error()}
 	}

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/playout"
 	"github.com/loomarr/loomarr/internal/playout/admission"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 	"github.com/loomarr/loomarr/internal/testkit/waitfor"
 )
@@ -27,13 +27,13 @@ func TestPackagerAdmissionHoldsAndReturnsTheLedger(t *testing.T) {
 	m := newTestPackagerHLS(t, slowItemSource{}, time.Hour, WithBudget(budget))
 
 	for _, ch := range []string{"a", "b"} {
-		c, release, err := m.acquire(ch, playout.FormatBaseline, false)
+		c, release, err := m.acquire(ch, ffargs.FormatBaseline, false)
 		if err != nil || c == nil {
 			t.Fatalf("acquire %s: %v", ch, err)
 		}
 		defer release()
 	}
-	if _, _, err := m.acquire("c", playout.FormatBaseline, false); !errors.Is(err, admission.ErrAtCapacity) {
+	if _, _, err := m.acquire("c", ffargs.FormatBaseline, false); !errors.Is(err, admission.ErrAtCapacity) {
 		t.Fatalf("third transcode: err = %v, want ErrAtCapacity", err)
 	}
 	if budget.Fits(admission.AdmitRequest{Class: media.ClassSDR}) {
@@ -86,7 +86,7 @@ func TestPackagerHLS_AViewerTuneEvictsAnIdleWarmBeforeItIsRefused(t *testing.T) 
 		t.Fatalf("a viewer was refused while an idle warm held the ledger: %v", err)
 	}
 	defer viewer.release()
-	if got, want := m.runningChannels(), []string{"surfed-to/" + string(playout.FormatBaseline), "watched/" + string(playout.FormatBaseline)}; !slices.Equal(got, want) {
+	if got, want := m.runningChannels(), []string{"surfed-to/" + string(ffargs.FormatBaseline), "watched/" + string(ffargs.FormatBaseline)}; !slices.Equal(got, want) {
 		t.Fatalf("running after the viewer's tune = %v, want %v (the idle warm evicted)", got, want)
 	}
 	if use := budget.Snapshot().InUse; use.Sessions != 2 {
@@ -105,8 +105,8 @@ func TestPackagerHLS_AViewerTuneEvictsAnIdleWarmBeforeItIsRefused(t *testing.T) 
 // baseline is never given up for a premium.
 func TestPickIdleVictim_Order(t *testing.T) {
 	now := time.Unix(10_000, 0)
-	base := func(ch string) packagedKey { return packagedKey{channel: ch, format: playout.FormatBaseline} }
-	premium := func(ch string) packagedKey { return packagedKey{channel: ch, format: playout.Format4KHDR} }
+	base := func(ch string) packagedKey { return packagedKey{channel: ch, format: ffargs.FormatBaseline} }
+	premium := func(ch string) packagedKey { return packagedKey{channel: ch, format: ffargs.Format4KHDR} }
 	channels := map[packagedKey]*packagedChannel{
 		base("playing"):         {viewers: 1},
 		base("between-polls"):   {idleSince: now.Add(-2 * time.Second)},
@@ -133,12 +133,12 @@ func TestPickIdleVictim_Order(t *testing.T) {
 		order = append(order, key.channel+"/"+string(key.format))
 	}
 	want := []string{
-		"adjacent-4k/" + string(playout.Format4KHDR),
-		"warm-4k/" + string(playout.Format4KHDR),
-		"warm/" + string(playout.FormatBaseline),
-		"grace-old/" + string(playout.FormatBaseline),
-		"grace-new/" + string(playout.FormatBaseline),
-		"4k/" + string(playout.Format4KHDR),
+		"adjacent-4k/" + string(ffargs.Format4KHDR),
+		"warm-4k/" + string(ffargs.Format4KHDR),
+		"warm/" + string(ffargs.FormatBaseline),
+		"grace-old/" + string(ffargs.FormatBaseline),
+		"grace-new/" + string(ffargs.FormatBaseline),
+		"4k/" + string(ffargs.Format4KHDR),
 	}
 	if !slices.Equal(order, want) {
 		t.Fatalf("eviction order = %v, want %v", order, want)
@@ -148,7 +148,7 @@ func TestPickIdleVictim_Order(t *testing.T) {
 // #2151: header reads waited behind a packager airing slate to nobody. A packager counts as watched
 // only while a viewer's playlist fetch is in flight or within watchedWithin of one.
 func TestPackagerHLS_WatchedOnlyWhileAViewerFetches(t *testing.T) {
-	base := func(ch string) packagedKey { return packagedKey{channel: ch, format: playout.FormatBaseline} }
+	base := func(ch string) packagedKey { return packagedKey{channel: ch, format: ffargs.FormatBaseline} }
 	cases := []struct {
 		name string
 		c    *packagedChannel
@@ -175,13 +175,13 @@ func TestPackagerHLS_WatchedOnlyWhileAViewerFetches(t *testing.T) {
 // neighbour warm last held is adjacent to its viewer and keeps the baseline's grace (#1037).
 func TestPackagerHLS_PremiumGraceIsShortUnlessAdjacent(t *testing.T) {
 	m := &PackagerHLS{grace: DefaultGrace}
-	if got := m.graceFor(packagedKey{format: playout.Format4KHDR}, &packagedChannel{}); got != watchedWithin {
+	if got := m.graceFor(packagedKey{format: ffargs.Format4KHDR}, &packagedChannel{}); got != watchedWithin {
 		t.Errorf("premium grace = %s, want %s", got, watchedWithin)
 	}
-	if got := m.graceFor(packagedKey{format: playout.Format4KHDR}, &packagedChannel{warmHeld: true}); got != DefaultGrace {
+	if got := m.graceFor(packagedKey{format: ffargs.Format4KHDR}, &packagedChannel{warmHeld: true}); got != DefaultGrace {
 		t.Errorf("adjacent premium grace = %s, want %s", got, DefaultGrace)
 	}
-	if got := m.graceFor(packagedKey{format: playout.FormatBaseline}, &packagedChannel{}); got != DefaultGrace {
+	if got := m.graceFor(packagedKey{format: ffargs.FormatBaseline}, &packagedChannel{}); got != DefaultGrace {
 		t.Errorf("baseline grace = %s, want %s", got, DefaultGrace)
 	}
 }
@@ -210,7 +210,7 @@ func warmFacts(operatorCap int) admission.BudgetFacts {
 	f := premiumFacts(true)
 	f.OperatorCap = operatorCap
 	f.Costs[admission.HDRKey(media.ClassHDR4K, 1080, media.DefaultToneCurve)] = admission.ClassCost{Speed: 12, CPUCores: 0.1}
-	f.Costs[admission.CostKey{Class: media.ClassPremium4K, Height: playout.PremiumHeight}] = admission.ClassCost{Speed: 12, CPUCores: 0.1}
+	f.Costs[admission.CostKey{Class: media.ClassPremium4K, Height: ffargs.PremiumHeight}] = admission.ClassCost{Speed: 12, CPUCores: 0.1}
 	return f
 }
 
@@ -221,7 +221,7 @@ func takePremium(t *testing.T, m *PackagerHLS, viewer, channelID string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(WithViewer(t.Context(), viewer), 200*time.Millisecond)
 	defer cancel()
-	if _, _, err := m.MediaPlaylist(ctx, channelID, string(playout.Format4KHDR)+".m3u8", false); !errors.Is(err, context.DeadlineExceeded) {
+	if _, _, err := m.MediaPlaylist(ctx, channelID, string(ffargs.Format4KHDR)+".m3u8", false); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("premium play on %s: err = %v, want the wait for its first segment", channelID, err)
 	}
 }
@@ -245,7 +245,7 @@ func warmNeighbour(t *testing.T, m *PackagerHLS, viewer, channelID string) (stri
 // baseline's grace while a warm holds it; a viewer that has not taken a premium warms the baseline
 // alone.
 func TestPackagerHLS_APremiumViewersWarmAlsoWarmsTheNeighboursPremium(t *testing.T) {
-	m, err := NewPackagerHLS(&premiumSource{premium: playout.Format4KHDR}, sleepingFFmpeg(t), t.TempDir(), DefaultGrace, nil,
+	m, err := NewPackagerHLS(&premiumSource{premium: ffargs.Format4KHDR}, sleepingFFmpeg(t), t.TempDir(), DefaultGrace, nil,
 		WithBudget(admission.NewResourceBudget(func() admission.BudgetFacts { return warmFacts(0) })))
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +257,7 @@ func TestPackagerHLS_APremiumViewersWarmAlsoWarmsTheNeighboursPremium(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(master, string(playout.Format4KHDR)+".m3u8") {
+	if !strings.Contains(master, string(ffargs.Format4KHDR)+".m3u8") {
 		t.Fatalf("the warm master does not name the premium:\n%s", master)
 	}
 	if _, err := warmNeighbour(t, m, "phone", "other"); err != nil {
@@ -267,15 +267,15 @@ func TestPackagerHLS_APremiumViewersWarmAlsoWarmsTheNeighboursPremium(t *testing
 		t.Fatal(err)
 	}
 	want := []string{
-		"neighbour/" + string(playout.FormatBaseline), "neighbour/" + string(playout.Format4KHDR),
-		"other/" + string(playout.FormatBaseline),
-		"untagged/" + string(playout.FormatBaseline),
-		"watched/" + string(playout.Format4KHDR),
+		"neighbour/" + string(ffargs.FormatBaseline), "neighbour/" + string(ffargs.Format4KHDR),
+		"other/" + string(ffargs.FormatBaseline),
+		"untagged/" + string(ffargs.FormatBaseline),
+		"watched/" + string(ffargs.Format4KHDR),
 	}
 	if got := m.runningChannels(); !slices.Equal(got, want) {
 		t.Fatalf("running = %v, want %v (only the premium viewer's warm warms a premium)", got, want)
 	}
-	key := packagedKey{channel: "neighbour", format: playout.Format4KHDR}
+	key := packagedKey{channel: "neighbour", format: ffargs.Format4KHDR}
 	m.mu.Lock()
 	c := m.channels[key]
 	grace := m.graceFor(key, c)
@@ -286,14 +286,14 @@ func TestPackagerHLS_APremiumViewersWarmAlsoWarmsTheNeighboursPremium(t *testing
 }
 
 func TestPackagerHLS_WarmVariantReadNeverPromotesOrStarts(t *testing.T) {
-	m, err := NewPackagerHLS(&premiumSource{premium: playout.Format4KHDR}, sleepingFFmpeg(t), t.TempDir(), DefaultGrace, nil,
+	m, err := NewPackagerHLS(&premiumSource{premium: ffargs.Format4KHDR}, sleepingFFmpeg(t), t.TempDir(), DefaultGrace, nil,
 		WithBudget(admission.NewResourceBudget(func() admission.BudgetFacts { return warmFacts(2) })))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(m.Stop)
 	m.notePremiumTaker("tv")
-	for _, class := range []playout.FormatClass{playout.FormatBaseline, playout.Format4KHDR} {
+	for _, class := range []ffargs.FormatClass{ffargs.FormatBaseline, ffargs.Format4KHDR} {
 		c, release, err := m.acquire("neighbour", class, true)
 		if err != nil {
 			t.Fatal(err)
@@ -315,9 +315,9 @@ func TestPackagerHLS_WarmVariantReadNeverPromotesOrStarts(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		viewer, channel string
-		class           playout.FormatClass
+		class           ffargs.FormatClass
 	}{
-		{"tv", "cold", playout.FormatBaseline}, {"tv", "cold", playout.Format4KHDR}, {"unknown", "neighbour", playout.Format4KHDR},
+		{"tv", "cold", ffargs.FormatBaseline}, {"tv", "cold", ffargs.Format4KHDR}, {"unknown", "neighbour", ffargs.Format4KHDR},
 	} {
 		ctx := WithViewer(t.Context(), tc.viewer)
 		if _, ok, err := m.MediaPlaylist(ctx, tc.channel, string(tc.class)+".m3u8", true); ok || err != nil {
@@ -330,12 +330,12 @@ func TestPackagerHLS_WarmVariantReadNeverPromotesOrStarts(t *testing.T) {
 	// The subsequent real poll still promotes normally and learns the client's actual choice.
 	ctx, cancel := context.WithTimeout(WithViewer(t.Context(), "real"), 50*time.Millisecond)
 	defer cancel()
-	_, _, err = m.MediaPlaylist(ctx, "neighbour", string(playout.Format4KHDR)+".m3u8", false)
+	_, _, err = m.MediaPlaylist(ctx, "neighbour", string(ffargs.Format4KHDR)+".m3u8", false)
 	if !errors.Is(err, context.DeadlineExceeded) || !m.takesPremium("real") {
 		t.Fatalf("real poll: %v", err)
 	}
 	m.mu.Lock()
-	c := m.channels[packagedKey{channel: "neighbour", format: playout.Format4KHDR}]
+	c := m.channels[packagedKey{channel: "neighbour", format: ffargs.Format4KHDR}]
 	speculative, held := c.speculative, c.warmHeld
 	m.mu.Unlock()
 	if speculative || held {
@@ -348,7 +348,7 @@ func TestPackagerHLS_WarmVariantReadNeverPromotesOrStarts(t *testing.T) {
 // Each decision is logged at INFO under one message, with the ledger's use against its limits.
 func TestPackagerHLS_APremiumWarmOnlyUsesSpareRoom(t *testing.T) {
 	var logs lockedBuffer
-	m, err := NewPackagerHLS(&premiumSource{premium: playout.Format4KHDR}, sleepingFFmpeg(t), t.TempDir(), DefaultGrace,
+	m, err := NewPackagerHLS(&premiumSource{premium: ffargs.Format4KHDR}, sleepingFFmpeg(t), t.TempDir(), DefaultGrace,
 		slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo})),
 		WithBudget(admission.NewResourceBudget(func() admission.BudgetFacts { return warmFacts(3) })))
 	if err != nil {
@@ -361,7 +361,7 @@ func TestPackagerHLS_APremiumWarmOnlyUsesSpareRoom(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got, want := m.runningChannels(), []string{
-		"left/" + string(playout.FormatBaseline), "left/" + string(playout.Format4KHDR), "watched/" + string(playout.Format4KHDR),
+		"left/" + string(ffargs.FormatBaseline), "left/" + string(ffargs.Format4KHDR), "watched/" + string(ffargs.Format4KHDR),
 	}; !slices.Equal(got, want) {
 		t.Fatalf("running after the first warm = %v, want %v", got, want)
 	}
@@ -371,7 +371,7 @@ func TestPackagerHLS_APremiumWarmOnlyUsesSpareRoom(t *testing.T) {
 		t.Fatalf("a baseline warm was refused while a premium warm held its room: %v", err)
 	}
 	if got, want := m.runningChannels(), []string{
-		"left/" + string(playout.FormatBaseline), "right/" + string(playout.FormatBaseline), "watched/" + string(playout.Format4KHDR),
+		"left/" + string(ffargs.FormatBaseline), "right/" + string(ffargs.FormatBaseline), "watched/" + string(ffargs.Format4KHDR),
 	}; !slices.Equal(got, want) {
 		t.Fatalf("running after the second warm = %v, want %v", got, want)
 	}

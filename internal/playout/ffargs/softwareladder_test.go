@@ -1,4 +1,4 @@
-package playout
+package ffargs
 
 import (
 	"errors"
@@ -14,7 +14,7 @@ import (
 var ladderSources = []string{"hevc-4k-hdr-dv", "h264-1080p-sdr-25", "hevc10-1080p", "mpeg2-480i"}
 
 // TestBuild_SoftwareRungGolden pins each degraded rung's argv (rung 0 is the family golden,
-// software__*). Regenerate with `go test ./internal/playout -run TestBuild_SoftwareRungGolden
+// software__*). Regenerate with `go test ./internal/playout/ffargs -run TestBuild_SoftwareRungGolden
 // -update-pipeline`.
 func TestBuild_SoftwareRungGolden(t *testing.T) {
 	for _, rung := range admission.SoftwareRungs[1:] {

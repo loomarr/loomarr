@@ -7,17 +7,18 @@ import (
 
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/playout"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
 // demotedTonemappers walks one source through the packager's retry ladder (itemFaults): build,
 // fail with no output, demote, until nothing is left to demote. It returns each attempt's pipeline.
-func demotedTonemappers(t *testing.T, host encode.HostProfile, src media.MediaFormat, out playout.OutputProfile) []playout.Pipeline {
+func demotedTonemappers(t *testing.T, host encode.HostProfile, src media.MediaFormat, out ffargs.OutputProfile) []ffargs.Pipeline {
 	t.Helper()
 	faults := &itemFaults{by: map[string]itemFault{}}
-	var attempts []playout.Pipeline
+	var attempts []ffargs.Pipeline
 	for {
-		p, err := playout.Build(faults.get("src").apply(host), src, out)
+		p, err := ffargs.Build(faults.get("src").apply(host), src, out)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -38,7 +39,7 @@ func TestDemoteTonemap_VAAPIFallsToCPU(t *testing.T) {
 		t.Fatalf("want OpenCL, then the end of the ladder: %d attempts, first %q", len(attempts), attempts[0].VideoFilter)
 	}
 	p := attempts[1]
-	if !strings.Contains(p.VideoFilter, "scale_vaapi=w=1920:h=1080:force_original_aspect_ratio=decrease:force_divisible_by=2:format=p010,hwdownload,format=p010le,"+playout.HDRToSDR(media.DefaultToneCurve)) ||
+	if !strings.Contains(p.VideoFilter, "scale_vaapi=w=1920:h=1080:force_original_aspect_ratio=decrease:force_divisible_by=2:format=p010,hwdownload,format=p010le,"+ffargs.HDRToSDR(media.DefaultToneCurve)) ||
 		!slices.Equal(p.Fallbacks, []string{"tonemap: no GPU tone-mapper runs hable on this host"}) {
 		t.Errorf("demoted VAAPI must CPU tone-map after the GPU downscale, declared: %q %q", p.VideoFilter, p.Fallbacks)
 	}
@@ -47,8 +48,8 @@ func TestDemoteTonemap_VAAPIFallsToCPU(t *testing.T) {
 // TestDemoteTonemap_OrderPerCurve: each family walks the curve's preferred GPU tone-mapper, the other
 // one that has the curve, then the CPU. Hable is the maintainer order (#1512).
 func TestDemoteTonemap_OrderPerCurve(t *testing.T) {
-	all := []string{playout.TonemapperOpenCL, playout.TonemapperLibplacebo, playout.TonemapperCPU}
-	noOpenCL := []string{playout.TonemapperLibplacebo, playout.TonemapperCPU}
+	all := []string{ffargs.TonemapperOpenCL, ffargs.TonemapperLibplacebo, ffargs.TonemapperCPU}
+	noOpenCL := []string{ffargs.TonemapperLibplacebo, ffargs.TonemapperCPU}
 	want := map[media.ToneCurve][]string{
 		media.ToneCurveHable:    all,
 		media.ToneCurveMobius:   all,

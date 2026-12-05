@@ -16,6 +16,7 @@ import (
 
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/playout/admission"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
@@ -43,7 +44,7 @@ func TestLive_SoftwareRungsProduceAPictureInOneFormat(t *testing.T) {
 		{"scope-sdr", makeScopeSource(t, bin), media.MediaFormat{VideoCodec: "h264", Width: 1920, Height: 800, FrameRate: 24,
 			PixelFormat: "yuv420p", Container: "mpegts"}, false},
 	}
-	out := OutputProfile{Width: 1920, Height: 1080, FPS: 25, Quality: 22, TargetKbps: 8000, MaxKbps: 12000,
+	out := ffargs.OutputProfile{Width: 1920, Height: 1080, FPS: 25, Quality: 22, TargetKbps: 8000, MaxKbps: 12000,
 		GOPSeconds: 1, AudioKbps: 160}
 	host := encode.HostProfile{Family: encode.FamilySoftware, CPUTonemap: true}
 	for _, src := range sources {
@@ -52,7 +53,7 @@ func TestLive_SoftwareRungsProduceAPictureInOneFormat(t *testing.T) {
 			t.Run(src.name+"/"+rung.String(), func(t *testing.T) {
 				o := out
 				o.SoftwareRung = rung
-				pipe, err := Build(host, src.facts, o)
+				pipe, err := ffargs.Build(host, src.facts, o)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -181,7 +182,7 @@ func TestLive_SoftwareLadderRealTitles(t *testing.T) {
 		for _, rung := range admission.SoftwareRungs {
 			o := out
 			o.SoftwareRung = rung
-			pipe, err := Build(host, facts, o)
+			pipe, err := ffargs.Build(host, facts, o)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -208,7 +209,7 @@ func TestLive_SoftwareLadderRealTitles(t *testing.T) {
 // driveLadder airs the source paced at 1x from 5 s in, starting on start, for dur of wall time. The
 // monitor's step stops the encoder (SIGINT, so the segment is finalized) and a new one resumes at
 // the next frame the previous segment did not produce, on the new rung.
-func driveLadder(t *testing.T, bin, path, name string, facts media.MediaFormat, host encode.HostProfile, out OutputProfile,
+func driveLadder(t *testing.T, bin, path, name string, facts media.MediaFormat, host encode.HostProfile, out ffargs.OutputProfile,
 	start admission.SoftwareRung, cpus float64, dur time.Duration) {
 	t.Helper()
 	m := admission.NewRungMonitor(start, admission.RungMonitorConfig{CPUAllowance: cpus})
@@ -218,7 +219,7 @@ func driveLadder(t *testing.T, bin, path, name string, facts media.MediaFormat, 
 	for seg := 0; time.Now().Before(deadline); seg++ {
 		o := out
 		o.SoftwareRung = rung
-		pipe, err := Build(host, facts, o)
+		pipe, err := ffargs.Build(host, facts, o)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -332,7 +333,7 @@ func TestLive_SPSIdenticalAcrossAspectRatios(t *testing.T) {
 		return media.MediaFormat{VideoCodec: "h264", Width: w, Height: h, FrameRate: 25, PixelFormat: "yuv420p", Container: "mpegts"}
 	}
 	wide, scope := make(1920, 1080), make(3840, 1606)
-	out := OutputProfile{Width: 1920, Height: 1080, FPS: 25, Quality: 22, TargetKbps: 8000, MaxKbps: 12000, GOPSeconds: 1, AudioKbps: 128}
+	out := ffargs.OutputProfile{Width: 1920, Height: 1080, FPS: 25, Quality: 22, TargetKbps: 8000, MaxKbps: 12000, GOPSeconds: 1, AudioKbps: 128}
 	for _, enc := range []encode.Encoder{encode.EncoderSoftware, encode.EncoderNVENC, encode.EncoderVAAPI} {
 		if enc != encode.EncoderSoftware {
 			if c := trialEncodeObserved(context.Background(), bin, enc, DefaultProfile(), 1, nil); !c.Works {
@@ -343,7 +344,7 @@ func TestLive_SPSIdenticalAcrossAspectRatios(t *testing.T) {
 		t.Run(string(enc), func(t *testing.T) {
 			host := encode.HostFor(enc, TonemapperFor(bin)(), GPUFiltersFor(bin)())
 			sps := func(path string, facts media.MediaFormat) string {
-				pipe, err := Build(host, facts, out)
+				pipe, err := ffargs.Build(host, facts, out)
 				if err != nil {
 					t.Fatal(err)
 				}

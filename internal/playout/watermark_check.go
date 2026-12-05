@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/media/encode"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
@@ -196,12 +197,11 @@ func synthWatermarkClip(ctx context.Context, ffmpeg, out string, args ...string)
 }
 
 // checkClass encodes src bug-off and bug-on through the production graph and compares them.
-func checkClass(ctx context.Context, ffmpeg string, host encode.HostProfile, facts media.MediaFormat, src string, wm *Watermark, target checkTarget, prefix string) (string, error) {
-	out := OutputProfile{Width: checkWidth, Height: checkHeight, FPS: checkFPS, Quality: outputQuality,
-		TargetKbps: outputTargetKbps, MaxKbps: outputMaxKbps, GOPSeconds: outputGOPSeconds, AudioKbps: 128}
+func checkClass(ctx context.Context, ffmpeg string, host encode.HostProfile, facts media.MediaFormat, src string, wm *ffargs.Watermark, target checkTarget, prefix string) (string, error) {
+	out := ffargs.Budget(checkWidth, checkHeight, checkFPS, 128)
 	// encode runs the graph over checkFrames and returns its wall time, which overlaySpeed compares.
-	encode := func(bug *Watermark, path string) (time.Duration, error) {
-		p, err := BuildItem(host, facts, out, bug)
+	encode := func(bug *ffargs.Watermark, path string) (time.Duration, error) {
+		p, err := ffargs.BuildItem(host, facts, out, bug)
 		if err != nil {
 			return 0, err
 		}
@@ -247,7 +247,7 @@ func checkClass(ctx context.Context, ffmpeg string, host encode.HostProfile, fac
 	if err != nil {
 		return "", err
 	}
-	x, y := wm.position(facts, out)
+	x, y := wm.Position(facts, out)
 	bug := media.Rect{X: x, Y: y, W: wm.Width, H: wm.Height}
 	luma := checkWidth * checkHeight
 	m := compareBugTo(offYUV[:luma], onYUV[:luma], checkWidth, bug, target.y)
@@ -294,7 +294,7 @@ var (
 )
 
 // writeCheckBugOf writes a test bug of the target's colour.
-func writeCheckBugOf(dir string, target checkTarget) (*Watermark, error) {
+func writeCheckBugOf(dir string, target checkTarget) (*ffargs.Watermark, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
@@ -310,8 +310,8 @@ func writeCheckBugOf(dir string, target checkTarget) (*Watermark, error) {
 	if target != checkWhite {
 		name = "bug-" + target.name + ".png"
 	}
-	wm := &Watermark{Straight: filepath.Join(dir, name),
-		Width: checkBug, Height: checkBug, Corner: CornerTopRight, MarginX: 96, MarginY: 54}
+	wm := &ffargs.Watermark{Straight: filepath.Join(dir, name),
+		Width: checkBug, Height: checkBug, Corner: ffargs.CornerTopRight, MarginX: 96, MarginY: 54}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
 		return nil, err
@@ -324,7 +324,7 @@ func writeCheckBugOf(dir string, target checkTarget) (*Watermark, error) {
 		return nil, err
 	}
 	wm.Kernel = kernel
-	if !safeGraphPath.MatchString(wm.Straight) {
+	if !ffargs.SafeGraphPath.MatchString(wm.Straight) {
 		return nil, errors.New("scratch directory path needs escaping: " + dir)
 	}
 	return wm, nil

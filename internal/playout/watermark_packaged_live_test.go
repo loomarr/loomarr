@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/loomarr/loomarr/internal/media/encode"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
@@ -31,12 +32,12 @@ type livePackager struct {
 	bin, src string
 	dir      string
 	host     encode.HostProfile
-	out      OutputProfile
+	out      ffargs.OutputProfile
 	facts    media.MediaFormat
 }
 
 // writeCheckBug writes the test bug, a white square at the check alpha (straight).
-func writeCheckBug(dir string) (*Watermark, error) { return writeCheckBugOf(dir, checkWhite) }
+func writeCheckBug(dir string) (*ffargs.Watermark, error) { return writeCheckBugOf(dir, checkWhite) }
 
 // newLivePackager skips where NVENC cannot encode.
 func newLivePackager(t *testing.T) *livePackager {
@@ -46,7 +47,7 @@ func newLivePackager(t *testing.T) *livePackager {
 		t.Skipf("NVENC is not usable here: %s", FirstLine(c.Err))
 	}
 	host := encode.HostFor(encode.EncoderNVENC, TonemapperFor(bin)(), GPUFiltersFor(bin)())
-	out, _ := FormatOutput(FormatBaseline, DefaultProfile())
+	out, _ := FormatOutput(ffargs.FormatBaseline, DefaultProfile())
 	out.Width, out.Height = checkWidth, checkHeight // the 1080p channel baseline the helpers decode
 	dir := t.TempDir()
 	if d := os.Getenv("PLAYOUT_TEST_FRAME_DIR"); d != "" {
@@ -63,12 +64,12 @@ func newLivePackager(t *testing.T) *livePackager {
 }
 
 // encode runs one item, with bug or without (nil), and returns its H.264 elementary stream.
-func (p *livePackager) encode(bug *Watermark, name string) (string, Pipeline) {
+func (p *livePackager) encode(bug *ffargs.Watermark, name string) (string, ffargs.Pipeline) {
 	t := p.t
 	t.Helper()
 	host := p.host
 	host.Overlay = bug != nil
-	pl, err := BuildItemBurning(host, p.facts, p.out, bug, nil)
+	pl, err := ffargs.BuildItemBurning(host, p.facts, p.out, bug, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +119,7 @@ func TestLive_PackagerWatermarkKeepsTheParameterSets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	x, y := wm.position(facts, out)
+	x, y := wm.Position(facts, out)
 	m := compareBug(offY, onY, out.Width, media.Rect{X: x, Y: y, W: wm.Width, H: wm.Height})
 	t.Logf("packager items on %s: picture ΔY %.2f (YAVG off %.1f, on %.1f); bug luma %.1f, want %.1f over background %.1f",
 		host.Encoder, m.pictureDiff, m.pictureMean, m.onMean, m.bugLuma, m.bugWant, m.bugBackground)

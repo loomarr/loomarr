@@ -1,10 +1,8 @@
 package playout
 
 import (
-	"strconv"
-	"time"
-
 	"github.com/loomarr/loomarr/internal/media/encode"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 )
 
 // DemoteTonemapper drops the GPU tone-mapper a graph used, so the next build takes the next one
@@ -14,21 +12,12 @@ import (
 // ladder cannot disagree.
 func DemoteTonemapper(g *encode.GPUFilters, used string) bool {
 	switch used {
-	case TonemapperOpenCL:
+	case ffargs.TonemapperOpenCL:
 		g.TonemapOpenCL = false
-	case TonemapperLibplacebo:
+	case ffargs.TonemapperLibplacebo:
 		g.Libplacebo = false
 	default:
 		return false
 	}
 	return true
-}
-
-// seconds formats a duration for ffmpeg's -ss / -t, keeping millisecond precision.
-//
-// Not strconv on a float: %g would emit exponent notation for small values ("1e-06") which
-// ffmpeg parses as a filename-ish token, and %f would pad to six decimals. Milliseconds are
-// as fine as a seek is meaningfully accurate.
-func seconds(d time.Duration) string {
-	return strconv.FormatFloat(d.Seconds(), 'f', 3, 64)
 }

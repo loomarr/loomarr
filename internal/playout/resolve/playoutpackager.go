@@ -8,6 +8,7 @@ import (
 	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/playout"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/hls"
 	"github.com/loomarr/loomarr/internal/playout/timeline"
 )
@@ -23,7 +24,7 @@ type PackagerSource struct {
 	TargetLUFS func() string
 	// Watermark is the channel's bug for an output at an airing's start (channelbug.Service.For);
 	// nil draws none.
-	Watermark func(ctx context.Context, channelID string, enc encode.Encoder, width, height int, at time.Time) *playout.Watermark
+	Watermark func(ctx context.Context, channelID string, enc encode.Encoder, width, height int, at time.Time) *ffargs.Watermark
 	Log       *slog.Logger
 }
 
@@ -33,7 +34,7 @@ func (s PackagerSource) WatermarkFor(channelID string, airing timeline.Airing) h
 	if s.Watermark == nil || airing.Kind != schedule.SlotProgram || airing.Source != "" {
 		return nil
 	}
-	return func(ctx context.Context, enc encode.Encoder, width, height int) *playout.Watermark {
+	return func(ctx context.Context, enc encode.Encoder, width, height int) *ffargs.Watermark {
 		return s.Watermark(ctx, channelID, enc, width, height, airing.StartedAt)
 	}
 }
@@ -84,7 +85,7 @@ func (s PackagerSource) ItemAt(ctx context.Context, channelID string, at time.Ti
 // Premium is the premium format the channel's lineup warrants, as this host airs it (#1512 G10):
 // GET /v1/channels/{id}/formats' derivation, on the host the packager encodes with. A lineup that
 // cannot be read airs none.
-func (s PackagerSource) Premium(ctx context.Context, channelID string) playout.FormatClass {
+func (s PackagerSource) Premium(ctx context.Context, channelID string) ffargs.FormatClass {
 	lineup, err := s.Res.LineupFormats(ctx, channelID)
 	if err != nil {
 		if s.Log != nil {
@@ -92,15 +93,15 @@ func (s PackagerSource) Premium(ctx context.Context, channelID string) playout.F
 		}
 		return ""
 	}
-	host, _ := s.Output(ctx, channelID, playout.FormatBaseline, 0)
-	aired, _ := playout.DeriveChannelFormats(lineup).OnHost(host)
+	host, _ := s.Output(ctx, channelID, ffargs.FormatBaseline, 0)
+	aired, _ := ffargs.DeriveChannelFormats(lineup).OnHost(host)
 	return aired.Premium
 }
 
 // Output is the host and the output profile a channel's format encodes with at the lease's output
 // ladder rung (#1520). The packager asks only for formats it serves; an unknown class gets the
 // baseline, logged.
-func (s PackagerSource) Output(ctx context.Context, channelID string, class playout.FormatClass, rung int) (encode.HostProfile, playout.OutputProfile) {
+func (s PackagerSource) Output(ctx context.Context, channelID string, class ffargs.FormatClass, rung int) (encode.HostProfile, ffargs.OutputProfile) {
 	profile := s.Res.Profile(ctx, rung)
 	var gpu encode.GPUFilters
 	if s.GPU != nil {
@@ -111,7 +112,7 @@ func (s PackagerSource) Output(ctx context.Context, channelID string, class play
 		if s.Log != nil {
 			s.Log.Warn("packager: unknown output format; encoding the baseline", "channel", channelID, "format", string(class))
 		}
-		out, _ = playout.FormatOutput(playout.FormatBaseline, profile)
+		out, _ = playout.FormatOutput(ffargs.FormatBaseline, profile)
 	}
 	// The live playout.tone_curve, the curve the capacity probe measured HDR with.
 	out.ToneCurve = s.Res.ToneCurve()

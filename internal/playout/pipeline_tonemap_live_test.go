@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/media/encode"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
@@ -39,8 +40,8 @@ func TestLive_HDRTonemapProducesAPicture(t *testing.T) {
 
 	// Software: the CPU chain, which is also every GPU family's last resort after the GPU downscale.
 	t.Run("software/cpu", func(t *testing.T) {
-		out := OutputProfile{Width: 1280, Height: 720, FPS: 25, Quality: 22, TargetKbps: 3600, MaxKbps: 5300, GOPSeconds: 1, AudioKbps: 128}
-		pipe, err := Build(encode.HostProfile{Family: encode.FamilySoftware, CPUTonemap: true}, facts, out)
+		out := ffargs.OutputProfile{Width: 1280, Height: 720, FPS: 25, Quality: 22, TargetKbps: 3600, MaxKbps: 5300, GOPSeconds: 1, AudioKbps: 128}
+		pipe, err := ffargs.Build(encode.HostProfile{Family: encode.FamilySoftware, CPUTonemap: true}, facts, out)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -59,12 +60,12 @@ func TestLive_HDRTonemapProducesAPicture(t *testing.T) {
 		}
 		host := encode.HostFor(enc, true, GPUFiltersFor(bin)())
 		for _, curve := range media.ToneCurves {
-			out := OutputProfile{Width: 1280, Height: 720, FPS: 25, Quality: 22, TargetKbps: 3600, MaxKbps: 5300, GOPSeconds: 1, AudioKbps: 128, ToneCurve: curve}
+			out := ffargs.OutputProfile{Width: 1280, Height: 720, FPS: 25, Quality: 22, TargetKbps: 3600, MaxKbps: 5300, GOPSeconds: 1, AudioKbps: 128, ToneCurve: curve}
 			// The packager's retry ladder: a tone-mapper that fails before any output is dropped for
 			// this source and the next attempt takes the next one for the curve.
 			next := host
 			for {
-				pipe, err := Build(next, facts, out)
+				pipe, err := ffargs.Build(next, facts, out)
 				if err != nil {
 					t.Fatalf("%s: %v", enc, err)
 				}
@@ -140,10 +141,10 @@ func TestLive_HDRTonemapRealFiles(t *testing.T) {
 
 // airRealFile airs one real title through the ladder: the first tone-mapper that produces output,
 // its luma, speed and CPU per stream, and one PNG into PLAYOUT_TEST_FRAME_DIR when set.
-func airRealFile(t *testing.T, bin string, title int, host encode.HostProfile, facts media.MediaFormat, profile OutputProfile, input string) {
+func airRealFile(t *testing.T, bin string, title int, host encode.HostProfile, facts media.MediaFormat, profile ffargs.OutputProfile, input string) {
 	t.Helper()
 	for {
-		pipe, err := Build(host, facts, profile)
+		pipe, err := ffargs.Build(host, facts, profile)
 		if err != nil {
 			t.Fatalf("title %d: %v", title, err)
 		}

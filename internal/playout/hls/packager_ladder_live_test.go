@@ -18,6 +18,7 @@ import (
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/playout"
 	"github.com/loomarr/loomarr/internal/playout/admission"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
@@ -27,7 +28,7 @@ type ladderSource struct {
 	path  string
 	facts media.MediaFormat
 	host  encode.HostProfile
-	out   playout.OutputProfile
+	out   ffargs.OutputProfile
 }
 
 func (s ladderSource) ItemAt(_ context.Context, _ string, at time.Time) (PackagerItem, error) {
@@ -35,9 +36,9 @@ func (s ladderSource) ItemAt(_ context.Context, _ string, at time.Time) (Package
 	return PackagerItem{Label: "uhd-hdr", Input: s.path, Format: s.facts, Seek: 5*time.Second + in, Remaining: 10*time.Minute - in}, nil
 }
 
-func (ladderSource) Premium(context.Context, string) playout.FormatClass { return "" }
+func (ladderSource) Premium(context.Context, string) ffargs.FormatClass { return "" }
 
-func (s ladderSource) Output(context.Context, string, playout.FormatClass, int) (encode.HostProfile, playout.OutputProfile) {
+func (s ladderSource) Output(context.Context, string, ffargs.FormatClass, int) (encode.HostProfile, ffargs.OutputProfile) {
 	return s.host, s.out
 }
 
@@ -121,7 +122,7 @@ func TestLive_PackagerLadderStepsDownWithoutAnAudioGap(t *testing.T) {
 		ts.Write(b)
 	}
 	m.mu.Lock()
-	c := m.channels[packagedKey{channel: "ch", format: playout.FormatBaseline}]
+	c := m.channels[packagedKey{channel: "ch", format: ffargs.FormatBaseline}]
 	m.mu.Unlock()
 	stats := c.p.Stats()
 	steps.mu.Lock()

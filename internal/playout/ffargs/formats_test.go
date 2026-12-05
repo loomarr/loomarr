@@ -1,4 +1,4 @@
-package playout
+package ffargs
 
 import (
 	"testing"
@@ -121,7 +121,7 @@ func TestBuild_CostClass(t *testing.T) {
 // TestPremiumOutput: the premium is HEVC at 3840x2160 on the channel's cadence, Main10 PQ for HDR,
 // with the spike's q22 16M/24M rate control and the baseline's closed 1 s GOP and audio.
 func TestPremiumOutput(t *testing.T) {
-	base := ChannelOutput(Profile{Width: 1920, Height: 1080, Framerate: 25, AudioBitrate: 192, Encoder: encode.EncoderNVENC})
+	base := Baseline(1920, 1080, 25, 192, false)
 	for _, tc := range []struct {
 		class FormatClass
 		hdr   bool

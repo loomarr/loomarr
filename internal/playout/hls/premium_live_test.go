@@ -19,6 +19,7 @@ import (
 
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/playout"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 	"github.com/loomarr/loomarr/internal/playout/packager"
 	"github.com/loomarr/loomarr/internal/testkit/waitfor"
@@ -138,16 +139,16 @@ func (s premiumChannelSource) ItemAt(_ context.Context, _ string, at time.Time) 
 		Remaining: epoch.Add(time.Duration(idx+1) * itemLen).Sub(at)}, nil
 }
 
-func (premiumChannelSource) Premium(context.Context, string) playout.FormatClass {
-	return playout.Format4KHDR
+func (premiumChannelSource) Premium(context.Context, string) ffargs.FormatClass {
+	return ffargs.Format4KHDR
 }
 
-func (s premiumChannelSource) Output(_ context.Context, _ string, class playout.FormatClass, _ int) (encode.HostProfile, playout.OutputProfile) {
-	base := playout.OutputProfile{Width: 1920, Height: 1080, FPS: 25, Quality: 22, TargetKbps: 8000, MaxKbps: 12000, GOPSeconds: 1, AudioKbps: 192}
-	if class == playout.FormatBaseline {
+func (s premiumChannelSource) Output(_ context.Context, _ string, class ffargs.FormatClass, _ int) (encode.HostProfile, ffargs.OutputProfile) {
+	base := ffargs.OutputProfile{Width: 1920, Height: 1080, FPS: 25, Quality: 22, TargetKbps: 8000, MaxKbps: 12000, GOPSeconds: 1, AudioKbps: 192}
+	if class == ffargs.FormatBaseline {
 		return s.host, base
 	}
-	out, _ := playout.PremiumOutput(class, base)
+	out, _ := ffargs.PremiumOutput(class, base)
 	return s.host, out
 }
 
@@ -233,7 +234,7 @@ func TestLivePremium_PackagerServesHDR10(t *testing.T) {
 	}
 
 	m.mu.Lock()
-	c := m.channels[packagedKey{channel: "ch", format: playout.Format4KHDR}]
+	c := m.channels[packagedKey{channel: "ch", format: ffargs.Format4KHDR}]
 	m.mu.Unlock()
 	if c == nil {
 		t.Fatal("playing the premium started no premium packager")

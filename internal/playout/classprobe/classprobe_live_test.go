@@ -9,6 +9,7 @@ import (
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/playout"
 	"github.com/loomarr/loomarr/internal/playout/admission"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
@@ -76,7 +77,7 @@ func TestLive_ClassProbeMeasuresThePremium(t *testing.T) {
 		Classes: []media.StreamClass{media.ClassPremium4K},
 	}
 	res := ProbeClassCosts(t.Context(), cfg)
-	c, ok := res.Costs[admission.CostKey{Class: media.ClassPremium4K, Height: playout.PremiumHeight}]
+	c, ok := res.Costs[admission.CostKey{Class: media.ClassPremium4K, Height: ffargs.PremiumHeight}]
 	t.Logf("premium: %+v (measured %v); failures: %v", c, ok, res.Failures)
 	if encode.IsSoftware(enc) {
 		if ok {

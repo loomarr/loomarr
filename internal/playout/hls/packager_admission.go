@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/playout"
 	"github.com/loomarr/loomarr/internal/playout/admission"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 )
 
 // Admission on a full host (#1780). Measured on the real Shield on rc.5: 38 of 120 channel surfs
@@ -60,7 +60,7 @@ func victimRank(channels map[packagedKey]*packagedChannel, key packagedKey, c *p
 		return victimWarm
 	case !c.idleSince.IsZero() && now.Sub(c.idleSince) >= watchedWithin:
 		return victimGrace
-	case key.format.IsPremium() && channels[packagedKey{channel: key.channel, format: playout.FormatBaseline}] != nil:
+	case key.format.IsPremium() && channels[packagedKey{channel: key.channel, format: ffargs.FormatBaseline}] != nil:
 		return victimPremium
 	default:
 		return 0

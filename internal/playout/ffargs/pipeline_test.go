@@ -1,4 +1,4 @@
-package playout
+package ffargs
 
 import (
 	"errors"
@@ -64,7 +64,7 @@ func testSources() map[string]media.MediaFormat {
 var testOutput = OutputProfile{Width: 1920, Height: 1080, FPS: 25, Quality: 22, TargetKbps: 8000, MaxKbps: 12000, GOPSeconds: 1, AudioKbps: 160}
 
 // TestBuild_Golden pins the exact argv for every family × content class. Regenerate with
-// `go test ./internal/playout -run TestBuild_Golden -update-pipeline` and review the diff.
+// `go test ./internal/playout/ffargs -run TestBuild_Golden -update-pipeline` and review the diff.
 func TestBuild_Golden(t *testing.T) {
 	for hostName, host := range testHosts() {
 		for srcName, src := range testSources() {
@@ -397,10 +397,10 @@ func TestBuild_GoldenToneCurves(t *testing.T) {
 	}
 }
 
-// TestChannelOutput_RateScalesWithRungPixels: q22 on every rung, but 8M/12M is the 1080p budget.
+// TestBaseline_RateScalesWithRungPixels: q22 on every rung, but 8M/12M is the 1080p budget.
 // A lower rung gets the target and cap scaled by its pixel count (to 100 kbit/s, with a floor),
-// and keeps its geometry, cadence and audio.
-func TestChannelOutput_RateScalesWithRungPixels(t *testing.T) {
+// keeps its geometry, cadence and audio, and each family's encoder carries the scaled cap.
+func TestBaseline_RateScalesWithRungPixels(t *testing.T) {
 	want := map[[2]int][2]int{
 		{1920, 1080}: {8000, 12000},
 		{1280, 720}:  {3600, 5300},
@@ -408,33 +408,32 @@ func TestChannelOutput_RateScalesWithRungPixels(t *testing.T) {
 		{640, 360}:   {1000, 1500}, // floor
 	}
 	for geom, rate := range want {
-		p := Profile{Width: geom[0], Height: geom[1], Framerate: 25, AudioBitrate: 96, VideoBitrate: 1200, Encoder: encode.EncoderNVENC}
-		out := ChannelOutput(p)
+		out := Baseline(geom[0], geom[1], 25, 96, false)
 		if out.TargetKbps != rate[0] || out.MaxKbps != rate[1] || out.Quality != 22 {
 			t.Errorf("%dx%d: rate q%d %d/%d, want q22 %d/%d", geom[0], geom[1], out.Quality, out.TargetKbps, out.MaxKbps, rate[0], rate[1])
 		}
 		if out.Width != geom[0] || out.Height != geom[1] || out.FPS != 25 || out.AudioKbps != 96 {
 			t.Errorf("%dx%d: rung geometry/cadence/audio changed: %+v", geom[0], geom[1], out)
 		}
-	}
-	// Every shipped rung lands on the scaled budget, and each family's encoder carries it.
-	for tier, l := range ladders {
-		for _, r := range l {
-			out := ChannelOutput(Profile{Width: r.width, Height: r.height, Framerate: r.framerate, AudioBitrate: r.audioBitrate, Encoder: encode.EncoderNVENC})
-			if _, ok := want[[2]int{r.width, r.height}]; !ok {
-				t.Errorf("%s: rung %dx%d has no expected budget", tier, r.width, r.height)
+		for hostName, host := range testHosts() {
+			p, err := Build(host, testSources()["h264-1080p-sdr-25"], out)
+			if err != nil {
+				t.Fatalf("%s: %v", hostName, err)
 			}
-			for hostName, host := range testHosts() {
-				p, err := Build(host, testSources()["h264-1080p-sdr-25"], out)
-				if err != nil {
-					t.Fatalf("%s: %v", hostName, err)
-				}
-				if !slices.Contains(p.VideoEncode, strconv.Itoa(out.MaxKbps)+"k") {
-					t.Errorf("%s/%s %dx%d: encoder lacks the scaled cap %dk: %q", tier, hostName, r.width, r.height, out.MaxKbps, p.VideoEncode)
-				}
+			if !slices.Contains(p.VideoEncode, strconv.Itoa(out.MaxKbps)+"k") {
+				t.Errorf("%s %dx%d: encoder lacks the scaled cap %dk: %q", hostName, geom[0], geom[1], out.MaxKbps, p.VideoEncode)
 			}
 		}
 	}
+}
+
+func argsAfter(args []string, flag string) (string, bool) {
+	for i, a := range args {
+		if a == flag && i+1 < len(args) {
+			return args[i+1], true
+		}
+	}
+	return "", false
 }
 
 // The live encoder args carry the channel output's GOP: one closed GOP per packager fragment.

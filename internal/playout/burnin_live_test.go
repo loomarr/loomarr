@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
@@ -148,17 +149,17 @@ func TestLive_PackagerBurnsSubtitles(t *testing.T) {
 	encode := func(name string, seek time.Duration, subs *BurnIn) string {
 		t.Helper()
 		host := p.host
-		var burn *SubtitleBurn
+		var burn *ffargs.SubtitleBurn
 		if subs != nil {
 			list, remove, err := subs.WriteList(seek)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer remove()
-			burn = &SubtitleBurn{List: list, Width: subs.Width, Height: subs.Height}
+			burn = &ffargs.SubtitleBurn{List: list, Width: subs.Width, Height: subs.Height}
 			host.Overlay = true
 		}
-		pl, err := BuildItemBurning(host, p.facts, p.out, nil, burn)
+		pl, err := ffargs.BuildItemBurning(host, p.facts, p.out, nil, burn)
 		if err != nil {
 			t.Fatal(err)
 		}
