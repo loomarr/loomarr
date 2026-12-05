@@ -3,7 +3,7 @@ import type { ChannelPolicy } from "@loomarr/api/models/channelPolicy";
 import { unwrap } from "@loomarr/api/unwrap";
 import { useEffect, useState } from "react";
 import { ignoreFailure, useChannelSave } from "@/channels/use-channel-save";
-import { PREVIEW_DEBOUNCE_MS } from "@/lib/preview-debounce";
+import { afterPreviewSettles } from "@/lib/preview-debounce";
 import type { ChannelRulesDraft } from "./use-channel-rules-draft.type";
 
 // canonicalize — a stable string identity for a policy, used for BOTH the dirty check and the
@@ -68,16 +68,17 @@ const useChannelRulesDraft = (channelId: string, policy: ChannelPolicy | undefin
   const draftKey = canonicalize(draft);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: draftKey + at ARE the dependencies
-  useEffect(() => {
-    const t = setTimeout(() => {
-      preview.mutate({
-        id: channelId,
-        params: at ? { at } : undefined,
-        data: { policy: JSON.parse(draftKey) as ChannelPolicy },
-      });
-    }, PREVIEW_DEBOUNCE_MS);
-    return () => clearTimeout(t);
-  }, [channelId, draftKey, at]);
+  useEffect(
+    () =>
+      afterPreviewSettles(() => {
+        preview.mutate({
+          id: channelId,
+          params: at ? { at } : undefined,
+          data: { policy: JSON.parse(draftKey) as ChannelPolicy },
+        });
+      }),
+    [channelId, draftKey, at],
+  );
 
   // Apply saves through the channel's one writer, which also refreshes the SAVED cycle preview
   // (its own query key, not under the channel) once the save lands, so the verification pane
