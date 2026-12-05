@@ -6,7 +6,7 @@ import (
 	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
-	"github.com/loomarr/loomarr/internal/playout"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/resolve"
 	"github.com/loomarr/loomarr/internal/playout/timeline"
 )
@@ -30,7 +30,7 @@ func TestPackagerSourceWatermarksProgrammesOnly(t *testing.T) {
 		{"flex", timeline.Airing{Kind: schedule.SlotFlex}, true, false},
 	} {
 		s := resolve.PackagerSource{Watermark: testWatermarks(t, ch, tc.gatePassed).For}
-		var wm *playout.Watermark
+		var wm *ffargs.Watermark
 		if resolve := s.WatermarkFor("ch", tc.airing); resolve != nil {
 			wm = resolve(t.Context(), encode.EncoderNVENC, 1920, 1080)
 		}

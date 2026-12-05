@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/media/encode"
-	"github.com/loomarr/loomarr/internal/playout"
 	"github.com/loomarr/loomarr/internal/playout/admission"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 )
 
 // DVRHorizon is the one server-side time-shift contract shared by the packager's playlist window,
@@ -148,7 +148,7 @@ func (m *PackagerHLS) encoderSpeed(key packagedKey) float64 {
 // channel-switch still of a channel that is on air.
 func (m *PackagerHLS) newestStillSegment(_ context.Context, channelID string) (stillSegment, bool, error) {
 	m.mu.Lock()
-	c := m.channels[packagedKey{channel: channelID, format: playout.FormatBaseline}]
+	c := m.channels[packagedKey{channel: channelID, format: ffargs.FormatBaseline}]
 	m.mu.Unlock()
 	if c == nil {
 		return stillSegment{}, false, nil

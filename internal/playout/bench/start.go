@@ -13,13 +13,13 @@ import (
 
 	"github.com/bluenviron/mediacommon/v2/pkg/formats/fmp4"
 
-	"github.com/loomarr/loomarr/internal/playout"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/packager"
 )
 
 // startSegment clocks the production packager publishing a complete first second, including its
 // parsing, trimming, timestamping and disk write. Encoder cleanup is awaited after taking the clock.
-func (r *run) startSegment(ctx context.Context, path string, seek time.Duration, pipe playout.Pipeline, fps int) (time.Duration, error) {
+func (r *run) startSegment(ctx context.Context, path string, seek time.Duration, pipe ffargs.Pipeline, fps int) (time.Duration, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	dir, err := os.MkdirTemp(r.Dir, "start-segment-")

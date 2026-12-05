@@ -6,14 +6,14 @@ import (
 	"testing"
 
 	"github.com/loomarr/loomarr/internal/media/encode"
-	"github.com/loomarr/loomarr/internal/playout"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/packager"
 )
 
 // itemArgsWithTrack is one packaged item's encoder args with an explicit audio track.
 func itemArgsWithTrack(t *testing.T, track int) []string {
 	t.Helper()
-	out := playout.OutputProfile{Width: 1920, Height: 1080, FPS: 25, Quality: 23, TargetKbps: 6000, MaxKbps: 9000, GOPSeconds: 1, AudioKbps: 128}
+	out := ffargs.OutputProfile{Width: 1920, Height: 1080, FPS: 25, Quality: 23, TargetKbps: 6000, MaxKbps: 9000, GOPSeconds: 1, AudioKbps: 128}
 	_, args, err := packagerItemArgs(encode.HostFor(encode.EncoderSoftware, true, encode.GPUFilters{}), out,
 		PackagerItem{Input: "http://library.invalid/stream", Format: testSources()["h264-1080p-sdr-25"], AudioTrack: track},
 		nil, nil, packager.Slot{Frames: 250, AudioFrames: 469}, itemFault{})

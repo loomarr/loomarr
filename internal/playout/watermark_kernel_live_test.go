@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/media/encode"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
@@ -68,22 +70,25 @@ func TestLive_BlendKernelMatchesTheCPUOverlay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wm := &Watermark{Straight: bugPNG, Kernel: kernel, Width: 200, Height: 80, Corner: CornerTopRight, MarginX: 48, MarginY: 32}
+	wm := &ffargs.Watermark{Straight: bugPNG, Kernel: kernel, Width: 200, Height: 80, Corner: ffargs.CornerTopRight, MarginX: 48, MarginY: 32}
 	src := media.MediaFormat{VideoCodec: "h264", Width: w, Height: h, FrameRate: 23.976, PixelFormat: "yuv420p", Container: "matroska,webm"}
-	p, err := BuildItem(overlayHost(testHosts()["vaapi-intel"]), src, testOutput, wm)
+	arc := encode.HostProfile{Family: encode.FamilyVAAPI, RenderNode: "/dev/dri/renderD128", DecodeCodecs: encode.VAAPIDecodes,
+		TonemapOpenCL: true, Libplacebo: true, CPUTonemap: true, Overlay: true}
+	output := ffargs.Budget(1920, 1080, 25, 160)
+	p, err := ffargs.BuildItem(arc, src, output, wm)
 	if err != nil || !p.Watermark {
 		t.Fatalf("no kernel graph: %v %v", err, p.Fallbacks)
 	}
 	bench := kernelBench(t, p.VideoFilter)
-	x, y := wm.position(src, testOutput)
+	x, y := wm.Position(src, output)
 
 	newRaw, refRaw := filepath.Join(dir, "new.nv12"), filepath.Join(dir, "ref.nv12")
 	newLog := run(append(append([]string{"-init_hw_device", "opencl=cl", "-filter_hw_device", "cl"}, input...),
 		"-filter_complex", bench+",showinfo", "-f", "rawvideo", newRaw)...)
 	// The CPU overlay also leaves main frames before its bug's first pts bare, so its bug starts early too.
 	refLog := run(append(input, "-filter_complex",
-		"[0:v]"+conformColour+"[m];movie=filename="+bugPNG+",format=rgba,scale=out_color_matrix=bt709:out_range=tv,"+conformColour+
-			",format=yuva420p,setpts="+bugPTS+"[b];"+fmt.Sprintf("[m][b]overlay=x=%d:y=%d:format=yuv420,format=nv12,showinfo", x, y),
+		"[0:v]"+ffargs.ConformColour+"[m];movie=filename="+bugPNG+",format=rgba,scale=out_color_matrix=bt709:out_range=tv,"+ffargs.ConformColour+
+			",format=yuva420p,setpts="+ffargs.BugPTS+"[b];"+fmt.Sprintf("[m][b]overlay=x=%d:y=%d:format=yuv420,format=nv12,showinfo", x, y),
 		"-f", "rawvideo", refRaw)...)
 
 	// The kernel's pts are in AV_TIME_BASE (µs), the reference's in the input's 1001/24000.
@@ -134,7 +139,7 @@ func kernelBench(t *testing.T, graph string) string {
 	}
 	_, labelled, ok := strings.Cut(main, "pad_vaapi=")
 	labelled = labelled[strings.Index(labelled, ",")+1:]
-	if !ok || !strings.HasPrefix(labelled, conformColour) {
+	if !ok || !strings.HasPrefix(labelled, ffargs.ConformColour) {
 		t.Fatalf("the main is not labelled after the pad: %s", main)
 	}
 	main = "[0:v]" + swap(labelled, "hwmap=derive_device=opencl", "hwupload", 1)

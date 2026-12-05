@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 	"github.com/loomarr/loomarr/internal/playout/watermark"
 )
@@ -45,7 +46,7 @@ func TestLive_PackagerWatermarkEveryLook(t *testing.T) {
 		}
 		_ = f.Close()
 		w, h := bug.Size()
-		wm := &Watermark{Straight: path, Width: w, Height: h, Corner: CornerTopRight, MarginX: 96, MarginY: 54}
+		wm := &ffargs.Watermark{Straight: path, Width: w, Height: h, Corner: ffargs.CornerTopRight, MarginX: 96, MarginY: 54}
 
 		programme, pl := p.encode(wm, "programme-"+string(style))
 		if !pl.Watermark {
@@ -62,7 +63,7 @@ func TestLive_PackagerWatermarkEveryLook(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		x, y := wm.position(p.facts, p.out)
+		x, y := wm.Position(p.facts, p.out)
 		picture := compareBug(offY, onY, p.out.Width, media.Rect{X: x, Y: y, W: w, H: h}).pictureDiff
 		// Where the bug's white is (premultiplied ≥ 0.3), coded luma against a·(16 + 219·grey) +
 		// (1−a)·programme. On this host's NVENC a correct blend measured 0.9-2.4 (Outline's 2 px

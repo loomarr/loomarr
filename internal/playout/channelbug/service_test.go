@@ -21,7 +21,7 @@ import (
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/platform/diagnostics"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
-	"github.com/loomarr/loomarr/internal/playout"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/watermark"
 )
 
@@ -161,7 +161,7 @@ func TestChannelWatermarks_DefaultBug(t *testing.T) {
 	if wm == nil {
 		t.Fatal("no bug for a channel on the defaults")
 	}
-	if wm.Corner != playout.CornerTopRight || wm.MarginX != 96 || wm.MarginY != 54 || wm.Width%2 != 0 || wm.Height%2 != 0 {
+	if wm.Corner != ffargs.CornerTopRight || wm.MarginX != 96 || wm.MarginY != 54 || wm.Width%2 != 0 || wm.Height%2 != 0 {
 		t.Errorf("placement %+v", wm)
 	}
 	// The install setting's default, 40% (#1617), baked into the aired PNG.

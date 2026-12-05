@@ -1,4 +1,14 @@
-package playout
+// Package ffargs assembles the ffmpeg arguments and filter graphs for one playout item: pure
+// functions from host capabilities, source facts and the channel's uniform output to argv. It starts
+// no process and reads no file, so every hardware family is testable on any machine; the playout
+// root and the packager spawn what it builds.
+//
+// The entry points are Build, BuildItem and BuildItemBurning (the Pipeline for one item), the
+// Pipeline's ItemArgs and FragmentArgs (the complete command), the channel's output formats
+// (FormatClass, OutputProfile) and the software degradation ladder's rung options. The package
+// imports only the encoder vocabulary (internal/media/encode), the admission rungs and the media
+// facts, so the playout root and its subpackages can all depend on it.
+package ffargs
 
 import (
 	"errors"
@@ -72,16 +82,27 @@ const (
 	outputFloorMaxKbps    = 1500
 )
 
-// ChannelOutput is the uniform output for a channel profile: its geometry, cadence and audio
-// bitrate, with the maintainer's rate control. The profile's rung bitrate does not drive video.
-func ChannelOutput(p Profile) OutputProfile {
+// Baseline is the uniform output for a channel's geometry, cadence and audio bitrate, with the
+// maintainer's rate control. hevc selects the HEVC codec; the profile's rung bitrate does not drive
+// video.
+func Baseline(width, height, fps, audioKbps int, hevc bool) OutputProfile {
 	return OutputProfile{
-		Width: p.Width, Height: p.Height, FPS: p.Framerate,
-		HEVC:       encode.EngineOf(p.Encoder) != p.Encoder,
+		Width: width, Height: height, FPS: fps,
+		HEVC:       hevc,
 		Quality:    outputQuality,
-		TargetKbps: outputRate(outputTargetKbps, outputFloorTargetKbps, p.Width, p.Height),
-		MaxKbps:    outputRate(outputMaxKbps, outputFloorMaxKbps, p.Width, p.Height),
-		GOPSeconds: outputGOPSeconds, AudioKbps: p.AudioBitrate,
+		TargetKbps: outputRate(outputTargetKbps, outputFloorTargetKbps, width, height),
+		MaxKbps:    outputRate(outputMaxKbps, outputFloorMaxKbps, width, height),
+		GOPSeconds: outputGOPSeconds, AudioKbps: audioKbps,
+	}
+}
+
+// Budget is the output at the 1080p rate-control budget whatever its geometry: the rung scaling of
+// Baseline does not apply. The self-checks encode their small frames at the production rates.
+func Budget(width, height, fps, audioKbps int) OutputProfile {
+	return OutputProfile{
+		Width: width, Height: height, FPS: fps,
+		Quality: outputQuality, TargetKbps: outputTargetKbps, MaxKbps: outputMaxKbps,
+		GOPSeconds: outputGOPSeconds, AudioKbps: audioKbps,
 	}
 }
 
@@ -257,7 +278,7 @@ func (p Pipeline) FragmentArgs(input string, seek, offset time.Duration, frames,
 		"-frames:v", strconv.FormatInt(frames+int64((fps+9)/10), 10),
 		"-frames:a", strconv.FormatInt(audioFrames+4, 10))
 	args = p.itemEncode(args)
-	return append(args, "-video_track_timescale", "90000", "-output_ts_offset", seconds(offset),
+	return append(args, "-video_track_timescale", "90000", "-output_ts_offset", Seconds(offset),
 		"-f", "mp4", "-movflags", "empty_moov+default_base_moof+frag_keyframe", "pipe:1")
 }
 
@@ -265,7 +286,7 @@ func (p Pipeline) itemInput(input string, seek time.Duration, audioTrack int) []
 	args := []string{"-hide_banner", "-nostdin", "-nostats", "-loglevel", "error"}
 	args = append(args, p.PreInput...)
 	if seek > 0 {
-		args = append(args, "-ss", seconds(seek))
+		args = append(args, "-ss", Seconds(seek))
 	}
 	// No chapters: the mp4 muxer writes a film's chapters as a text track, a third track no other
 	// item (or the slate) has. No metadata: the first item's would stay in the channel init for good, and a

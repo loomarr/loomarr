@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/media/encode"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 )
 
 // THE FIRST FRAME OF EVERY SLOT IS AN IDR, AND THE CADENCE HOLDS (#1561). The retired chain forced
@@ -38,11 +39,11 @@ func TestLive_FragmentStartsOnAnIDRAndHoldsTheGOP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := OutputProfile{Width: 640, Height: 360, FPS: 30, Quality: 23, TargetKbps: 1500, MaxKbps: 2000, GOPSeconds: 1, AudioKbps: 128}
+	out := ffargs.OutputProfile{Width: 640, Height: 360, FPS: 30, Quality: 23, TargetKbps: 1500, MaxKbps: 2000, GOPSeconds: 1, AudioKbps: 128}
 	const frames = 120
 	for _, enc := range []encode.Encoder{encode.EncoderSoftware, encode.EncoderNVENC, encode.EncoderVAAPI} {
 		t.Run(string(enc), func(t *testing.T) {
-			pipe, err := Build(encode.HostFor(enc, false, encode.GPUFilters{}), facts, out)
+			pipe, err := ffargs.Build(encode.HostFor(enc, false, encode.GPUFilters{}), facts, out)
 			if err != nil {
 				t.Fatalf("build: %v", err)
 			}

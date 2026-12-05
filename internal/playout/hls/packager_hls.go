@@ -20,6 +20,7 @@ import (
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/playout"
 	"github.com/loomarr/loomarr/internal/playout/admission"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 	"github.com/loomarr/loomarr/internal/playout/packager"
 )
@@ -72,17 +73,17 @@ type ItemSubtitles struct {
 // WatermarkFor returns the channel's rendered bug for an encoder and output size, or nil when the
 // channel turned it off or this host's GPU overlay failed its self-check (WatermarkCheck); the item
 // then airs bug-free.
-type WatermarkFor func(ctx context.Context, enc encode.Encoder, width, height int) *playout.Watermark
+type WatermarkFor func(ctx context.Context, enc encode.Encoder, width, height int) *ffargs.Watermark
 
 // PackagerSource is the application's side of the channel packager (#1512): the schedule,
 // and the host and output one of a channel's formats encodes with at an output ladder rung (the
 // lease's).
 type PackagerSource interface {
 	ItemAt(ctx context.Context, channelID string, at time.Time) (PackagerItem, error)
-	Output(ctx context.Context, channelID string, class playout.FormatClass, rung int) (encode.HostProfile, playout.OutputProfile)
+	Output(ctx context.Context, channelID string, class ffargs.FormatClass, rung int) (encode.HostProfile, ffargs.OutputProfile)
 	// Premium is the premium format the channel airs on this host (its lineup's, after
 	// ChannelFormats.OnHost); empty when none.
-	Premium(ctx context.Context, channelID string) playout.FormatClass
+	Premium(ctx context.Context, channelID string) ffargs.FormatClass
 }
 
 // packagedKey is one packager: a channel at one output format. Every client and plan reads the
@@ -90,7 +91,7 @@ type PackagerSource interface {
 // client that opts in to it.
 type packagedKey struct {
 	channel string
-	format  playout.FormatClass
+	format  ffargs.FormatClass
 }
 
 // PackagerHLS serves in-app HLS from one channel packager per (channel, format): one encoder per
@@ -143,7 +144,7 @@ type PackagerHLS struct {
 type packagedChannel struct {
 	p       *packager.Packager
 	host    encode.HostProfile
-	out     playout.OutputProfile
+	out     ffargs.OutputProfile
 	started time.Time
 	dir     string
 	cancel  context.CancelFunc
@@ -237,7 +238,7 @@ func (m *PackagerHLS) acquirePlaylist(channelID string, speculative bool, viewer
 		}
 		*premium = m.premiumVariant(ctx, channelID, class)
 	}()
-	c, release, err := m.acquire(channelID, playout.FormatBaseline, speculative)
+	c, release, err := m.acquire(channelID, ffargs.FormatBaseline, speculative)
 	admitted <- err == nil
 	if err != nil {
 		return hlsPlaylistLease{}, err
@@ -247,7 +248,7 @@ func (m *PackagerHLS) acquirePlaylist(channelID string, speculative bool, viewer
 		release: release,
 		await:   c.p.AwaitPlaylist,
 		snapshot: func(ctx context.Context) ([]byte, error) {
-			vs := []hlsVariant{c.variant(playout.FormatBaseline)}
+			vs := []hlsVariant{c.variant(ffargs.FormatBaseline)}
 			// ⚠ The deadline is the master's own, not only the lookup's context. The lookup walks the
 			// channel's whole cycle, and a step that outruns its context held every master behind it:
 			// one channel's took ~30 s, its players gave up at ~10 s, and the channel would not play.
@@ -317,7 +318,7 @@ func (m *PackagerHLS) takesPremium(viewer string) bool {
 // warmPremium warms a neighbour's premium for a viewer whose client takes it (#1037), under the
 // warm's own admission: into spare room only, evicting nothing. Its warm hold gives it the
 // baseline's grace, renewed by every warm while the channel stays adjacent to the viewer.
-func (m *PackagerHLS) warmPremium(channelID string, class playout.FormatClass) {
+func (m *PackagerHLS) warmPremium(channelID string, class ffargs.FormatClass) {
 	_, release, err := m.acquire(channelID, class, true)
 	if err != nil {
 		if !errors.Is(err, admission.ErrAtCapacity) { // a refusal is logged by admit
@@ -331,7 +332,7 @@ func (m *PackagerHLS) warmPremium(channelID string, class playout.FormatClass) {
 // premiumVariant is the master's entry for the channel's premium format class, or nil when it airs
 // none on this host ("") or the ledger has no room for another one now (#1520: premium is admitted
 // only on its own measured cost). A running premium is described from its own init.
-func (m *PackagerHLS) premiumVariant(ctx context.Context, channelID string, class playout.FormatClass) *hlsVariant {
+func (m *PackagerHLS) premiumVariant(ctx context.Context, channelID string, class ffargs.FormatClass) *hlsVariant {
 	if class == "" {
 		return nil
 	}
@@ -374,19 +375,19 @@ func (m *PackagerHLS) MediaPlaylist(ctx context.Context, channelID string, rel s
 }
 
 func (m *PackagerHLS) acquireMediaPlaylist(ctx context.Context, channelID string, rel string, speculative bool) (hlsPlaylistLease, bool, error) {
-	class := playout.FormatClass(strings.TrimSuffix(rel, ".m3u8"))
+	class := ffargs.FormatClass(strings.TrimSuffix(rel, ".m3u8"))
 	if filepath.Base(rel) != rel || !strings.HasSuffix(rel, ".m3u8") {
 		return hlsPlaylistLease{}, false, nil
 	}
 	switch class {
-	case playout.FormatBaseline, playout.Format4KSDR, playout.Format4KHDR:
+	case ffargs.FormatBaseline, ffargs.Format4KSDR, ffargs.Format4KHDR:
 	default:
 		return hlsPlaylistLease{}, false, nil
 	}
 	if speculative {
 		return m.acquireWarmMediaPlaylist(ctx, channelID, class)
 	}
-	if class != playout.FormatBaseline {
+	if class != ffargs.FormatBaseline {
 		m.mu.Lock()
 		running := m.channels[packagedKey{channel: channelID, format: class}] != nil
 		m.mu.Unlock()
@@ -405,8 +406,8 @@ func (m *PackagerHLS) acquireMediaPlaylist(ctx context.Context, channelID string
 // acquireWarmMediaPlaylist retains only work the warm master already admitted. In particular, an
 // advertised premium is not permission to start it, choose it for the viewer, or evict another
 // channel. Hold the reference across readiness so expiry cannot retire it during this fetch.
-func (m *PackagerHLS) acquireWarmMediaPlaylist(ctx context.Context, channelID string, class playout.FormatClass) (hlsPlaylistLease, bool, error) {
-	if class != playout.FormatBaseline && !m.takesPremium(ViewerFrom(ctx)) {
+func (m *PackagerHLS) acquireWarmMediaPlaylist(ctx context.Context, channelID string, class ffargs.FormatClass) (hlsPlaylistLease, bool, error) {
+	if class != ffargs.FormatBaseline && !m.takesPremium(ViewerFrom(ctx)) {
 		return hlsPlaylistLease{}, false, nil
 	}
 	key := packagedKey{channel: channelID, format: class}
@@ -444,7 +445,7 @@ func mediaPlaylistLease(c *packagedChannel, release func()) hlsPlaylistLease {
 // acquire counts a viewer (browser or tuner) on a channel format's packager, starting it if needed.
 // A speculative acquire (a neighbour warm) never evicts anything, and the packager it starts stays
 // speculative until a real viewer joins it (#1780).
-func (m *PackagerHLS) acquire(channelID string, class playout.FormatClass, speculative bool) (*packagedChannel, func(), error) {
+func (m *PackagerHLS) acquire(channelID string, class ffargs.FormatClass, speculative bool) (*packagedChannel, func(), error) {
 	key := packagedKey{channel: channelID, format: class}
 	m.mu.Lock()
 	c := m.channels[key]
@@ -594,7 +595,7 @@ func (m *PackagerHLS) start(key packagedKey, speculative bool) (*packagedChannel
 // class, and encodes at the software ladder rung the ledger picks for it (#1517, #1520). A lookup
 // only reads the schedule: an item airs when a viewer receives its segments (PackagerItem.RecordAiringServed).
 func (m *PackagerHLS) schedule(
-	key packagedKey, host encode.HostProfile, out playout.OutputProfile, lease *admission.Lease, pre *prefetchedItem, log *slog.Logger,
+	key packagedKey, host encode.HostProfile, out ffargs.OutputProfile, lease *admission.Lease, pre *prefetchedItem, log *slog.Logger,
 ) packager.Schedule {
 	faults := &itemFaults{by: map[string]itemFault{}}
 	ladder := &itemLadder{speed: m.speedFor(key)}
@@ -646,7 +647,7 @@ func (m *PackagerHLS) schedule(
 			lease.ReclassItem(ctx, itemClass) // a transcoding lease always moves
 			itemOut.SoftwareRung = lease.SoftwareRung()
 		default:
-			itemOut.SoftwareRung = playout.StartRung(it.Format, playout.RungCost{})
+			itemOut.SoftwareRung = ffargs.StartRung(it.Format, ffargs.RungCost{})
 		}
 		var monitor *admission.RungMonitor
 		switch {
@@ -658,7 +659,7 @@ func (m *PackagerHLS) schedule(
 			monitor = lease.NewRungMonitor(m.ladderCfg)
 		default:
 			cfg := m.ladderCfg
-			cfg.Costs = playout.RungCostsFor(it.Format)
+			cfg.Costs = ffargs.RungCostsFor(it.Format)
 			monitor = admission.NewRungMonitor(itemOut.SoftwareRung, cfg)
 		}
 		if monitor != nil && !resumed {
@@ -669,7 +670,7 @@ func (m *PackagerHLS) schedule(
 		}
 		// The channel's bug, programmes only (#1512): resolved once per item at this
 		// packager's encoder and output size, so a retried Open reuses it.
-		var wm *playout.Watermark
+		var wm *ffargs.Watermark
 		if it.Watermark != nil {
 			wm = it.Watermark(ctx, host.Encoder, out.Width, out.Height)
 		}
@@ -783,7 +784,7 @@ func (m *PackagerHLS) AssetPath(channelID string, rel string) (string, bool) {
 		return "", false
 	}
 	m.mu.Lock()
-	c := m.channels[packagedKey{channel: channelID, format: playout.FormatClass(class)}]
+	c := m.channels[packagedKey{channel: channelID, format: ffargs.FormatClass(class)}]
 	m.mu.Unlock()
 	if c == nil {
 		return "", false
@@ -828,14 +829,14 @@ type hlsVariant struct {
 }
 
 // variant describes a running format's media playlist from its output and its channel init.
-func (c *packagedChannel) variant(class playout.FormatClass) hlsVariant {
+func (c *packagedChannel) variant(class ffargs.FormatClass) hlsVariant {
 	return variantOf(class, c.out, c.p.Init())
 }
 
 // variantOf describes a format's media playlist from its output and, once it has one, its channel
 // init. A premium with no init yet names its predicted CODECS (PremiumCodecs), because a web player
 // offers it only when it can decode that exact string.
-func variantOf(class playout.FormatClass, o playout.OutputProfile, init []byte) hlsVariant {
+func variantOf(class ffargs.FormatClass, o ffargs.OutputProfile, init []byte) hlsVariant {
 	v := hlsVariant{
 		uri:       string(class) + ".m3u8",
 		bandwidth: (o.MaxKbps + o.AudioKbps) * 1000, average: (o.TargetKbps + o.AudioKbps) * 1000,

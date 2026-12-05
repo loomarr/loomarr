@@ -15,7 +15,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/loomarr/loomarr/internal/platform/diagnostics"
-	"github.com/loomarr/loomarr/internal/playout"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
@@ -323,7 +323,7 @@ func FFmpegSourceStill(ffmpegPath string, tonemap func() bool, observers ...*dia
 		defer cancel()
 		filter := fmt.Sprintf("scale='min(%d,iw)':-2", stillWidth)
 		if source.HDR && tonemap != nil && tonemap() {
-			filter += "," + playout.HDRToSDR(media.ToneCurveHable)
+			filter += "," + ffargs.HDRToSDR(media.ToneCurveHable)
 		}
 		args := []string{
 			"-hide_banner", "-loglevel", "error",

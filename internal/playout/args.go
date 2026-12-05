@@ -5,6 +5,7 @@ import (
 
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/media/measure"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/timeline"
 )
 
@@ -74,13 +75,21 @@ func FillerGain(a timeline.Airing, targetLUFS string) (gainDB float64, note stri
 	return gain, ""
 }
 
-// gainFilter is the constant-gain audio filter for a filler clip.
-//
-// ⚠ **A static `volume`, never `loudnorm`.** Single-pass `loudnorm` re-estimates its gain from the
-// first samples of every clip, so each break opened with an audible swell (#1512 G6) and the
-// filter cost a real-time analysis on the live path. The clip was already measured at ingest
-// (`DerivativeQC.Loudness`); the correction is one number, applied identically from the first
-// sample. It never rewrites the file on disk.
-func gainFilter(gainDB float64) string {
-	return "volume=" + strconv.FormatFloat(gainDB, 'f', -1, 64) + "dB"
+// ChannelOutput is the uniform output for a channel profile: its geometry, cadence and audio
+// bitrate, with the maintainer's rate control. The profile's rung bitrate does not drive video.
+func ChannelOutput(p Profile) ffargs.OutputProfile {
+	return ffargs.Baseline(p.Width, p.Height, p.Framerate, p.AudioBitrate, encode.EngineOf(p.Encoder) != p.Encoder)
+}
+
+// FormatOutput is what a channel's packager for class encodes (#1512). The baseline is H.264
+// at the profile's geometry for every client and plan, even on a channel whose profile encoder is
+// HEVC (ChannelOutput follows the encoder); a premium class is ffargs.PremiumOutput over that
+// baseline. ok is false for an unknown class.
+func FormatOutput(class ffargs.FormatClass, p Profile) (ffargs.OutputProfile, bool) {
+	base := ChannelOutput(p)
+	base.HEVC = false
+	if class == ffargs.FormatBaseline {
+		return base, true
+	}
+	return ffargs.PremiumOutput(class, base)
 }

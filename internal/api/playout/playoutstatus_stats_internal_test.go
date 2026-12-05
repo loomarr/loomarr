@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/media/encode"
-	"github.com/loomarr/loomarr/internal/playout"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/hls"
 	"github.com/loomarr/loomarr/internal/playout/media"
 	"github.com/loomarr/loomarr/internal/testkit/waitfor"
@@ -24,10 +24,10 @@ func (slowEncodeSource) ItemAt(context.Context, string, time.Time) (hls.Packager
 	}}, nil
 }
 
-func (slowEncodeSource) Premium(context.Context, string) playout.FormatClass { return "" }
+func (slowEncodeSource) Premium(context.Context, string) ffargs.FormatClass { return "" }
 
-func (s slowEncodeSource) Output(context.Context, string, playout.FormatClass, int) (encode.HostProfile, playout.OutputProfile) {
-	return s.host, playout.OutputProfile{Width: 1280, Height: 720, FPS: 25, GOPSeconds: 2, Quality: 23, TargetKbps: 3000, MaxKbps: 4500, AudioKbps: 128}
+func (s slowEncodeSource) Output(context.Context, string, ffargs.FormatClass, int) (encode.HostProfile, ffargs.OutputProfile) {
+	return s.host, ffargs.OutputProfile{Width: 1280, Height: 720, FPS: 25, GOPSeconds: 2, Quality: 23, TargetKbps: 3000, MaxKbps: 4500, AudioKbps: 128}
 }
 
 // A channel whose encoder reports 0.6x realtime must read Stalled on the playout status, software or
@@ -53,7 +53,7 @@ func TestChannelHealth_SlowEncoderReadsStalledFromPackagerStats(t *testing.T) {
 			// A viewer polls the playlist; no fragment ever lands, so the read waits until cancelled.
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			go func() { _, _, _ = m.MediaPlaylist(ctx, "ch", string(playout.FormatBaseline)+".m3u8", false) }()
+			go func() { _, _, _ = m.MediaPlaylist(ctx, "ch", string(ffargs.FormatBaseline)+".m3u8", false) }()
 
 			var row ChannelHealth
 			waitfor.Eventually(t, 10*time.Second, "Stats to report the encoder's speed", func() bool {

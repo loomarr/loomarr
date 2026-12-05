@@ -1,4 +1,4 @@
-package playout
+package ffargs
 
 import (
 	"strings"
@@ -6,16 +6,16 @@ import (
 	"time"
 )
 
-// seconds must never emit exponent notation — ffmpeg would parse "1e-06" as a token rather
+// Seconds must never emit exponent notation — ffmpeg would parse "1e-06" as a token rather
 // than a duration.
 func TestSeconds_NeverUsesExponentNotation(t *testing.T) {
 	for _, d := range []time.Duration{
 		time.Microsecond, time.Millisecond, time.Second,
 		90*time.Minute + 500*time.Millisecond, 0,
 	} {
-		got := seconds(d)
+		got := Seconds(d)
 		if strings.ContainsAny(got, "eE") {
-			t.Errorf("seconds(%v) = %q, which ffmpeg cannot parse", d, got)
+			t.Errorf("Seconds(%v) = %q, which ffmpeg cannot parse", d, got)
 		}
 	}
 }

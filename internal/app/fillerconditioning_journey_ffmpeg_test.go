@@ -32,6 +32,7 @@ import (
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 	"github.com/loomarr/loomarr/internal/playout"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/packager"
 	"github.com/loomarr/loomarr/internal/playout/timeline"
 	"github.com/loomarr/loomarr/internal/testkit"
@@ -285,7 +286,7 @@ func TestFillerConditioningJourneyFFmpeg_MidBreakClipReturnsToDecodableProgram(t
 	// timeline. After them the schedule has a card, whose slate this fixture cannot load, so the
 	// packager stops there with everything aired on disk.
 	host := encode.HostFor(encode.EncoderSoftware, false, encode.GPUFilters{})
-	out := playout.OutputProfile{Width: 320, Height: 180, FPS: 30, Quality: 23, TargetKbps: 600, MaxKbps: 900, GOPSeconds: 1, AudioKbps: 128}
+	out := ffargs.OutputProfile{Width: 320, Height: 180, FPS: 30, Quality: 23, TargetKbps: 600, MaxKbps: 900, GOPSeconds: 1, AudioKbps: 128}
 	formatOf := playout.FFprobeFormatNextTo(ffmpeg)
 	airDir := t.TempDir()
 	onAir := time.Now()
@@ -302,7 +303,7 @@ func TestFillerConditioningJourneyFFmpeg_MidBreakClipReturnsToDecodableProgram(t
 			if err != nil {
 				return packager.Item{}, err
 			}
-			pl, err := playout.Build(host, facts, out)
+			pl, err := ffargs.Build(host, facts, out)
 			if err != nil {
 				return packager.Item{}, err
 			}

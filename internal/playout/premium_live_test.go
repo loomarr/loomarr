@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/media/encode"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
@@ -109,14 +110,14 @@ type encodeStats struct {
 }
 
 // encodeItem runs one item's Build argv for seconds of content into an MPEG-TS file.
-func encodeItem(t *testing.T, bin string, host encode.HostProfile, it premiumItem, out OutputProfile, seconds int) (string, encodeStats) {
+func encodeItem(t *testing.T, bin string, host encode.HostProfile, it premiumItem, out ffargs.OutputProfile, seconds int) (string, encodeStats) {
 	t.Helper()
 	return encodeItemAt(t, bin, host, it, out, 0, seconds)
 }
 
-func encodeItemAt(t *testing.T, bin string, host encode.HostProfile, it premiumItem, out OutputProfile, seek time.Duration, seconds int) (string, encodeStats) {
+func encodeItemAt(t *testing.T, bin string, host encode.HostProfile, it premiumItem, out ffargs.OutputProfile, seek time.Duration, seconds int) (string, encodeStats) {
 	t.Helper()
-	p, err := Build(host, it.facts, out)
+	p, err := ffargs.Build(host, it.facts, out)
 	if err != nil {
 		t.Fatalf("%s: Build: %v", it.name, err)
 	}
@@ -182,7 +183,7 @@ var vmafRe = regexp.MustCompile(`VMAF score: ([0-9.]+)`)
 
 // vmafAgainstSource scores the output with libvmaf against the same stretch of the source, brought
 // to the output's cadence, fitted size and bit depth with a bicubic software scale.
-func vmafAgainstSource(t *testing.T, bin, output, source string, seek time.Duration, seconds int, out OutputProfile) float64 {
+func vmafAgainstSource(t *testing.T, bin, output, source string, seek time.Duration, seconds int, out ffargs.OutputProfile) float64 {
 	t.Helper()
 	pix := "yuv420p"
 	if out.HDR {
@@ -300,7 +301,7 @@ func frameSideData(t *testing.T, probe, path string, format ...string) string {
 func TestLivePremium_4KHDRChannel(t *testing.T) {
 	bin, probe := ffmpegBin(t), ffprobeBin(t)
 	host := premiumHost(t, bin)
-	out, _ := PremiumOutput(Format4KHDR, OutputProfile{FPS: 25, Quality: 22, GOPSeconds: 1, AudioKbps: 192})
+	out, _ := ffargs.PremiumOutput(ffargs.Format4KHDR, ffargs.OutputProfile{FPS: 25, Quality: 22, GOPSeconds: 1, AudioKbps: 192})
 	items := premiumItems(t, bin)
 
 	var first [][]byte
@@ -340,7 +341,7 @@ func TestLivePremium_4KHDRChannel(t *testing.T) {
 func TestLivePremium_4KSDRChannel(t *testing.T) {
 	bin, probe := ffmpegBin(t), ffprobeBin(t)
 	host := premiumHost(t, bin)
-	out, _ := PremiumOutput(Format4KSDR, OutputProfile{FPS: 25, Quality: 22, GOPSeconds: 1, AudioKbps: 192})
+	out, _ := ffargs.PremiumOutput(ffargs.Format4KSDR, ffargs.OutputProfile{FPS: 25, Quality: 22, GOPSeconds: 1, AudioKbps: 192})
 	items := premiumItems(t, bin)
 	var first [][]byte
 	for _, name := range []string{"sdr-episode", "uhd-sdr"} {
@@ -367,7 +368,7 @@ func TestLivePremium_4KSDRChannel(t *testing.T) {
 func TestLivePremium_StaticSEIDecodes(t *testing.T) {
 	bin, probe := ffmpegBin(t), ffprobeBin(t)
 	host := premiumHost(t, bin)
-	out, _ := PremiumOutput(Format4KHDR, OutputProfile{FPS: 25, Quality: 22, GOPSeconds: 1, AudioKbps: 192})
+	out, _ := ffargs.PremiumOutput(ffargs.Format4KHDR, ffargs.OutputProfile{FPS: 25, Quality: 22, GOPSeconds: 1, AudioKbps: 192})
 	path, _ := encodeItem(t, bin, host, premiumItems(t, bin)["uhd-hdr10"], out, 1)
 
 	var withSEI []byte
@@ -410,16 +411,16 @@ func TestLivePremium_Measure(t *testing.T) {
 	bin, probe := ffmpegBin(t), ffprobeBin(t)
 	host := premiumHost(t, bin)
 	probeFormat := FFprobeFormatNextTo(bin)
-	for _, class := range []FormatClass{Format4KHDR, Format4KSDR} {
+	for _, class := range []ffargs.FormatClass{ffargs.Format4KHDR, ffargs.Format4KSDR} {
 		base := ChannelOutput(Profile{Width: 1920, Height: 1080, Framerate: 24, AudioBitrate: 192, Encoder: encode.EncoderNVENC})
-		out, _ := PremiumOutput(class, base)
+		out, _ := ffargs.PremiumOutput(class, base)
 		var first [][]byte
 		for _, input := range []string{hdrSrc, sdrSrc} {
 			facts, err := probeFormat(context.Background(), input)
 			if err != nil {
 				t.Fatalf("probe: %v", err)
 			}
-			if class == Format4KSDR && facts.HDR() {
+			if class == ffargs.Format4KSDR && facts.HDR() {
 				continue // derivation never pairs these
 			}
 			name := "hdr-film"

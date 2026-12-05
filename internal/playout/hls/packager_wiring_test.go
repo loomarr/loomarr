@@ -8,15 +8,15 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/media/encode"
-	"github.com/loomarr/loomarr/internal/playout"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/packager"
 )
 
 // An item's image subtitles are burned with no channel bug: the burn alone turns the overlay on.
 func TestPackagerItemArgsBurnSubtitlesWithoutABug(t *testing.T) {
 	host := encode.HostProfile{Family: encode.FamilyNVENC, DecodeCodecs: encode.CUDADecodes, CPUTonemap: true}
-	out := playout.OutputProfile{Width: 1920, Height: 1080, FPS: 25, Quality: 23, TargetKbps: 6000, MaxKbps: 9000, GOPSeconds: 1, AudioKbps: 128}
-	burn := &playout.SubtitleBurn{List: "cues.txt", Width: 1920, Height: 1080}
+	out := ffargs.OutputProfile{Width: 1920, Height: 1080, FPS: 25, Quality: 23, TargetKbps: 6000, MaxKbps: 9000, GOPSeconds: 1, AudioKbps: 128}
+	burn := &ffargs.SubtitleBurn{List: "cues.txt", Width: 1920, Height: 1080}
 	pl, args, err := packagerItemArgs(host, out, PackagerItem{Input: "movie.mkv", Format: testSources()["h264-1080p-sdr-25"]},
 		nil, burn, packager.Slot{Frames: 25, AudioFrames: 47}, itemFault{})
 	if err != nil {

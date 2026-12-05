@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/playout"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/testkit/execfixture"
 	"github.com/loomarr/loomarr/internal/testkit/playoutstreamfixture"
 )
@@ -30,7 +30,7 @@ func TestStartSegmentDoesNotClockBlockedEncoderExit(t *testing.T) {
 	r := startFixture(t, playoutstreamfixture.FragmentedMP4(t, 25, 25), "exec sleep 10")
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
-	elapsed, err := r.startSegment(ctx, "input", 0, playout.Pipeline{}, 25)
+	elapsed, err := r.startSegment(ctx, "input", 0, ffargs.Pipeline{}, 25)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestStartSegmentRejectsIncompleteMediaAndEncoderFailure(t *testing.T) {
 			r := startFixture(t, tc.stream, tc.after)
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
-			if elapsed, err := r.startSegment(ctx, "input", 0, playout.Pipeline{}, 25); err == nil {
+			if elapsed, err := r.startSegment(ctx, "input", 0, ffargs.Pipeline{}, 25); err == nil {
 				t.Fatalf("invalid first segment accepted at %s", elapsed)
 			} else if strings.Contains(err.Error(), "context deadline exceeded") {
 				t.Fatalf("encoder failure was hidden until timeout: %v", err)

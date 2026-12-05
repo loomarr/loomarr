@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/loomarr/loomarr/internal/media/encode"
-	"github.com/loomarr/loomarr/internal/playout"
 	"github.com/loomarr/loomarr/internal/playout/capability"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
@@ -17,7 +17,7 @@ func TestPackagerSourceOutputCarriesTheToneCurve(t *testing.T) {
 		Tier:      func() string { return "balanced" },
 		ToneCurve: func() string { return string(media.ToneCurveBT2390) },
 	})})}
-	for _, class := range []playout.FormatClass{playout.FormatBaseline, playout.FormatClass("unknown")} {
+	for _, class := range []ffargs.FormatClass{ffargs.FormatBaseline, ffargs.FormatClass("unknown")} {
 		if _, out := s.Output(t.Context(), "ch", class, 0); out.ToneCurve != media.ToneCurveBT2390 {
 			t.Errorf("%s: output tone curve %q, want the live setting %q", class, out.ToneCurve, media.ToneCurveBT2390)
 		}

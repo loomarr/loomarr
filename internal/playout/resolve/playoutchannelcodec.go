@@ -92,7 +92,7 @@ func (r *Resolver) ChannelCodec(ctx context.Context, channelID string) string {
 }
 
 // LineupFormats returns the stream facts of each distinct programme in the channel's cycle, the
-// input to playout.DeriveChannelFormats (#1512 G10). The facts are the scanner's read of each
+// input to ffargs.DeriveChannelFormats (#1512 G10). The facts are the scanner's read of each
 // item's playing file, never probed. An item the Library has not read is the zero MediaFormat,
 // which the derivation ignores.
 func (r *Resolver) LineupFormats(ctx context.Context, channelID string) ([]media.MediaFormat, error) {

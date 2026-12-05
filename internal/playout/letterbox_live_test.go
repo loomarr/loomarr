@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
@@ -167,14 +168,14 @@ func TestLiveLetterbox_BarsAreBlack(t *testing.T) {
 		media.MediaFormat{VideoCodec: "h264", Width: 1920, Height: 800, FrameRate: 25, PixelFormat: "yuv420p",
 			ColorTransfer: "bt709", AudioCodec: "aac", AudioChannels: 2, AudioSampleRate: 48000, Container: "matroska,webm"}}
 
-	base := OutputProfile{FPS: 25, Quality: 22, GOPSeconds: 1, AudioKbps: 192}
-	uhdHDR, _ := PremiumOutput(Format4KHDR, base)
-	uhdSDR, _ := PremiumOutput(Format4KSDR, base)
-	hd := OutputProfile{Width: 1920, Height: 1080, FPS: 25, Quality: 22, TargetKbps: 6000, MaxKbps: 9000, GOPSeconds: 1, AudioKbps: 128}
+	base := ffargs.OutputProfile{FPS: 25, Quality: 22, GOPSeconds: 1, AudioKbps: 192}
+	uhdHDR, _ := ffargs.PremiumOutput(ffargs.Format4KHDR, base)
+	uhdSDR, _ := ffargs.PremiumOutput(ffargs.Format4KSDR, base)
+	hd := ffargs.OutputProfile{Width: 1920, Height: 1080, FPS: 25, Quality: 22, TargetKbps: 6000, MaxKbps: 9000, GOPSeconds: 1, AudioKbps: 128}
 	cases := []struct {
 		name string
 		item premiumItem
-		out  OutputProfile
+		out  ffargs.OutputProfile
 		// fitted is the picture's height in the output.
 		fitted int
 	}{

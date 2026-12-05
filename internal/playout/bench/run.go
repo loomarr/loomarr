@@ -19,6 +19,7 @@ import (
 
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/playout"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
@@ -52,7 +53,7 @@ type run struct {
 	Options
 	host   encode.HostProfile
 	enc    encode.Encoder
-	out    playout.OutputProfile
+	out    ffargs.OutputProfile
 	prober media.FormatProber
 	rep    *Report
 }
@@ -96,7 +97,7 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	for name, why := range skipped {
 		r.rep.Cases = append(r.rep.Cases, Case{Clip: name, Status: "failed", Detail: "corpus generation: " + why})
 	}
-	pipes := map[string]playout.Pipeline{}
+	pipes := map[string]ffargs.Pipeline{}
 	src := map[string]Clip{}
 	for _, c := range clips {
 		path := c.Path(o.Dir)
@@ -105,8 +106,8 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 			r.fail(c, "probe: "+err.Error())
 			continue
 		}
-		pipe, err := playout.Build(r.host, format, r.out)
-		if errors.Is(err, playout.ErrRefused) {
+		pipe, err := ffargs.Build(r.host, format, r.out)
+		if errors.Is(err, ffargs.ErrRefused) {
 			r.rep.Cases = append(r.rep.Cases, Case{Clip: c.Name, Class: c.Class, Status: "refused", Detail: "host cannot transcode in real time; the slate covers the slot"})
 			r.skipClass(c, "builder refused this source on this host")
 			continue
@@ -233,7 +234,7 @@ func tail(s string) string {
 }
 
 // measureClass reports start latency, speed and CPU for one class clip.
-func (r *run) measureClass(ctx context.Context, c Clip, pipe playout.Pipeline, fps int) {
+func (r *run) measureClass(ctx context.Context, c Clip, pipe ffargs.Pipeline, fps int) {
 	path := c.Path(r.Dir)
 	// Start latency: a fresh process per run, seeking to a different second, until the first second
 	// of media (one complete fMP4 segment) is published by the real packager. Process exit
@@ -295,7 +296,7 @@ func percentile(sorted []float64, p float64) float64 {
 	return sorted[max(idx, 0)]
 }
 
-func (r *run) measureVMAF(ctx context.Context, c Clip, pipe playout.Pipeline, fps int) {
+func (r *run) measureVMAF(ctx context.Context, c Clip, pipe ffargs.Pipeline, fps int) {
 	name := "vmaf_mean/" + c.Class
 	if !r.VMAF {
 		r.rep.Skipped[name] = "disabled"
@@ -340,7 +341,7 @@ func (r *run) measureVMAF(ctx context.Context, c Clip, pipe playout.Pipeline, fp
 }
 
 // encodeTo runs the clip through the pipeline to a file.
-func (r *run) encodeTo(ctx context.Context, c Clip, pipe playout.Pipeline, path string) (t timed, err error) {
+func (r *run) encodeTo(ctx context.Context, c Clip, pipe ffargs.Pipeline, path string) (t timed, err error) {
 	f, err := os.Create(path)
 	if err != nil {
 		return timed{}, err
@@ -357,7 +358,7 @@ func (r *run) encodeTo(ctx context.Context, c Clip, pipe playout.Pipeline, path 
 
 // measureConcurrency finds how many simultaneous unpaced streams of the 1080p H.264 class hold
 // minStreamSpeed each, and the total CPU those streams cost at 1x.
-func (r *run) measureConcurrency(ctx context.Context, clips []Clip, pipes map[string]playout.Pipeline) {
+func (r *run) measureConcurrency(ctx context.Context, clips []Clip, pipes map[string]ffargs.Pipeline) {
 	var c Clip
 	for _, cand := range clips {
 		if cand.Class == "h264-1080p" {
@@ -401,7 +402,7 @@ func (r *run) measureConcurrency(ctx context.Context, clips []Clip, pipes map[st
 	}
 }
 
-func (r *run) parallel(ctx context.Context, c Clip, pipe playout.Pipeline, n int) (speeds, cpus []float64, err error) {
+func (r *run) parallel(ctx context.Context, c Clip, pipe ffargs.Pipeline, n int) (speeds, cpus []float64, err error) {
 	var (
 		wg   sync.WaitGroup
 		mu   sync.Mutex

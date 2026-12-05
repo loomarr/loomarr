@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/loomarr/loomarr/internal/playout"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 )
 
 // The MPEG-TS clock is 90 kHz; one AAC-LC frame is 1024 samples at 48 kHz.
@@ -105,7 +105,7 @@ func (r *run) packetPTS(ctx context.Context, path, stream string) ([]int64, erro
 
 // analyse encodes the clip through the real pipeline and checks the output the way a break boundary
 // would: timestamps on the frame grid, audio on the AAC frame grid, SPS bytes, loudness.
-func (r *run) analyse(ctx context.Context, c Clip, pipe playout.Pipeline) (analysis, error) {
+func (r *run) analyse(ctx context.Context, c Clip, pipe ffargs.Pipeline) (analysis, error) {
 	ts := filepath.Join(r.Dir, c.Name+".out.ts")
 	defer func() { _ = os.Remove(ts) }()
 	t, err := r.encodeTo(ctx, c, pipe, ts)

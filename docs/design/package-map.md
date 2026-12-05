@@ -136,9 +136,10 @@ Packages imported by 5 or more others, and their dependencies within the spine. 
 | `platform/store/operationstore` | `platform/store/storedb` |
 | `platform/store/proposalstore` | `platform/store/channelstore`, `platform/store/storedb`, `proposals` |
 | `platform/store/storedb` | — |
-| `playout` | `media/encode`, `platform/diagnostics`, `platform/langcode`, `playout/admission`, `playout/media`, `playout/timeline` |
+| `playout` | `media/encode`, `platform/diagnostics`, `platform/langcode`, `playout/admission`, `playout/ffargs`, `playout/media`, `playout/timeline` |
 | `playout/admission` | `playout/media` |
-| `playout/hls` | `media/encode`, `platform/diagnostics`, `playout`, `playout/admission`, `playout/media` |
+| `playout/ffargs` | `media/encode`, `playout/admission`, `playout/media` |
+| `playout/hls` | `media/encode`, `platform/diagnostics`, `playout`, `playout/admission`, `playout/ffargs`, `playout/media` |
 | `playout/media` | — |
 | `playout/timeline` | `channels/schedule`, `library/provision` |
 | `playout/tunarr` | `channels/schedule`, `platform/httpx`, `platform/metrics` |

@@ -24,6 +24,7 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/diagnostics"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 	"github.com/loomarr/loomarr/internal/playout"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/watermark"
 )
 
@@ -176,7 +177,7 @@ const renderVersion = "1"
 // For is the channel packager's resolver: the channel's rendered bug for this output, or nil. at is
 // the airing's start (timeline.Airing.StartedAt), which picks the holiday version: stable across a
 // retried open and a mid-programme tune-in, so the version changes only at a programme boundary.
-func (c *Service) For(ctx context.Context, channelID string, enc encode.Encoder, width, height int, at time.Time) *playout.Watermark {
+func (c *Service) For(ctx context.Context, channelID string, enc encode.Encoder, width, height int, at time.Time) *ffargs.Watermark {
 	gate := c.gate(enc)
 	if !gate.works.Load() {
 		return nil
@@ -205,8 +206,8 @@ func (c *Service) For(ctx context.Context, channelID string, enc encode.Encoder,
 		c.log.Warn("watermark: the channel's bug could not be rendered; airing without it", "channel", channelID, "err", err)
 		return nil
 	}
-	return &playout.Watermark{Straight: straight, Kernel: c.blendKernel(), Width: w, Height: h,
-		Corner: playout.Corner(res.Corner), MarginX: evenRound(res.Margin * float64(width)), MarginY: evenRound(res.Margin * float64(height))}
+	return &ffargs.Watermark{Straight: straight, Kernel: c.blendKernel(), Width: w, Height: h,
+		Corner: ffargs.Corner(res.Corner), MarginX: evenRound(res.Margin * float64(width)), MarginY: evenRound(res.Margin * float64(height))}
 }
 
 // previewFrameHeight is the frame a preview bug is drawn for: 1080p, the size most programmes air.
