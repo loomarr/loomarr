@@ -39,29 +39,41 @@ func TestIngestPerOrigin(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		req        acquisition.IngestRequest
+		req        func(commit func(context.Context, acquisition.AcquisitionRun) error) acquisition.IngestRequest
+		pull       bool
 		trigger    acquisition.Trigger
 		sourceID   string
 		remoteID   string
 		pullID     string
 		remembered int
 	}{
-		{name: "manual", req: acquisition.IngestRequest{Origin: acquisition.OriginManual, URLs: []string{url}}, trigger: acquisition.TriggerManual},
-		{name: "asked", req: acquisition.IngestRequest{Origin: acquisition.OriginAsked, URLs: []string{url}}, trigger: acquisition.TriggerManual, remembered: 1},
+		{
+			name: "manual",
+			req: func(func(context.Context, acquisition.AcquisitionRun) error) acquisition.IngestRequest {
+				return acquisition.NewManualIngest([]string{url})
+			},
+			trigger: acquisition.TriggerManual,
+		},
+		{
+			name: "asked",
+			req: func(func(context.Context, acquisition.AcquisitionRun) error) acquisition.IngestRequest {
+				return acquisition.NewAskedIngest([]string{url})
+			},
+			trigger: acquisition.TriggerManual, remembered: 1,
+		},
 		{
 			name: "source items",
-			req: acquisition.IngestRequest{
-				Origin: acquisition.OriginSource, SourceID: "s", SourceKind: "archive",
-				Items: []source.Item{{ID: "remote", URL: url}},
+			req: func(func(context.Context, acquisition.AcquisitionRun) error) acquisition.IngestRequest {
+				return acquisition.NewSourceIngest("s", "archive", []source.Item{{ID: "remote", URL: url}})
 			},
 			trigger: acquisition.TriggerSource, sourceID: "s", remoteID: "remote",
 		},
 		{
 			name: "pull",
-			req: acquisition.IngestRequest{
-				Origin: acquisition.OriginPull, PullID: "p",
-				Targets: []acquisition.AcquisitionTarget{{SourceID: "s", Kind: "archive", URL: url}},
+			req: func(commit func(context.Context, acquisition.AcquisitionRun) error) acquisition.IngestRequest {
+				return acquisition.NewPullIngest("p", []acquisition.AcquisitionTarget{{SourceID: "s", Kind: "archive", URL: url}}, commit)
 			},
+			pull:    true,
 			trigger: acquisition.TriggerPull, sourceID: "s", pullID: "p",
 		},
 	}
@@ -83,23 +95,20 @@ func TestIngestPerOrigin(t *testing.T) {
 				},
 			})
 			var committed []acquisition.AcquisitionRun
-			req := tt.req
-			if req.Origin == acquisition.OriginPull {
-				req.Commit = func(_ context.Context, run acquisition.AcquisitionRun) error {
-					if launched {
-						t.Error("the downloader launched before the pull was committed")
-					}
-					committed = append(committed, run)
-					return nil
+			req := tt.req(func(_ context.Context, run acquisition.AcquisitionRun) error {
+				if launched {
+					t.Error("the downloader launched before the pull was committed")
 				}
-			}
+				committed = append(committed, run)
+				return nil
+			})
 
 			jobID, err := op.Ingest(t.Context(), req)
 			if err != nil || jobID != "job" || !launched {
 				t.Fatalf("Ingest() = %q, %v, launched=%v", jobID, err, launched)
 			}
 			queued := runs.runs
-			if req.Origin == acquisition.OriginPull {
+			if tt.pull {
 				if len(runs.runs) != 0 {
 					t.Errorf("a pull queued its run outside the commit: %+v", runs.runs)
 				}
@@ -123,11 +132,14 @@ func TestIngestRejectsAnInvalidRequestBeforeAnyWork(t *testing.T) {
 	t.Parallel()
 	fetcher, registry := &preparingFetcher{}, &recordingSources{}
 	op := New(Config{Fetcher: fetcher, Sources: registry})
-	_, err := op.Ingest(t.Context(), acquisition.IngestRequest{
-		Origin: acquisition.OriginAsked, PullID: "p", URLs: []string{"https://archive.org/details/one"},
-	})
-	if err == nil {
-		t.Fatal("Ingest accepted an asked request carrying a pull id")
+	targets := []acquisition.AcquisitionTarget{{SourceID: "s", Kind: "archive", URL: "https://archive.org/details/one"}}
+	for name, req := range map[string]acquisition.IngestRequest{
+		"zero value":          {},
+		"pull without commit": acquisition.NewPullIngest("p", targets, nil),
+	} {
+		if _, err := op.Ingest(t.Context(), req); err == nil {
+			t.Errorf("Ingest accepted a %s request", name)
+		}
 	}
 	if len(fetcher.prepared) != 0 || len(registry.upserted) != 0 {
 		t.Errorf("an invalid request reached work: prepared=%+v remembered=%+v", fetcher.prepared, registry.upserted)

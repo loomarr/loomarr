@@ -98,7 +98,7 @@ func (f *Fetcher) retryDownloads(ctx context.Context, res *FetchResult) error {
 	}
 	for _, g := range order {
 		items := byGroup[g]
-		_, err := f.ingest.Ingest(ctx, IngestRequest{Origin: OriginSource, SourceID: g.sourceID, SourceKind: g.kind, Items: items})
+		_, err := f.ingest.Ingest(ctx, NewSourceIngest(g.sourceID, g.kind, items))
 		if err != nil {
 			f.log.Warn("filler auto-fetch: could not queue failed downloads for a retry; they wait",
 				"source", g.sourceID, "items", len(items), "err", err)

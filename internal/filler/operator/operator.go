@@ -301,10 +301,10 @@ func (a *Operator) Ingest(ctx context.Context, req acquisition.IngestRequest) (s
 	if err := req.Validate(); err != nil {
 		return "", err
 	}
-	if req.Origin == acquisition.OriginAsked {
-		a.rememberSources(ctx, req.URLs)
+	if req.Origin() == acquisition.OriginAsked {
+		a.rememberSources(ctx, req.URLs())
 	}
-	return a.ingest(ctx, req.Trigger(), req.PullID, req.AcquisitionTargets(), req.Commit)
+	return a.ingest(ctx, req.Trigger(), req.PullID(), req.AcquisitionTargets(), req.Commit())
 }
 
 // ingest prepares, records and launches one download run for a validated request.

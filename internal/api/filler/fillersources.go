@@ -708,10 +708,8 @@ func (s *Handlers) queueFillerSourceItem(ctx context.Context, in *queueFillerSou
 		return nil, httpcore.Conflict("That source service is paused", "Turn it back on before adding a clip from it.")
 	}
 
-	jobID, err := s.roles.Sources.Ingest(ctx, acquisition.IngestRequest{
-		Origin: acquisition.OriginSource, SourceID: selected.ID, SourceKind: selected.Kind,
-		Items: []source.Item{{ID: in.Body.RemoteID, URL: in.Body.URL}},
-	})
+	jobID, err := s.roles.Sources.Ingest(ctx, acquisition.NewSourceIngest(
+		selected.ID, selected.Kind, []source.Item{{ID: in.Body.RemoteID, URL: in.Body.URL}}))
 	if errors.Is(err, acquisition.ErrProviderPaused) {
 		return nil, httpcore.Conflict("That source service is paused", "Turn it back on before adding a clip from it.")
 	}

@@ -68,16 +68,18 @@ func (f *fetchStub) Ingest(_ context.Context, req acquisition.IngestRequest) (st
 	if err := req.Validate(); err != nil {
 		return "", err
 	}
-	if req.Origin != acquisition.OriginSource {
-		return "", fmt.Errorf("the fetcher queued a %q ingest", req.Origin)
+	if req.Origin() != acquisition.OriginSource {
+		return "", fmt.Errorf("the fetcher queued a %q ingest", req.Origin())
 	}
 	targets := req.AcquisitionTargets()
 	for _, target := range targets {
 		f.queuedIDs = append(f.queuedIDs, target.RemoteID)
 		f.queuedGaps = append(f.queuedGaps, target.Gap)
 	}
-	f.sourceID = req.SourceID
-	f.sourceKind = req.SourceKind
+	if len(targets) > 0 {
+		f.sourceID = targets[0].SourceID
+		f.sourceKind = targets[0].Kind
+	}
 	if f.ingestErr != nil {
 		return "", f.ingestErr
 	}
