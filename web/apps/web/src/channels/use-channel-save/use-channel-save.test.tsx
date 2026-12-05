@@ -1,7 +1,8 @@
 import { channelsApi, type LineupEntryDTO } from "@loomarr/api";
 import type { ChannelPolicy } from "@loomarr/api/models/channelPolicy";
 import type { UpdateChannelInputBody } from "@loomarr/api/models/updateChannelInputBody";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { delay, HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
@@ -49,7 +50,7 @@ const stubChannel = (stored: Stored, failWith?: number | ((body: Patch) => Respo
 // The layout has already read the channel when an editor saves, so the cache starts warm unless a
 // test says otherwise (the guide's row menu has no channel read).
 const renderSave = (stored: Stored | undefined) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   if (stored) {
     client.setQueryData(channelsApi.getGetChannelQueryKey("ch-1"), {
       status: 200,

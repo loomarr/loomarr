@@ -5,8 +5,8 @@ import {
   getHouseholdMockHandler,
   getListFillerMockHandler,
 } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -37,7 +37,7 @@ const incoming = (over: Partial<FillerIncomingOutputBody> = {}): FillerIncomingO
   }) as FillerIncomingOutputBody;
 
 const wrapper = ({ children }: { children: ReactNode }) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   return (
     <QueryClientProvider client={client}>
       <RouterHarness content={children} initialPath="/filler/incoming" />
@@ -52,7 +52,7 @@ describe("Incoming", () => {
   // The route's loader leaves the read in the cache, so the first commit is already the tab.
   it("draws what is cached in its first commit, with no frame in between", async () => {
     server.use(getFillerIncomingMockHandler(incoming()));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     client.setQueryData(fillerApi.getFillerIncomingQueryKey(), {
       status: 200,
       data: incoming(),

@@ -1,6 +1,7 @@
 import { getMeMockHandler } from "@loomarr/api/msw";
 import { LoomarrProvider } from "@loomarr/design-system";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -19,7 +20,7 @@ import { AdminOnly } from "./admin-only";
 // A two-route tree: the gated page and the Home it offers, so "Go to Home" is asserted by where
 // the router lands rather than by a spy on navigate.
 const renderGated = () => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createTestQueryClient();
   const rootRoute = createRootRoute({ component: Outlet });
   const routeTree = rootRoute.addChildren([
     createRoute({

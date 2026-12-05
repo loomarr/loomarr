@@ -1,6 +1,6 @@
 import { LoomarrProvider } from "@loomarr/design-system";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -258,7 +258,7 @@ describe("ApprovalQueueItem", () => {
   });
 
   it("explains complete and specific episode modes in the mounted edit surface", () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     renderUi(
       <QueryClientProvider client={client}>
         <ApprovalQueueItem

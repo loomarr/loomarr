@@ -1,6 +1,7 @@
 import type { HealthReport } from "@loomarr/api/models/healthReport";
 import { getGetCurrentHealthMockHandler } from "@loomarr/api/msw";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,9 +9,7 @@ import { server } from "@/test/msw/server";
 import { useCurrentHealth } from "./use-current-health";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    {children}
-  </QueryClientProvider>
+  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
 );
 
 // The health report, whose next refresh is `after` from now (0: none); each read is counted.

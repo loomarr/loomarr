@@ -18,7 +18,8 @@ import {
   getTagFillerClipMockHandler,
 } from "@loomarr/api/msw";
 import { LoomarrProvider } from "@loomarr/design-system";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -207,7 +208,7 @@ const stubFiller = ({
 };
 
 const renderAt = (path: string) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createTestQueryClient();
   const router = createRouter({
     routeTree,
     context: { queryClient },
@@ -229,7 +230,7 @@ const renderAt = (path: string) => {
 // of a cold page test and it stretches with CPU load, so it happens here rather than inside the
 // first test's 5 s budget (#4587).
 beforeAll(async () => {
-  const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+  const router = createRouter({ routeTree, context: { queryClient: createTestQueryClient() } });
   await Promise.all(
     ["/filler/incoming", "/filler/library", "/filler/taxonomy"].flatMap((path) =>
       router

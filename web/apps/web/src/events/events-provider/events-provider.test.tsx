@@ -12,7 +12,8 @@ import {
   type EventType,
   eventHandlerName,
 } from "@loomarr/core/events";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -45,7 +46,7 @@ const Listener = ({ handlers }: { handlers: EventHandlers }) => {
 };
 
 const mount = (children: ReactNode) => {
-  const queryClient = new QueryClient();
+  const queryClient = createTestQueryClient();
   render(
     <QueryClientProvider client={queryClient}>
       <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
@@ -102,7 +103,7 @@ describe("LoomarrEventsProvider", () => {
 
   it("stops delivering to a listener once it unmounts", () => {
     const handler = vi.fn();
-    const queryClient = new QueryClient();
+    const queryClient = createTestQueryClient();
     const tree = (withListener: boolean) => (
       <QueryClientProvider client={queryClient}>
         <LoomarrEventsProvider>

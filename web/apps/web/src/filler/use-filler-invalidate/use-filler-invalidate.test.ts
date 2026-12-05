@@ -1,5 +1,6 @@
 import { fillerApi } from "@loomarr/api";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -21,7 +22,7 @@ const wrapper = (client: QueryClient) => {
 };
 
 const setup = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   const spy = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
   const { result } = renderHook(() => useFillerInvalidate(), { wrapper: wrapper(client) });
   // Compared as JSON: the keys are nested arrays, so identity never matches and a bare

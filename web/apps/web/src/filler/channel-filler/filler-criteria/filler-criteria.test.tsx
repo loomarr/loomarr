@@ -3,8 +3,8 @@ import {
   getLocationsGetMockHandler,
   getLocationsSearchMockHandler,
 } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactElement, useState } from "react";
@@ -28,7 +28,7 @@ beforeEach(() => {
 // The panel calls useProductCategories (a live generated-API hook), so it needs a QueryClient
 // even in isolation. No router: nothing here is a TanStack Link.
 const renderCriteria = (ui: ReactElement) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   return renderUi(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 };
 
@@ -181,7 +181,7 @@ describe("FillerCriteria era", () => {
     expect(screen.getByTestId("era-inherited")).toHaveTextContent("1990–1999, 2005–2009");
 
     rerender(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={createTestQueryClient()}>
         <FillerCriteria
           selection={{}}
           programmingDates={{
@@ -328,7 +328,7 @@ describe("FillerCriteria geography", () => {
     expect(onChange).toHaveBeenCalledWith({ audience: "kids", geography: { country: "US" } });
 
     rerender(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={createTestQueryClient()}>
         <FillerCriteria
           selection={{ audience: "kids", geography: { country: "US", place: "5128581" } }}
           onChange={onChange}

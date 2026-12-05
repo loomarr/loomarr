@@ -1,7 +1,8 @@
 import type { Intent, ProposalItem, ProposalJourneyDTO, Scores } from "@loomarr/api";
 import { getGetProposalJobMockHandler, getReviseProposalJobMockHandler } from "@loomarr/api/msw";
 import { provisionKey } from "@loomarr/core/provision";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -16,7 +17,7 @@ import { useAiResume } from "./use-ai-resume";
 // The Journey poll moves this test; the terminal phase arrives down the real events provider's
 // stream, which the shared fake feeds.
 const makeWrapper = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>
       <LoomarrEventsProvider>{children}</LoomarrEventsProvider>

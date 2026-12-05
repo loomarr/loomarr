@@ -1,6 +1,6 @@
 import { getGetDiagnosticProcessMockHandler, getListDiagnosticProcessesMockHandler } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -73,7 +73,7 @@ describe("PlayoutDiagnostics", () => {
       configurable: true,
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
     });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     clients.push(client);
     const Harness = () => {
       const [filters, setFilters] = useState(initial);
@@ -142,7 +142,7 @@ describe("PlayoutDiagnostics", () => {
       getGetDiagnosticProcessMockHandler({ run, progress: [], progressTruncated: false }),
       http.get("/v1/diagnostics/processes/:id/output", () => new HttpResponse("")),
     );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     clients.push(client);
     const Harness = () => {
       const [filters, setFilters] = useState(initial);
@@ -176,7 +176,7 @@ describe("PlayoutDiagnostics", () => {
         return HttpResponse.json({ items: [] });
       }),
     );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     clients.push(client);
     renderUi(
       <QueryClientProvider client={client}>

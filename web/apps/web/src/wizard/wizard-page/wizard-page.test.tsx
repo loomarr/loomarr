@@ -1,6 +1,6 @@
 import { getMeMockHandler, getSetupStatusMockHandler } from "@loomarr/api/msw";
-import { cleanup, renderUi, screen, userEvent } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, createTestQueryClient, renderUi, screen, userEvent } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
@@ -11,7 +11,7 @@ import { server } from "@/test/msw/server";
 import { settleOnTeardown } from "@/test/settle-router";
 
 const open = () => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createTestQueryClient();
   const router = settleOnTeardown(
     createRouter({
       routeTree,

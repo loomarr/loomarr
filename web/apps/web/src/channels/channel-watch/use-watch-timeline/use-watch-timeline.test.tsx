@@ -1,6 +1,7 @@
 import type { GuideAiring } from "@loomarr/api/models/guideAiring";
 import { getChannelTimelineMockHandler } from "@loomarr/api/msw";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -8,9 +9,7 @@ import { server } from "@/test/msw/server";
 import { useWatchTimeline } from "./use-watch-timeline";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    {children}
-  </QueryClientProvider>
+  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
 );
 
 describe("useWatchTimeline", () => {

@@ -1,6 +1,7 @@
 import type { BrowseLibraryFoldersOutputBody } from "@loomarr/api/models/browseLibraryFoldersOutputBody";
 import { getBrowseLibraryFoldersMockHandler } from "@loomarr/api/msw";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { PropsWithChildren } from "react";
@@ -11,7 +12,7 @@ import { server } from "@/test/msw/server";
 import { useFolderBrowser } from "./use-folder-browser";
 
 const wrapper = ({ children }: PropsWithChildren) => (
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  <QueryClientProvider client={createTestQueryClient()}>
     <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
   </QueryClientProvider>
 );

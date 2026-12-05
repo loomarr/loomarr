@@ -1,6 +1,6 @@
 import type { NotificationProviderDTO } from "@loomarr/api/models/notificationProviderDTO";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -10,11 +10,7 @@ import { server } from "@/test/msw/server";
 import { ProviderRow } from "./provider-row";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider
-    client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
-  >
-    {children}
-  </QueryClientProvider>
+  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
 );
 
 const provider: NotificationProviderDTO = {

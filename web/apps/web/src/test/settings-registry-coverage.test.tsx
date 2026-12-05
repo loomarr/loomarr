@@ -7,8 +7,8 @@ import {
   getSettingsListMockHandler,
   getSystemBackupsListMockHandler,
 } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -217,7 +217,7 @@ const blocksRenderedAt = async (path: string): Promise<SettingsBlock[]> => {
     }),
     ...appHandlers(),
   );
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createTestQueryClient();
   const router = createRouter({
     routeTree,
     context: { queryClient },

@@ -1,5 +1,5 @@
 {
-  "note": "createRoot calls left in tests, maintained by web/scripts/check-test-harness.mjs. Counts may only fall: mount with renderUi from @loomarr/test-support and run `pnpm test-harness:update`. Never raise one to pass the check. The packages/design-system files keep their own roots because a dependency on test-support is a package cycle; the packages/ui/tests/library-* files belong to the library redesign (#4641).",
+  "note": "createRoot calls (files) and `new QueryClient` calls (queryClients) left in tests, maintained by web/scripts/check-test-harness.mjs. Counts may only fall: mount with renderUi from @loomarr/test-support and run `pnpm test-harness:update`. Never raise one to pass the check. The packages/design-system files keep their own roots because a dependency on test-support is a package cycle; the packages/ui/tests/library-* files belong to the library redesign (#4641). packages/core/tests/events.test.ts keeps its QueryClients because core is a layer-1 package that the dependency-cruiser boundary forbids from depending on test-support.",
   "files": {
     "packages/design-system/src/dialog/dialog-native-focus.test.tsx": 1,
     "packages/design-system/tests/action-render.test.tsx": 5,
@@ -17,5 +17,8 @@
     "packages/ui/tests/library-shelf.test.tsx": 1,
     "packages/ui/tests/library-title.test.tsx": 1,
     "packages/ui/tests/library-wizard-step.test.tsx": 1
+  },
+  "queryClients": {
+    "packages/core/tests/events.test.ts": 6
   }
 }

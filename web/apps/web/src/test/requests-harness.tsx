@@ -1,5 +1,6 @@
 import { LoomarrProvider } from "@loomarr/design-system";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
@@ -142,7 +143,7 @@ const renderAt = (path: string) => {
   }));
   // staleTime as the app sets it (lib/query-client): a page opened by a route's loader reads what
   // the loader fetched instead of asking again on mount.
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000 } } });
+  const queryClient = createTestQueryClient({ defaultOptions: { queries: { staleTime: 15_000 } } });
   const router = settleOnTeardown(
     createRouter({
       routeTree,

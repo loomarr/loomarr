@@ -1,7 +1,7 @@
 import { getGetProposalOutlookMockHandler, getHouseholdMockHandler } from "@loomarr/api/msw";
 import { proposal } from "@loomarr/fixtures";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { outlook } from "@/test/fixtures/outlook";
@@ -34,7 +34,7 @@ it("an older response cannot replace the estimate for newer approval edits", asy
       });
     }),
   );
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   const view = renderUi(
     <QueryClientProvider client={client}>
       <LiveProposalOutlook id="p1" proposal={proposal} edit={{}} />

@@ -1,5 +1,6 @@
 import { getListDiagnosticProcessesMockHandler } from "@loomarr/api/msw";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
@@ -51,7 +52,7 @@ describe("processParams", () => {
 describe("useProcessRuns", () => {
   it("pages older and back to the newest", async () => {
     server.use(getListDiagnosticProcessesMockHandler({ items: [], nextCursor: "older" }));
-    const client = new QueryClient();
+    const client = createTestQueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );

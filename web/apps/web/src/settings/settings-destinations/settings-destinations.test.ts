@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
 import { createMemoryHistory, createRouter } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 import { routeTree } from "@/routeTree.gen";
@@ -89,7 +89,7 @@ describe("settings destination catalog", () => {
     const router = createRouter({
       routeTree,
       history: createMemoryHistory(),
-      context: { queryClient: new QueryClient() },
+      context: { queryClient: createTestQueryClient() },
     });
     const registered = new Set(
       Object.keys(router.routesByPath).map((path) => path.replace(/\/$/, "") || "/"),

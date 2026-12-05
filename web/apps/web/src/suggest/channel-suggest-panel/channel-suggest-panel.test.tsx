@@ -14,8 +14,8 @@ import {
   getSubmitProposalMockHandler,
 } from "@loomarr/api/msw";
 import { LoomarrProvider } from "@loomarr/design-system";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -179,9 +179,7 @@ const stubSuggest = (
 };
 
 const renderPanel = (onCreated: (id: string) => void) => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  const client = createTestQueryClient();
   const panel = () => (
     <RouterHarness
       initialPath="/requests/new"
@@ -334,7 +332,7 @@ describe("ChannelSuggestPanel", () => {
         return { settings: [], features: { suggestions: features.suggestions } };
       }),
     );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     renderUi(
       <RouterHarness
         initialPath="/requests/new?manual=1"

@@ -1,6 +1,6 @@
 import { getLocationsSearchMockHandler } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
@@ -26,7 +26,7 @@ it("chooses one server-resolved location from the typeahead", async () => {
 
   renderUi(<LocationPicker value={{ country: "" }} onChange={onChange} />, {
     wrapper: ({ children }) => (
-      <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+      <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
     ),
   });
   await userEvent.type(screen.getByRole("combobox", { name: "Location" }), "North Greenbush");

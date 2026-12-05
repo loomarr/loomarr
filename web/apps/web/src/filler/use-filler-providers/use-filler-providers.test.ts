@@ -1,5 +1,6 @@
 import { getListFillerProvidersMockHandler } from "@loomarr/api/msw";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
@@ -8,11 +9,7 @@ import { server } from "@/test/msw/server";
 import { useFillerProviders } from "./use-filler-providers";
 
 const wrapper = ({ children }: { children: ReactNode }) =>
-  createElement(
-    QueryClientProvider,
-    { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
-    children,
-  );
+  createElement(QueryClientProvider, { client: createTestQueryClient() }, children);
 
 // The web never names a provider: what it may offer for one comes from the registry the backend
 // answers, so these read the answer rather than a list in the page.

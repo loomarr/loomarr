@@ -1,7 +1,8 @@
 import type { ClipDTO } from "@loomarr/api";
 import { getSplitFillerMockHandler } from "@loomarr/api/msw";
 import type { EventHandlers } from "@loomarr/core/events";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,9 +21,7 @@ vi.mock("@/events/events-provider", () => ({
 }));
 
 const wrapperFor = () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  const client = createTestQueryClient();
   return ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
 };
 

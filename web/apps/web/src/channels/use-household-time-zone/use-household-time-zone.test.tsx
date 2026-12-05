@@ -1,6 +1,7 @@
 import { getHouseholdMockHandler } from "@loomarr/api/msw";
 import { invalidateSettings } from "@loomarr/core/events";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
@@ -9,9 +10,7 @@ import { server } from "@/test/msw/server";
 import { useHouseholdTimeZone } from "./use-household-time-zone";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    {children}
-  </QueryClientProvider>
+  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
 );
 
 describe("useHouseholdTimeZone", () => {
@@ -32,7 +31,7 @@ describe("useHouseholdTimeZone", () => {
   it("follows a timezone an admin changes, once settings are saved", async () => {
     let zone = "Pacific/Auckland";
     server.use(getHouseholdMockHandler(() => ({ timeZone: zone })));
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const qc = createTestQueryClient();
     const shared = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={qc}>{children}</QueryClientProvider>
     );
@@ -48,7 +47,7 @@ describe("useHouseholdTimeZone", () => {
   it("goes back to the device's zone when the admin clears the timezone", async () => {
     let zone = "Pacific/Auckland";
     server.use(getHouseholdMockHandler(() => ({ timeZone: zone })));
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const qc = createTestQueryClient();
     const shared = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={qc}>{children}</QueryClientProvider>
     );

@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
@@ -17,7 +17,7 @@ describe("libraryItemsQueryOptions", () => {
       }),
     );
     const options = libraryItemsQueryOptions({ kind: "movie" });
-    const client = new QueryClient();
+    const client = createTestQueryClient();
 
     const data = await client.ensureInfiniteQueryData(options);
 

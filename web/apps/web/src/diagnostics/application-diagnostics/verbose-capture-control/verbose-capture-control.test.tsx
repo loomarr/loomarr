@@ -3,8 +3,8 @@ import {
   getStartDiagnosticVerboseCaptureMockHandler,
   getStopDiagnosticVerboseCaptureMockHandler,
 } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -14,7 +14,7 @@ import { type ApplicationFilters, DEFAULT_APPLICATION_FILTERS } from "../../appl
 import { VerboseCaptureControl } from "./verbose-capture-control";
 
 const renderControl = (filters: ApplicationFilters = DEFAULT_APPLICATION_FILTERS) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   renderUi(
     <QueryClientProvider client={client}>
       <VerboseCaptureControl filters={filters} />

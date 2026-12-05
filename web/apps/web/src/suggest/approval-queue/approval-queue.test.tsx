@@ -1,6 +1,7 @@
 import type { EpisodeSelection } from "@loomarr/api/models/episodeSelection";
 import { LoomarrProvider } from "@loomarr/design-system";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { render as rtlRender, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement, ReactNode } from "react";
@@ -13,7 +14,7 @@ import { ApprovalQueue } from "./approval-queue";
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 
 const makeWrapper = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   // LoomarrProvider: the bulk groups and consequence dialog are @loomarr/ui components, which read
   // the design-system theme the app root provides.
   return ({ children }: { children: ReactNode }) => (

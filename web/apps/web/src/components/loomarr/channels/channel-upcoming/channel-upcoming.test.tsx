@@ -4,8 +4,8 @@ import {
   getHouseholdMockHandler,
 } from "@loomarr/api/msw";
 import { formatGuideTime } from "@loomarr/core/guide";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -13,7 +13,7 @@ import { server } from "@/test/msw/server";
 import { ChannelUpcoming } from "./channel-upcoming";
 
 const wrapper = ({ children }: { children: ReactNode }) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createTestQueryClient();
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 };
 

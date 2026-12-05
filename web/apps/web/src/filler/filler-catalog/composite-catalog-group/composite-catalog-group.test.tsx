@@ -1,7 +1,7 @@
 import type { ClipDTO } from "@loomarr/api";
 import { getListFillerMockHandler } from "@loomarr/api/msw";
-import { renderUi } from "@loomarr/test-support";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -29,7 +29,7 @@ const reel = clip("reel-hash", "Saturday reel", { isComposite: true });
 
 const renderGroup = (onManage = vi.fn()) =>
   renderUi(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <CompositeCatalogGroup
         clip={reel}
         onManage={onManage}
