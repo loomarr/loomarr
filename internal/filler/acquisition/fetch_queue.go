@@ -162,7 +162,7 @@ func (c *sourceCheck) queue(ctx context.Context, selected []Decision, b sourceBu
 			Gap: decision.Gap,
 		})
 	}
-	_, err := f.ingest.Ingest(ctx, IngestRequest{Origin: OriginSource, SourceID: src.ID, SourceKind: src.Kind, Items: items})
+	_, err := f.ingest.Ingest(ctx, NewSourceIngest(src.ID, src.Kind, items))
 	if err != nil {
 		return c.fail(ctx, "queue", "queue", "filler auto-fetch: queueing failed", err)
 	}

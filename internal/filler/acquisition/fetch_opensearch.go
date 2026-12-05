@@ -106,9 +106,7 @@ func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[
 	if len(items) == 0 {
 		return 0, nil
 	}
-	_, err = f.ingest.Ingest(ctx, IngestRequest{
-		Origin: OriginSource, SourceID: OpenSearchSourceID, SourceKind: string(f.open.Provider()), Items: items,
-	})
+	_, err = f.ingest.Ingest(ctx, NewSourceIngest(OpenSearchSourceID, string(f.open.Provider()), items))
 	if err != nil {
 		f.log.Warn("filler auto-fetch: queueing open-search hits failed", "err", err)
 		return 0, nil

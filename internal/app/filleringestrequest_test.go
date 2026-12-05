@@ -7,7 +7,7 @@ import (
 )
 
 func manualIngest(urls ...string) acquisition.IngestRequest {
-	return acquisition.IngestRequest{Origin: acquisition.OriginManual, URLs: urls}
+	return acquisition.NewManualIngest(urls)
 }
 
 func pullIngest(
@@ -15,5 +15,5 @@ func pullIngest(
 	targets []acquisition.AcquisitionTarget,
 	commit func(context.Context, acquisition.AcquisitionRun) error,
 ) acquisition.IngestRequest {
-	return acquisition.IngestRequest{Origin: acquisition.OriginPull, PullID: pullID, Targets: targets, Commit: commit}
+	return acquisition.NewPullIngest(pullID, targets, commit)
 }

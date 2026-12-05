@@ -21,33 +21,63 @@ func TestIngestRequestValidate(t *testing.T) {
 		req  acquisition.IngestRequest
 		ok   bool
 	}{
-		{"manual", acquisition.IngestRequest{Origin: acquisition.OriginManual, URLs: urls}, true},
-		{"asked", acquisition.IngestRequest{Origin: acquisition.OriginAsked, URLs: urls}, true},
-		{"source items", acquisition.IngestRequest{Origin: acquisition.OriginSource, SourceID: "s", SourceKind: "archive", Items: items}, true},
-		{"pull", acquisition.IngestRequest{Origin: acquisition.OriginPull, PullID: "p", Targets: targets, Commit: commit}, true},
+		{"manual", acquisition.NewManualIngest(urls), true},
+		{"asked", acquisition.NewAskedIngest(urls), true},
+		{"source items", acquisition.NewSourceIngest("s", "archive", items), true},
+		{"pull", acquisition.NewPullIngest("p", targets, commit), true},
 
-		{"no origin", acquisition.IngestRequest{URLs: urls}, false},
-		{"unknown origin", acquisition.IngestRequest{Origin: "scheduled", URLs: urls}, false},
-		{"pull without commit", acquisition.IngestRequest{Origin: acquisition.OriginPull, PullID: "p", Targets: targets}, false},
-		{"pull with urls", acquisition.IngestRequest{Origin: acquisition.OriginPull, URLs: urls, Commit: commit}, false},
-		{"pull with items", acquisition.IngestRequest{Origin: acquisition.OriginPull, Items: items, Commit: commit}, false},
-		{"pull with a source", acquisition.IngestRequest{Origin: acquisition.OriginPull, SourceID: "s", Targets: targets, Commit: commit}, false},
-		{"manual with a source", acquisition.IngestRequest{Origin: acquisition.OriginManual, SourceID: "s", URLs: urls}, false},
-		{"manual with a source kind", acquisition.IngestRequest{Origin: acquisition.OriginManual, SourceKind: "archive", URLs: urls}, false},
-		{"manual with a commit", acquisition.IngestRequest{Origin: acquisition.OriginManual, URLs: urls, Commit: commit}, false},
-		{"asked with items", acquisition.IngestRequest{Origin: acquisition.OriginAsked, Items: items}, false},
-		{"asked with targets", acquisition.IngestRequest{Origin: acquisition.OriginAsked, Targets: targets}, false},
-		{"asked with a pull id", acquisition.IngestRequest{Origin: acquisition.OriginAsked, PullID: "p", URLs: urls}, false},
-		{"source with targets", acquisition.IngestRequest{Origin: acquisition.OriginSource, Targets: targets}, false},
-		{"source with a pull id", acquisition.IngestRequest{Origin: acquisition.OriginSource, PullID: "p", Items: items}, false},
-		{"source with a commit", acquisition.IngestRequest{Origin: acquisition.OriginSource, Items: items, Commit: commit}, false},
-		{"source with urls", acquisition.IngestRequest{Origin: acquisition.OriginSource, URLs: urls}, false},
+		{"no origin", acquisition.IngestRequest{}, false},
+		{"pull without commit", acquisition.NewPullIngest("p", targets, nil), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			if err := tt.req.Validate(); (err == nil) != tt.ok {
 				t.Fatalf("Validate() = %v, want ok=%v", err, tt.ok)
+			}
+		})
+	}
+}
+
+// Each constructor yields its own origin, and carries only the fields that origin owns.
+func TestIngestRequestConstructorsCarryOnlyTheirOrigin(t *testing.T) {
+	t.Parallel()
+	commit := func(context.Context, acquisition.AcquisitionRun) error { return nil }
+	urls := []string{"u1"}
+	items := []source.Item{{ID: "r", URL: "u1"}}
+	targets := []acquisition.AcquisitionTarget{{URL: "u1"}}
+
+	tests := []struct {
+		name       string
+		req        acquisition.IngestRequest
+		origin     acquisition.Origin
+		urls       []string
+		pullID     string
+		hasCommit  bool
+		targetsLen int
+	}{
+		{"manual", acquisition.NewManualIngest(urls), acquisition.OriginManual, urls, "", false, 1},
+		{"asked", acquisition.NewAskedIngest(urls), acquisition.OriginAsked, urls, "", false, 1},
+		{"source", acquisition.NewSourceIngest("s", "archive", items), acquisition.OriginSource, nil, "", false, 1},
+		{"pull", acquisition.NewPullIngest("p", targets, commit), acquisition.OriginPull, nil, "p", true, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tt.req.Origin(); got != tt.origin {
+				t.Errorf("Origin() = %q, want %q", got, tt.origin)
+			}
+			if got := tt.req.URLs(); !reflect.DeepEqual(got, tt.urls) {
+				t.Errorf("URLs() = %v, want %v", got, tt.urls)
+			}
+			if got := tt.req.PullID(); got != tt.pullID {
+				t.Errorf("PullID() = %q, want %q", got, tt.pullID)
+			}
+			if got := tt.req.Commit() != nil; got != tt.hasCommit {
+				t.Errorf("Commit() set = %v, want %v", got, tt.hasCommit)
+			}
+			if got := len(tt.req.AcquisitionTargets()); got != tt.targetsLen {
+				t.Errorf("AcquisitionTargets() has %d targets, want %d", got, tt.targetsLen)
 			}
 		})
 	}
@@ -65,17 +95,17 @@ func TestIngestRequestTriggerAndTargets(t *testing.T) {
 		trigger acquisition.Trigger
 		targets []acquisition.AcquisitionTarget
 	}{
-		{"manual", acquisition.IngestRequest{Origin: acquisition.OriginManual, URLs: urls}, acquisition.TriggerManual, plain},
-		{"asked", acquisition.IngestRequest{Origin: acquisition.OriginAsked, URLs: urls}, acquisition.TriggerManual, plain},
+		{"manual", acquisition.NewManualIngest(urls), acquisition.TriggerManual, plain},
+		{"asked", acquisition.NewAskedIngest(urls), acquisition.TriggerManual, plain},
 		{
 			"source items",
-			acquisition.IngestRequest{Origin: acquisition.OriginSource, SourceID: "s", SourceKind: "archive", Items: []source.Item{
+			acquisition.NewSourceIngest("s", "archive", []source.Item{
 				{ID: "r", URL: "u1", DurationMS: 30_000, Height: 480, Gap: "toys"},
-			}},
+			}),
 			acquisition.TriggerSource,
 			[]acquisition.AcquisitionTarget{{SourceID: "s", RemoteID: "r", Kind: "archive", URL: "u1", DurationMS: 30_000, Height: 480, Gap: "toys"}},
 		},
-		{"pull", acquisition.IngestRequest{Origin: acquisition.OriginPull, PullID: "p", Targets: pulled}, acquisition.TriggerPull, pulled},
+		{"pull", acquisition.NewPullIngest("p", pulled, nil), acquisition.TriggerPull, pulled},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

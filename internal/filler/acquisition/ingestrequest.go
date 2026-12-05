@@ -30,58 +30,82 @@ const (
 	OriginPull Origin = "pull"
 )
 
-// IngestRequest is one request to download filler.
+// IngestRequest is one request to download filler. Its fields are unexported: each origin has one
+// constructor that takes exactly the fields that origin carries, so a request that mixes origins
+// cannot be written. The zero value has no origin and fails Validate.
 type IngestRequest struct {
-	Origin Origin
+	origin Origin
 
-	// URLs are the targets of OriginManual and OriginAsked.
-	URLs []string
+	// urls are the targets of OriginManual and OriginAsked.
+	urls []string
 
-	// SourceID and SourceKind attribute an OriginSource download, and Items are its targets.
-	SourceID   string
-	SourceKind string
-	Items      []source.Item
+	// sourceID and sourceKind attribute an OriginSource download, and items are its targets.
+	sourceID   string
+	sourceKind string
+	items      []source.Item
 
-	// PullID, Targets and Commit belong to OriginPull. Commit is required; it is called exactly
+	// pullID, targets and commit belong to OriginPull. commit is required; it is called exactly
 	// once with the queued run before the downloader launches, and its failure starts no work.
-	PullID  string
-	Targets []AcquisitionTarget
-	Commit  func(context.Context, AcquisitionRun) error
+	pullID  string
+	targets []AcquisitionTarget
+	commit  func(context.Context, AcquisitionRun) error
 }
 
-// Validate reports a request whose fields do not fit its origin. An empty target list is not
-// judged here: the ingest refuses it once it knows downloading is available.
+// NewManualIngest requests a download of urls that registers nothing.
+func NewManualIngest(urls []string) IngestRequest {
+	return IngestRequest{origin: OriginManual, urls: urls}
+}
+
+// NewAskedIngest requests a download of urls an operator named, which also registers each as a
+// source.
+func NewAskedIngest(urls []string) IngestRequest {
+	return IngestRequest{origin: OriginAsked, urls: urls}
+}
+
+// NewSourceIngest requests a download of items listed inside the registered source sourceID of
+// provider kind sourceKind.
+func NewSourceIngest(sourceID, sourceKind string, items []source.Item) IngestRequest {
+	return IngestRequest{origin: OriginSource, sourceID: sourceID, sourceKind: sourceKind, items: items}
+}
+
+// NewPullIngest requests a download of an approved pull's exact targets. commit is called once
+// with the queued run before the downloader launches.
+func NewPullIngest(pullID string, targets []AcquisitionTarget, commit func(context.Context, AcquisitionRun) error) IngestRequest {
+	return IngestRequest{origin: OriginPull, pullID: pullID, targets: targets, commit: commit}
+}
+
+// Origin is the kind of caller that made the request.
+func (r IngestRequest) Origin() Origin { return r.origin }
+
+// URLs are the named targets of an OriginManual or OriginAsked request.
+func (r IngestRequest) URLs() []string { return r.urls }
+
+// PullID is the pull an OriginPull request approves, or empty for any other origin.
+func (r IngestRequest) PullID() string { return r.pullID }
+
+// Commit is the approval hook of an OriginPull request, or nil for any other origin.
+func (r IngestRequest) Commit() func(context.Context, AcquisitionRun) error { return r.commit }
+
+// Validate reports a request the constructors cannot rule out: the zero value, which has no
+// origin, and a pull without its commit. An empty target list is not judged here: the ingest
+// refuses it once it knows downloading is available.
 func (r IngestRequest) Validate() error {
-	hasSource := r.SourceID != "" || r.SourceKind != ""
-	hasPull := r.PullID != "" || r.Commit != nil || len(r.Targets) > 0
-	switch r.Origin {
-	case OriginManual, OriginAsked:
-		if hasSource || hasPull || len(r.Items) > 0 {
-			return fmt.Errorf("a %s filler ingest takes only URLs", r.Origin)
-		}
-	case OriginSource:
-		if hasPull {
-			return errors.New("a source filler ingest takes no pull fields")
-		}
-		if len(r.URLs) > 0 {
-			return errors.New("a source filler ingest takes items, not URLs")
-		}
+	switch r.origin {
+	case OriginManual, OriginAsked, OriginSource:
+		return nil
 	case OriginPull:
-		if r.Commit == nil {
+		if r.commit == nil {
 			return errors.New("pull approval commit is required")
 		}
-		if hasSource || len(r.URLs) > 0 || len(r.Items) > 0 {
-			return errors.New("a pull filler ingest takes only its planned targets")
-		}
+		return nil
 	default:
-		return fmt.Errorf("unknown filler ingest origin %q", r.Origin)
+		return fmt.Errorf("unknown filler ingest origin %q", r.origin)
 	}
-	return nil
 }
 
 // Trigger is what the durable run records as the initiating policy.
 func (r IngestRequest) Trigger() Trigger {
-	switch r.Origin {
+	switch r.origin {
 	case OriginSource:
 		return TriggerSource
 	case OriginPull:
@@ -93,16 +117,16 @@ func (r IngestRequest) Trigger() Trigger {
 
 // AcquisitionTargets is what a valid request downloads.
 func (r IngestRequest) AcquisitionTargets() []AcquisitionTarget {
-	if r.Origin == OriginPull {
-		return r.Targets
+	if r.origin == OriginPull {
+		return r.targets
 	}
-	targets := make([]AcquisitionTarget, 0, len(r.URLs)+len(r.Items))
-	for _, url := range r.URLs {
-		targets = append(targets, AcquisitionTarget{SourceID: r.SourceID, Kind: r.SourceKind, URL: url})
+	targets := make([]AcquisitionTarget, 0, len(r.urls)+len(r.items))
+	for _, url := range r.urls {
+		targets = append(targets, AcquisitionTarget{SourceID: r.sourceID, Kind: r.sourceKind, URL: url})
 	}
-	for _, item := range r.Items {
+	for _, item := range r.items {
 		targets = append(targets, AcquisitionTarget{
-			SourceID: r.SourceID, RemoteID: item.ID, Kind: r.SourceKind, URL: item.URL,
+			SourceID: r.sourceID, RemoteID: item.ID, Kind: r.sourceKind, URL: item.URL,
 			DurationMS: int64(item.DurationMS), Height: item.Height, Gap: item.Gap,
 		})
 	}

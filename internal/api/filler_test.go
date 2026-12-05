@@ -243,19 +243,19 @@ func (f *fakeFiller) Ingest(ctx context.Context, req acquisition.IngestRequest) 
 	if err := req.Validate(); err != nil {
 		return "", err
 	}
-	if req.Origin == acquisition.OriginPull {
-		return f.ingestPull(ctx, req.PullID, req.Targets, req.Commit)
+	if req.Origin() == acquisition.OriginPull {
+		return f.ingestPull(ctx, req.PullID(), req.AcquisitionTargets(), req.Commit())
 	}
 	if f.unavailable {
 		return "", operator.ErrIngestUnavailable
 	}
-	if req.Origin == acquisition.OriginSource {
+	if req.Origin() == acquisition.OriginSource {
 		f.sourceItems = append(f.sourceItems, req.AcquisitionTargets()...)
 		return "job-1", nil
 	}
-	f.ingested = append(f.ingested, req.URLs...)
-	if req.Origin == acquisition.OriginAsked {
-		f.asked = append(f.asked, req.URLs...)
+	f.ingested = append(f.ingested, req.URLs()...)
+	if req.Origin() == acquisition.OriginAsked {
+		f.asked = append(f.asked, req.URLs()...)
 	}
 	return "job-1", nil
 }

@@ -638,7 +638,7 @@ func (s *Handlers) ingestFiller(ctx context.Context, in *ingestFillerInput) (*in
 	// ⚠ `OriginAsked`, not `OriginManual`: this is the one path where an OPERATOR named the target,
 	// so it is the one path that registers a source. Auto-fetch and approved pulls carry the items
 	// inside an already-registered collection and must not add a row per clip.
-	jobID, err := s.roles.Catalog.Ingest(ctx, acquisition.IngestRequest{Origin: acquisition.OriginAsked, URLs: in.Body.URLs})
+	jobID, err := s.roles.Catalog.Ingest(ctx, acquisition.NewAskedIngest(in.Body.URLs))
 	if errors.Is(err, acquisition.ErrProviderPaused) {
 		return nil, httpcore.Conflict("That provider is paused",
 			"Resume it under Filler → Sources before downloading from it.")

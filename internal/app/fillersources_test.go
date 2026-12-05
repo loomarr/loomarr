@@ -209,9 +209,7 @@ func TestIngestAsked_RemembersWhatTheOperatorNamed(t *testing.T) {
 		now:     func() time.Time { return time.Unix(1_800_000_000, 0).UTC() },
 	}
 
-	_, _ = a.Ingest(context.Background(), acquisition.IngestRequest{
-		Origin: acquisition.OriginAsked, URLs: []string{"https://archive.org/details/classic_tv_commercials"},
-	})
+	_, _ = a.Ingest(context.Background(), acquisition.NewAskedIngest([]string{"https://archive.org/details/classic_tv_commercials"}))
 
 	if len(rec.upserted) != 1 {
 		t.Fatalf("registered %d sources, want the 1 the operator named", len(rec.upserted))
@@ -259,10 +257,8 @@ func TestIngest_PersistsLifecycleAndCarriesAcquisitionToDownloader(t *testing.T)
 		start: testInteractiveOperationLauncher,
 	}
 
-	jobID, err := a.Ingest(t.Context(), acquisition.IngestRequest{
-		Origin: acquisition.OriginSource, SourceID: "archive:classic", SourceKind: "archive",
-		Items: []source.Item{{URL: "https://archive.org/details/one"}, {URL: "https://archive.org/details/two"}},
-	})
+	jobID, err := a.Ingest(t.Context(), acquisition.NewSourceIngest("archive:classic", "archive",
+		[]source.Item{{URL: "https://archive.org/details/one"}, {URL: "https://archive.org/details/two"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -580,10 +576,8 @@ func TestIngestSourceItems_PassesDiscoveryHintsToTheFetcher(t *testing.T) {
 		newID: func() string { return "acq-18" },
 		start: testInteractiveOperationLauncher,
 	}
-	if _, err := a.Ingest(t.Context(), acquisition.IngestRequest{
-		Origin: acquisition.OriginSource, SourceID: "archive:ads", SourceKind: "archive",
-		Items: []source.Item{{ID: "ad-1", URL: "https://archive.org/details/ad-1", DurationMS: 30_000, Height: 480, Gap: "era:1990-1999"}},
-	}); err != nil {
+	if _, err := a.Ingest(t.Context(), acquisition.NewSourceIngest("archive:ads", "archive",
+		[]source.Item{{ID: "ad-1", URL: "https://archive.org/details/ad-1", DurationMS: 30_000, Height: 480, Gap: "era:1990-1999"}})); err != nil {
 		t.Fatal(err)
 	}
 	select {

@@ -130,10 +130,8 @@ printf 'retro-toy\t"%s"\n' "$stage/retro-toy.mp4" >> "$result"
 		},
 	}
 
-	jobID, err := adapter.Ingest(ctx, acquisition.IngestRequest{
-		Origin: acquisition.OriginSource, SourceID: "youtube:retro-toys", SourceKind: "youtube",
-		Items: []source.Item{{ID: "retro-toy", URL: "https://youtube.com/watch?v=retro-toy"}},
-	})
+	jobID, err := adapter.Ingest(ctx, acquisition.NewSourceIngest("youtube:retro-toys", "youtube",
+		[]source.Item{{ID: "retro-toy", URL: "https://youtube.com/watch?v=retro-toy"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
