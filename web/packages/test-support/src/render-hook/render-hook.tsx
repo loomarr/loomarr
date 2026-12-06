@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { type RenderHookOptions, type RenderHookResult, renderHook } from "@testing-library/react";
 
-import { type ProviderOptions, providerStack } from "./providers";
+import { type ProviderOptions, providerStack } from "../providers";
 
 type RenderHookUiOptions<Props> = Omit<RenderHookOptions<Props>, "wrapper"> & ProviderOptions;
 

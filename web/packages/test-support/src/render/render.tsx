@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { type RenderOptions, type RenderResult, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 
-import { type ProviderOptions, providerStack } from "./providers";
+import { type ProviderOptions, providerStack } from "../providers";
 
 type RenderUiOptions = Omit<RenderOptions, "wrapper"> & ProviderOptions;
 
