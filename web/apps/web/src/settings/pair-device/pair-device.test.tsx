@@ -1,20 +1,11 @@
 import { getDevicePairApproveMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { act, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
 import { PairDevice } from "./pair-device";
-
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
 
 const signedIn = () =>
   server.use(
@@ -36,7 +27,7 @@ describe("PairDevice", () => {
         return HttpResponse.json({ deviceName: "Shield" });
       }),
     );
-    renderUi(<PairDevice initialCode="BCDF-GHJK" />, { wrapper: makeWrapper() });
+    renderUi(<PairDevice initialCode="BCDF-GHJK" />);
 
     const field = await screen.findByLabelText("Code shown on the device");
     expect(field).toHaveValue("BCDF-GHJK");
@@ -48,7 +39,7 @@ describe("PairDevice", () => {
   // ADR 0043: a paired device acts with its approver's real role, so an admin's device is an admin.
   it("says the device acts with your access and role", async () => {
     signedIn();
-    renderUi(<PairDevice initialCode="BCDF-GHJK" />, { wrapper: makeWrapper() });
+    renderUi(<PairDevice initialCode="BCDF-GHJK" />);
 
     expect(await screen.findByText(/The device acts with your access and role\./)).toBeInTheDocument();
     expect(screen.queryByText(/member access/)).not.toBeInTheDocument();
@@ -57,7 +48,7 @@ describe("PairDevice", () => {
   it("approves on an explicit click and names the device", async () => {
     signedIn();
     server.use(getDevicePairApproveMockHandler({ deviceName: "Living Room Shield" }));
-    renderUi(<PairDevice initialCode="BCDF-GHJK" />, { wrapper: makeWrapper() });
+    renderUi(<PairDevice initialCode="BCDF-GHJK" />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Add device" }));
 
@@ -71,7 +62,7 @@ describe("PairDevice", () => {
         HttpResponse.json({ title: "Code not found" }, { status: 404 }),
       ),
     );
-    renderUi(<PairDevice initialCode="BCDF-GHJK" />, { wrapper: makeWrapper() });
+    renderUi(<PairDevice initialCode="BCDF-GHJK" />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Add device" }));
 
@@ -92,7 +83,7 @@ describe("PairDevice", () => {
         HttpResponse.json({ title: "Too many attempts" }, { status: 429 }),
       ),
     );
-    renderUi(<PairDevice initialCode="BCDF-GHJK" />, { wrapper: makeWrapper() });
+    renderUi(<PairDevice initialCode="BCDF-GHJK" />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Add device" }));
 
@@ -115,7 +106,7 @@ describe("PairDevice", () => {
         return HttpResponse.json({ deviceName: "Shield" });
       }),
     );
-    renderUi(<PairDevice initialCode="BCDF-GHJK" />, { wrapper: makeWrapper() });
+    renderUi(<PairDevice initialCode="BCDF-GHJK" />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Add device" }));
 
@@ -133,7 +124,7 @@ describe("PairDevice", () => {
   it("offers to retry a network failure with the same code", async () => {
     signedIn();
     server.use(http.post("*/v1/auth/device/approve", () => HttpResponse.error()));
-    renderUi(<PairDevice initialCode="BCDF-GHJK" />, { wrapper: makeWrapper() });
+    renderUi(<PairDevice initialCode="BCDF-GHJK" />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Add device" }));
 
@@ -160,7 +151,7 @@ describe("PairDevice", () => {
       }),
     );
     const next = "/v1/oauth/continue?request=Zb3k_Q9-xY2mN4pL7vR1sT6uW8aC0dEf";
-    renderUi(<PairDevice initialCode="BCDF-GHJK" next={next} />, { wrapper: makeWrapper() });
+    renderUi(<PairDevice initialCode="BCDF-GHJK" next={next} />);
 
     expect(await screen.findByText("Claude wants to sign in to Loomarr as you.")).toBeInTheDocument();
     expect(screen.getByText(/It sends the sign-in to claude\.ai\./)).toBeInTheDocument();
@@ -181,7 +172,7 @@ describe("PairDevice", () => {
       ),
     );
     const next = "/v1/oauth/continue?request=Zb3k_Q9-xY2mN4pL7vR1sT6uW8aC0dEf";
-    renderUi(<PairDevice initialCode="BCDF-GHJK" next={next} />, { wrapper: makeWrapper() });
+    renderUi(<PairDevice initialCode="BCDF-GHJK" next={next} />);
 
     expect(await screen.findByText(/This sign-in has expired or was already finished/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add device" })).toBeDisabled();
@@ -190,7 +181,7 @@ describe("PairDevice", () => {
   it("keeps an app's sign-in in the return link when signed out", async () => {
     signedOut();
     const next = "/v1/oauth/continue?request=Zb3k_Q9-xY2mN4pL7vR1sT6uW8aC0dEf";
-    renderUi(<PairDevice initialCode="BCDF-GHJK" next={next} />, { wrapper: makeWrapper() });
+    renderUi(<PairDevice initialCode="BCDF-GHJK" next={next} />);
 
     const link = await screen.findByRole("link", { name: "Sign in" });
     const href = new URL(link.getAttribute("href") ?? "", "http://x");
@@ -200,7 +191,7 @@ describe("PairDevice", () => {
 
   it("offers sign-in and keeps the code in the return link", async () => {
     signedOut();
-    renderUi(<PairDevice initialCode="BCDF-GHJK" />, { wrapper: makeWrapper() });
+    renderUi(<PairDevice initialCode="BCDF-GHJK" />);
 
     const link = await screen.findByRole("link", { name: "Sign in" });
     expect(link).toHaveAttribute("href", expect.stringContaining("%2Fpair%3Fcode%3DBCDF-GHJK"));
@@ -209,7 +200,7 @@ describe("PairDevice", () => {
 
   it("does not submit an empty code", async () => {
     signedIn();
-    renderUi(<PairDevice />, { wrapper: makeWrapper() });
+    renderUi(<PairDevice />);
 
     expect(await screen.findByRole("button", { name: "Add device" })).toBeDisabled();
   });
@@ -223,7 +214,7 @@ describe("PairDevice", () => {
         return HttpResponse.json({ deviceName: "Shield" });
       }),
     );
-    renderUi(<PairDevice />, { wrapper: makeWrapper() });
+    renderUi(<PairDevice />);
 
     const field = await screen.findByLabelText("Code shown on the device");
     await userEvent.type(field, "   ");
@@ -249,7 +240,7 @@ describe("PairDevice", () => {
         return HttpResponse.json({ deviceName: "Shield" });
       }),
     );
-    renderUi(<PairDevice initialCode="BCDF-GHJK" />, { wrapper: makeWrapper() });
+    renderUi(<PairDevice initialCode="BCDF-GHJK" />);
 
     const field = await screen.findByLabelText("Code shown on the device");
     await userEvent.click(screen.getByRole("button", { name: "Add device" }));

@@ -8,8 +8,7 @@ import {
   getListLibraryNeedsMockHandler,
   getMeMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -60,12 +59,7 @@ const renderTabs = () => {
     routeTree: root.addChildren([wall, collections]),
     history: createMemoryHistory({ initialEntries: ["/library?kind=series"] }),
   });
-  const client = createTestQueryClient();
-  renderUi(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router as never} />
-    </QueryClientProvider>,
-  );
+  renderUi(<RouterProvider router={router as never} />);
   return router;
 };
 
@@ -150,12 +144,7 @@ describe("LibraryPage's cards", () => {
       routeTree: root.addChildren([wall, title]),
       history: createMemoryHistory({ initialEntries: ["/library"] }),
     });
-    const client = createTestQueryClient();
-    renderUi(
-      <QueryClientProvider client={client}>
-        <RouterProvider router={router as never} />
-      </QueryClientProvider>,
-    );
+    renderUi(<RouterProvider router={router as never} />);
 
     const card = await screen.findByRole("link", { name: /^Alpha/ });
     expect(card).toHaveAttribute("href", "/library/90000001");

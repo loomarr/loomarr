@@ -1,5 +1,5 @@
 import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
@@ -75,12 +75,11 @@ const renderHost = ({
   client?: QueryClient;
 } = {}) =>
   renderUi(
-    <QueryClientProvider client={client}>
-      <SettingsEditsProvider>
-        {twoEdits ? <StageTwoEdits /> : <StageEdit />}
-        <SettingsSaveBarHost />
-      </SettingsEditsProvider>
-    </QueryClientProvider>,
+    <SettingsEditsProvider>
+      {twoEdits ? <StageTwoEdits /> : <StageEdit />}
+      <SettingsSaveBarHost />
+    </SettingsEditsProvider>,
+    { queryClient: client },
   );
 
 describe("SettingsSaveBarHost", () => {

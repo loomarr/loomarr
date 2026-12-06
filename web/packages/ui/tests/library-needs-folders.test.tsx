@@ -1,13 +1,10 @@
 // @vitest-environment jsdom
 
-import { LoomarrProvider } from "@loomarr/design-system";
+import { renderUi } from "@loomarr/test-support";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
 import { type LibraryNeed, LibraryNeedsCards } from "../index";
-
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const need = (id: string, folder: string, files = [`/media/${folder}/${id}.mkv`]): LibraryNeed => ({
   id,
@@ -22,55 +19,40 @@ const need = (id: string, folder: string, files = [`/media/${folder}/${id}.mkv`]
 const answered = () => Promise.resolve();
 
 // This package compiles without the DOM lib, so the test names the little it uses.
+// The tests call React's `act` themselves, outside Testing Library's own calls.
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 type El = {
   tagName: string;
   textContent: string | null;
   click(): void;
   getAttribute(name: string): string | null;
 };
-type Host = Parameters<typeof createRoot>[0] & {
+type Host = {
   textContent: string | null;
   querySelector(selector: string): El | null;
   querySelectorAll(selector: string): ArrayLike<El>;
-  remove(): void;
 };
-const doc = (
-  globalThis as unknown as {
-    document: {
-      activeElement: El | null;
-      body: { append(n: unknown): void };
-      createElement(t: string): Host;
-    };
-  }
-).document;
+const doc = (globalThis as unknown as { document: { activeElement: El | null } }).document;
 
 type Rest = Partial<Parameters<typeof LibraryNeedsCards>[0]>;
 
 const mount = (needs: LibraryNeed[], rest: Rest = {}) => {
-  const host = doc.createElement("div");
-  doc.body.append(host);
-  const root = createRoot(host);
-  act(() =>
-    root.render(
-      <LoomarrProvider theme="dark">
-        <LibraryNeedsCards
-          needs={needs}
-          onChooseOrder={answered}
-          onIgnore={answered}
-          onLink={answered}
-          onOpenTitle={() => {}}
-          onSearch={() => Promise.resolve([])}
-          orders={[]}
-          problems={[]}
-          {...rest}
-        />
-      </LoomarrProvider>,
-    ),
+  const view = renderUi(
+    <LibraryNeedsCards
+      needs={needs}
+      onChooseOrder={answered}
+      onIgnore={answered}
+      onLink={answered}
+      onOpenTitle={() => {}}
+      onSearch={() => Promise.resolve([])}
+      orders={[]}
+      problems={[]}
+      {...rest}
+    />,
   );
-  const cleanup = () => {
-    act(() => root.unmount());
-    host.remove();
-  };
+  const host = view.container as unknown as Host;
+  const cleanup = () => view.unmount();
   return { host, cleanup };
 };
 

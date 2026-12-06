@@ -2,8 +2,7 @@ import type { LLMModelView } from "@loomarr/api/models/lLMModelView";
 import { SettingKey } from "@loomarr/api/models/settingKey";
 import type { SystemLLMStatus } from "@loomarr/api/models/systemLLMStatus";
 import { getSystemLlmDiscoverMockHandler, getSystemLlmStatusMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -61,14 +60,8 @@ const openRouter = (over: Partial<SystemLLMStatus> = {}): SystemLLMStatus => ({
   ...over,
 });
 
-const mount = (props: ComponentProps<typeof AiModelSettings>) => {
-  const client = createTestQueryClient();
-  return renderUi(
-    <QueryClientProvider client={client}>
-      <RouterHarness initialPath="/settings" content={<AiModelSettings {...props} />} />
-    </QueryClientProvider>,
-  );
-};
+const mount = (props: ComponentProps<typeof AiModelSettings>) =>
+  renderUi(<RouterHarness initialPath="/settings" content={<AiModelSettings {...props} />} />);
 
 const openVision = async () =>
   userEvent.click(await screen.findByRole("button", { name: /Advanced vision model/ }));

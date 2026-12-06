@@ -2,18 +2,12 @@ import {
   getSystemEncryptionRotateDataKeyMockHandler,
   getSystemEncryptionStatusMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
 import { EncryptionSettings } from "./encryption-settings";
-
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-);
 
 describe("EncryptionSettings", () => {
   it("shows the non-secret fingerprint and rotates the data key", async () => {
@@ -28,7 +22,7 @@ describe("EncryptionSettings", () => {
         rotations += 1;
       }),
     );
-    renderUi(<EncryptionSettings />, { wrapper });
+    renderUi(<EncryptionSettings />);
 
     expect(await screen.findByText("sha256:0123456789abcdef")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Rotate data key" }));
@@ -53,7 +47,7 @@ describe("EncryptionSettings", () => {
         rotations += 1;
       }),
     );
-    renderUi(<EncryptionSettings />, { wrapper });
+    renderUi(<EncryptionSettings />);
 
     await screen.findByText("sha256:0123456789abcdef");
     await userEvent.click(screen.getByRole("button", { name: "Rotate data key" }));

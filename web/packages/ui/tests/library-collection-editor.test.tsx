@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 
-import { LoomarrProvider } from "@loomarr/design-system";
+import { renderUi } from "@loomarr/test-support";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
 import { LibraryCollectionEditor, type LibraryCollectionEditorProps } from "../index";
 
+// The tests call React's `act` themselves, outside Testing Library's own calls.
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 type El = {
@@ -14,21 +14,18 @@ type El = {
   getAttribute(n: string): string | null;
   textContent: string | null;
 };
-type Host = Parameters<typeof createRoot>[0] & {
+type Host = {
   querySelector(s: string): El | null;
   querySelectorAll(s: string): ArrayLike<El>;
-  remove(): void;
   textContent: string | null;
 };
 const doc = (
   globalThis as unknown as {
     document: {
       body: {
-        append(n: unknown): void;
         querySelectorAll: Host["querySelectorAll"];
         textContent: string | null;
       };
-      createElement(t: string): Host;
     };
   }
 ).document;
@@ -56,16 +53,8 @@ const render = (overrides: Partial<LibraryCollectionEditorProps>) => {
     busy: false,
     ...overrides,
   };
-  const host = doc.createElement("div");
-  doc.body.append(host);
-  const root = createRoot(host);
-  act(() =>
-    root.render(
-      <LoomarrProvider theme="dark">
-        <LibraryCollectionEditor {...props} />
-      </LoomarrProvider>,
-    ),
-  );
+  const view = renderUi(<LibraryCollectionEditor {...props} />);
+  const host = view.container as unknown as Host;
   // The whole document: the delete dialog may draw outside host.
   const button = (name: string) => {
     const hit = Array.from(doc.body.querySelectorAll('[role="button"], button')).find(
@@ -78,10 +67,7 @@ const render = (overrides: Partial<LibraryCollectionEditorProps>) => {
     const b = button(name);
     return b.getAttribute("aria-disabled") === "true" || b.getAttribute("disabled") !== null;
   };
-  const cleanup = () => {
-    act(() => root.unmount());
-    host.remove();
-  };
+  const cleanup = () => view.unmount();
   return { host, props, button, disabled, cleanup };
 };
 

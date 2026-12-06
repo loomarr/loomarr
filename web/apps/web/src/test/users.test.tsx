@@ -19,11 +19,9 @@ import {
   getSettingsListMockHandler,
   getSyncUsersMockHandler,
 } from "@loomarr/api/msw";
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it } from "vitest";
 import { routeTree } from "@/routeTree.gen";
@@ -154,14 +152,9 @@ const renderAt = (path: string) => {
     context: { queryClient },
     history: createMemoryHistory({ initialEntries: [path] }),
   });
-  // LoomarrProvider as main.tsx mounts it: a member's AdminOnly state comes from @loomarr/ui.
-  render(
-    <QueryClientProvider client={queryClient}>
-      <LoomarrProvider theme="dark">
-        <RouterProvider router={router} />
-      </LoomarrProvider>
-    </QueryClientProvider>,
-  );
+  // renderUi mounts the LoomarrProvider main.tsx does: a member's AdminOnly state comes from
+  // @loomarr/ui.
+  renderUi(<RouterProvider router={router} />, { queryClient });
 };
 
 // The route components are code-split, so the first render of a path imports, transforms and

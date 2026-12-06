@@ -1,10 +1,8 @@
 import type { EpisodeSelection } from "@loomarr/api/models/episodeSelection";
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { render as rtlRender, screen, waitFor, within } from "@testing-library/react";
+import { renderUi } from "@loomarr/test-support";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { outlook } from "@/test/fixtures/outlook";
 import { ApprovalQueue } from "./approval-queue";
@@ -13,18 +11,9 @@ import { ApprovalQueue } from "./approval-queue";
 // assert the REQUEST, so navigation is stubbed rather than mounting a router.
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  // LoomarrProvider: the bulk groups and consequence dialog are @loomarr/ui components, which read
-  // the design-system theme the app root provides.
-  return ({ children }: { children: ReactNode }) => (
-    <LoomarrProvider theme="dark">
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    </LoomarrProvider>
-  );
-};
-
-const render = (ui: ReactElement) => rtlRender(ui, { wrapper: makeWrapper() });
+// renderUi supplies the LoomarrProvider the bulk groups and consequence dialog read: they are
+// @loomarr/ui components, which take the design-system theme the app root provides.
+const render = (ui: ReactElement) => renderUi(ui);
 
 const jsonResponse = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });

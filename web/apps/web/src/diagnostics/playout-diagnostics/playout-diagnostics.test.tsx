@@ -1,6 +1,6 @@
 import { getGetDiagnosticProcessMockHandler, getListDiagnosticProcessesMockHandler } from "@loomarr/api/msw";
 import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -87,11 +87,7 @@ describe("PlayoutDiagnostics", () => {
         />
       );
     };
-    const view = renderUi(
-      <QueryClientProvider client={client}>
-        <Harness />
-      </QueryClientProvider>,
-    );
+    const view = renderUi(<Harness />, { queryClient: client });
 
     expect(await screen.findAllByText("channel-segment")).toHaveLength(2);
     expect(screen.getByRole("heading", { name: "Media processes" })).toBeInTheDocument();
@@ -148,11 +144,7 @@ describe("PlayoutDiagnostics", () => {
       const [filters, setFilters] = useState(initial);
       return <PlayoutDiagnostics filters={filters} onFiltersChange={setFilters} />;
     };
-    renderUi(
-      <QueryClientProvider client={client}>
-        <Harness />
-      </QueryClientProvider>,
-    );
+    renderUi(<Harness />, { queryClient: client });
     const scroller = async () =>
       (await screen.findByRole("list", { name: "Media processes" })).parentElement as HTMLElement;
 
@@ -178,11 +170,7 @@ describe("PlayoutDiagnostics", () => {
     );
     const client = createTestQueryClient();
     clients.push(client);
-    renderUi(
-      <QueryClientProvider client={client}>
-        <PlayoutDiagnostics filters={initial} onFiltersChange={vi.fn()} />
-      </QueryClientProvider>,
-    );
+    renderUi(<PlayoutDiagnostics filters={initial} onFiltersChange={vi.fn()} />, { queryClient: client });
     expect(await screen.findByText(/No media processes/)).toBeInTheDocument();
     await waitFor(() => expect(requestedLimit).toBe("50"));
     expect(screen.getByText("Page 1")).toBeInTheDocument();

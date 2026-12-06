@@ -1,6 +1,5 @@
 import { getAddFillerSourceMockHandler, getListFillerProvidersMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,12 +7,7 @@ import { fillerProviders } from "@/test/fixtures/filler";
 import { server } from "@/test/msw/server";
 import { LocalSourceForm } from "./local-source-form";
 
-const renderForm = () =>
-  renderUi(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <LocalSourceForm />
-    </QueryClientProvider>,
-  );
+const renderForm = () => renderUi(<LocalSourceForm />);
 
 beforeEach(() => {
   server.use(getListFillerProvidersMockHandler({ providers: fillerProviders }));

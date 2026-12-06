@@ -1,7 +1,6 @@
 import { getGetCurrentHealthMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, waitFor } from "@testing-library/react";
+import { renderUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
 import { HealthNotice } from "./startup-notice";
@@ -57,15 +56,8 @@ const report = (state: "healthy" | "degraded" | "unhealthy", updatedAt = 2) => (
 });
 
 const renderNotice = (enabled = true) => {
-  const client = createTestQueryClient();
-  return {
-    client,
-    view: render(
-      <QueryClientProvider client={client}>
-        <HealthNotice enabled={enabled} />
-      </QueryClientProvider>,
-    ),
-  };
+  const view = renderUi(<HealthNotice enabled={enabled} />);
+  return { client: view.queryClient, view };
 };
 
 describe("HealthNotice", () => {

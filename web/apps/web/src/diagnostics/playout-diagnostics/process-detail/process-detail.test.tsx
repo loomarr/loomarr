@@ -1,6 +1,5 @@
 import { getGetDiagnosticProcessMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -26,11 +25,7 @@ describe("ProcessDetail", () => {
       http.get("/v1/diagnostics/processes/process-1/output", () => new HttpResponse("line")),
     );
     const onOpenChannel = vi.fn();
-    renderUi(
-      <QueryClientProvider client={createTestQueryClient()}>
-        <ProcessDetail run={run} onOpenChannel={onOpenChannel} />
-      </QueryClientProvider>,
-    );
+    renderUi(<ProcessDetail run={run} onOpenChannel={onOpenChannel} />);
     expect(await screen.findByText("No progress samples retained for this run.")).toBeInTheDocument();
     expect(await screen.findByText("line")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Open Channel" }));

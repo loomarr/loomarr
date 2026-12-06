@@ -2,8 +2,7 @@ import {
   getGetDiagnosticVerboseCaptureMockHandler,
   getListDiagnosticEventsMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -62,7 +61,6 @@ describe("ApplicationDiagnostics", () => {
       configurable: true,
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
     });
-    const client = createTestQueryClient();
     const Harness = () => {
       const [filters, setFilters] = useState(DEFAULT_APPLICATION_FILTERS);
       return (
@@ -77,11 +75,7 @@ describe("ApplicationDiagnostics", () => {
         />
       );
     };
-    renderUi(
-      <QueryClientProvider client={client}>
-        <Harness />
-      </QueryClientProvider>,
-    );
+    renderUi(<Harness />);
 
     const errors = await screen.findByRole("button", { name: "1 error" });
     return { errors, onFiltersChange, onOpenProcess, onOpenRelated };
@@ -172,12 +166,7 @@ describe("ApplicationDiagnostics", () => {
         });
       }),
     );
-    const client = createTestQueryClient();
-    renderUi(
-      <QueryClientProvider client={client}>
-        <ApplicationDiagnostics filters={DEFAULT_APPLICATION_FILTERS} onFiltersChange={vi.fn()} />
-      </QueryClientProvider>,
-    );
+    renderUi(<ApplicationDiagnostics filters={DEFAULT_APPLICATION_FILTERS} onFiltersChange={vi.fn()} />);
 
     expect(await screen.findByText("Loomarr is ready")).toBeInTheDocument();
     await waitFor(() => expect(requests[0]?.searchParams.get("limit")).toBe("50"));

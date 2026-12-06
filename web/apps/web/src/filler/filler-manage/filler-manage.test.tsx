@@ -4,8 +4,7 @@ import {
   getListTaxonomyMockHandler,
   getMeMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -15,14 +14,9 @@ import { server } from "@/test/msw/server";
 import { RouterHarness } from "@/test/story-utils";
 import { FillerManage } from "./filler-manage";
 
-const wrapper = ({ children }: { children: ReactNode }) => {
-  const client = createTestQueryClient();
-  return (
-    <QueryClientProvider client={client}>
-      <RouterHarness content={children} initialPath="/filler/manage" />
-    </QueryClientProvider>
-  );
-};
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <RouterHarness content={children} initialPath="/filler/manage" />
+);
 
 describe("FillerManage", () => {
   // The hub reads the watch line and the Tags page's counts on every visit. A quiet install by

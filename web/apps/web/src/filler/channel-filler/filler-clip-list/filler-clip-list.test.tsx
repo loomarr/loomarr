@@ -1,7 +1,6 @@
 import type { ClipDTO } from "@loomarr/api";
 import { getListFillerMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
@@ -10,10 +9,7 @@ import { server } from "@/test/msw/server";
 import { FillerClipList } from "./filler-clip-list";
 
 // The remove buttons are Tooltip triggers, and the add-search hits GET /v1/filler.
-const renderList = (ui: ReactElement) => {
-  const client = createTestQueryClient();
-  return renderUi(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
-};
+const renderList = (ui: ReactElement) => renderUi(ui);
 
 beforeEach(() => {
   server.use(getListFillerMockHandler({ clips: [], total: 0 }));

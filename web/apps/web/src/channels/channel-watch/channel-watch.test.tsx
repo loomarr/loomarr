@@ -6,12 +6,10 @@ import {
   getChannelTracksMockHandler,
 } from "@loomarr/api/msw";
 import { layoutGuide } from "@loomarr/core/guide";
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { renderUi } from "@loomarr/test-support";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import type { ReactElement } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LivePlaybackState } from "@/components/loomarr/player/video-player";
@@ -76,15 +74,9 @@ const switchSound = vi.hoisted(() =>
 );
 vi.mock("../switch-sound", () => ({ startChannelSwitchSound: switchSound }));
 
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  // The player chrome is the shared @loomarr/ui one, which main.tsx themes app-wide.
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>
-      <LoomarrProvider theme="dark">{children}</LoomarrProvider>
-    </QueryClientProvider>
-  );
-};
+// The player chrome is the shared @loomarr/ui one, which main.tsx themes app-wide; renderUi mounts
+// the same LoomarrProvider.
+const render = (ui: ReactElement) => renderUi(ui);
 
 // Every test but the first-play ones is past the session's first play (the sound is on).
 beforeEach(() => sessionStorage.setItem("loomarr.player.first-play", "1"));
@@ -178,9 +170,7 @@ describe("ChannelWatch pickers", () => {
     const { wasProbed } = stubTracks();
     hls.status = "loading";
 
-    const { rerender } = render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, {
-      wrapper: makeWrapper(),
-    });
+    const { rerender } = render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
 
     await tuningIn();
     expect(wasProbed()).toBe(false);
@@ -199,7 +189,7 @@ describe("ChannelWatch pickers", () => {
       ],
     });
 
-    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
     await startWatching();
 
     const audioSheet = await openAudio();
@@ -236,7 +226,7 @@ describe("ChannelWatch pickers", () => {
         };
       }),
     );
-    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
     await startWatching();
 
     await userEvent.click(await screen.findByRole("button", { name: "Subtitles" }));
@@ -259,9 +249,7 @@ describe("ChannelWatch pickers", () => {
   it("does not fetch tracks for a paused channel (nothing airing to probe)", async () => {
     const { wasProbed } = stubTracks();
 
-    render(<ChannelWatch channel={channel({ status: "paused" })} isAdmin onLeave={vi.fn()} />, {
-      wrapper: makeWrapper(),
-    });
+    render(<ChannelWatch channel={channel({ status: "paused" })} isAdmin onLeave={vi.fn()} />);
 
     await screen.findByText(/off air/i);
     // ⚠ The handler simply never fires. The old form asked whether any recorded url CONTAINED
@@ -274,7 +262,7 @@ describe("ChannelWatch pickers", () => {
   it("steps channels from the arrow keys through the player", async () => {
     stubTracks();
     hls.step.mockClear();
-    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
     await startWatching();
 
     // The live player takes focus on mount, so the arrows reach it without a click.
@@ -287,7 +275,7 @@ describe("ChannelWatch pickers", () => {
   it("steps channels from the arrow keys after a chrome click and with focus on the page", async () => {
     stubTracks();
     hls.step.mockClear();
-    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
     await startWatching();
 
     const volume = screen.getByRole("button", { name: "Volume" });
@@ -307,7 +295,7 @@ describe("ChannelWatch pickers", () => {
   it("leaves the arrows to an open sheet, wherever focus is", async () => {
     stubTracks();
     hls.step.mockClear();
-    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
     await startWatching();
 
     const more = await openMore();
@@ -333,7 +321,7 @@ describe("ChannelWatch pickers", () => {
     it("starts over, from More, at the programme's start while the window still holds it", async () => {
       stubTracks();
       server.use(programmeFrom(500_000));
-      render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+      render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
 
       await screen.findByText("Airing Programme");
       const more = await openMore();
@@ -346,7 +334,7 @@ describe("ChannelWatch pickers", () => {
       stubTracks();
       // Live is 1_060_000; the window reaches back fifteen minutes, to 160_000.
       server.use(programmeFrom(100_000));
-      render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+      render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
 
       expect(await screen.findByText("Airing Programme")).toBeInTheDocument();
       const more = await openMore();
@@ -357,7 +345,7 @@ describe("ChannelWatch pickers", () => {
   it("goes live from the band when the viewer is behind, and from More", async () => {
     stubTracks();
     hls.liveTransport.state = { mode: "behind", lagSeconds: 23, viewerTimeMs: 977_000, noticeRevision: 0 };
-    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Go live" }));
     expect(hls.liveTransport.goLive).toHaveBeenCalledOnce();
@@ -389,7 +377,7 @@ describe("ChannelWatch pickers", () => {
       }),
     );
 
-    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
 
     // The band reads the programme under the paused playhead, and how far behind live it is.
     expect(await screen.findByText("Paused Programme")).toBeInTheDocument();
@@ -413,9 +401,7 @@ describe("ChannelWatch pickers", () => {
   it("explains when an expired paused point returns the viewer live", async () => {
     stubTracks();
     const notice = vi.spyOn(toast, "info");
-    const { rerender } = render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, {
-      wrapper: makeWrapper(),
-    });
+    const { rerender } = render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
     hls.liveTransport.state = { ...hls.liveTransport.state, noticeRevision: 1 };
 
     rerender(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
@@ -436,7 +422,7 @@ describe("ChannelWatch — full-bleed route", () => {
   it("leaves from the top row's Leave, and from Esc once no sheet is open", async () => {
     stubTracks();
     const onLeave = vi.fn();
-    render(<ChannelWatch channel={live} isAdmin onLeave={onLeave} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin onLeave={onLeave} />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Leave" }));
     expect(onLeave).toHaveBeenCalledOnce();
@@ -453,7 +439,7 @@ describe("ChannelWatch — full-bleed route", () => {
   it("flips channels from the rocker's keys", async () => {
     stubTracks();
     hls.step.mockClear();
-    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Channel up" }));
     await userEvent.click(screen.getByRole("button", { name: "Channel down" }));
@@ -511,7 +497,7 @@ describe("ChannelWatch — full-bleed route", () => {
       />
     );
     // Opened on a channel: no flip yet, so the band.
-    const view = render(watch(), { wrapper: makeWrapper() });
+    const view = render(watch());
     await screen.findByRole("button", { name: "Channel up" });
     expect(screen.queryByRole("list", { name: "Channels" })).not.toBeInTheDocument();
 
@@ -548,7 +534,6 @@ describe("ChannelWatch — full-bleed route", () => {
             onTuneSettled: vi.fn(),
           }}
         />,
-        { wrapper: makeWrapper() },
       );
     const first = renderWith();
     await screen.findByRole("button", { name: "More" });
@@ -567,9 +552,7 @@ describe("ChannelWatch — full-bleed route", () => {
   it("still offers the way out on an off-air channel, where no player is drawn", async () => {
     stubTracks();
     const onLeave = vi.fn();
-    render(<ChannelWatch channel={channel({ status: "paused" })} isAdmin={false} onLeave={onLeave} />, {
-      wrapper: makeWrapper(),
-    });
+    render(<ChannelWatch channel={channel({ status: "paused" })} isAdmin={false} onLeave={onLeave} />);
 
     expect(await screen.findByText(/is off air$/)).toBeInTheDocument();
     expect(screen.getByText("This channel is paused, so there's nothing to watch.")).toBeInTheDocument();
@@ -579,7 +562,7 @@ describe("ChannelWatch — full-bleed route", () => {
 
   it("shows the channel's audio read-only, even to an admin", async () => {
     stubTracks({ audio: [{ index: 0, language: "eng" }] });
-    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
 
     const audioSheet = await openAudio();
     // A list to read, not a choice to make: nothing in it is a control.
@@ -601,9 +584,7 @@ describe("ChannelWatch — full-bleed route", () => {
 
     it("offers Auto, naming the rung on air, and the channel's rungs; a pick goes to the player", async () => {
       stubTracks();
-      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} player={{ ladder }} />, {
-        wrapper: makeWrapper(),
-      });
+      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} player={{ ladder }} />);
 
       const quality = within(await openFromMore("Picture")).getByRole("radiogroup", {
         name: "Picture quality",
@@ -620,7 +601,6 @@ describe("ChannelWatch — full-bleed route", () => {
       stubTracks();
       render(
         <ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} player={{ ladder, quality: 1080 }} />,
-        { wrapper: makeWrapper() },
       );
 
       const quality = within(await openFromMore("Picture")).getByRole("radiogroup", {
@@ -633,7 +613,6 @@ describe("ChannelWatch — full-bleed route", () => {
       stubTracks();
       render(
         <ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} player={{ ladder, quality: 720 }} />,
-        { wrapper: makeWrapper() },
       );
 
       const quality = within(await openFromMore("Picture")).getByRole("radiogroup", {
@@ -644,7 +623,7 @@ describe("ChannelWatch — full-bleed route", () => {
 
     it("has no Picture while the player offers no ladder", async () => {
       stubTracks();
-      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />);
 
       const more = await openMore();
       // "Picture" and its detail, not "Picture in picture".
@@ -654,7 +633,7 @@ describe("ChannelWatch — full-bleed route", () => {
 
   it("closes a menu from the key that opened it and from Escape, handing focus back to that key", async () => {
     stubTracks();
-    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
 
     await openAudio();
     await userEvent.click(screen.getByRole("button", { name: "Audio" }));
@@ -669,7 +648,7 @@ describe("ChannelWatch — full-bleed route", () => {
   // Variant J: the menu sits in the control cluster over the keys, and the rest of the chrome stays.
   it("opens a menu in the control cluster, with the keys and the band still up", async () => {
     stubTracks();
-    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
 
     const more = await openMore();
     expect(screen.getByTestId("player-cluster")).toContainElement(more);
@@ -680,9 +659,7 @@ describe("ChannelWatch — full-bleed route", () => {
   it("opens Picture as More's second page, its heading the way back", async () => {
     stubTracks();
     const ladder = { height: 1080, rungs: [{ height: 1080, index: 0 }] };
-    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} player={{ ladder }} />, {
-      wrapper: makeWrapper(),
-    });
+    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} player={{ ladder }} />);
 
     await openFromMore("Picture");
     await userEvent.click(screen.getByRole("button", { name: "Back from Picture" }));
@@ -729,7 +706,7 @@ describe("ChannelWatch — full-bleed route", () => {
     it("opens Info from More as the on-air block's card, pinned open on the strip", async () => {
       stubTracks();
       withProgramme();
-      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />);
 
       await screen.findByText("Airing Programme");
       expect(synopsis()).not.toBeInTheDocument();
@@ -745,7 +722,7 @@ describe("ChannelWatch — full-bleed route", () => {
 
     it("has no Info while nothing is known to be airing", async () => {
       stubTracks();
-      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />);
 
       const more = await openMore();
       expect(within(more).queryByRole("button", { name: "Info" })).not.toBeInTheDocument();
@@ -755,7 +732,7 @@ describe("ChannelWatch — full-bleed route", () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       stubTracks();
       withProgramme();
-      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />);
 
       await screen.findByText("Airing Programme");
       await openInfo();
@@ -775,7 +752,7 @@ describe("ChannelWatch — full-bleed route", () => {
         viewerTimeMs: 1_030_000,
         noticeRevision: 0,
       };
-      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />);
 
       await screen.findByText("Airing Programme");
       await openInfo();
@@ -795,7 +772,7 @@ describe("ChannelWatch — full-bleed route", () => {
           filler: { era: { from: 1990, to: 1999 }, geography: { country: "US", place: "Portland, ME" } },
         },
       });
-      render(<ChannelWatch channel={coast} isAdmin={false} onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+      render(<ChannelWatch channel={coast} isAdmin={false} onLeave={vi.fn()} />);
       // The picture plays: the card clears the controls, which only a playing player may hide.
       await screen.findByRole("button", { name: "More" });
       fireEvent.play(document.querySelector("video") as HTMLVideoElement);
@@ -831,7 +808,6 @@ describe("ChannelWatch — full-bleed route", () => {
             },
           }}
         />,
-        { wrapper: makeWrapper() },
       );
       await userEvent.click(within(await openMore()).getByRole("button", { name: "Playback details" }));
       const panel = screen.getByRole("dialog", { name: "Playback details" });
@@ -862,7 +838,7 @@ describe("ChannelWatch — full-bleed route", () => {
     it("copies the rows as text", async () => {
       stubTracks();
       const user = userEvent.setup();
-      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />);
       await user.click(within(await openMore()).getByRole("button", { name: "Playback details" }));
       await user.click(screen.getByRole("button", { name: "Copy details" }));
       // user-event stands in for the clipboard; the rows are on it as text.
@@ -871,7 +847,7 @@ describe("ChannelWatch — full-bleed route", () => {
 
     it("offers Picture in picture only where the browser has it", async () => {
       stubTracks();
-      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+      render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />);
       expect(
         within(await openMore()).queryByRole("button", { name: "Picture in picture" }),
       ).not.toBeInTheDocument();
@@ -883,9 +859,7 @@ describe("ChannelWatch — full-bleed route", () => {
     hls.status = "error";
     const retry = vi.fn();
     const onLeave = vi.fn();
-    render(<ChannelWatch channel={live} isAdmin onLeave={onLeave} player={{ retry }} />, {
-      wrapper: makeWrapper(),
-    });
+    render(<ChannelWatch channel={live} isAdmin onLeave={onLeave} player={{ retry }} />);
 
     const cover = await screen.findByRole("alert");
     expect(cover).toHaveTextContent("The stream stopped.");
@@ -905,9 +879,7 @@ describe("ChannelWatch — full-bleed route", () => {
   ] as const)("names the %s as the cause on the stopped cover (#2722)", async (failureCause, title) => {
     stubTracks();
     hls.status = "error";
-    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} player={{ failureCause }} />, {
-      wrapper: makeWrapper(),
-    });
+    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} player={{ failureCause }} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(title);
   });
@@ -938,9 +910,7 @@ describe("ChannelWatch switch readout", () => {
       );
   const switchTo = async (target: typeof next) => {
     hls.status = "playing";
-    const view = render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />, {
-      wrapper: makeWrapper(),
-    });
+    const view = render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />);
     await screen.findByRole("button", { name: "More" });
     hls.status = "loading";
     view.rerender(<ChannelWatch channel={target} isAdmin={false} onLeave={vi.fn()} />);
@@ -970,9 +940,7 @@ describe("ChannelWatch switch readout", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       hls.status = "playing";
-      const view = render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />, {
-        wrapper: makeWrapper(),
-      });
+      const view = render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />);
       await screen.findByRole("button", { name: "More" });
       hls.status = "loading";
       view.rerender(<ChannelWatch channel={next} isAdmin={false} onLeave={vi.fn()} />);
@@ -1016,7 +984,7 @@ describe("ChannelWatch switch readout", () => {
       }),
     );
     hls.status = "loading";
-    render(<ChannelWatch channel={next} isAdmin={false} onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={next} isAdmin={false} onLeave={vi.fn()} />);
     await tuningIn();
     // The signature shows first; the fanart waits for the hold.
     expect(document.querySelector("img[src*='fanart']")).toBeNull();
@@ -1056,18 +1024,14 @@ describe("ChannelWatch switch readout", () => {
 
   it("stays silent on a cold start", async () => {
     hls.status = "loading";
-    render(<ChannelWatch channel={next} isAdmin onLeave={vi.fn()} />, {
-      wrapper: makeWrapper(),
-    });
+    render(<ChannelWatch channel={next} isAdmin onLeave={vi.fn()} />);
     await tuningIn();
     expect(switchSound).not.toHaveBeenCalled();
   });
 
   it("lets any viewer turn the sound off from the Audio sheet, and remembers it", async () => {
     hls.status = "playing";
-    render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />, {
-      wrapper: makeWrapper(),
-    });
+    render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />);
     const audioSheet = await openAudio();
     const toggle = within(audioSheet).getByRole("switch", { name: "Channel-change sound" });
     expect(toggle).toBeChecked();
@@ -1084,9 +1048,7 @@ describe("ChannelWatch switch readout", () => {
 
   it("drains the held frame when switching from a channel that played", async () => {
     hls.status = "playing";
-    const { rerender } = render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, {
-      wrapper: makeWrapper(),
-    });
+    const { rerender } = render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
     await screen.findByRole("button", { name: "More" });
 
     hls.status = "loading";
@@ -1097,9 +1059,7 @@ describe("ChannelWatch switch readout", () => {
 
   it("does not drain on a cold start, where no frame is held", async () => {
     hls.status = "loading";
-    render(<ChannelWatch channel={next} isAdmin onLeave={vi.fn()} />, {
-      wrapper: makeWrapper(),
-    });
+    render(<ChannelWatch channel={next} isAdmin onLeave={vi.fn()} />);
 
     await tuningIn();
     expect(wash()).toHaveAttribute("data-wash", "rest");
@@ -1107,9 +1067,7 @@ describe("ChannelWatch switch readout", () => {
 
   it("names the channel in the readout and keeps the OSD for screen readers only", async () => {
     hls.status = "loading";
-    render(<ChannelWatch channel={next} isAdmin onLeave={vi.fn()} />, {
-      wrapper: makeWrapper(),
-    });
+    render(<ChannelWatch channel={next} isAdmin onLeave={vi.fn()} />);
 
     const osd = await screen.findByRole("status");
     expect(osd).toHaveTextContent("CH 12");
@@ -1138,7 +1096,6 @@ describe("ChannelWatch channels drawer and direct tune (#1659 W1)", () => {
           onTuneSettled,
         }}
       />,
-      { wrapper: makeWrapper() },
     );
     return { tune, onTuneSettled, onFavourite };
   };
@@ -1229,7 +1186,6 @@ describe("ChannelWatch at phone width", () => {
           onTuneSettled: vi.fn(),
         }}
       />,
-      { wrapper: makeWrapper() },
     );
     return { step, tune };
   };
@@ -1288,7 +1244,7 @@ describe("ChannelWatch first play of the session", () => {
 
   it("starts muted with a Tap to unmute pill, and one tap turns the sound on", async () => {
     stubTracks();
-    render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />);
 
     const pill = await screen.findByRole("button", { name: "Tap to unmute" });
     expect((document.querySelector("video") as HTMLVideoElement).muted).toBe(true);
@@ -1299,13 +1255,11 @@ describe("ChannelWatch first play of the session", () => {
 
   it("is only the first play: a second Watch in the session starts with the sound on", async () => {
     stubTracks();
-    const first = render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />, {
-      wrapper: makeWrapper(),
-    });
+    const first = render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />);
     await screen.findByRole("button", { name: "Tap to unmute" });
     first.unmount();
 
-    render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />);
     await screen.findByRole("button", { name: "More" });
     expect(screen.queryByRole("button", { name: "Tap to unmute" })).not.toBeInTheDocument();
     expect((document.querySelector("video") as HTMLVideoElement).muted).toBe(false);
@@ -1313,7 +1267,7 @@ describe("ChannelWatch first play of the session", () => {
 
   it("drops the pill when the sound comes on by M too", async () => {
     stubTracks();
-    render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />);
     await screen.findByRole("button", { name: "Tap to unmute" });
     await userEvent.keyboard("m");
     await waitFor(() =>
@@ -1324,7 +1278,7 @@ describe("ChannelWatch first play of the session", () => {
   // The first play's own mute is the pill's to say; the level stays away until someone changes it.
   it("does not flash the volume level for the first play's own mute", async () => {
     stubTracks();
-    render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin={false} onLeave={vi.fn()} />);
     await screen.findByRole("button", { name: "Tap to unmute" });
     expect(screen.queryByTestId("player-volume")).not.toBeInTheDocument();
   });
@@ -1341,7 +1295,7 @@ describe("ChannelWatch volume level", () => {
 
   const watch = async () => {
     stubTracks();
-    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />, { wrapper: makeWrapper() });
+    render(<ChannelWatch channel={live} isAdmin onLeave={vi.fn()} />);
     expect(await screen.findByRole("button", { name: "More" })).toBeInTheDocument();
   };
 

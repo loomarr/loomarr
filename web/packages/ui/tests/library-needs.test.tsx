@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 
-import { LoomarrProvider } from "@loomarr/design-system";
+import { renderUi } from "@loomarr/test-support";
 import { act, type ReactElement } from "react";
-import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type LibraryNeed, LibraryNeedsCards, type LibraryOrderNeed, type LibraryProblem } from "../index";
 
+// The tests call React's `act` themselves, outside Testing Library's own calls.
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 type El = {
@@ -14,16 +14,10 @@ type El = {
   getAttribute(n: string): string | null;
   textContent: string | null;
 };
-type Host = Parameters<typeof createRoot>[0] & {
+type Host = {
   querySelectorAll(s: string): ArrayLike<El>;
-  remove(): void;
   textContent: string | null;
 };
-const doc = (
-  globalThis as unknown as {
-    document: { body: { append(n: unknown): void }; createElement(t: string): Host };
-  }
-).document;
 
 const guess = (over: Partial<NonNullable<LibraryNeed["best"]>> = {}) => ({
   externalId: { namespace: "tmdb", value: "90000901" },
@@ -49,12 +43,9 @@ const need = (id: string, over: Partial<LibraryNeed> = {}): LibraryNeed => ({
 });
 
 const mount = (ui: ReactElement) => {
-  const host = doc.createElement("div");
-  doc.body.append(host);
-  const root = createRoot(host);
-  const show = (next: ReactElement) =>
-    act(() => root.render(<LoomarrProvider theme="dark">{next}</LoomarrProvider>));
-  show(ui);
+  const view = renderUi(ui);
+  const host = view.container as unknown as Host;
+  const show = (next: ReactElement) => view.rerender(next);
   const button = (name: string) => {
     const hit = Array.from(host.querySelectorAll('[role="button"], button')).find(
       (n) => n.textContent?.trim() === name || n.getAttribute("aria-label") === name,
@@ -62,10 +53,7 @@ const mount = (ui: ReactElement) => {
     if (!hit) throw new Error(`missing button: ${name}`);
     return hit;
   };
-  const cleanup = () => {
-    act(() => root.unmount());
-    host.remove();
-  };
+  const cleanup = () => view.unmount();
   return { host, show, button, cleanup };
 };
 

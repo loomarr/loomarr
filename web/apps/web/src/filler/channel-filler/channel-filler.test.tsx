@@ -8,8 +8,7 @@ import {
   getSettingsListMockHandler,
   getUpdateChannelMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -23,16 +22,11 @@ import { server } from "@/test/msw/server";
 import { RouterHarness } from "@/test/story-utils";
 import { ChannelFiller } from "./channel-filler";
 
-// The section needs two contexts in isolation: a QueryClient (live generated-API hooks) and a
-// RouterProvider (the header/empty-state cross-links to /filler use TanStack `Link`, which
-// throws without a router even in a unit). RouterHarness renders `content` AS its route, so the
-// query provider wraps the component INSIDE it — both resolve.
-const renderSection = (ui: ReactNode) => {
-  const client = createTestQueryClient();
-  return renderUi(
-    <RouterHarness content={<QueryClientProvider client={client}>{ui}</QueryClientProvider>} />,
-  );
-};
+// The section needs two contexts in isolation: a QueryClient (live generated-API hooks, which
+// renderUi supplies) and a RouterProvider (the header/empty-state cross-links to /filler use
+// TanStack `Link`, which throws without a router even in a unit). RouterHarness renders `content`
+// AS its route, inside the query provider, so both resolve.
+const renderSection = (ui: ReactNode) => renderUi(<RouterHarness content={ui} />);
 
 // ⚠ Every coverage payload carries the per-setting breakdown since V51f. Nothing at zero, so the
 // diagnosis panel stays hidden and these tests keep asserting what they were written to assert.

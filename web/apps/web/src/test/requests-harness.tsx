@@ -1,8 +1,5 @@
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { render } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { vi } from "vitest";
 import { routeTree } from "@/routeTree.gen";
@@ -151,14 +148,8 @@ const renderAt = (path: string) => {
       history: createMemoryHistory({ initialEntries: [path] }),
     }),
   );
-  // LoomarrProvider as main.tsx mounts it: Needs you renders @loomarr/ui components.
-  render(
-    <LoomarrProvider theme="dark">
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    </LoomarrProvider>,
-  );
+  // renderUi mounts the LoomarrProvider main.tsx does: Needs you renders @loomarr/ui components.
+  renderUi(<RouterProvider router={router} />, { queryClient });
   return router;
 };
 

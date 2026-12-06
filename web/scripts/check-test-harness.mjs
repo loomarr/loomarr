@@ -17,7 +17,7 @@ const webRoot = fileURLToPath(new URL("../", import.meta.url));
 const ledgerPath = join(webRoot, "test-harness.json");
 
 const LEDGER_NOTE =
-  "createRoot calls (files), `new QueryClient` calls (queryClients) and <QueryClientProvider> elements (queryClientProviders) left in tests, maintained by web/scripts/check-test-harness.mjs. Counts may only fall: mount with renderUi or renderHookUi from @loomarr/test-support and run `pnpm test-harness:update`. Never raise one to pass the check. The packages/design-system files keep their own roots because a dependency on test-support is a package cycle; the packages/ui/tests/library-* files belong to the library redesign (#4641). packages/core/tests/events.test.ts keeps its QueryClients because core is a layer-1 package that the dependency-cruiser boundary forbids from depending on test-support.";
+  "createRoot calls (files), `new QueryClient` calls (queryClients) and <QueryClientProvider> elements (queryClientProviders) left in tests, maintained by web/scripts/check-test-harness.mjs. Counts may only fall: mount with renderUi or renderHookUi from @loomarr/test-support and run `pnpm test-harness:update`. Never raise one to pass the check. The packages/design-system files keep their own roots because a dependency on test-support is a package cycle. packages/core/tests/events.test.ts keeps its QueryClients because core is a layer-1 package that the dependency-cruiser boundary forbids from depending on test-support.";
 
 // A test file, a file under a tests/ folder, or a shared helper under src/test/ (where wrappers that
 // many tests mount live).

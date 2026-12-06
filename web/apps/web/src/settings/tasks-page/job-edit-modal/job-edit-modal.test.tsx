@@ -1,20 +1,11 @@
 import type { JobView, SettingPreset } from "@loomarr/api";
 import { getSettingsPatchMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
 import { JobEditModal } from "./job-edit-modal";
-
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
 
 // A job whose current schedule is a known preset ("Every 5 minutes"), so the dropdown opens
 // on that preset and no Advanced field is shown.
@@ -70,9 +61,7 @@ describe("JobEditModal", () => {
   it("PATCHes the job's scheduleKey with the chosen preset cron", async () => {
     const user = userEvent.setup();
     const { patches } = captureSettings();
-    renderUi(<JobEditModal job={job} presets={presets} open onOpenChange={() => {}} />, {
-      wrapper: makeWrapper(),
-    });
+    renderUi(<JobEditModal job={job} presets={presets} open onOpenChange={() => {}} />);
 
     // The choices are exactly the setting's presets, then Custom.
     await user.click(await screen.findByRole("button", { name: "Frequency, Every 5 minutes" }));
@@ -92,9 +81,7 @@ describe("JobEditModal", () => {
   it("reveals the raw cron field only for the Custom (advanced) choice, and saves its value", async () => {
     const user = userEvent.setup();
     const { patches } = captureSettings();
-    renderUi(<JobEditModal job={job} presets={presets} open onOpenChange={() => {}} />, {
-      wrapper: makeWrapper(),
-    });
+    renderUi(<JobEditModal job={job} presets={presets} open onOpenChange={() => {}} />);
 
     // No advanced field until Custom is chosen.
     expect(screen.queryByRole("textbox", { name: "Cron expression" })).not.toBeInTheDocument();
@@ -115,9 +102,7 @@ describe("JobEditModal", () => {
     const user = userEvent.setup();
     const { patches } = captureSettings();
     const custom: JobView = { ...job, schedule: "0 15 2 * * 3" };
-    renderUi(<JobEditModal job={custom} presets={presets} open onOpenChange={() => {}} />, {
-      wrapper: makeWrapper(),
-    });
+    renderUi(<JobEditModal job={custom} presets={presets} open onOpenChange={() => {}} />);
 
     const cronField = await screen.findByRole("textbox", { name: "Cron expression" });
     await user.clear(cronField);
@@ -130,9 +115,7 @@ describe("JobEditModal", () => {
   it("opens straight into the advanced field when the current schedule matches no preset", async () => {
     captureSettings();
     const custom: JobView = { ...job, schedule: "0 15 2 * * 3" };
-    renderUi(<JobEditModal job={custom} presets={presets} open onOpenChange={() => {}} />, {
-      wrapper: makeWrapper(),
-    });
+    renderUi(<JobEditModal job={custom} presets={presets} open onOpenChange={() => {}} />);
 
     // A non-preset schedule seeds the dropdown to Custom, so the raw field is visible with it.
     const cronField = await screen.findByRole("textbox", { name: "Cron expression" });

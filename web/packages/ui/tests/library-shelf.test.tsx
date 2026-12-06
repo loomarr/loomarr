@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 
-import { LoomarrProvider } from "@loomarr/design-system";
+import { renderUi } from "@loomarr/test-support";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -12,8 +11,6 @@ import {
   type LibraryShelfProps,
   type LibraryShelfTitle,
 } from "../index";
-
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // The window the wall is drawn in, in points: the mock's desktop unless a test says a phone.
 const screen = vi.hoisted(() => ({ width: 1440 }));
@@ -46,6 +43,9 @@ vi.mock("react-native", async (importOriginal) => {
   return { ...actual, useWindowDimensions: () => ({ ...actual.useWindowDimensions(), width: screen.width }) };
 });
 
+// The tests call React's `act` themselves, outside Testing Library's own calls.
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 type El = {
   click(): void;
   dispatchEvent(e: unknown): boolean;
@@ -55,17 +55,14 @@ type El = {
   textContent: string | null;
   value: string;
 };
-type Host = Parameters<typeof createRoot>[0] & {
+type Host = {
   querySelector(s: string): El | null;
   querySelectorAll(s: string): ArrayLike<El>;
-  remove(): void;
   textContent: string | null;
 };
 const win = globalThis as unknown as {
   document: {
     activeElement: unknown;
-    body: { append(n: unknown): void };
-    createElement(t: string): Host;
     querySelector(s: string): (El & { querySelectorAll(s: string): ArrayLike<El> }) | null;
   };
   Event: new (type: string, init: { bubbles: boolean }) => unknown;
@@ -126,19 +123,10 @@ const render = (overrides: Partial<LibraryShelfProps>) => {
     onEndReached: vi.fn(),
     ...overrides,
   };
-  const host = doc.createElement("div");
-  doc.body.append(host);
-  const root = createRoot(host);
+  const view = renderUi(<LibraryShelf {...props} />);
+  const host = view.container as unknown as Host;
   // Called again after the window's width changes, so the wall draws at the new one.
-  const draw = () =>
-    act(() =>
-      root.render(
-        <LoomarrProvider theme="dark">
-          <LibraryShelf {...props} />
-        </LoomarrProvider>,
-      ),
-    );
-  draw();
+  const draw = () => view.rerender(<LibraryShelf {...props} />);
   const buttons = () => Array.from(host.querySelectorAll('[role="button"], [role="tab"], button, a'));
   const find = (name: string) =>
     buttons().find((n) => n.textContent?.trim() === name || n.getAttribute("aria-label") === name);
@@ -153,10 +141,7 @@ const render = (overrides: Partial<LibraryShelfProps>) => {
     if (!hit) throw new Error(`missing tile: ${title}`);
     return hit;
   };
-  const cleanup = () => {
-    act(() => root.unmount());
-    host.remove();
-  };
+  const cleanup = () => view.unmount();
   return { host, props, button, find, tile, draw, cleanup };
 };
 

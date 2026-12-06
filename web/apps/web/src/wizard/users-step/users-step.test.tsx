@@ -1,10 +1,8 @@
 import { getImportCandidatesMockHandler, getImportUsersMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
 import { UsersStep } from "./users-step";
@@ -41,14 +39,10 @@ const noMediaServer = () =>
     HttpResponse.json({ title: "no media server configured" }, { status: 502 }),
   );
 
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-);
-
 describe("UsersStep", () => {
   it("lists candidates by name and locks the already-imported", async () => {
     stubUsers();
-    renderUi(<UsersStep />, { wrapper });
+    renderUi(<UsersStep />);
 
     expect(await screen.findByRole("checkbox", { name: "Ada" })).not.toHaveAttribute("aria-disabled");
     // Imported people stay visible but locked — "where did they go?" is worse.
@@ -59,7 +53,7 @@ describe("UsersStep", () => {
 
   it("imports only the people the admin picked", async () => {
     const { imports } = stubUsers();
-    renderUi(<UsersStep />, { wrapper });
+    renderUi(<UsersStep />);
 
     await userEvent.click(await screen.findByRole("checkbox", { name: "Ada" }));
     await userEvent.click(screen.getByRole("button", { name: /import/i }));
@@ -70,14 +64,14 @@ describe("UsersStep", () => {
 
   it("cannot import nobody", async () => {
     stubUsers();
-    renderUi(<UsersStep />, { wrapper });
+    renderUi(<UsersStep />);
     await screen.findByRole("checkbox", { name: "Ada" });
     expect(screen.getByRole("button", { name: /import/i })).toBeDisabled();
   });
 
   it("treats no-media-server as a reason to skip, not a wall", async () => {
     server.use(noMediaServer());
-    renderUi(<UsersStep />, { wrapper });
+    renderUi(<UsersStep />);
     expect(await screen.findByText(/skip this and import people later/i)).toBeInTheDocument();
   });
 });

@@ -4,11 +4,9 @@ import {
   getGetChannelMockHandler,
   getMeMockHandler,
 } from "@loomarr/api/msw";
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,14 +44,9 @@ const renderDanger = () => {
       history: createMemoryHistory({ initialEntries: ["/channels/ch-1/danger"] }),
     }),
   );
-  // LoomarrProvider as main.tsx mounts it: the channel header's ident is a design-system view.
-  render(
-    <LoomarrProvider theme="dark">
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    </LoomarrProvider>,
-  );
+  // renderUi mounts the LoomarrProvider main.tsx does: the channel header's ident is a design-system
+  // view.
+  renderUi(<RouterProvider router={router} />, { queryClient });
   return { deletes };
 };
 

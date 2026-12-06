@@ -1,7 +1,5 @@
 import { getSetupStateMockHandler } from "@loomarr/api/msw";
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -10,7 +8,7 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
@@ -40,7 +38,6 @@ const Layout = () => {
 };
 
 const renderTour = (path = "/home") => {
-  const queryClient = createTestQueryClient();
   const rootRoute = createRootRoute({ component: Layout });
   const page = (routePath: string) =>
     createRoute({ getParentRoute: () => rootRoute, path: routePath, component: () => <p>{routePath}</p> });
@@ -51,13 +48,7 @@ const renderTour = (path = "/home") => {
     page("/channels/$id"),
   ]);
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [path] }) });
-  render(
-    <QueryClientProvider client={queryClient}>
-      <LoomarrProvider theme="dark">
-        <RouterProvider router={router} />
-      </LoomarrProvider>
-    </QueryClientProvider>,
-  );
+  renderUi(<RouterProvider router={router} />);
   return router;
 };
 

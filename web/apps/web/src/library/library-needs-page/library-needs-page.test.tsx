@@ -1,7 +1,6 @@
 import { getListLibraryIgnoredQueryKey, getListLibraryItemsQueryKey } from "@loomarr/api/endpoints/library";
 import { getIgnoreLibraryItemMockHandler, getLibraryStatusMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -64,15 +63,12 @@ const serve = () => {
 };
 
 const renderPage = () => {
-  const client = createTestQueryClient();
-  renderUi(
-    <QueryClientProvider client={client}>
-      <LoomarrEventsProvider>
-        <LibraryNeedsPage />
-      </LoomarrEventsProvider>
-    </QueryClientProvider>,
+  const { queryClient } = renderUi(
+    <LoomarrEventsProvider>
+      <LibraryNeedsPage />
+    </LoomarrEventsProvider>,
   );
-  return client;
+  return queryClient;
 };
 
 const pressUndo = async () => {

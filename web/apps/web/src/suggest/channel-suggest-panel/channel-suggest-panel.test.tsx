@@ -13,9 +13,7 @@ import {
   getSubmitManualChannelMockHandler,
   getSubmitProposalMockHandler,
 } from "@loomarr/api/msw";
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { useSearch } from "@tanstack/react-router";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -179,16 +177,8 @@ const stubSuggest = (
 };
 
 const renderPanel = (onCreated: (id: string) => void) => {
-  const client = createTestQueryClient();
   const panel = () => (
-    <RouterHarness
-      initialPath="/requests/new"
-      content={
-        <QueryClientProvider client={client}>
-          <FlowPanel onCreated={onCreated} />
-        </QueryClientProvider>
-      }
-    />
+    <RouterHarness initialPath="/requests/new" content={<FlowPanel onCreated={onCreated} />} />
   );
   const view = renderUi(panel());
   return { ...view, rerenderPanel: () => view.rerender(panel()) };
@@ -332,18 +322,13 @@ describe("ChannelSuggestPanel", () => {
         return { settings: [], features: { suggestions: features.suggestions } };
       }),
     );
-    const client = createTestQueryClient();
     renderUi(
       <RouterHarness
         initialPath="/requests/new?manual=1"
         content={
-          <LoomarrProvider theme="dark">
-            <QueryClientProvider client={client}>
-              <LoomarrEventsProvider>
-                <FlowPanel onCreated={() => {}} />
-              </LoomarrEventsProvider>
-            </QueryClientProvider>
-          </LoomarrProvider>
+          <LoomarrEventsProvider>
+            <FlowPanel onCreated={() => {}} />
+          </LoomarrEventsProvider>
         }
       />,
     );
