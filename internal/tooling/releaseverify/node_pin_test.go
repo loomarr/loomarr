@@ -46,6 +46,18 @@ func TestVerifyDockerfileNodePinRejectsDrift(t *testing.T) {
 			want:        `"node:22-bookworm-slim@sha256:aaaa" is Node 22, but .node-version pins 26.14.0`,
 		},
 		{
+			name:        "registry-qualified runtime stage drifts",
+			nodeVersion: "26.14.0\n",
+			dockerfile:  strings.Replace(nodePinDockerfileFixture, "node:26.14.0-bookworm-slim@sha256:aaaa AS node-runtime", "docker.io/library/node:22-bookworm-slim AS node-runtime", 1),
+			want:        `"docker.io/library/node:22-bookworm-slim" is Node 22, but .node-version pins 26.14.0`,
+		},
+		{
+			name:        "library-namespaced runtime stage drifts",
+			nodeVersion: "26.14.0\n",
+			dockerfile:  strings.Replace(nodePinDockerfileFixture, "node:26.14.0-bookworm-slim@sha256:aaaa AS node-runtime", "library/node:22 AS node-runtime", 1),
+			want:        `"library/node:22" is Node 22, but .node-version pins 26.14.0`,
+		},
+		{
 			name:        "pin moves without the Dockerfile",
 			nodeVersion: "26.15.0\n",
 			dockerfile:  nodePinDockerfileFixture,

@@ -30,7 +30,7 @@ func VerifyDockerfileNodePin(root string) error {
 	stages := 0
 	for _, instruction := range dockerfileInstructions(string(dockerfile)) {
 		image, ok := dockerfileFromImage(instruction)
-		if !ok || (image != "node" && !strings.HasPrefix(image, "node:") && !strings.HasPrefix(image, "node@")) {
+		if !ok || !isNodeImage(image) {
 			continue
 		}
 		stages++
@@ -48,6 +48,18 @@ func VerifyDockerfileNodePin(root string) error {
 		return fmt.Errorf("dockerfile has no node image stage")
 	}
 	return nil
+}
+
+// isNodeImage reports whether an image reference names Docker Hub's official node image, spelled
+// bare (`node:26`), under its library namespace (`library/node:26`) or with the registry host
+// (`docker.io/library/node:26`).
+func isNodeImage(image string) bool {
+	name, _, _ := strings.Cut(image, "@")
+	name, _, _ = strings.Cut(name, ":")
+	name = strings.TrimPrefix(name, "docker.io/")
+	name = strings.TrimPrefix(name, "index.docker.io/")
+	name = strings.TrimPrefix(name, "library/")
+	return name == "node"
 }
 
 // dockerfileFromImage returns the image reference of a FROM instruction, skipping its flags.

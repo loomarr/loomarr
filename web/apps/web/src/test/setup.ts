@@ -66,12 +66,16 @@ installServerLifecycle({ beforeAll, afterEach, afterAll });
 // which copies a jsdom file part into a Node Blob and drops its name. Undici then wraps that Blob
 // with `new File([blob], "blob")`, and it resolves `File` on the global object when that line
 // runs, so in a test it constructs jsdom's File. On Node 22 the part is sent as "blob". On Node 26
-// the part also loses its bytes: jsdom stringifies the Node Blob it is handed, so the server
-// receives the text "[object Blob]".
+// the part also loses its bytes: jsdom stringifies the Node Blob it is handed into a File holding
+// the text "[object Blob]", and undici reads a foreign File only through `stream()`, which jsdom's
+// File lacks. Undici writes none of the part's bytes while Content-Length counts them, and fetch
+// rejects with "fetch failed" (RequestContentLengthMismatchError).
 //
 // The wrapper rebuilds a FormData body as Node's own FormData of node:buffer Files, keeping each
 // file's bytes, name, type and lastModified. Undici accepts those as they are and never
-// constructs a File. It wraps the fetch MSW installs, so it is installed after `listen`.
+// constructs a File. It covers `fetch(url, { body: formData })`, the shape the orval mutator
+// sends; a FormData inside a prebuilt `Request` passes through unconverted. It wraps the fetch MSW
+// installs, so it is installed after `listen`.
 // Undici's multipart parser constructs `File` the same way, so a handler that calls
 // `request.formData()` on a file upload fails undici's own type check. Such a handler reads the
 // raw body instead (`upload-body.test.ts`).
