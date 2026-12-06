@@ -161,6 +161,7 @@ shared-cache-retention	scripts/ci-cache-retention.sh;scripts/ci-cache-retention-
 ci-policy-bootstrap	.github/workflows/ci.yml	policy
 ci-tooling-bundle	.github/workflows/ci.yml;internal/tooling/releaseverify/ci.go;cmd/releaseverify/main.go;scripts/agent.sh;docs/contributing/ci.md	contracts,docs,agent,policy
 dev-compose	docker/compose.dev.yaml	contracts,agent
+node-pin-every-node-gate	.node-version	contracts,web,clients,apple_mobile,apple_tv,expo_android_mobile,expo_android_tv,visual,e2e,tuner,docs,agent,android
 production-compose	docker/compose.yaml	contracts,go,go_full
 combined-leaf-and-docs	internal/proposals/suggest/score.go;docs/contributing/testing.md	contracts,go,postgres,image,docs
 filler-eval-corpus	research/corpus/seed-v1.json	docs

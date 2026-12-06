@@ -1,5 +1,6 @@
 // Vitest global setup — jest-dom matchers (toBeInTheDocument, toHaveAccessibleName,
 // …) for the Testing Library component tests. Loaded via vite.config test.setupFiles.
+import { File as NodeFile } from "node:buffer";
 import { configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { FakeEventSource } from "./fake-event-source";
@@ -36,32 +37,12 @@ afterEach(() => FakeEventSource.reset());
 //       KEPT. The Guide's rows (react-virtual, in `ui/guide`) observe their scroller with one,
 //       so its absence is one un-exercised render away from a confusing throw. `??=` makes
 //       keeping it free.
-//
-//   Blob.prototype.stream
-//       KEPT. jsdom's Blob and File have no `stream()`, and the request goes out through Node's
-//       fetch (undici) with jsdom's FormData as its body. Undici reads a FormData file part that
-//       is not one of its own Blobs only through `stream()`: without it the file's bytes are
-//       dropped while Content-Length still counts them, and undici rejects the upload with
-//       "fetch failed" (RequestContentLengthMismatchError) once the body finishes writing. A
-//       handler that answers before then hides the short body; one that waits does not.
 Element.prototype.scrollIntoView ??= () => {};
 globalThis.ResizeObserver ??= class {
   observe(): void {}
   unobserve(): void {}
   disconnect(): void {}
 } as unknown as typeof ResizeObserver;
-const blobStream = {
-  stream(this: Blob) {
-    const blob = this;
-    return new ReadableStream({
-      async start(controller) {
-        controller.enqueue(new Uint8Array(await blob.arrayBuffer()));
-        controller.close();
-      },
-    });
-  },
-};
-Blob.prototype.stream ??= blobStream.stream;
 
 // The shared MSW server (V53d) — one mock layer for the whole suite, replacing the per-file
 // `stubFetch` helpers that 31 test files each hand-rolled. See `./msw/server` for why the
@@ -78,3 +59,47 @@ Blob.prototype.stream ??= blobStream.stream;
 // this app — `packages/api/src/mutator/mutator.test.ts` tests the fetch wrapper itself, below the
 // layer MSW intercepts.
 installServerLifecycle({ beforeAll, afterEach, afterAll });
+
+// A FormData upload crosses from jsdom into Node's fetch (undici), and the two disagree about what
+// a File is. vitest's jsdom environment installs jsdom's FormData, File and Blob as globals but
+// keeps Node's fetch. MSW's fetch interceptor rebuilds each request with vitest's compat Request,
+// which copies a jsdom file part into a Node Blob and drops its name. Undici then wraps that Blob
+// with `new File([blob], "blob")`, and it resolves `File` on the global object when that line
+// runs, so in a test it constructs jsdom's File. On Node 22 the part is sent as "blob". On Node 26
+// the part also loses its bytes: jsdom stringifies the Node Blob it is handed, so the server
+// receives the text "[object Blob]".
+//
+// The wrapper rebuilds a FormData body as Node's own FormData of node:buffer Files, keeping each
+// file's bytes, name, type and lastModified. Undici accepts those as they are and never
+// constructs a File. It wraps the fetch MSW installs, so it is installed after `listen`.
+// Undici's multipart parser constructs `File` the same way, so a handler that calls
+// `request.formData()` on a file upload fails undici's own type check. Such a handler reads the
+// raw body instead (`upload-body.test.ts`).
+//
+// Node exposes its FormData only on the global jsdom replaced; a form undici parses is one.
+const NodeFormData = (await new Response(new URLSearchParams()).formData()).constructor as typeof FormData;
+const toNodeFormData = async (form: FormData): Promise<FormData> => {
+  const nodeForm = new NodeFormData();
+  for (const [name, value] of form) {
+    if (typeof value === "string") {
+      nodeForm.append(name, value);
+      continue;
+    }
+    const bytes = await value.arrayBuffer();
+    const options = { type: value.type, lastModified: value.lastModified };
+    nodeForm.append(name, new NodeFile([bytes], value.name, options) as unknown as File);
+  }
+  return nodeForm;
+};
+let interceptedFetch: typeof fetch | undefined;
+beforeAll(() => {
+  const mswFetch = globalThis.fetch;
+  interceptedFetch = mswFetch;
+  globalThis.fetch = async (input, init) =>
+    init?.body instanceof FormData
+      ? mswFetch(input, { ...init, body: await toNodeFormData(init.body) })
+      : mswFetch(input, init);
+});
+afterAll(() => {
+  if (interceptedFetch) globalThis.fetch = interceptedFetch;
+});

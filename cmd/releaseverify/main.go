@@ -102,6 +102,11 @@ func main() {
 		fmt.Fprintf(os.Stderr, "release-verify: Dockerfile download policy: %v\n", err)
 		os.Exit(1)
 	}
+	if err := releaseverify.VerifyDockerfileNodePin(*root); err != nil {
+		fmt.Fprintf(os.Stderr, "release-verify: Dockerfile node pin: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Println("release-verify: every Dockerfile node stage runs the Node .node-version pins")
 	if err := releaseverify.VerifyGoModuleDownloads(*root); err != nil {
 		fmt.Fprintf(os.Stderr, "release-verify: Go module download policy: %v\n", err)
 		os.Exit(1)

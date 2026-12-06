@@ -905,11 +905,27 @@ classify() {
 	  select_gate contracts
 	  select_gate policy
 	  ;;
-    docker/*|.air.toml|.env.example|.golangci.yml|.node-version|.editorconfig|.gitignore|.vscode/*|.github/actionlint.yaml|.github/actionlint.yml|skills-lock.json)
+    .node-version)
+      # Every setup-node step reads this pin (`node-version-file`), so it is a build input of each
+      # gate that installs Node. The agent harness reads it too (`make doctor`), and the contracts
+      # gate ties the Dockerfile's node image tag to it (releaseverify).
+      known=true
+      select_gate contracts
+      select_gate agent
+      select_gate web
+      select_gate clients
+      select_all_native_clients
+      select_gate visual
+      select_gate e2e
+      select_gate tuner
+      select_gate docs
+      select_gate android
+      ;;
+    docker/*|.air.toml|.env.example|.golangci.yml|.editorconfig|.gitignore|.vscode/*|.github/actionlint.yaml|.github/actionlint.yml|skills-lock.json)
       known=true
       select_gate contracts
       case "$path" in
-        docker/compose.dev*|.node-version) select_gate agent ;;
+        docker/compose.dev*) select_gate agent ;;
         docker/compose.yaml|docker/compose.demo.yaml) select_gate go; select_gate go_full ;;
       esac
       ;;
