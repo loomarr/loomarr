@@ -21,7 +21,6 @@ func TestIngestRequestValidate(t *testing.T) {
 		req  acquisition.IngestRequest
 		ok   bool
 	}{
-		{"manual", acquisition.NewManualIngest(urls), true},
 		{"asked", acquisition.NewAskedIngest(urls), true},
 		{"source items", acquisition.NewSourceIngest("s", "archive", items), true},
 		{"pull", acquisition.NewPullIngest("p", targets, commit), true},
@@ -56,7 +55,6 @@ func TestIngestRequestConstructorsCarryOnlyTheirOrigin(t *testing.T) {
 		hasCommit  bool
 		targetsLen int
 	}{
-		{"manual", acquisition.NewManualIngest(urls), acquisition.OriginManual, urls, "", false, 1},
 		{"asked", acquisition.NewAskedIngest(urls), acquisition.OriginAsked, urls, "", false, 1},
 		{"source", acquisition.NewSourceIngest("s", "archive", items), acquisition.OriginSource, nil, "", false, 1},
 		{"pull", acquisition.NewPullIngest("p", targets, commit), acquisition.OriginPull, nil, "p", true, 1},
@@ -95,7 +93,6 @@ func TestIngestRequestTriggerAndTargets(t *testing.T) {
 		trigger acquisition.Trigger
 		targets []acquisition.AcquisitionTarget
 	}{
-		{"manual", acquisition.NewManualIngest(urls), acquisition.TriggerManual, plain},
 		{"asked", acquisition.NewAskedIngest(urls), acquisition.TriggerManual, plain},
 		{
 			"source items",

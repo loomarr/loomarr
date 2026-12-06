@@ -48,13 +48,6 @@ func TestIngestPerOrigin(t *testing.T) {
 		remembered int
 	}{
 		{
-			name: "manual",
-			req: func(func(context.Context, acquisition.AcquisitionRun) error) acquisition.IngestRequest {
-				return acquisition.NewManualIngest([]string{url})
-			},
-			trigger: acquisition.TriggerManual,
-		},
-		{
 			name: "asked",
 			req: func(func(context.Context, acquisition.AcquisitionRun) error) acquisition.IngestRequest {
 				return acquisition.NewAskedIngest([]string{url})

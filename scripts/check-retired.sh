@@ -517,6 +517,8 @@ RETIRED=(
   'MigrationOnly|#4706: no setting is migration-only; a removed key is simply undeclared'
   'migration-only|#4706: no setting is migration-only; a removed key is simply undeclared'
   'notifications.smtp.password|#4706: the SMTP settings were removed; configure the SMTP destination in Settings → Notifications'
+  'OriginManual|#4706: a download that registers nothing is an OriginSource request; operator URLs are OriginAsked'
+  'NewManualIngest|#4706: build NewSourceIngest for listed items or NewAskedIngest for operator URLs'
 
 )
 # ⚠ `internal/platform/store/migrations/` is exempt, and it is the one exemption that is forced rather than

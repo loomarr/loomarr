@@ -635,7 +635,7 @@ func (s *Handlers) ingestFiller(ctx context.Context, in *ingestFillerInput) (*in
 	if s.roles.Catalog == nil {
 		return nil, httpcore.NotImplemented("Filler isn't set up", "Enable filler in Settings to sync a commercial and bumper catalog.")
 	}
-	// ⚠ `OriginAsked`, not `OriginManual`: this is the one path where an OPERATOR named the target,
+	// ⚠ `OriginAsked`: this is the one path where an OPERATOR named the target,
 	// so it is the one path that registers a source. Auto-fetch and approved pulls carry the items
 	// inside an already-registered collection and must not add a row per clip.
 	jobID, err := s.roles.Catalog.Ingest(ctx, acquisition.NewAskedIngest(in.Body.URLs))
