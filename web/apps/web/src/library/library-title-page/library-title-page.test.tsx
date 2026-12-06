@@ -2,7 +2,6 @@ import { getListLibraryItemsQueryKey } from "@loomarr/api/endpoints/library";
 import type { LibraryItemFileDTO } from "@loomarr/api/models/libraryItemFileDTO";
 import { getGetLibraryItemMockHandler, getMeMockHandler } from "@loomarr/api/msw";
 import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -64,14 +63,7 @@ const echo = {
   nextAirings: [],
 };
 
-const renderPage = () => {
-  const client = createTestQueryClient();
-  return renderUi(
-    <QueryClientProvider client={client}>
-      <LibraryTitlePage id="90000003" />
-    </QueryClientProvider>,
-  );
-};
+const renderPage = () => renderUi(<LibraryTitlePage id="90000003" />);
 
 // The wiring: the page shows the server's title, and Back returns to the grid as it was left, or
 // to the Library when the page was opened directly.
@@ -392,10 +384,11 @@ describe("LibraryTitlePage", () => {
       }),
     );
     renderUi(
-      <QueryClientProvider client={client}>
+      <>
         <LibraryTitlePage id="90000003" />
         <AppToaster />
-      </QueryClientProvider>,
+      </>,
+      { queryClient: client },
     );
     await userEvent.click(await screen.findByRole("button", { name: "Remove the SD copy" }));
     expect(await screen.findByText("Moved Echo DVD.mkv to the trash")).toBeInTheDocument();
@@ -470,11 +463,7 @@ describe("LibraryTitlePage", () => {
     );
     // A cache that would otherwise hand the same answer back.
     const client = createTestQueryClient({ defaultOptions: { queries: { staleTime: 60_000 } } });
-    renderUi(
-      <QueryClientProvider client={client}>
-        <LibraryTitlePage id="90000003" />
-      </QueryClientProvider>,
-    );
+    renderUi(<LibraryTitlePage id="90000003" />, { queryClient: client });
     await userEvent.click(await screen.findByRole("button", { name: /1\. Pilot/ }));
     await waitFor(() => expect(episodeRead).toHaveBeenCalledTimes(1));
     await userEvent.click(screen.getByRole("button", { name: "Fix" }));

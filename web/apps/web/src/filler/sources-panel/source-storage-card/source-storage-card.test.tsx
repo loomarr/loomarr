@@ -4,8 +4,7 @@ import {
   getMeMockHandler,
   getPreviewFillerStorageCleanupMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -28,12 +27,7 @@ const storage = {
   availableBytes: 20 * 1024 ** 3,
 } as const;
 
-const renderCard = () =>
-  renderUi(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <SourceStorageCard />
-    </QueryClientProvider>,
-  );
+const renderCard = () => renderUi(<SourceStorageCard />);
 
 describe("SourceStorageCard", () => {
   it("offers to free unfinished downloads when the host drive's reserve paused new filler", async () => {

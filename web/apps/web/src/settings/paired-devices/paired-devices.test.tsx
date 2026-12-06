@@ -3,22 +3,13 @@ import {
   getDevicePairApproveMockHandler,
   getDeviceRevokeMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
 import { PairedDevices } from "./paired-devices";
-
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
 
 // ⚠ Every field is pinned. Generated handlers emit optional fields as `arrayElement([value,
 // undefined])`, so a handler left on its defaults varies per CALL — `deviceName` and `lastSeenAt`
@@ -49,7 +40,7 @@ beforeEach(() => signedInAs("member"));
 describe("PairedDevices", () => {
   it("lists the devices signed in as this user", async () => {
     server.use(getDeviceListMockHandler({ devices: [shield, bedroom] }));
-    renderUi(<PairedDevices />, { wrapper: makeWrapper() });
+    renderUi(<PairedDevices />);
 
     expect(await screen.findByText("Living Room Shield")).toBeInTheDocument();
     expect(screen.getByText("Bedroom TV")).toBeInTheDocument();
@@ -57,7 +48,7 @@ describe("PairedDevices", () => {
 
   it("tells an operator with no devices how to add one", async () => {
     server.use(getDeviceListMockHandler({ devices: [] }));
-    renderUi(<PairedDevices />, { wrapper: makeWrapper() });
+    renderUi(<PairedDevices />);
 
     expect(await screen.findByText("No devices yet")).toBeInTheDocument();
   });
@@ -66,7 +57,7 @@ describe("PairedDevices", () => {
   // The copy must not promise a member cap the server no longer applies.
   it("says the device acts with your access and role", async () => {
     server.use(getDeviceListMockHandler({ devices: [] }));
-    renderUi(<PairedDevices />, { wrapper: makeWrapper() });
+    renderUi(<PairedDevices />);
 
     expect(await screen.findByText(/device acts with your access and role/)).toBeInTheDocument();
     expect(screen.queryByText(/not admin access/)).not.toBeInTheDocument();
@@ -79,7 +70,7 @@ describe("PairedDevices", () => {
       getDeviceListMockHandler({ devices: [] }),
       getDevicePairApproveMockHandler({ deviceName: "Living Room Shield" }),
     );
-    renderUi(<PairedDevices />, { wrapper: makeWrapper() });
+    renderUi(<PairedDevices />);
 
     await userEvent.type(screen.getByLabelText("Code shown on the device"), "BCDF-GHJK");
     await userEvent.click(screen.getByRole("button", { name: "Approve device" }));
@@ -99,7 +90,7 @@ describe("PairedDevices", () => {
         HttpResponse.json({ title: "Code not found" }, { status: 404 }),
       ),
     );
-    renderUi(<PairedDevices />, { wrapper: makeWrapper() });
+    renderUi(<PairedDevices />);
 
     await userEvent.type(screen.getByLabelText("Code shown on the device"), "BCDF-GHJK");
     await userEvent.click(screen.getByRole("button", { name: "Approve device" }));
@@ -116,7 +107,7 @@ describe("PairedDevices", () => {
         revoked.push(new URL(request.url).pathname);
       }),
     );
-    renderUi(<PairedDevices />, { wrapper: makeWrapper() });
+    renderUi(<PairedDevices />);
 
     await screen.findByText("Living Room Shield");
     await userEvent.click(screen.getByRole("button", { name: "Remove" }));
@@ -131,7 +122,7 @@ describe("PairedDevices", () => {
 
   it("does not submit an empty code", async () => {
     server.use(getDeviceListMockHandler({ devices: [] }));
-    renderUi(<PairedDevices />, { wrapper: makeWrapper() });
+    renderUi(<PairedDevices />);
 
     expect(await screen.findByRole("button", { name: "Approve device" })).toBeDisabled();
   });
@@ -145,7 +136,7 @@ describe("PairedDevices", () => {
         return HttpResponse.json({ deviceName: "Shield" });
       }),
     );
-    renderUi(<PairedDevices />, { wrapper: makeWrapper() });
+    renderUi(<PairedDevices />);
 
     const field = await screen.findByLabelText("Code shown on the device");
     await userEvent.type(field, "   ");
@@ -171,7 +162,7 @@ describe("PairedDevices", () => {
         return HttpResponse.json({ deviceName: "Shield" });
       }),
     );
-    renderUi(<PairedDevices />, { wrapper: makeWrapper() });
+    renderUi(<PairedDevices />);
 
     const field = await screen.findByLabelText("Code shown on the device");
     await userEvent.type(field, "BCDF-GHJK");
@@ -198,7 +189,7 @@ describe("PairedDevices: Code Mode", () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    renderUi(<PairedDevices />, { wrapper: makeWrapper() });
+    renderUi(<PairedDevices />);
 
     const switches = await screen.findAllByRole("switch", { name: "Code Mode" });
     expect(switches.map((s) => s.getAttribute("aria-checked"))).toEqual(["false", "true"]);
@@ -216,7 +207,7 @@ describe("PairedDevices: Code Mode", () => {
         return HttpResponse.json({ devices: [] });
       }),
     );
-    renderUi(<PairedDevices />, { wrapper: makeWrapper() });
+    renderUi(<PairedDevices />);
 
     expect(await screen.findByText("Living Room Shield")).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Code Mode" })).not.toBeInTheDocument();

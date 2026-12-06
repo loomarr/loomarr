@@ -1,7 +1,6 @@
 import { getSettingsPatchMockHandler } from "@loomarr/api/msw";
 import { CHANNEL_TEMPLATES } from "@loomarr/core";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -36,11 +35,7 @@ const renderStep = (llmReady = true) => {
     routeTree: rootRoute,
     history: createMemoryHistory({ initialEntries: ["/"] }),
   });
-  renderUi(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  renderUi(<RouterProvider router={router} />);
   return router;
 };
 

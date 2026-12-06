@@ -7,11 +7,9 @@ import {
   getPreviewChannelCycleMockHandler,
   getPreviewChannelProgrammingMockHandler,
 } from "@loomarr/api/msw";
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { routeTree } from "@/routeTree.gen";
@@ -58,13 +56,7 @@ describe("Programming tab household time", () => {
       context: { queryClient },
       history: createMemoryHistory({ initialEntries: ["/channels/ch-1/programming"] }),
     });
-    render(
-      <LoomarrProvider theme="dark">
-        <QueryClientProvider client={queryClient}>
-          <RouterProvider router={router} />
-        </QueryClientProvider>
-      </LoomarrProvider>,
-    );
+    renderUi(<RouterProvider router={router} />, { queryClient });
     await screen.findByRole("heading", { name: "Programming" });
     await waitFor(() => expect(householdReads).toBe(1));
 

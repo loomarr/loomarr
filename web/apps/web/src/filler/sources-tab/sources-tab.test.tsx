@@ -5,11 +5,9 @@ import {
   getListFillerSourcesMockHandler,
   getMeMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fillerProviders } from "@/test/fixtures/filler";
 import { server } from "@/test/msw/server";
@@ -89,13 +87,6 @@ const sourcesFail = () =>
     HttpResponse.json({ title: "Boom", detail: "the store is unreachable" }, { status: 500 }),
   );
 
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
-
 beforeEach(() => {
   server.use(getListFillerProvidersMockHandler({ providers: fillerProviders }));
 });
@@ -103,7 +94,7 @@ beforeEach(() => {
 describe("SourcesTab", () => {
   it("fetches the source list itself rather than being handed it", async () => {
     const wasListed = stubSources();
-    renderUi(<SourcesTab onSelectSource={() => {}} onCloseSource={() => {}} />, { wrapper: makeWrapper() });
+    renderUi(<SourcesTab onSelectSource={() => {}} onCloseSource={() => {}} />);
 
     await waitFor(() => expect(wasListed()).toBe(true));
   });
@@ -135,7 +126,7 @@ describe("SourcesTab", () => {
       ],
       total: 12,
     });
-    renderUi(<SourcesTab onSelectSource={() => {}} onCloseSource={() => {}} />, { wrapper: makeWrapper() });
+    renderUi(<SourcesTab onSelectSource={() => {}} onCloseSource={() => {}} />);
 
     expect(await screen.findByText("/data/filler")).toBeInTheDocument();
   });
@@ -145,7 +136,6 @@ describe("SourcesTab", () => {
     const closeSource = vi.fn();
     renderUi(
       <SourcesTab selectedSourceID="archive:removed" onSelectSource={() => {}} onCloseSource={closeSource} />,
-      { wrapper: makeWrapper() },
     );
 
     await waitFor(() => expect(closeSource).toHaveBeenCalledOnce());
@@ -158,7 +148,7 @@ describe("SourcesTab", () => {
   // local-source affordance survives — the operator can still act.
   it("stays renderable when the source list fails", async () => {
     server.use(getMeMockHandler({ ...ADMIN }), healthyReadiness(), sourcesFail());
-    renderUi(<SourcesTab onSelectSource={() => {}} onCloseSource={() => {}} />, { wrapper: makeWrapper() });
+    renderUi(<SourcesTab onSelectSource={() => {}} onCloseSource={() => {}} />);
 
     expect(await screen.findByText(/add a folder or library/i)).toBeInTheDocument();
   });

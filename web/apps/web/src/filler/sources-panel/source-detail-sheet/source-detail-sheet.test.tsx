@@ -1,6 +1,5 @@
 import { getListFillerProvidersMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
@@ -21,9 +20,7 @@ const actions = {
 
 const renderSheet = (source?: ReturnType<typeof fillerSource>, onClose = vi.fn()) =>
   renderUi(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <SourceDetailSheet source={source} actions={actions} finalFocus={createRef()} onClose={onClose} />
-    </QueryClientProvider>,
+    <SourceDetailSheet source={source} actions={actions} finalFocus={createRef()} onClose={onClose} />,
   );
 
 beforeEach(() => {

@@ -6,23 +6,14 @@ import {
   getJobsRunMockHandler,
   getSettingsListMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 import { setting } from "@/test/fixtures/settings";
 import { server } from "@/test/msw/server";
 import { TasksPage } from "./tasks-page";
-
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
 
 const jobs: JobView[] = [
   {
@@ -144,7 +135,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 describe("TasksPage", () => {
   it("starts with outcome groups collapsed and reports aggregate health", async () => {
     const { historyCount } = stubJobs();
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
 
     const acquisitions = (await screen.findByText("Acquisitions")).closest("button");
     expect(acquisitions).toHaveAttribute("aria-expanded", "false");
@@ -157,7 +148,7 @@ describe("TasksPage", () => {
 
   it("reveals compact task rows within a group", async () => {
     stubJobs();
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
     await expandGroup("Acquisitions");
 
     expect(screen.getByText("Reconcile acquisitions")).toBeInTheDocument();
@@ -166,7 +157,7 @@ describe("TasksPage", () => {
 
   it("keeps descriptions and controls hidden until the task expands", async () => {
     stubJobs();
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
     await expandGroup("Acquisitions");
 
     expect(screen.queryByText(/Advances approved requests/)).not.toBeInTheDocument();
@@ -179,7 +170,7 @@ describe("TasksPage", () => {
 
   it("loads execution history only when a task expands", async () => {
     const { historyCount } = stubJobs();
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
     await expandGroup("Acquisitions");
     expect(historyCount()).toBe(0);
 
@@ -202,7 +193,7 @@ describe("TasksPage", () => {
 
   it("runs a task and refetches its status", async () => {
     const { runs, listCount } = stubJobs();
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
     await expandTask("Acquisitions", "Reconcile acquisitions");
     const initialGets = listCount();
 
@@ -213,7 +204,7 @@ describe("TasksPage", () => {
 
   it("opens the schedule editor from expanded details", async () => {
     stubJobs();
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
     await expandTask("Acquisitions", "Reconcile acquisitions");
 
     await userEvent.click(screen.getByRole("button", { name: "Modify" }));
@@ -222,7 +213,7 @@ describe("TasksPage", () => {
 
   it("expands full failure detail only after the task expands", async () => {
     stubJobs();
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
     await expandTask("Filler", "Sync the filler catalogue");
 
     const error = screen.getByText("no FILLER_DIR configured");
@@ -234,7 +225,7 @@ describe("TasksPage", () => {
 
   it("pauses and resumes a task from expanded details", async () => {
     const { pauses } = stubJobs();
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
     await expandTask("Acquisitions", "Reconcile acquisitions");
 
     await userEvent.click(screen.getByRole("button", { name: "Pause Reconcile acquisitions" }));
@@ -244,7 +235,7 @@ describe("TasksPage", () => {
   it("keeps Run now available when the schedule is paused", async () => {
     const paused = [{ ...(jobs[0] as JobView), paused: true }];
     const { runs } = stubJobs(paused);
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
     await expandTask("Acquisitions", "Reconcile acquisitions");
 
     expect(screen.getByRole("button", { name: "Resume Reconcile acquisitions" })).toBeInTheDocument();
@@ -254,7 +245,7 @@ describe("TasksPage", () => {
 
   it("lists a disabled task but offers no controls or false schedule", async () => {
     stubJobs(disabledJobs);
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
     await expandTask("Backup", "Back up the database");
 
     const detail = screen.getByText(PG_REASON).closest("tr") as HTMLElement;
@@ -265,7 +256,7 @@ describe("TasksPage", () => {
 
   it("shows an overdue task without calling it expired", async () => {
     stubJobs([{ ...(jobs[0] as JobView), overdue: true }]);
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
     await expandGroup("Acquisitions");
 
     const row = screen.getByText("Reconcile acquisitions").closest("tr") as HTMLElement;
@@ -278,7 +269,7 @@ describe("TasksPage", () => {
 
   it("never shows an overdue task with a green OK dot", async () => {
     stubJobs([{ ...(jobs[0] as JobView), overdue: true }]);
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
     await expandGroup("Acquisitions");
 
     const row = screen.getByText("Reconcile acquisitions").closest("tr") as HTMLElement;
@@ -289,7 +280,7 @@ describe("TasksPage", () => {
 
   it("marks a collapsed group holding an overdue task with the amber dot", async () => {
     stubJobs([{ ...(jobs[0] as JobView), overdue: true }, jobs[1] as JobView]);
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
 
     const acquisitions = (await screen.findByText("Acquisitions")).closest("button") as HTMLElement;
     expect(acquisitions).toHaveAttribute("aria-expanded", "false");
@@ -304,7 +295,7 @@ describe("TasksPage", () => {
       { ...(jobs[0] as JobView), nextRun: secondsAgo(5), overdue: false },
       { ...(jobs[1] as JobView), lastResult: "ok", nextRun: secondsAgo(3 * 3_600), overdue: true },
     ]);
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
 
     const acquisitions = (await screen.findByText("Acquisitions")).closest("button") as HTMLElement;
     expect(acquisitions).toHaveTextContent("1 task");
@@ -322,14 +313,14 @@ describe("TasksPage", () => {
 
   it("shows server and client initiated running states", async () => {
     stubJobs([{ ...(jobs[0] as JobView), running: true }]);
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
     await expandTask("Acquisitions", "Reconcile acquisitions");
     expect(screen.getByText("Running…").closest("button")).toBeDisabled();
   });
 
   it("names the task by title in run confirmation", async () => {
     stubJobs();
-    renderUi(<TasksPage />, { wrapper: makeWrapper() });
+    renderUi(<TasksPage />);
     await expandTask("Acquisitions", "Reconcile acquisitions");
 
     await userEvent.click(screen.getByRole("button", { name: /Run now/ }));

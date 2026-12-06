@@ -1,6 +1,5 @@
 import { getGetCurrentHealthMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
@@ -43,12 +42,7 @@ const health = {
 describe("StartupReportPage", () => {
   it("shows every current check in one continuously updated table", async () => {
     server.use(getGetCurrentHealthMockHandler(health));
-    const client = createTestQueryClient();
-    renderUi(
-      <QueryClientProvider client={client}>
-        <StartupReportPage />
-      </QueryClientProvider>,
-    );
+    renderUi(<StartupReportPage />);
 
     expect(await screen.findByRole("heading", { name: "Current Health" })).toBeInTheDocument();
     // The one status vocabulary: the degraded headline and the warning row both say it, and the

@@ -1,11 +1,9 @@
 import type { ClipDTO } from "@loomarr/api";
 import { getListFillerMockHandler, getListTaxonomyMockHandler } from "@loomarr/api/msw";
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { renderUi } from "@loomarr/test-support";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
 import { RouterHarness } from "@/test/story-utils";
@@ -26,12 +24,8 @@ const clip: ClipDTO = {
   needsDetails: false,
 };
 
-// LoomarrProvider as main.tsx mounts it: the clip select box and chip are @loomarr/ui.
-const Wrapper = ({ children }: { children: ReactNode }) => (
-  <LoomarrProvider theme="dark">
-    <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-  </LoomarrProvider>
-);
+// renderUi mounts the LoomarrProvider main.tsx does: the clip select box and chip are @loomarr/ui.
+const render = (ui: ReactElement) => renderUi(ui);
 
 describe("FillerCatalog", () => {
   it("opens the exact clip panel before optional editing", async () => {
@@ -64,9 +58,7 @@ describe("FillerCatalog", () => {
       }),
     );
 
-    render(<RouterHarness initialPath="/filler/library" content={<FillerCatalog isAdmin />} />, {
-      wrapper: Wrapper,
-    });
+    render(<RouterHarness initialPath="/filler/library" content={<FillerCatalog isAdmin />} />);
 
     expect(await screen.findByText("Local soda commercial")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "View details for Local soda commercial" }));
@@ -97,9 +89,7 @@ describe("FillerCatalog", () => {
     );
 
     const user = userEvent.setup();
-    render(<RouterHarness initialPath="/filler/library" content={<FillerCatalog isAdmin />} />, {
-      wrapper: Wrapper,
-    });
+    render(<RouterHarness initialPath="/filler/library" content={<FillerCatalog isAdmin />} />);
 
     await screen.findByText("Local soda commercial");
     await user.click(screen.getByRole("checkbox", { name: "Select Local soda commercial" }));
@@ -119,9 +109,7 @@ describe("FillerCatalog", () => {
     server.use(getListFillerMockHandler({ clips: [clip], total: 1 }));
 
     const user = userEvent.setup();
-    render(<RouterHarness initialPath="/filler/library" content={<FillerCatalog isAdmin />} />, {
-      wrapper: Wrapper,
-    });
+    render(<RouterHarness initialPath="/filler/library" content={<FillerCatalog isAdmin />} />);
 
     await screen.findByText("Local soda commercial");
     await user.click(screen.getByRole("checkbox", { name: "Select Local soda commercial" }));
@@ -138,7 +126,6 @@ describe("FillerCatalog", () => {
         initialPath="/filler/library?view=list&q=soda&page=2"
         content={<FillerCatalog isAdmin />}
       />,
-      { wrapper: Wrapper },
     );
     const title = await screen.findByRole("button", { name: "View details for Local soda commercial" });
     await user.click(screen.getByRole("checkbox", { name: "Select Local soda commercial" }));
@@ -175,9 +162,7 @@ describe("FillerCatalog", () => {
       }),
     );
     const user = userEvent.setup();
-    render(<RouterHarness initialPath="/filler/library?view=list" content={<FillerCatalog isAdmin />} />, {
-      wrapper: Wrapper,
-    });
+    render(<RouterHarness initialPath="/filler/library?view=list" content={<FillerCatalog isAdmin />} />);
     await user.click(await screen.findByRole("button", { name: /^Segments from Source recording/ }));
     await user.click(await screen.findByRole("button", { name: "View details for Nested clip" }));
     expect(await screen.findByRole("dialog", { name: "Nested clip" })).toBeInTheDocument();
@@ -212,9 +197,7 @@ describe("FillerCatalog", () => {
           axisCoverage: [],
         }),
       );
-      render(<RouterHarness initialPath="/filler/library" content={<FillerCatalog isAdmin />} />, {
-        wrapper: Wrapper,
-      });
+      render(<RouterHarness initialPath="/filler/library" content={<FillerCatalog isAdmin />} />);
       return screen.findByRole("button", { name: "View details for Local soda commercial" });
     };
 

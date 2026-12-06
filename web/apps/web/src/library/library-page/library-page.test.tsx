@@ -10,7 +10,6 @@ import {
   getMeMockHandler,
 } from "@loomarr/api/msw";
 import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -67,14 +66,8 @@ const facets = {
   hdrAny: 1,
 };
 
-const renderPage = (props: Parameters<typeof LibraryPage>[0] = { filter: "all", search: "" }) => {
-  const client = createTestQueryClient();
-  return renderUi(
-    <QueryClientProvider client={client}>
-      <LibraryPage {...props} />
-    </QueryClientProvider>,
-  );
-};
+const renderPage = (props: Parameters<typeof LibraryPage>[0] = { filter: "all", search: "" }) =>
+  renderUi(<LibraryPage {...props} />);
 
 // The wiring: the page lists what the server found under the library's status, asks for the
 // URL's filter and the typed search, keeps the search in the URL, and opens a title's page.
@@ -118,12 +111,7 @@ describe("LibraryPage", () => {
         return HttpResponse.json({ needs: [], orders: [], problems: [] });
       }),
     );
-    const client = createTestQueryClient();
-    renderUi(
-      <QueryClientProvider client={client}>
-        <LibraryPage filter="all" search="" />
-      </QueryClientProvider>,
-    );
+    const { queryClient: client } = renderUi(<LibraryPage filter="all" search="" />);
 
     const card = await screen.findByRole("link", { name: /Alpha/ });
     expect(card).toHaveTextContent("2001 · Not identified yet");
@@ -163,13 +151,10 @@ describe("LibraryPage", () => {
         return HttpResponse.json({ items, total: items.length });
       }),
     );
-    const client = createTestQueryClient();
     renderUi(
-      <QueryClientProvider client={client}>
-        <LoomarrEventsProvider>
-          <LibraryPage filter="all" search="" />
-        </LoomarrEventsProvider>
-      </QueryClientProvider>,
+      <LoomarrEventsProvider>
+        <LibraryPage filter="all" search="" />
+      </LoomarrEventsProvider>,
     );
     expect(await screen.findByRole("link", { name: /^Alpha/ })).toBeInTheDocument();
     const stream = FakeEventSource.instances.at(-1);
@@ -436,12 +421,7 @@ describe("LibraryPage", () => {
         });
       }),
     );
-    const client = createTestQueryClient();
-    const page = (filter: "movie" | "series") => (
-      <QueryClientProvider client={client}>
-        <LibraryPage filter={filter} search="" />
-      </QueryClientProvider>
-    );
+    const page = (filter: "movie" | "series") => <LibraryPage filter={filter} search="" />;
     // The genre phrase's menu lists the tab's own genres.
     const genres = async () => {
       await userEvent.click(await screen.findByRole("button", { name: "Every genre, genre" }));
@@ -621,12 +601,7 @@ describe("LibraryPage", () => {
   it("forgets a jump when the tab changes, and does not revive it on the way back", async () => {
     let release = () => {};
     const wall = longWall({ hold: new Promise<void>((resolve) => (release = resolve)) });
-    const client = createTestQueryClient();
-    const page = (filter: "all" | "movie") => (
-      <QueryClientProvider client={client}>
-        <LibraryPage filter={filter} search="" />
-      </QueryClientProvider>
-    );
+    const page = (filter: "all" | "movie") => <LibraryPage filter={filter} search="" />;
     const view = renderUi(page("all"));
 
     await userEvent.click(await letter("T"));
@@ -642,19 +617,15 @@ describe("LibraryPage", () => {
   it("keeps as many titles when the list is read again after a deep jump", async () => {
     const wall = longWall();
     const client = createTestQueryClient();
-    const page = (
-      <QueryClientProvider client={client}>
-        <LibraryPage filter="all" search="" />
-      </QueryClientProvider>
-    );
-    const first = renderUi(page);
+    const page = <LibraryPage filter="all" search="" />;
+    const first = renderUi(page, { queryClient: client });
     await userEvent.click(await letter("T"));
     await waitFor(() => expect(wall.asked).toHaveLength(3));
     await waitFor(async () => expect(await letter("T")).not.toHaveAttribute("aria-busy"));
     // The page is left and come back to, so the jump's reach is gone, and the list is read again.
     first.unmount();
     wall.asked.length = 0;
-    renderUi(page);
+    renderUi(page, { queryClient: client });
     await act(() => client.invalidateQueries());
 
     await waitFor(() => expect(wall.asked.slice(-3)).toEqual(["0:200", "200:200", "400:60"]));
@@ -809,12 +780,7 @@ describe("LibraryPage", () => {
     mocks.navigate.mockImplementation(({ search }) => setFilters(search));
     return <LibraryPage filter="all" filters={filters} search="" />;
   };
-  const renderRouted = (start: Parameters<typeof Routed>[0]["start"]) =>
-    renderUi(
-      <QueryClientProvider client={createTestQueryClient()}>
-        <Routed start={start} />
-      </QueryClientProvider>,
-    );
+  const renderRouted = (start: Parameters<typeof Routed>[0]["start"]) => renderUi(<Routed start={start} />);
 
   it("moves focus to a neighbouring chip, then More filters, as chips are removed", async () => {
     listsAsked({ items: [alpha], total: 3 });

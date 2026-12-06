@@ -1,6 +1,5 @@
 import { getListTaxonomyMockHandler, getPreviewTaxonomyEditMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,14 +8,9 @@ import { server } from "@/test/msw/server";
 import { TaxonomyTab } from "./taxonomy-tab";
 
 const renderTab = (isAdmin = true) => {
-  const queryClient = createTestQueryClient();
   const rootRoute = createRootRoute({ component: () => <TaxonomyTab isAdmin={isAdmin} /> });
   const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory() });
-  renderUi(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  renderUi(<RouterProvider router={router} />);
 };
 
 describe("TaxonomyTab", () => {

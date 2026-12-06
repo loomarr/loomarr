@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 
-import { LoomarrProvider } from "@loomarr/design-system";
+import { renderUi } from "@loomarr/test-support";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -12,20 +11,17 @@ import {
   type LibraryTitleProps,
 } from "../index";
 
+// The tests call React's `act` themselves, outside Testing Library's own calls.
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 type El = { click(): void; getAttribute(n: string): string | null; textContent: string | null };
-type Host = Parameters<typeof createRoot>[0] & {
+type Host = {
   querySelectorAll(s: string): ArrayLike<El>;
-  remove(): void;
   textContent: string | null;
 };
 const doc = (
   globalThis as unknown as {
-    document: {
-      body: { append(n: unknown): void; querySelectorAll(s: string): ArrayLike<El> };
-      createElement(t: string): Host;
-    };
+    document: { body: { querySelectorAll(s: string): ArrayLike<El> } };
   }
 ).document;
 
@@ -101,18 +97,9 @@ const render = (
     ...over,
   };
   const props: LibraryTitleProps = { title, onBack, fix: member ? undefined : fix, ...extra };
-  const host = doc.createElement("div");
-  doc.body.append(host);
-  const root = createRoot(host);
-  const draw = (next: LibraryTitleProps) =>
-    act(() =>
-      root.render(
-        <LoomarrProvider theme="dark">
-          <LibraryTitle {...next} />
-        </LoomarrProvider>,
-      ),
-    );
-  draw(props);
+  const view = renderUi(<LibraryTitle {...props} />);
+  const host = view.container as unknown as Host;
+  const draw = (next: LibraryTitleProps) => view.rerender(<LibraryTitle {...next} />);
   // The same page again, with some of its fixes changed.
   const rerender = (changed: Partial<LibraryTitleFix>) => draw({ ...props, fix: { ...fix, ...changed } });
   const button = (name: string) => {
@@ -129,10 +116,7 @@ const render = (
     if (!hit) throw new Error(`missing tab: ${name}`);
     return hit;
   };
-  const cleanup = () => {
-    act(() => root.unmount());
-    host.remove();
-  };
+  const cleanup = () => view.unmount();
   // The Fix menu is portalled to the body, so its items are looked up there.
   const menuItems = () => Array.from(doc.body.querySelectorAll('[role="menuitem"]'));
   const openFix = () => act(async () => button("Fix").click());

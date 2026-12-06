@@ -6,8 +6,7 @@ import {
   getSystemLlmSelectMockHandler,
   getSystemLlmStatusMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -29,10 +28,7 @@ import { server } from "@/test/msw/server";
 // each must still put its request on the wire the moment it is clicked. "Run a job now" is held
 // the same way by TasksPage's own suite (settings/tasks-page), which mounts it without the
 // provider and asserts the run request.
-const mount = (ui: ReactNode) => {
-  const client = createTestQueryClient();
-  return renderUi(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
-};
+const mount = (ui: ReactNode) => renderUi(ui);
 
 describe("the inline-commit exceptions stay out of the save bar", () => {
   it("the save bar's buffer is unavailable outside the settings layout", () => {

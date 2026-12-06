@@ -10,11 +10,10 @@ import {
   getRequestPasswordRecoveryMockHandler,
   getSetupStateMockHandler,
 } from "@loomarr/api/msw";
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import type { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -87,14 +86,8 @@ const renderApp = (initialPath: string) => {
     history: createMemoryHistory({ initialEntries: [initialPath] }),
     defaultErrorComponent: RouteError,
   });
-  // LoomarrProvider as main.tsx mounts it: AdminOnly's state comes from @loomarr/ui.
-  render(
-    <QueryClientProvider client={queryClient}>
-      <LoomarrProvider theme="dark">
-        <RouterProvider router={router} />
-      </LoomarrProvider>
-    </QueryClientProvider>,
-  );
+  // renderUi mounts the LoomarrProvider main.tsx does: AdminOnly's state comes from @loomarr/ui.
+  renderUi(<RouterProvider router={router} />, { queryClient });
   // Returned so a test can assert WHERE the router settled — the only way to prove a redirect
   // actually navigated rather than leaving the old URL rendering nothing.
   return router;

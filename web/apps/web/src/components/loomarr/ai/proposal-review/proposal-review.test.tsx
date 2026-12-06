@@ -1,7 +1,6 @@
 import type { Proposal } from "@loomarr/api";
 import { getResolveMovieCollectionsMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
@@ -10,10 +9,7 @@ import { outlook } from "@/test/fixtures/outlook";
 import { server } from "@/test/msw/server";
 import { ProposalReview } from "./proposal-review";
 
-const renderReview = (ui: ReactElement) => {
-  const client = createTestQueryClient();
-  return renderUi(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
-};
+const renderReview = (ui: ReactElement) => renderUi(ui);
 
 const proposal: Proposal = {
   channelName: "Friday Night Action",
@@ -218,18 +214,10 @@ describe("ProposalReview", () => {
         'Find 6–8 additional titles that match this brief. Do not repeat or replace the selected lineup. Do not return these suggestions already shown: "Lemon Tree Heist".',
     });
 
-    view.rerender(
-      <QueryClientProvider client={createTestQueryClient()}>
-        <ProposalReview proposal={proposal} selfService revising onRevise={onRevise} />
-      </QueryClientProvider>,
-    );
+    view.rerender(<ProposalReview proposal={proposal} selfService revising onRevise={onRevise} />);
     expect(screen.getByRole("button", { name: "Finding more suggestions…" })).toBeDisabled();
 
-    view.rerender(
-      <QueryClientProvider client={createTestQueryClient()}>
-        <ProposalReview proposal={proposal} selfService onRevise={onRevise} />
-      </QueryClientProvider>,
-    );
+    view.rerender(<ProposalReview proposal={proposal} selfService onRevise={onRevise} />);
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Find more suggestions" })).toBeEnabled();
     });
@@ -325,16 +313,14 @@ describe("ProposalReview", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: "Include The Velvet Cartographer" }));
     expect(onEdit).toHaveBeenLastCalledWith({ drop: ["movie:tmdb:90000949"] });
     view.rerender(
-      <QueryClientProvider client={createTestQueryClient()}>
-        <ProposalReview
-          proposal={proposal}
-          status="partially-edited"
-          selfService
-          edit={{ drop: ["movie:tmdb:90000949"] }}
-          onEdit={onEdit}
-          onApprove={onApprove}
-        />
-      </QueryClientProvider>,
+      <ProposalReview
+        proposal={proposal}
+        status="partially-edited"
+        selfService
+        edit={{ drop: ["movie:tmdb:90000949"] }}
+        onEdit={onEdit}
+        onApprove={onApprove}
+      />,
     );
     expect(screen.getByText("1 title · 1 will be added")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Create channel" }));

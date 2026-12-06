@@ -1,8 +1,7 @@
 import type { FillerReadinessDTO } from "@loomarr/api";
 import { getFillerReadinessMockHandler, getMeMockHandler } from "@loomarr/api/msw";
 import { StatusLabel } from "@loomarr/design-system";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { readiness } from "@/test/fixtures/filler";
@@ -13,17 +12,7 @@ import { FillerOverview, readinessAction } from "./filler-overview";
 
 const show = (coverage: FillerReadinessDTO = readiness(), role: "admin" | "member" = "admin") => {
   server.use(getFillerReadinessMockHandler(coverage), getMeMockHandler(me({ role })));
-  const client = createTestQueryClient();
-  return renderUi(
-    <RouterHarness
-      content={
-        <QueryClientProvider client={client}>
-          <FillerOverview />
-        </QueryClientProvider>
-      }
-      initialPath="/filler"
-    />,
-  );
+  return renderUi(<RouterHarness content={<FillerOverview />} initialPath="/filler" />);
 };
 
 describe("FillerOverview", () => {

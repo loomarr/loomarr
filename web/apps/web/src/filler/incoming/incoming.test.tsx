@@ -6,7 +6,6 @@ import {
   getListFillerMockHandler,
 } from "@loomarr/api/msw";
 import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -36,14 +35,9 @@ const incoming = (over: Partial<FillerIncomingOutputBody> = {}): FillerIncomingO
     ...over,
   }) as FillerIncomingOutputBody;
 
-const wrapper = ({ children }: { children: ReactNode }) => {
-  const client = createTestQueryClient();
-  return (
-    <QueryClientProvider client={client}>
-      <RouterHarness content={children} initialPath="/filler/incoming" />
-    </QueryClientProvider>
-  );
-};
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <RouterHarness content={children} initialPath="/filler/incoming" />
+);
 
 describe("Incoming", () => {
   // A step's full date reads on the household's clock.
@@ -61,16 +55,15 @@ describe("Incoming", () => {
     const commits: string[] = [];
 
     renderUi(
-      <QueryClientProvider client={client}>
-        <RouterHarness
-          content={
-            <Profiler id="incoming" onRender={() => commits.push(document.body.textContent ?? "")}>
-              <Incoming />
-            </Profiler>
-          }
-          initialPath="/filler/incoming"
-        />
-      </QueryClientProvider>,
+      <RouterHarness
+        content={
+          <Profiler id="incoming" onRender={() => commits.push(document.body.textContent ?? "")}>
+            <Incoming />
+          </Profiler>
+        }
+        initialPath="/filler/incoming"
+      />,
+      { queryClient: client },
     );
 
     await screen.findByText("Nothing on the way");

@@ -3,20 +3,14 @@ import {
   getResolveFillerSourceMockHandler,
   getSuggestFillerSourcesMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fillerProviders } from "@/test/fixtures/filler";
 import { server } from "@/test/msw/server";
 import { ProviderSourceFinder } from "./provider-source-finder";
-
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-);
 
 const providerNamed = (id: string) => {
   const provider = fillerProviders.find((candidate) => candidate.id === id);
@@ -99,7 +93,7 @@ describe("ProviderSourceFinder", () => {
       }),
     );
 
-    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled />, { wrapper });
+    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled />);
     await userEvent.type(
       screen.getByRole("combobox", { name: "Find an Archive.org collection" }),
       "classic tv",
@@ -150,7 +144,7 @@ describe("ProviderSourceFinder", () => {
       }),
     );
 
-    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled />, { wrapper });
+    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled />);
     const input = screen.getByRole("combobox", { name: "Find an Archive.org collection" });
     // The page does not know what an address looks like: the server's answer says so.
     await userEvent.type(input, "anything the provider recognizes");
@@ -172,7 +166,7 @@ describe("ProviderSourceFinder", () => {
       }),
     );
 
-    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled />, { wrapper });
+    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled />);
     const input = screen.getByRole("combobox", { name: "Find an Archive.org collection" });
     await userEvent.type(input, "https://archive.org/details/classic_tv");
     await screen.findByRole("button", { name: "Add collection" });
@@ -199,7 +193,7 @@ describe("ProviderSourceFinder", () => {
       }),
     );
 
-    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled />, { wrapper });
+    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled />);
     const input = screen.getByRole("combobox", { name: "Find an Archive.org collection" });
     await userEvent.type(input, "https://archive.org/details/classic_tv");
     // While the suggestion list is open the rest of the page is hidden from assistive tech (Base UI's
@@ -228,7 +222,7 @@ describe("ProviderSourceFinder", () => {
         ...suggestion("already_here", "Already here", true),
       }),
     );
-    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled />, { wrapper });
+    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled />);
     const input = screen.getByRole("combobox", { name: "Find an Archive.org collection" });
     await userEvent.type(input, "already");
     await screen.findByRole("option", { name: /first collection/i });
@@ -267,7 +261,7 @@ describe("ProviderSourceFinder", () => {
       }),
     );
 
-    renderUi(<ProviderSourceFinder provider={youtubeProvider} enabled />, { wrapper });
+    renderUi(<ProviderSourceFinder provider={youtubeProvider} enabled />);
     await userEvent.type(
       screen.getByRole("combobox", { name: "Find a YouTube channel or playlist" }),
       "retro commercials",
@@ -305,7 +299,7 @@ describe("ProviderSourceFinder", () => {
       }),
     );
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled={false} />, { wrapper });
+    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled={false} />);
     expect(screen.getByRole("combobox", { name: "Find an Archive.org collection" })).toBeDisabled();
     await pastSearchPause();
     expect(calls).toBe(0);
@@ -320,7 +314,7 @@ describe("ProviderSourceFinder", () => {
       }),
     );
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    renderUi(<ProviderSourceFinder provider={youtubeProvider} enabled />, { wrapper });
+    renderUi(<ProviderSourceFinder provider={youtubeProvider} enabled />);
     await userEvent.type(screen.getByRole("combobox", { name: "Find a YouTube channel or playlist" }), "tv");
     await pastSearchPause();
     expect(calls).toBe(0);
@@ -328,7 +322,7 @@ describe("ProviderSourceFinder", () => {
 
   it("keeps the search text when there are no matches, and says what the provider says to do", async () => {
     server.use(getSuggestFillerSourcesMockHandler({ exact: false, suggestions: [] }));
-    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled />, { wrapper });
+    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled />);
     const emptyInput = screen.getByRole("combobox", { name: "Find an Archive.org collection" });
     await userEvent.type(emptyInput, "no matches");
     await screen.findByText("No collections found. Paste the exact URL to check it.");
@@ -344,7 +338,7 @@ describe("ProviderSourceFinder", () => {
         ),
       ),
     );
-    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled />, { wrapper });
+    renderUi(<ProviderSourceFinder provider={archiveProvider} enabled />);
     const failedInput = screen.getByRole("combobox", { name: "Find an Archive.org collection" });
     await userEvent.type(failedInput, "classic");
     await screen.findByText(/not responding right now/i);
@@ -355,9 +349,7 @@ describe("ProviderSourceFinder", () => {
     server.use(
       http.get("*/v1/filler/providers/archive/suggestions", () => HttpResponse.json({}, { status: 502 })),
     );
-    renderUi(<ProviderSourceFinder provider={{ ...archiveProvider, label: "Registry Name" }} enabled />, {
-      wrapper,
-    });
+    renderUi(<ProviderSourceFinder provider={{ ...archiveProvider, label: "Registry Name" }} enabled />);
     await userEvent.type(screen.getByRole("combobox", { name: "Find an Archive.org collection" }), "classic");
     await screen.findByText("Registry Name is not responding right now. Try again in a moment.");
   });
@@ -399,7 +391,7 @@ describe("ProviderSourceFinder", () => {
     );
 
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    renderUi(<ProviderSourceFinder provider={thirdProvider} enabled />, { wrapper });
+    renderUi(<ProviderSourceFinder provider={thirdProvider} enabled />);
     const input = screen.getByRole("combobox", { name: "Find a Third Party feed" });
     expect(input).toHaveAttribute("placeholder", "Look a feed up");
 

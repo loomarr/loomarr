@@ -1,23 +1,11 @@
 import type { FillerDefectReportDTO, FillerDefectRowDTO } from "@loomarr/core/filler-defects";
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { renderUi } from "@loomarr/test-support";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
 import { FillerQuality } from "./filler-quality";
-
-const wrapper = ({ children }: { children: ReactNode }) => {
-  const client = createTestQueryClient();
-  return (
-    <QueryClientProvider client={client}>
-      <LoomarrProvider theme="dark">{children}</LoomarrProvider>
-    </QueryClientProvider>
-  );
-};
 
 const clip = (name: string): FillerDefectRowDTO => ({
   clipId: name,
@@ -69,7 +57,7 @@ describe("FillerQuality", () => {
   it("labels one clip at a time, skips past one, and comes back to a skipped clip at the end", async () => {
     const user = userEvent.setup();
     const { labelled } = serveQueue(["Alpha", "Bravo", "Charlie"]);
-    const { container } = render(<FillerQuality />, { wrapper });
+    const { container } = renderUi(<FillerQuality />);
 
     await playing(container, "Alpha");
     expect(screen.getByText("3 clips left to label")).toBeVisible();
@@ -101,7 +89,7 @@ describe("FillerQuality", () => {
         ),
       ),
     );
-    const { container } = render(<FillerQuality />, { wrapper });
+    const { container } = renderUi(<FillerQuality />);
     await user.click(await screen.findByRole("button", { name: "Fail" }));
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(

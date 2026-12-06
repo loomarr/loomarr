@@ -1,7 +1,6 @@
 import { getGetProposalOutlookMockHandler, getHouseholdMockHandler } from "@loomarr/api/msw";
 import { proposal } from "@loomarr/fixtures";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { outlook } from "@/test/fixtures/outlook";
@@ -34,19 +33,10 @@ it("an older response cannot replace the estimate for newer approval edits", asy
       });
     }),
   );
-  const client = createTestQueryClient();
-  const view = renderUi(
-    <QueryClientProvider client={client}>
-      <LiveProposalOutlook id="p1" proposal={proposal} edit={{}} />
-    </QueryClientProvider>,
-  );
+  const view = renderUi(<LiveProposalOutlook id="p1" proposal={proposal} edit={{}} />);
   await waitFor(() => expect(requests).toHaveLength(1));
   expect(screen.getByRole("status")).toHaveTextContent("Checking this lineup");
-  view.rerender(
-    <QueryClientProvider client={client}>
-      <LiveProposalOutlook id="p1" proposal={proposal} edit={{ drop: ["movie:tmdb:90000949"] }} />
-    </QueryClientProvider>,
-  );
+  view.rerender(<LiveProposalOutlook id="p1" proposal={proposal} edit={{ drop: ["movie:tmdb:90000949"] }} />);
   await screen.findByText("A schedule estimate will appear as the selected titles are added.");
   releaseOld();
   await waitFor(() => expect(oldReturned).toBe(true));
@@ -55,5 +45,5 @@ it("an older response cannot replace the estimate for newer approval edits", asy
   expect(
     screen.getByText("A schedule estimate will appear as the selected titles are added."),
   ).toBeInTheDocument();
-  client.clear();
+  view.queryClient.clear();
 });

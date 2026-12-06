@@ -12,9 +12,7 @@ import {
   type EventType,
   eventHandlerName,
 } from "@loomarr/core/events";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { renderUi } from "@loomarr/test-support";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { eventFrames } from "@/test/event-frames";
@@ -46,12 +44,7 @@ const Listener = ({ handlers }: { handlers: EventHandlers }) => {
 };
 
 const mount = (children: ReactNode) => {
-  const queryClient = createTestQueryClient();
-  render(
-    <QueryClientProvider client={queryClient}>
-      <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
-    </QueryClientProvider>,
-  );
+  const { queryClient } = renderUi(<LoomarrEventsProvider>{children}</LoomarrEventsProvider>);
   const stream = FakeEventSource.instances[0];
   if (!stream) throw new Error("the provider did not open an event stream");
   return { queryClient, stream };
@@ -103,15 +96,12 @@ describe("LoomarrEventsProvider", () => {
 
   it("stops delivering to a listener once it unmounts", () => {
     const handler = vi.fn();
-    const queryClient = createTestQueryClient();
     const tree = (withListener: boolean) => (
-      <QueryClientProvider client={queryClient}>
-        <LoomarrEventsProvider>
-          {withListener && <Listener handlers={{ onJob: handler }} />}
-        </LoomarrEventsProvider>
-      </QueryClientProvider>
+      <LoomarrEventsProvider>
+        {withListener && <Listener handlers={{ onJob: handler }} />}
+      </LoomarrEventsProvider>
     );
-    const view = render(tree(true));
+    const view = renderUi(tree(true));
     const stream = FakeEventSource.instances[0];
     view.rerender(tree(false));
 

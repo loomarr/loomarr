@@ -7,8 +7,7 @@ import {
 } from "@loomarr/api/msw";
 import { CHANNEL_TEMPLATES } from "@loomarr/core/templates";
 import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement, ReactNode } from "react";
@@ -18,16 +17,11 @@ import { FakeEventSource } from "@/test/fake-event-source";
 import { server } from "@/test/msw/server";
 import { ManualChannelBuilder } from "./manual-channel-builder";
 
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>
-      <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
-    </QueryClientProvider>
-  );
-};
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
+);
 
-const render = (ui: ReactElement) => renderUi(ui, { wrapper: makeWrapper() });
+const render = (ui: ReactElement) => renderUi(ui, { wrapper });
 
 const comedyIdea: ChannelIdeaDTO = {
   id: "genre:comedy",

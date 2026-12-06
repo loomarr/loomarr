@@ -3,8 +3,7 @@ import {
   getLocationsGetMockHandler,
   getLocationsSearchMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactElement, useState } from "react";
@@ -27,10 +26,7 @@ beforeEach(() => {
 
 // The panel calls useProductCategories (a live generated-API hook), so it needs a QueryClient
 // even in isolation. No router: nothing here is a TanStack Link.
-const renderCriteria = (ui: ReactElement) => {
-  const client = createTestQueryClient();
-  return renderUi(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
-};
+const renderCriteria = (ui: ReactElement) => renderUi(ui);
 
 const CriteriaHarness = ({
   initial,
@@ -181,16 +177,14 @@ describe("FillerCriteria era", () => {
     expect(screen.getByTestId("era-inherited")).toHaveTextContent("1990–1999, 2005–2009");
 
     rerender(
-      <QueryClientProvider client={createTestQueryClient()}>
-        <FillerCriteria
-          selection={{}}
-          programmingDates={{
-            movieRelease: [{ from: 1990, to: 1999 }],
-            seriesPremiere: [{ from: 1980, to: 1989 }],
-          }}
-          onChange={vi.fn()}
-        />
-      </QueryClientProvider>,
+      <FillerCriteria
+        selection={{}}
+        programmingDates={{
+          movieRelease: [{ from: 1990, to: 1999 }],
+          seriesPremiere: [{ from: 1980, to: 1989 }],
+        }}
+        onChange={vi.fn()}
+      />,
     );
     expect(screen.getByTestId("era-inherited")).toHaveTextContent("1980–1999");
   });
@@ -328,12 +322,10 @@ describe("FillerCriteria geography", () => {
     expect(onChange).toHaveBeenCalledWith({ audience: "kids", geography: { country: "US" } });
 
     rerender(
-      <QueryClientProvider client={createTestQueryClient()}>
-        <FillerCriteria
-          selection={{ audience: "kids", geography: { country: "US", place: "5128581" } }}
-          onChange={onChange}
-        />
-      </QueryClientProvider>,
+      <FillerCriteria
+        selection={{ audience: "kids", geography: { country: "US", place: "5128581" } }}
+        onChange={onChange}
+      />,
     );
     await userEvent.click(screen.getByRole("button", { name: "Follow installation geography" }));
     expect(onChange).toHaveBeenLastCalledWith({ audience: "kids" });

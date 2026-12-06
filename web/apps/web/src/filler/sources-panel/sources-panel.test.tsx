@@ -18,12 +18,11 @@ import {
   getSetFillerSourceEnabledMockHandler,
   getSuggestFillerSourcesMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { fillerProviders } from "@/test/fixtures/filler";
 import { me } from "@/test/fixtures/users";
@@ -37,13 +36,6 @@ import { SourcesPanel } from "./sources-panel";
 // ⚠ `sources`/`total` arrive as PROPS rather than from a query here: the page header's status
 // line reads the same list, and a second `useListFillerSources` inside this panel would
 // double-fetch it. These tests pass them directly, which is also what makes them fast.
-
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
 
 // Records method + url + parsed body, so a test can prove WHAT was sent rather than only that
 // something was.
@@ -273,7 +265,7 @@ const PanelHarness = ({
 };
 
 const renderPanel = (sources: FillerSourceDTO[] = [source({ kind: "folder" })], initialSourceID?: string) =>
-  renderUi(<PanelHarness sources={sources} initialSourceID={initialSourceID} />, { wrapper: makeWrapper() });
+  renderUi(<PanelHarness sources={sources} initialSourceID={initialSourceID} />);
 
 beforeEach(() => {
   sessionStorage.clear();

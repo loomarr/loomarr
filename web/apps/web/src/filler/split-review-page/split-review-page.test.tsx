@@ -8,7 +8,6 @@ import {
   getSettingsListMockHandler,
 } from "@loomarr/api/msw";
 import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -152,11 +151,7 @@ const renderPage = (initialEntry = "/filler/splits/sp-1") => {
     context: { queryClient },
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
   });
-  renderUi(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  renderUi(<RouterProvider router={router} />, { queryClient });
   return router;
 };
 

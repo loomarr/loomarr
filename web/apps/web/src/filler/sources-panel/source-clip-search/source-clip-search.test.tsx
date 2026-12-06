@@ -3,8 +3,7 @@ import {
   getListFillerProvidersMockHandler,
   getMeMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -22,12 +21,7 @@ const archive = fillerSource({
   actions: ["fetch", "search"],
 });
 
-const renderSearch = () =>
-  renderUi(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <SourceClipSearch source={archive} />
-    </QueryClientProvider>,
-  );
+const renderSearch = () => renderUi(<SourceClipSearch source={archive} />);
 
 beforeEach(() => {
   server.use(getListFillerProvidersMockHandler({ providers: fillerProviders }));

@@ -1,6 +1,5 @@
 import { getMeMockHandler, getSetupStatusMockHandler } from "@loomarr/api/msw";
 import { cleanup, createTestQueryClient, renderUi, screen, userEvent } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
@@ -19,11 +18,7 @@ const open = () => {
       history: createMemoryHistory({ initialEntries: ["/wizard"] }),
     }),
   );
-  renderUi(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  renderUi(<RouterProvider router={router} />, { queryClient });
 };
 
 afterEach(cleanup);

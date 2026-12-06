@@ -13,11 +13,10 @@ import {
   getPreviewChannelPodsMockHandler,
   getSettingsListMockHandler,
 } from "@loomarr/api/msw";
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
+import type { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -165,14 +164,9 @@ const renderAt = (path: string) => {
   // Returns the render RESULT so a test can scope its queries to its own tree. `screen`
   // searches the shared document.body, and a query that reaches a neighbouring test's markup
   // clicks a detached button, which silently does nothing.
-  // LoomarrProvider as main.tsx mounts it: the grid and the programme card are design-system views.
-  const view = render(
-    <LoomarrProvider theme="dark">
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    </LoomarrProvider>,
-  );
+  // renderUi mounts the LoomarrProvider main.tsx does: the grid and the programme card are
+  // design-system views.
+  const view = renderUi(<RouterProvider router={router} />, { queryClient });
   return Object.assign(view, { router });
 };
 

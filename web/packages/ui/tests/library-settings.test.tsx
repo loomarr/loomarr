@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 
-import { LoomarrProvider } from "@loomarr/design-system";
+import { renderUi } from "@loomarr/test-support";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -14,6 +13,7 @@ import {
   type LibrarySettingsProps,
 } from "../index";
 
+// The tests call React's `act` themselves, outside Testing Library's own calls.
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 type El = {
@@ -23,17 +23,11 @@ type El = {
   textContent: string | null;
   value: string;
 };
-type Host = Parameters<typeof createRoot>[0] & {
+type Host = {
   querySelector(s: string): El | null;
   querySelectorAll(s: string): ArrayLike<El>;
-  remove(): void;
   textContent: string | null;
 };
-const doc = (
-  globalThis as unknown as {
-    document: { body: { append(n: unknown): void }; createElement(t: string): Host };
-  }
-).document;
 
 const NOW = Date.parse("2026-11-02T12:00:00Z");
 const TV: LibraryFolder = {
@@ -92,16 +86,8 @@ const render = (overrides: Partial<LibrarySettingsProps>) => {
     now: NOW,
     ...overrides,
   };
-  const host = doc.createElement("div");
-  doc.body.append(host);
-  const root = createRoot(host);
-  act(() =>
-    root.render(
-      <LoomarrProvider theme="dark">
-        <LibrarySettings {...props} />
-      </LoomarrProvider>,
-    ),
-  );
+  const view = renderUi(<LibrarySettings {...props} />);
+  const host = view.container as unknown as Host;
   const button = (name: string) => {
     const hit = Array.from(host.querySelectorAll('[role="button"], button')).find(
       (n) => n.textContent?.trim() === name,
@@ -109,10 +95,7 @@ const render = (overrides: Partial<LibrarySettingsProps>) => {
     if (!hit) throw new Error(`missing button: ${name}`);
     return hit;
   };
-  const cleanup = () => {
-    act(() => root.unmount());
-    host.remove();
-  };
+  const cleanup = () => view.unmount();
   return { host, props, button, cleanup };
 };
 

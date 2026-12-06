@@ -6,8 +6,7 @@ import {
   getListFillerSourcesMockHandler,
   getSettingsListMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -106,11 +105,9 @@ const renderSettings = (
     }),
   );
   return renderUi(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <SettingsEditsProvider>
-        <RouterHarness initialPath="/filler" content={<FillerSettings section={section} />} />
-      </SettingsEditsProvider>
-    </QueryClientProvider>,
+    <SettingsEditsProvider>
+      <RouterHarness initialPath="/filler" content={<FillerSettings section={section} />} />
+    </SettingsEditsProvider>,
   );
 };
 

@@ -1,5 +1,4 @@
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -19,11 +18,7 @@ const actionsWith = (over: Partial<SourceActions> = {}) =>
   }) as unknown as SourceActions;
 
 const renderSettings = (source: ReturnType<typeof fillerSource>, actions = actionsWith()) =>
-  renderUi(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <SourceSettings source={source} actions={actions} />
-    </QueryClientProvider>,
-  );
+  renderUi(<SourceSettings source={source} actions={actions} />);
 
 describe("SourceSettings", () => {
   it("renders nothing when the source offers no settings", () => {

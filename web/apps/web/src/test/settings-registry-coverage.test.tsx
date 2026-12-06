@@ -8,7 +8,6 @@ import {
   getSystemBackupsListMockHandler,
 } from "@loomarr/api/msw";
 import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -223,11 +222,7 @@ const blocksRenderedAt = async (path: string): Promise<SettingsBlock[]> => {
     context: { queryClient },
     history: createMemoryHistory({ initialEntries: [path] }),
   });
-  renderUi(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  renderUi(<RouterProvider router={router} />, { queryClient });
   await waitFor(() => expect(capturedBlocks).toBeDefined());
   if (!capturedBlocks) throw new Error(`SettingsPage was never rendered at ${path}`);
   return capturedBlocks;

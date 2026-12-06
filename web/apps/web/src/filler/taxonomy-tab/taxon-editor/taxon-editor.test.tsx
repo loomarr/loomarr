@@ -1,8 +1,7 @@
 import type { TaxonDTO } from "@loomarr/api/models/taxonDTO";
 import type { TaxonomyImpactDTO } from "@loomarr/api/models/taxonomyImpactDTO";
 import { getPreviewTaxonomyEditMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -40,12 +39,7 @@ const NO_IMPACT: TaxonomyImpactDTO = {
 
 const renderEditor = (editor: Editor) => {
   const onClose = vi.fn();
-  const client = createTestQueryClient();
-  renderUi(
-    <QueryClientProvider client={client}>
-      <TaxonEditor editor={editor} taxa={TAXA} onClose={onClose} />
-    </QueryClientProvider>,
-  );
+  renderUi(<TaxonEditor editor={editor} taxa={TAXA} onClose={onClose} />);
   return { onClose };
 };
 

@@ -1,7 +1,6 @@
 import type { PreviewProgrammingChangesOutputBody } from "@loomarr/api/models/previewProgrammingChangesOutputBody";
 import type { ProgrammingChangeDTO } from "@loomarr/api/models/programmingChangeDTO";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { act, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PREVIEW_DEBOUNCE_MS } from "@/lib/preview-debounce";
@@ -190,11 +189,8 @@ describe("ChannelProgrammingChanges request timing", () => {
   afterEach(() => fetchSpy.mockRestore());
 
   const renderWithClient = (draftPolicy?: typeof draft) => {
-    const client = createTestQueryClient();
     const ui = (policy?: typeof draft) => (
-      <QueryClientProvider client={client}>
-        <ChannelProgrammingChanges channelId="ch-1" draftPolicy={policy} timeZone="UTC" />
-      </QueryClientProvider>
+      <ChannelProgrammingChanges channelId="ch-1" draftPolicy={policy} timeZone="UTC" />
     );
     const view = renderUi(ui(draftPolicy));
     return { rerender: (policy?: typeof draft) => view.rerender(ui(policy)) };

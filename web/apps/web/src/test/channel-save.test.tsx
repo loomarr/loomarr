@@ -10,11 +10,9 @@ import {
   getPreviewChannelCycleMockHandler,
   getPreviewChannelProgrammingMockHandler,
 } from "@loomarr/api/msw";
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http } from "msw";
 import { toast } from "sonner";
@@ -120,13 +118,7 @@ const renderChannel = (
     context: { queryClient },
     history: createMemoryHistory({ initialEntries: ["/channels/ch-1/programming"] }),
   });
-  render(
-    <LoomarrProvider theme="dark">
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    </LoomarrProvider>,
-  );
+  renderUi(<RouterProvider router={router} />, { queryClient });
   return { stored, patches, conflicts, release };
 };
 

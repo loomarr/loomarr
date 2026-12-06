@@ -1,6 +1,5 @@
 import { getMeMockHandler } from "@loomarr/api/msw";
 import { cleanup, createTestQueryClient, renderUi, screen, userEvent } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { routeTree } from "@/routeTree.gen";
@@ -19,11 +18,7 @@ const open = (role: "admin" | "member") => {
       history: createMemoryHistory({ initialEntries: ["/settings"] }),
     }),
   );
-  renderUi(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  renderUi(<RouterProvider router={router} />, { queryClient });
 };
 
 const finder = () => screen.findByRole("searchbox", { name: "Find a setting" }, { timeout: 5000 });

@@ -4,22 +4,13 @@ import {
   getGetProposalJobMockHandler,
   getRefineChannelMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
 import { RefinePanel } from "./refine-panel";
-
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
 
 const proposal: Proposal = {
   intent: { description: "add more Juno Castellan" },
@@ -98,7 +89,7 @@ describe("RefinePanel", () => {
   // The web mock's card is always open: no disclosure to click before typing.
   it("shows the input straight away and disables Suggest changes until there's text", async () => {
     stubRefine({ proposals: [] });
-    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
+    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />);
 
     expect(screen.getByRole("region", { name: "Refine with AI" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: SUGGEST })).toBeDisabled();
@@ -111,7 +102,7 @@ describe("RefinePanel", () => {
     stubRefine({
       proposals: [{ id: "p1", jobId: "job-1", status: "submitted", proposal }],
     });
-    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
+    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />);
 
     await userEvent.type(screen.getByLabelText(CHANGE), "add more action{Enter}");
 
@@ -123,9 +114,7 @@ describe("RefinePanel", () => {
       proposals: [{ id: "p1", jobId: "job-1", status: "submitted", proposal }],
     });
     const onApplied = vi.fn();
-    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" onApplied={onApplied} />, {
-      wrapper: makeWrapper(),
-    });
+    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" onApplied={onApplied} />);
 
     await userEvent.type(screen.getByLabelText(CHANGE), "add more action");
     await userEvent.click(screen.getByRole("button", { name: SUGGEST }));
@@ -146,7 +135,7 @@ describe("RefinePanel", () => {
     stubRefine({
       proposals: [{ id: "p1", jobId: "job-1", status: "submitted", proposal }],
     });
-    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
+    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />);
 
     await userEvent.type(screen.getByLabelText(CHANGE), "add more action");
     await userEvent.click(screen.getByRole("button", { name: SUGGEST }));
@@ -175,7 +164,7 @@ describe("RefinePanel", () => {
           ),
         ),
       );
-      renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
+      renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />);
 
       await userEvent.type(screen.getByLabelText(CHANGE), "add more action");
       await userEvent.click(screen.getByRole("button", { name: SUGGEST }));
@@ -196,7 +185,7 @@ describe("RefinePanel", () => {
         HttpResponse.json({ title: "A refine is already running", status: 409 }, { status: 409 }),
       ),
     );
-    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
+    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />);
     await userEvent.type(screen.getByLabelText(CHANGE), "add more action");
     await userEvent.click(screen.getByRole("button", { name: SUGGEST }));
     await screen.findByRole("alert");
@@ -213,7 +202,7 @@ describe("RefinePanel", () => {
   // "inline error + keep the text" behaviour, not a toast-and-collapse.
   it("surfaces a generation failure inline and keeps the typed change", async () => {
     stubRefine({ proposals: [], failed: true });
-    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />, { wrapper: makeWrapper() });
+    renderUi(<RefinePanel channelId="ch-1" channelName="90s Action" />);
 
     await userEvent.type(screen.getByLabelText(CHANGE), "add more action");
     await userEvent.click(screen.getByRole("button", { name: SUGGEST }));
