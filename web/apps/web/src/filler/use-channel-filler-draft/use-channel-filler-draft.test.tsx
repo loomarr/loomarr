@@ -11,10 +11,11 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eraDates } from "@/lib/era-dates";
+import { PREVIEW_DEBOUNCE_MS } from "@/lib/preview-debounce";
 import { channel } from "@/test/fixtures/channels";
 import { DEFAULT_ROLES } from "@/test/fixtures/filler";
 import { server } from "@/test/msw/server";
-import { canonicalize, PREVIEW_DEBOUNCE_MS, useChannelFillerDraft } from "./use-channel-filler-draft";
+import { canonicalize, useChannelFillerDraft } from "./use-channel-filler-draft";
 
 const makeWrapper = () => {
   const client = createTestQueryClient();
