@@ -1,7 +1,6 @@
 package store
 
 import (
-	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 )
 
@@ -17,7 +16,7 @@ func (channelInvalidations) Saved(ch channelstore.Channel) (string, error) {
 
 func (channelInvalidations) Deleted(id string) (string, error) {
 	return marshalInvalidation(Invalidation{Kind: InvalidationChannel, ChannelID: id,
-		Status: schedule.StatusDetached})
+		Status: channelstore.StatusDetached})
 }
 
 func (channelInvalidations) NotifyChannel() string { return postgresInvalidationChannel }

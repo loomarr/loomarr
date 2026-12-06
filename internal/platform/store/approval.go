@@ -9,12 +9,10 @@ import (
 	"sort"
 
 	"github.com/loomarr/loomarr/internal/library/provision"
-	"github.com/loomarr/loomarr/internal/people/notifications"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 	"github.com/loomarr/loomarr/internal/platform/store/identitystore"
 	"github.com/loomarr/loomarr/internal/platform/store/proposalstore"
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
-	"github.com/loomarr/loomarr/internal/proposals"
 )
 
 // ProposalApproval is the complete durable consequence of one approval decision.
@@ -53,7 +51,7 @@ func (s *sqlStore) commitProposalApproval(
 	commit ProposalApproval,
 	guard ProposalApprovalGuard,
 ) (int, error) {
-	if commit.Proposal.Status != proposals.Approved {
+	if !commit.Proposal.IsApproved() {
 		return 0, fmt.Errorf("approve proposal %s: terminal status is %q", commit.Proposal.ID, commit.Proposal.Status)
 	}
 	if err := validateApprovalChannel(commit.Proposal, commit.Channel); err != nil {
@@ -118,10 +116,8 @@ func (s *sqlStore) commitProposalApproval(
 	// Proposal revision and approval serialize on the stable Job row. Generating
 	// a replacement temporarily closes the approval gate; a failed replacement
 	// leaves the old submitted proposal intact and terminal, so it can be approved.
-	jobStatusQuery := storedb.LockRows(s.dialect, `SELECT status FROM proposal_jobs WHERE id = ?`)
-	var jobStatus proposals.JobStatus
-	err = tx.QueryRowContext(ctx, s.ph(jobStatusQuery), commit.Proposal.JobID).Scan(&jobStatus)
-	if err == nil && (jobStatus == proposals.JobQueued || jobStatus == proposals.JobRunning) {
+	job, err := proposalstore.LockJob(ctx, tx, s.dialect, s.ph, commit.Proposal.JobID)
+	if err == nil && job.RevisionActive() {
 		return 0, fmt.Errorf("%w: proposal %s", proposalstore.ErrProposalRevisionActive, commit.Proposal.ID)
 	}
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -147,14 +143,11 @@ func (s *sqlStore) commitProposalApproval(
 	if err := proposalDecisionResult(ctx, tx, s.ph(`SELECT status FROM proposals WHERE id = ?`), p.ID, result); err != nil {
 		return 0, err
 	}
-	if jobStatus == proposals.JobFailed {
+	if job.RevisionFailed() {
 		// The operator chose the preserved fallback after its replacement failed.
 		// Resolve the stable Journey in the same transaction as approval while
 		// retaining the failed Attempt as honest execution history.
-		if _, err := tx.ExecContext(ctx, s.ph(
-			`UPDATE proposal_jobs
-			    SET status='done', last_error='', failure_code='', failure_trace_json=NULL, updated_at=?
-			  WHERE id=? AND status='failed'`), epoch(p.UpdatedAt), p.JobID); err != nil {
+		if err := proposalstore.ResolveFailedRevision(ctx, tx, s.ph, p.JobID, p.UpdatedAt); err != nil {
 			return 0, fmt.Errorf("approve proposal %s: resolve failed revision: %w", p.ID, err)
 		}
 	}
@@ -235,14 +228,14 @@ func (s *sqlStore) commitProposalApproval(
 	}
 	if p.CreatedBy != "" {
 		for _, item := range encoded {
-			if err := identitystore.InsertNotificationReferenceRecipient(
-				ctx, tx, s.ph, notifications.ReferenceTitle, string(item.record.Key), p.CreatedBy, epoch(p.UpdatedAt),
+			if err := identitystore.InsertTitleRequester(
+				ctx, tx, s.ph, string(item.record.Key), p.CreatedBy, epoch(p.UpdatedAt),
 			); err != nil {
 				return 0, fmt.Errorf("approve proposal %s: record title notification provenance: %w", p.ID, err)
 			}
 		}
-		if err := identitystore.InsertNotificationReferenceRecipient(
-			ctx, tx, s.ph, notifications.ReferenceChannel, commit.Channel.ID, p.CreatedBy, epoch(p.UpdatedAt),
+		if err := identitystore.InsertChannelRequester(
+			ctx, tx, s.ph, commit.Channel.ID, p.CreatedBy, epoch(p.UpdatedAt),
 		); err != nil {
 			return 0, fmt.Errorf("approve proposal %s: record channel notification provenance: %w", p.ID, err)
 		}
@@ -380,7 +373,7 @@ func validateApprovalTitle(rec provision.Record) error {
 // CommitProposalDenial makes denial the other side of the same terminal-decision
 // race. It deliberately updates only decision-owned fields.
 func (s *sqlStore) CommitProposalDenial(ctx context.Context, p proposalstore.Proposal) error {
-	if p.Status != proposals.Denied {
+	if !p.IsDenied() {
 		return fmt.Errorf("deny proposal %s: terminal status is %q", p.ID, p.Status)
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -388,17 +381,14 @@ func (s *sqlStore) CommitProposalDenial(ctx context.Context, p proposalstore.Pro
 		return fmt.Errorf("deny proposal %s: begin: %w", p.ID, err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	jobStatusQuery := storedb.LockRows(s.dialect, `SELECT status FROM proposal_jobs WHERE id = ?`)
-	var jobStatus proposals.JobStatus
-	err = tx.QueryRowContext(ctx, s.ph(jobStatusQuery), p.JobID).Scan(&jobStatus)
-	if err == nil && (jobStatus == proposals.JobQueued || jobStatus == proposals.JobRunning) {
+	job, err := proposalstore.LockJob(ctx, tx, s.dialect, s.ph, p.JobID)
+	if err == nil && job.RevisionActive() {
 		return fmt.Errorf("%w: proposal %s", proposalstore.ErrProposalRevisionActive, p.ID)
 	}
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("deny proposal %s: read job status: %w", p.ID, err)
 	}
-	denied := p
-	denied.Status = proposals.Denied
+	denied := p.AsDenied()
 	decidedBy, decidedVia := proposalstore.DecisionArgs(denied)
 	result, err := tx.ExecContext(ctx, s.ph(
 		`UPDATE proposals SET status='denied', decided_by=`+proposalstore.MemberValue+`, decided_via=?, deny_reason=?, updated_at=?
@@ -410,13 +400,10 @@ func (s *sqlStore) CommitProposalDenial(ctx context.Context, p proposalstore.Pro
 	if err := proposalDecisionResult(ctx, tx, s.ph(`SELECT status FROM proposals WHERE id = ?`), p.ID, result); err != nil {
 		return err
 	}
-	if jobStatus == proposals.JobFailed {
+	if job.RevisionFailed() {
 		// Dismissing the preserved fallback resolves the failed revision Journey
 		// just as approving it does, while the failed Attempt remains in history.
-		if _, err := tx.ExecContext(ctx, s.ph(
-			`UPDATE proposal_jobs
-			    SET status='done', last_error='', failure_code='', failure_trace_json=NULL, updated_at=?
-			  WHERE id=? AND status='failed'`), epoch(p.UpdatedAt), p.JobID); err != nil {
+		if err := proposalstore.ResolveFailedRevision(ctx, tx, s.ph, p.JobID, p.UpdatedAt); err != nil {
 			return fmt.Errorf("deny proposal %s: resolve failed revision: %w", p.ID, err)
 		}
 	}

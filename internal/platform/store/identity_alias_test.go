@@ -79,6 +79,6 @@ func TestSQLStoreIdentityIsTheEmbeddedCluster(t *testing.T) {
 		t.Fatal("sqlStore has no identity cluster bound")
 	}
 	var _ UserStore = s.identityCluster
-	var _ InvitationStore = s.identityCluster
-	var _ PasswordRecoveryStore = s.identityCluster
+	var _ identitystore.InvitationStore = s.identityCluster
+	var _ identitystore.PasswordRecoveryStore = s.identityCluster
 }
