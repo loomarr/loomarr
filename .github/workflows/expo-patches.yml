@@ -1,0 +1,41 @@
+name: Expo patches
+
+# Weekly: tell the maintainer when Expo publishes a patch newer than our exact pins. The Expo doctor
+# gate (apps/mobile and apps/tv `doctor`) runs offline against the installed `expo` package, so a new
+# upstream patch never turns a pull request red; this workflow is where that news arrives instead.
+# It keeps ONE open issue current (opened when something is behind, edited in place, closed when the
+# pins catch up). It installs nothing new, never runs `expo install --fix` and never edits a
+# manifest or web/pnpm-workspace.yaml, so pnpm's minimum release age still gates every bump. The
+# logic lives in scripts/expo-patch-check.sh (shellchecked, runnable locally as `make expo-patch-check`).
+on:
+  schedule:
+    - cron: "41 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: expo-patches
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Report newer Expo patches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write # open, edit and close the one tracking issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - name: Enable pnpm (pinned via web/package.json packageManager)
+        run: corepack enable
+      - run: make fe-install
+      - name: Compare the pins with Expo's published set
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/expo-patch-check.sh --issue

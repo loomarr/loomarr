@@ -996,6 +996,23 @@ own commit never starts a render. [Testing](testing.md#updating-visual-baselines
 dispatch, it counts Go functions no `./cmd` binary reaches and opens or updates one tracking issue
 when the total exceeds the committed baseline. See [Code hygiene](code-hygiene.md).
 
+## Expo doctor gate and the weekly patch report
+
+The mobile and TV `doctor` scripts run `expo-doctor` with `EXPO_OFFLINE=1`. The "packages match
+versions required by installed Expo SDK" check shells out to `expo install --check`, which merges
+the installed `expo/bundledNativeModules.json` with Expo's remote version map, and the remote map
+wins. Offline, `@expo/cli` skips the remote map and judges the pins against the installed `expo`
+package alone. The gate still fails when the pinned set disagrees with itself, which is the native
+ABI protection, and it cannot fail because Expo published a newer patch. All twenty checks still run.
+
+`expo-patches.yml` carries the upstream news instead. Every Monday, and on manual dispatch, it runs
+`scripts/expo-patch-check.sh --issue` (`make expo-patch-check` prints the same report locally). The
+script compares both apps' pins with Expo's published set and keeps one issue, "Expo SDK patches are
+available", current: it opens the issue when a pin is behind, edits it in place, and closes it when
+the pins catch up. It never runs `expo install --fix` and never touches `web/pnpm-workspace.yaml`;
+bump the exact pins in a normal PR once pnpm's minimum release age allows the new versions, and do
+not add `minimumReleaseAgeExclude` entries. A run that cannot reach Expo leaves the issue as it is.
+
 ## Scheduled Go vulnerability scan
 
 `go-maintenance.yml` is outside the required PR gate too. Every Monday, and on manual dispatch, it

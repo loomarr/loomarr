@@ -234,6 +234,10 @@ tuner-e2e-quarantine: tuner-e2e-host ## only the tuner tests the flake quarantin
 route-timing-e2e-host: fe-build ## route timing budgets (warm and cold, main nav) in host-installed Chromium (#3399)
 	cd web/apps/web && node_modules/.bin/playwright test --config=playwright.route-timing.config.ts
 
+.PHONY: expo-patch-check
+expo-patch-check: ## report Expo patches newer than our pins (online, read-only, exit 0; the weekly workflow files the issue)
+	./scripts/expo-patch-check.sh
+
 .PHONY: e2e-update
 e2e-update: fe-build ensure-playwright-image ## regenerate the committed e2e page snapshots (sanctioned update path)
 	./scripts/run-playwright-container.sh e2e-update
