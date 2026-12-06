@@ -38,13 +38,11 @@ func newRegistry(list []Setting) *Registry {
 		if s.Kind == KindEnum && len(s.Enum) == 0 {
 			panic("settings: enum setting " + s.Key + " has no Enum values")
 		}
-		if !s.MigrationOnly {
-			if s.Owner == "" {
-				panic("settings: public setting " + s.Key + " has no owner")
-			}
-			if _, ok := knownOwners[s.Owner]; !ok {
-				panic("settings: public setting " + s.Key + " has unknown owner " + string(s.Owner))
-			}
+		if s.Owner == "" {
+			panic("settings: public setting " + s.Key + " has no owner")
+		}
+		if _, ok := knownOwners[s.Owner]; !ok {
+			panic("settings: public setting " + s.Key + " has unknown owner " + string(s.Owner))
 		}
 		switch s.Apply {
 		case ApplyLive, ApplyRestart:
@@ -100,7 +98,7 @@ func (r *Registry) RestartKeys() []string {
 func (r *Registry) ByGroup(g Group) []Setting {
 	var out []Setting
 	for _, s := range r.ordered {
-		if s.Group == g && !s.MigrationOnly {
+		if s.Group == g {
 			out = append(out, s)
 		}
 	}
@@ -113,9 +111,6 @@ func (r *Registry) Groups() []Group {
 	seen := map[Group]bool{}
 	var out []Group
 	for _, s := range r.ordered {
-		if s.MigrationOnly {
-			continue
-		}
 		if !seen[s.Group] {
 			seen[s.Group] = true
 			out = append(out, s.Group)

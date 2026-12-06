@@ -34,9 +34,6 @@ func TestKeysGenIsCurrent(t *testing.T) {
 
 	want := map[string]string{}
 	for _, s := range NewRegistry().All() {
-		if s.MigrationOnly {
-			continue
-		}
 		typ, err := handleType(s.Kind)
 		if err != nil {
 			t.Fatal(err)
@@ -111,7 +108,7 @@ func TestHandlesFallBackToTheDeclaredDefault(t *testing.T) {
 func TestHandleFallbackMatchesTheResolvedDefault(t *testing.T) {
 	svc := &Service{}
 	for _, s := range NewRegistry().All() {
-		if s.MigrationOnly || s.DataSubdir != "" {
+		if s.DataSubdir != "" {
 			continue // a data subdirectory default depends on the data dir, which the handle cannot know
 		}
 		want := svc.defaultResolved(s, false, false).Value

@@ -12,9 +12,6 @@ const maxSummary = 140
 // icon (#2741). Neither carries a spec reference: a household never reads design.md.
 func TestRegistry_HelpIsOneSentenceWithDetailBehindIt(t *testing.T) {
 	for _, s := range NewRegistry().All() {
-		if s.MigrationOnly {
-			continue
-		}
 		doc := s.Doc
 		switch {
 		case doc == "":

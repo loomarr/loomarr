@@ -53,9 +53,6 @@ func (s *Service) List(ctx context.Context, audit AuditLister) []Entry {
 	}
 	out := make([]Entry, 0, len(s.reg.All()))
 	for _, set := range s.reg.All() {
-		if set.MigrationOnly {
-			continue
-		}
 		r := s.Resolve(set.Key)
 		e := Entry{
 			Setting:     set,

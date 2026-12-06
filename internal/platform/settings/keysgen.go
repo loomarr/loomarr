@@ -17,9 +17,6 @@ func (r *Registry) KeysSource() ([]byte, error) {
 	b.WriteString("var (\n")
 	seen := map[string]string{}
 	for _, s := range r.All() {
-		if s.MigrationOnly {
-			continue
-		}
 		name := HandleName(s.Key)
 		if other, dup := seen[name]; dup {
 			return nil, fmt.Errorf("settings %q and %q both name the handle %s", other, s.Key, name)

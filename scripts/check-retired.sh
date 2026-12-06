@@ -495,6 +495,26 @@ RETIRED=(
   '@/lib/utils|#4451: src/lib/utils held only the cn class helper and was deleted'
   'rejudgeDoubtfulReviews|#4706: held doubts are settled by the verdict rungs; there is no boot-time re-judge'
   'retireRemovedRows|#4706: advance retires a removed clip when its row is due; there is no boot-time sweep'
+  # #4706 round 4 (P9): the one-shot upgrade paths are gone; no live install carries what they read.
+  # SMTP is a notification destination; a stored row under a removed key is ignored at boot.
+  'migrateLegacySMTPProvider|#4706: the SMTP settings import is gone; SMTP is a notifications destination configured in the UI'
+  'legacyEmailConfig|#4706: the SMTP settings import is gone; SMTP is a notifications destination configured in the UI'
+  'migration.notifications.smtp_provider.v1|#4706: the SMTP settings import and its marker row are gone'
+  'notifications.smtp.host|#4706: the SMTP settings were removed; configure the SMTP destination in Settings → Notifications'
+  'notifications.smtp.port|#4706: the SMTP settings were removed; configure the SMTP destination in Settings → Notifications'
+  'notifications.smtp.security|#4706: the SMTP settings were removed; configure the SMTP destination in Settings → Notifications'
+  'notifications.smtp.username|#4706: the SMTP settings were removed; configure the SMTP destination in Settings → Notifications'
+  'NOTIFICATIONS_SMTP_|#4706: the SMTP environment variables were removed; configure the SMTP destination in Settings → Notifications'
+  'notifications.email.|#4706: the email settings were removed; configure the SMTP destination in Settings → Notifications'
+  'NOTIFICATIONS_EMAIL_|#4706: the email environment variables were removed; configure the SMTP destination in Settings → Notifications'
+  'legacyTrustProxyOn|#4706: the trust-proxy switch is gone; list proxies in security.trusted_proxies'
+  'security.trust_proxy|#4706: the trust-proxy switch was removed; list proxies in security.trusted_proxies'
+  'TRUST_PROXY|#4706: the trust-proxy switch was removed; list proxies in TRUSTED_PROXIES'
+  'ReclaimRetiredPrepared|#4706: the prepared-media reclaim pass is gone; nothing removes <data dir>/prepared'
+  'PreparedReclaim|#4706: the prepared-media reclaim pass is gone; nothing removes <data dir>/prepared'
+  'removed the retired prepared-media library|#4706: the prepared-media reclaim pass is gone'
+  'ResolveMigrationOnly|#4706: no setting is migration-only; a removed key is simply undeclared'
+  'MigrationOnly|#4706: no setting is migration-only; a removed key is simply undeclared'
 
 )
 # ⚠ `internal/platform/store/migrations/` is exempt, and it is the one exemption that is forced rather than

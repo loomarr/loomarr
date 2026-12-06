@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 
@@ -119,9 +118,6 @@ func buildOperations(in operationsInput) (operationsBuild, error) {
 			return operationsBuild{}, fmt.Errorf("register notification provider credentials for redaction: %w", err)
 		}
 	}
-	if err := migrateLegacySMTPProvider(rootCtx, st.settings, destinationRepository, set); err != nil {
-		return operationsBuild{}, fmt.Errorf("migrate SMTP notification provider: %w", err)
-	}
 	providerHTTP := overrides.NotificationHTTP
 	if providerHTTP == nil {
 		providerHTTP = httpx.NewNamedObserved(httpx.TargetNotifications, httpx.TimeoutNotifications, metricRecorder)
@@ -193,55 +189,6 @@ func buildOperations(in operationsInput) (operationsBuild, error) {
 		result.libraryConfigured = set.libraryConfigured
 	}
 	return result, nil
-}
-
-func migrateLegacySMTPProvider(
-	ctx context.Context,
-	st store.SettingStore,
-	repository notifications.Repository,
-	set resolved,
-) error {
-	if st == nil || repository == nil || set.svc == nil {
-		return nil
-	}
-	const marker = "migration.notifications.smtp_provider.v1"
-	return st.WithSettingLock(ctx, marker, func(ctx context.Context) error {
-		if _, err := st.GetSetting(ctx, marker); err == nil {
-			return nil
-		} else if !errors.Is(err, store.ErrNotFound) {
-			return err
-		}
-		existing, err := repository.ListNotificationDestinationMetadata(ctx)
-		if err != nil {
-			return err
-		}
-		for _, destination := range existing {
-			if destination.Means == notifications.MeansEmail {
-				return st.SetSetting(ctx, marker, "true")
-			}
-		}
-		config, err := set.legacyEmailConfig()
-		if err != nil {
-			return err
-		}
-		if strings.TrimSpace(config.Host) != "" || strings.TrimSpace(config.FromAddress) != "" ||
-			config.Username != "" || config.Password != "" {
-			now := time.Now().UTC().Truncate(time.Second)
-			if err := repository.SaveNotificationDestination(ctx, notifications.Destination{
-				ID: "smtp-legacy", Means: notifications.MeansEmail, Label: "SMTP",
-				Scope: notifications.ScopeInstallation, Audience: notifications.RecipientOperators,
-				Enabled: config.Enabled,
-				Configuration: map[string]string{
-					"host": config.Host, "port": strconv.Itoa(config.Port), "security": string(config.Security),
-					"fromAddress": config.FromAddress, "fromName": config.FromName, "username": config.Username,
-				},
-				Credentials: map[string]string{"password": config.Password}, CreatedAt: now, UpdatedAt: now,
-			}); err != nil {
-				return err
-			}
-		}
-		return st.SetSetting(ctx, marker, "true")
-	})
 }
 
 func buildNotificationDestinations(
