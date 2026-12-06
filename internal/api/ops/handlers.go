@@ -16,6 +16,7 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/metrics"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/identitystore"
+	"github.com/loomarr/loomarr/internal/platform/store/qualitystore"
 	"github.com/loomarr/loomarr/internal/playout/hls"
 )
 
@@ -23,7 +24,7 @@ import (
 type Store interface {
 	store.ActivityStore
 	store.DiscoveryFeedbackStore
-	store.DiscoveryQualityStore
+	qualitystore.DiscoveryQualityStore
 }
 
 // DeviceLister lists a person's paired devices, so a crash report can name the device it came from.

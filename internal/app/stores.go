@@ -20,6 +20,7 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 	"github.com/loomarr/loomarr/internal/platform/store/identitystore"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
+	"github.com/loomarr/loomarr/internal/platform/store/secretstore"
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 	playoutguide "github.com/loomarr/loomarr/internal/playout/guide"
 	"github.com/loomarr/loomarr/internal/playout/resolve"
@@ -89,9 +90,9 @@ type operationsStores struct {
 	users         store.UserStore
 	channels      store.ChannelStore
 	jobs          store.ScheduledJobStore
-	invitations   store.InvitationStore
-	recovery      store.PasswordRecoveryStore
-	notifications store.NotificationStore
+	invitations   identitystore.InvitationStore
+	recovery      identitystore.PasswordRecoveryStore
+	notifications identitystore.NotificationStore
 }
 
 func newOperationsStores(st store.Store) operationsStores {
@@ -106,7 +107,7 @@ func newOperationsStores(st store.Store) operationsStores {
 
 // productSource is what a product notification looks up: who follows a reference, and the channel.
 type productSource struct {
-	store.NotificationStore
+	identitystore.NotificationStore
 	store.ChannelStore
 }
 
@@ -124,7 +125,7 @@ type recoveryAccounts interface {
 
 // recoverySource is what password recovery reads: its own tokens and those accounts.
 type recoverySource struct {
-	store.PasswordRecoveryStore
+	identitystore.PasswordRecoveryStore
 	recoveryAccounts
 }
 
@@ -136,7 +137,7 @@ type foundationStores struct {
 	interactive   store.InteractiveOperationStore
 	holidays      holidayvocab.Lister
 	settings      store.SettingStore
-	dataKeys      store.SecretProtectionStore
+	dataKeys      secretstore.DataKeyStore
 	diagnostics   store.DiagnosticStore
 	clientCrashes store.ClientCrashStore
 	activity      store.ActivityStore

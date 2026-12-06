@@ -10,19 +10,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/filler/clips"
-	"github.com/loomarr/loomarr/internal/filler/station"
-	"github.com/loomarr/loomarr/internal/filler/taxonomy"
 	"github.com/loomarr/loomarr/internal/library/inventory"
 	"github.com/loomarr/loomarr/internal/library/provision"
-	"github.com/loomarr/loomarr/internal/media/creative"
-	"github.com/loomarr/loomarr/internal/media/defects"
-	"github.com/loomarr/loomarr/internal/people/access"
-	"github.com/loomarr/loomarr/internal/people/contact"
-	"github.com/loomarr/loomarr/internal/people/notifications"
-	"github.com/loomarr/loomarr/internal/people/secretprotection"
 	"github.com/loomarr/loomarr/internal/platform/diagnostics"
-	"github.com/loomarr/loomarr/internal/platform/holidayvocab"
 	"github.com/loomarr/loomarr/internal/platform/store/activitystore"
 	"github.com/loomarr/loomarr/internal/platform/store/channeldatastore"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
@@ -32,10 +22,10 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 	"github.com/loomarr/loomarr/internal/platform/store/operationstore"
 	"github.com/loomarr/loomarr/internal/platform/store/proposalstore"
+	"github.com/loomarr/loomarr/internal/platform/store/qualitystore"
+	"github.com/loomarr/loomarr/internal/platform/store/secretstore"
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 	"github.com/loomarr/loomarr/internal/platform/store/viewingstore"
-	"github.com/loomarr/loomarr/internal/proposals"
-	"github.com/loomarr/loomarr/internal/proposals/quality"
 )
 
 // ErrNotFound reports that a requested durable identity does not exist. Besides Get* reads,
@@ -121,7 +111,7 @@ type ChannelStore interface {
 
 // ProposalRepository is the one persistence surface for proposals and the suggestion jobs that
 // produce them (§8): the job queue, the proposals it yields, and the approval decisions on them.
-// A proposal's body is the typed proposals.Proposal; the repository is the only place its JSON is
+// A proposal's body is the typed proposal document; the repository is the only place its JSON is
 // encoded or decoded.
 type ProposalRepository interface {
 	CreateJob(ctx context.Context, j proposalstore.Job) error
@@ -188,11 +178,7 @@ type ProposalRepository interface {
 	CommitProposalApprovalGuarded(ctx context.Context, commit ProposalApproval, guard ProposalApprovalGuard) (int, error)
 	// CommitProposalDenial atomically wins the submitted -> denied decision.
 	CommitProposalDenial(ctx context.Context, p proposalstore.Proposal) error
-	ListProposalsByStatus(ctx context.Context, status proposals.Status) ([]proposalstore.Proposal, error)
-	// NewestProposalByStatusForJob is the binder's bind target: the most recent proposal for
-	// one job in one status. Newest wins because a refine produces a newer approved proposal
-	// for the same job and the channel must bind to THAT (§7). Indexed on job_id (00037).
-	NewestProposalByStatusForJob(ctx context.Context, jobID string, status proposals.Status) (proposalstore.Proposal, error)
+	proposalstore.StatusReader
 	ListProposalsByCreator(ctx context.Context, userID string) ([]proposalstore.Proposal, error)
 	// PurgeDiscardedProposals removes denied and superseded proposals older than `before` (§5
 	// PROPOSALS_RETENTION). Approved proposals are the audit trail and are kept
@@ -214,14 +200,6 @@ type ProposalApprovalReader interface {
 // submitted; callers may use a private sentinel for a safe policy decline.
 type ProposalApprovalGuard func(context.Context, ProposalApprovalReader) error
 
-// DiscoveryQualityStore is the local privacy-safe quality ledger (§17).
-type DiscoveryQualityStore interface {
-	PutQualityRunSnapshot(ctx context.Context, snapshot quality.RunSnapshot) error
-	RecordQualityObservation(ctx context.Context, observation quality.Observation) error
-	MaintainQualityLedger(ctx context.Context, now time.Time) error
-	ExportQualityLedger(ctx context.Context, now time.Time) (quality.Export, error)
-}
-
 // ScheduledJobStore is the background-job scheduler's state (§18.1).
 type ScheduledJobStore interface {
 	// UpsertScheduledJob writes a job's runtime state (last-run/result + next-run lease).
@@ -242,7 +220,7 @@ type ScheduledJobStore interface {
 // role instead.
 type UserStore interface {
 	SessionStore
-	ContactAddressStore
+	identitystore.ContactAddressStore
 	DevicePairingStore
 
 	GetUser(ctx context.Context, id string) (identitystore.User, error)
@@ -273,18 +251,6 @@ type SessionStore interface {
 	PurgeExpiredSessions(ctx context.Context, now time.Time) (int, error)
 }
 
-// ContactAddressStore is the contact address surface. Contact addresses are optional and
-// independent from usernames/credential paths (§11).
-type ContactAddressStore interface {
-	GetContactAddresses(ctx context.Context, userID string) (contact.Set, error)
-	ListContactAddresses(ctx context.Context) ([]contact.Address, error)
-	GetVerifiedContactAddressByNormalized(ctx context.Context, normalized string) (contact.Address, error)
-	PutPendingContactAddress(ctx context.Context, address contact.Address) error
-	VerifyPendingContactAddress(ctx context.Context, userID, normalized string, at time.Time) (contact.Address, error)
-	DeletePendingContactAddress(ctx context.Context, userID string) error
-	DeleteContactAddresses(ctx context.Context, userID string) error
-}
-
 // DevicePairingStore is the device pairing and device token surface (§11, Shield P1): the
 // credential class a keyboard-less client uses. Like sessions, it answers who may act, and how
 // that permission is revoked.
@@ -310,9 +276,6 @@ type ClipStore interface {
 	// ReplaceClipIdentity atomically moves every durable reference when an internal transform
 	// changes a clip's content hash (§10). Metadata and operator overrides follow the bytes.
 	ReplaceClipIdentity(ctx context.Context, oldHash string, c clipstore.Clip) error
-	// ReplaceAiringClip re-keys a clip that stayed on air through its re-encode, and records the
-	// defect verdict its new bytes earned before the switch, in one transaction (#2121).
-	ReplaceAiringClip(ctx context.Context, oldHash string, c clipstore.Clip, defects defects.Record) error
 	// AdoptConditionedClip is the exact owner-bound variant used after a conditioned target is
 	// visible. It atomically adopts a held Sync reconstruction, performs an ordinary source-only
 	// re-key, or recognizes the exact target-only post-rekey state (§10 V65). The filler store's
@@ -412,9 +375,9 @@ type ClipStore interface {
 	ClearClipVisibleText(ctx context.Context, path string, at time.Time) error
 
 	ClipArtworkStore
-	ClipTaxonomyStore
-	ClipVariantStore
-	ClipDefectStore
+	clipstore.ClipTaxonomyStore
+	clipstore.ClipVariantStore
+	clipstore.ClipDefectStore
 }
 
 // ClipArtworkStore is a clip's rendered artwork as the image service knows it (§22, V52 phase 6).
@@ -426,68 +389,6 @@ type ClipArtworkStore interface {
 	// ListClipsPendingArtworkAdoption is the adoption job's work list: clips with rendered
 	// artwork but no image-service identity for it yet. Paths are relative to the artwork cache.
 	ListClipsPendingArtworkAdoption(ctx context.Context, limit int) ([]clipstore.ClipArtworkPending, error)
-}
-
-// ClipTaxonomyStore is the operator-editable tag vocabulary and each clip's denormalised tags
-// (§10 V45a), with the holiday and broadcast-station directories that share it.
-type ClipTaxonomyStore interface {
-	// ListTaxa returns the whole taxonomy graph (axis-then-slug order).
-	ListTaxa(ctx context.Context) ([]taxonomy.Taxon, error)
-	// ApplyTaxonomyEdit is the ONE operator-edit path. It validates the prospective graph and commits
-	// the row edit, closure rebuild, and catalog rollup rebuild atomically. Callers never choreograph
-	// those derived writes themselves.
-	ApplyTaxonomyEdit(ctx context.Context, edit clipstore.TaxonomyEdit, at time.Time) error
-	// PreviewTaxonomyEdit validates the same prospective graph and reports the stored/playable
-	// library facts whose derived taxonomy meaning may change, without mutating the graph.
-	PreviewTaxonomyEdit(ctx context.Context, edit clipstore.TaxonomyEdit) (clipstore.TaxonomyEditImpact, error)
-	// ListHolidays returns every stored holiday definition in display order (#2030). Each owns the
-	// seasonal taxon of its id; ApplyTaxonomyEdit keeps the two one-to-one.
-	ListHolidays(ctx context.Context) ([]holidayvocab.Holiday, error)
-	// ListBroadcastStations returns the shipped broadcast station directory (#2060) with each
-	// station's dated call signs. Boot seeds it; nothing else writes it.
-	ListBroadcastStations(ctx context.Context) ([]station.Station, error)
-	// SeedTaxonomy writes the default forest only when `taxa` is empty — idempotent, run at boot.
-	SeedTaxonomy(ctx context.Context, seed []taxonomy.Taxon, at time.Time) error
-	// SetClipTags REPLACES one clip's asserted tags and derives its rollups from the store's current
-	// graph in the same transaction. Callers never supply a graph snapshot. Category is derived on read.
-	SetClipTags(ctx context.Context, clipHash string, leaves []string) error
-	GetClipTags(ctx context.Context, clipHash string, leavesOnly bool) ([]string, error)
-	// TaxonomyUsage is the library-accounting read model: playable overall/per-axis coverage plus
-	// direct and descendant counts for every taxon. It is computed over the whole catalog, never a UI page.
-	TaxonomyUsage(ctx context.Context) (clipstore.TaxonomyUsage, error)
-}
-
-// ClipVariantStore is creative identity's durable state (#2033): the persisted fingerprints, the
-// copies folded into their survivor, linked variants, and the identities of copies that lost.
-type ClipVariantStore interface {
-	// ListClipFingerprints/UpsertClipFingerprint own the creative-fingerprint cache used by creative
-	// identity and compilation de-duplication. Reads batch the catalog by exact algorithm; corrupt
-	// rows are omitted with an error so valid siblings remain reusable and the bad row is recomputed.
-	ListClipFingerprints(ctx context.Context, algorithm string) (map[string]creative.Fingerprint, error)
-	UpsertClipFingerprint(ctx context.Context, clipHash, algorithm string, fp creative.Fingerprint) error
-	MergeInferiorCopy(ctx context.Context, c clipstore.InferiorCopy) error
-	LinkClipVariants(ctx context.Context, a, b string) error
-	ListClipVariants(ctx context.Context) (map[string][]string, error)
-	InferiorCopyHashes(ctx context.Context) (map[string]bool, error)
-}
-
-// ClipDefectStore is the defect floor's state (#2034, #2036): each clip's latest measurement and
-// verdict, the maintainer's labels on them, and the enforcement that retires a failing copy.
-type ClipDefectStore interface {
-	// UpsertClipDefects/ListClipDefects own the per-clip record. Corrupt rows are omitted with an
-	// error so they are measured again.
-	UpsertClipDefects(ctx context.Context, r defects.Record) error
-	ListClipDefects(ctx context.Context) (map[string]defects.Record, error)
-	GetClipDefects(ctx context.Context, clipHash string) (defects.Record, bool, error)
-	// SetClipDefectLabel/ListClipDefectLabels own the maintainer's labels on those records, which
-	// the household report scores the floor against (#2034 step 4c). Upserting a record keeps its
-	// label; dropping the record drops it.
-	SetClipDefectLabel(ctx context.Context, clipHash string, label defects.Label, at time.Time) error
-	ListClipDefectLabels(ctx context.Context) (map[string]clipstore.ClipDefectLabel, error)
-	// RetireDefectiveCopy and ListWantedCopies own enforcement (#2036): a copy that fails is
-	// tombstoned and reaped, and the reaped failures are the ads wanting a better copy.
-	RetireDefectiveCopy(ctx context.Context, hash string, at time.Time) error
-	ListWantedCopies(ctx context.Context) ([]clipstore.WantedCopy, error)
 }
 
 // InteractiveOperationStore is the reconnect truth for request-launched asynchronous work. It
@@ -519,10 +420,7 @@ type AiringStore interface {
 	// is the wall clock of the write. Written from playout only; a missing catalog clip is not an
 	// error because the airing history intentionally survives catalog pruning and re-admission.
 	RecordClipPlay(ctx context.Context, channelID, clipHash string, at, recordedAt time.Time) (recorded bool, err error)
-	// FillerAirings returns the household's stored clip airings across every channel. A break's
-	// snapshot is cut from them by pod.ExposuresBefore, so one read serves every break in a
-	// window (#1420).
-	FillerAirings(ctx context.Context) ([]clips.Airing, error)
+	clipstore.ClipAiringReader
 	// RecordAiring stamps that a PROGRAMME aired on a channel (§5, programming-design §3.1) —
 	// the programme analogue of RecordClipPlay. Written from playout only, when a programme is
 	// actually resolved for streaming; one row per airing of a unit (episode or film), written
@@ -558,57 +456,6 @@ type ActivityStore interface {
 	// PurgeActivity deletes feed rows older than `before` (§18.1 housekeeping). The feed
 	// is the one append-only table here, so it is the one that needs a purge.
 	PurgeActivity(ctx context.Context, before time.Time) (int, error)
-}
-
-// NotificationStore owns provider-neutral intents and bounded delivery work (§11).
-type NotificationStore interface {
-	SaveNotificationDestinationRecord(context.Context, notifications.DestinationRecord) error
-	GetNotificationDestinationRecord(context.Context, string) (notifications.DestinationRecord, error)
-	ListNotificationDestinationRecords(context.Context) ([]notifications.DestinationRecord, error)
-	ListNotificationDestinationHealth(context.Context) (map[string]notifications.DestinationHealth, error)
-	DeleteNotificationDestination(context.Context, string) error
-	ListNotificationReferenceRecipients(context.Context, notifications.ReferenceKind, string) ([]string, error)
-	CreateNotificationIntent(context.Context, notifications.Intent, []notifications.Attempt) (notifications.Intent, bool, error)
-	GetNotificationIntent(context.Context, string) (notifications.Intent, error)
-	ListNotificationIntentsByReference(context.Context, notifications.ReferenceKind, string) ([]notifications.Intent, error)
-	ListNotificationAttempts(context.Context, string) ([]notifications.Attempt, error)
-	ClaimDueNotificationAttempt(context.Context, string, time.Time, time.Duration) (notifications.Attempt, error)
-	CompleteNotificationAttempt(context.Context, notifications.Completion) error
-	PurgeTerminalNotifications(context.Context, time.Time) (int, error)
-}
-
-// InvitationStore owns administrator admission decisions and hashed grants (§11).
-type InvitationStore interface {
-	CreateInvitation(ctx context.Context, value access.Invitation, address *contact.Address) error
-	GetInvitation(ctx context.Context, id string, now time.Time) (access.Invitation, error)
-	GetInvitationByGrant(ctx context.Context, tokenHash string, now time.Time) (access.Invitation, error)
-	ListInvitations(ctx context.Context, now time.Time) ([]access.Invitation, error)
-	GetInvitationContactAddress(ctx context.Context, invitationID string) (contact.Address, error)
-	ReplaceInvitationGrant(ctx context.Context, invitationID string, grant access.Grant, at time.Time) error
-	AddInvitationGrant(ctx context.Context, invitationID string, grant access.Grant, at time.Time) error
-	RevokeInvitationGrant(ctx context.Context, tokenHash string, at time.Time) error
-	ListInvitationGrants(ctx context.Context, invitationID string) ([]access.Grant, error)
-	RevokeInvitation(ctx context.Context, invitationID string, at time.Time) error
-	PurgeTerminalInvitations(ctx context.Context, before time.Time) (int, error)
-	RedeemInvitation(
-		ctx context.Context,
-		grantHash string,
-		user identitystore.User,
-		session identitystore.Session,
-		at time.Time,
-	) (access.Invitation, error)
-}
-
-// PasswordRecoveryStore owns local-password recovery lifecycles and hashed grants (§11).
-type PasswordRecoveryStore interface {
-	CreatePasswordRecovery(context.Context, access.RecoveryRecord) error
-	GetPasswordRecovery(context.Context, string, time.Time) (access.RecoveryRecord, error)
-	GetPasswordRecoveryByGrant(context.Context, string, time.Time) (access.RecoveryRecord, error)
-	AddPasswordRecoveryGrant(context.Context, string, access.RecoveryGrant, time.Time) error
-	RevokePasswordRecoveryGrant(context.Context, string, time.Time) error
-	ListPasswordRecoveryGrants(context.Context, string) ([]access.RecoveryGrant, error)
-	RedeemPasswordRecovery(context.Context, string, string, time.Time) (access.RecoveryRecord, error)
-	PurgeTerminalPasswordRecoveries(context.Context, time.Time) (int, error)
 }
 
 // DiagnosticStore is the retained technical evidence surface (§5, §17). Activity is deliberately
@@ -667,16 +514,6 @@ type SettingStore interface {
 	SetSettingEnvOverride(ctx context.Context, key string, on bool, seed, by string) error
 }
 
-// SecretProtectionStore owns wrapped data-encryption key persistence. Raw key
-// material never crosses this seam.
-type SecretProtectionStore interface {
-	EnsureInstallationKeyFingerprint(context.Context, string) error
-	EnsureSecretDataKey(context.Context, secretprotection.WrappedDataKey) (secretprotection.WrappedDataKey, error)
-	RotateSecretDataKey(context.Context, secretprotection.WrappedDataKey) error
-	ListSecretDataKeys(context.Context) ([]secretprotection.WrappedDataKey, error)
-	ReplaceWrappedDataKeys(context.Context, string, string, []secretprotection.WrappedDataKey) error
-}
-
 // CountStore is the §17 /metrics state gauges. Read on scrape by the metrics
 // collector, never on the write path.
 type CountStore interface {
@@ -732,14 +569,14 @@ type Store interface {
 	AiringStore
 	FillerBreakStore
 	ActivityStore
-	InvitationStore
-	PasswordRecoveryStore
-	NotificationStore
+	identitystore.InvitationStore
+	identitystore.PasswordRecoveryStore
+	identitystore.NotificationStore
 	DiagnosticStore
 	ClientCrashStore
 	TableRowStore
 	SettingStore
-	SecretProtectionStore
+	secretstore.DataKeyStore
 	CountStore
 	clipstore.ImageStore
 	DiscoveryFeedbackStore
@@ -747,7 +584,7 @@ type Store interface {
 	HiddenIdeaStore
 	UpcomingAiringStore
 	viewingstore.Role
-	DiscoveryQualityStore
+	qualitystore.DiscoveryQualityStore
 	InventoryStore
 	librarystore.LibraryRootStore
 	librarystore.LibraryFileStore

@@ -7,7 +7,6 @@ import (
 
 	"github.com/loomarr/loomarr/internal/library/provision"
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
-	"github.com/loomarr/loomarr/internal/proposals"
 )
 
 // Retention purges for the accumulating suggester tables (§5, §18.1).
@@ -68,12 +67,8 @@ func (s *sqlStore) PurgeUnusedTitles(ctx context.Context, before time.Time) (int
 		return 0, fmt.Errorf("purge unused titles: %w", err)
 	}
 	for _, p := range open {
-		for _, list := range [][]proposals.ProposalItem{p.Body.Lineup, p.Body.Acquisitions, p.Body.Alternates} {
-			for _, pick := range list {
-				if key, err := pick.Key(); err == nil {
-					named[key] = true
-				}
-			}
+		for _, key := range p.NamedTitleKeys() {
+			named[key] = true
 		}
 	}
 	candidates, err := s.distinctStrings(ctx, s.db, `SELECT key FROM titles WHERE state IN (?, ?) AND updated_at < ?

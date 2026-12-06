@@ -9,6 +9,7 @@ import (
 	"github.com/loomarr/loomarr/internal/people/notifications"
 	"github.com/loomarr/loomarr/internal/people/secretprotection"
 	"github.com/loomarr/loomarr/internal/platform/store"
+	"github.com/loomarr/loomarr/internal/platform/store/identitystore"
 )
 
 // buildSecretProtection opens the secret-protection manager over the store, locating the
@@ -23,7 +24,7 @@ func buildSecretProtection(ctx context.Context, st secretprotection.DataKeyRepos
 // status to the API's.
 type encryptionAPI struct{ service keyrotation.Service }
 
-func buildEncryptionService(settings store.SettingStore, destinations store.NotificationStore, manager *secretprotection.Manager) system.EncryptionService {
+func buildEncryptionService(settings store.SettingStore, destinations identitystore.NotificationStore, manager *secretprotection.Manager) system.EncryptionService {
 	if settings == nil || manager == nil {
 		return nil
 	}

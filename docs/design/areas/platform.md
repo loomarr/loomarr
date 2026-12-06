@@ -8,12 +8,12 @@ One area of the [package map](../package-map.md#start-here).
 
 ## Imports from other areas
 
-- **people** · 9 imports — the identity store persists accounts, invitations, recovery, contacts, notifications and wrapped keys; housekeeping applies each one's retention
-- **library** · 7 imports — the store persists inventory and provision values, and settings parses the media-server connection
-- **filler** · 6 imports — the store persists the clip catalog, its taxonomy and broadcast stations
-- **media** · 5 imports — the store persists creative fingerprints and defect verdicts, and metrics count image generation
-- **proposals** · 4 imports — the store persists proposals and suggestion-quality runs
-- **channels** · 3 imports — the store persists the `channels/schedule` channel, lineup and slot values
+- **library** · 8 imports — the store persists inventory and provision values, and settings parses the media-server connection
+- **people** · 5 imports — the identity store persists accounts, invitations, recovery, contacts, notifications and wrapped keys; housekeeping applies each one's retention
+- **media** · 3 imports — the store persists creative fingerprints and defect verdicts, and metrics count image generation
+- **filler** · 3 imports — the store persists the clip catalog, its taxonomy and broadcast stations
+- **channels** · 2 imports — the store persists the `channels/schedule` channel, lineup and slot values
+- **proposals** · 2 imports — the store persists proposals and suggestion-quality runs
 
 ## Packages
 
@@ -33,7 +33,7 @@ One area of the [package map](../package-map.md#start-here).
   Records bounded, redacted technical evidence for Loomarr's operator and support surfaces (§17).
 - **`platform/events`** · 2 importers
   In-memory event bus behind SSE (§7 /v1/events, §8).
-- **`platform/holidayvocab`** · 13 importers · → `platform/textmatch`
+- **`platform/holidayvocab`** · 12 importers · → `platform/textmatch`
   Owns Loomarr's holiday definitions — what each holiday is called, the words that show a title is about it, and when each country keeps it — and the judgment of whether a title or episode is about one (programming-design §6, #2030).
 - **`platform/housekeeping`** · 1 importer · → `people/access`, `people/notifications`, `platform/diagnostics`, `platform/jobs`, `platform/settings`
   Owns the scheduled purges that keep the accumulating tables bounded (§5, §18.1): finished jobs, denied proposals, and old activity/notification rows.
@@ -63,7 +63,7 @@ One area of the [package map](../package-map.md#start-here).
   Loomarr's configuration subsystem (config-design.md): one typed registry declares every app-managed setting exactly once, and resolution (env > database > default), the Settings API, the wizard, feature gating, and the generated docs all derive from it.
 - **`platform/storagegovernor`** · 13 importers
   Owns host-capacity policy and atomic reservations for Loomarr-managed writes.
-- **`platform/store`** · 35 importers · → `channels/schedule`, `filler/clips`, `filler/station`, `filler/taxonomy`, `library/inventory`, `library/provision`, `media/creative`, `media/defects`, `people/access`, `people/contact`, `people/notifications`, `people/secretprotection`, `platform/diagnostics`, `platform/holidayvocab`, `platform/store/activitystore`, `platform/store/channeldatastore`, `platform/store/channelstore`, `platform/store/clipstore`, `platform/store/crashstore`, `platform/store/diagnosticsstore`, `platform/store/identitystore`, `platform/store/inventorystore`, `platform/store/jobstore`, `platform/store/librarystore`, `platform/store/operationstore`, `platform/store/proposalstore`, `platform/store/qualitystore`, `platform/store/schemadoc`, `platform/store/storedb`, `platform/store/viewingstore`, `proposals`, `proposals/quality`
+- **`platform/store`** · 35 importers · → `library/inventory`, `library/provision`, `platform/diagnostics`, `platform/store/activitystore`, `platform/store/channeldatastore`, `platform/store/channelstore`, `platform/store/clipstore`, `platform/store/crashstore`, `platform/store/diagnosticsstore`, `platform/store/identitystore`, `platform/store/inventorystore`, `platform/store/jobstore`, `platform/store/librarystore`, `platform/store/operationstore`, `platform/store/proposalstore`, `platform/store/qualitystore`, `platform/store/schemadoc`, `platform/store/secretstore`, `platform/store/storedb`, `platform/store/viewingstore`
   Loomarr's persistence abstraction (design §5): one Store interface, two first-class backends (SQLite via modernc.org/sqlite, Postgres via pgx's database/sql shim).
 - **`platform/store/activitystore`** · 10 importers · → `platform/store/storedb`
   Persists the Dashboard's Recent activity feed (§5, §12, V32): one append-only table, newest first, purged by age.
@@ -87,12 +87,14 @@ One area of the [package map](../package-map.md#start-here).
   Persists the Library: its scan roots, files, items, titles, catalog keys, collections, people, episodes, episode orders and the needs that ask the household a question.
 - **`platform/store/operationstore`** · 5 importers · → `platform/store/storedb`
   Keeps interactive operations: the reconnect snapshot of work a request launches (a filler split, an LLM model pull), so a page can pick its operation up again.
-- **`platform/store/proposalstore`** · 14 importers · → `platform/store/channelstore`, `platform/store/storedb`, `proposals`
+- **`platform/store/proposalstore`** · 14 importers · → `library/provision`, `platform/store/channelstore`, `platform/store/storedb`, `proposals`
   Persists the suggester's work: generation jobs and their attempts, the proposals they produce, and the transactions that commit a result (the proposal_jobs, proposal_job_attempts and proposals tables).
-- **`platform/store/qualitystore`** · 1 importer · → `platform/store/storedb`, `proposals/quality`
+- **`platform/store/qualitystore`** · 2 importers · → `platform/store/storedb`, `proposals/quality`
   Persists the proposal-quality ledger (#2147 Wave 8): per-attempt receipts, their daily roll-ups, and the immutable run snapshots an evaluation pins its facts to.
 - **`platform/store/schemadoc`** · 1 importer
   The plain-words description of every table and column Loomarr's migrations create, and renders it as docs/reference/database.md for someone browsing the database (`make db-view`, sqlite3, any SQL client).
+- **`platform/store/secretstore`** · 3 importers
+  The values the secret-key persistence role exchanges with its callers: the database-safe wrapped data-encryption key and the error a mismatched installation key reports.
 - **`platform/store/storedb`** · 19 importers
   Dependency-free kernel of Loomarr's persistence layer (design §5): the small, backend-level pieces every store package needs and that know nothing about any table.
 - **`platform/store/viewingstore`** · 3 importers · → `platform/store/storedb`

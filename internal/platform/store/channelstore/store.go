@@ -22,6 +22,14 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 )
 
+// Status is a channel's lifecycle state, the one a Postgres invalidation carries. It is the
+// schedule domain's type under the name the aggregate store uses, so the aggregate does not
+// import that domain.
+type Status = schedule.ChannelStatus
+
+// StatusDetached is the state a deleted channel's invalidation reports.
+const StatusDetached = schedule.StatusDetached
+
 // ErrChannelConflict reports that a channel write lost a uniqueness race (normally
 // number or non-empty intent binding). Approval transactions have rolled back
 // completely when returning it, so their caller may safely reload and replan.

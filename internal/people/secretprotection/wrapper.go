@@ -10,7 +10,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"time"
+
+	"github.com/loomarr/loomarr/internal/platform/store/secretstore"
 )
 
 const wrappedKeyPrefix = "loomarr-dek:v1:"
@@ -25,13 +26,9 @@ func (k InstallationKey) Fingerprint() string {
 	return "sha256:" + fmt.Sprintf("%x", sum[:12])
 }
 
-// WrappedDataKey is the database-safe representation of one DEK.
-type WrappedDataKey struct {
-	ID        string
-	Wrapped   string
-	Active    bool
-	CreatedAt time.Time
-}
+// WrappedDataKey is the database-safe representation of one DEK. The persistence role exchanges
+// the same type, defined in secretstore so the store never imports this package.
+type WrappedDataKey = secretstore.WrappedDataKey
 
 // KeyWrapper wraps data-encryption keys for durable database storage.
 type KeyWrapper struct {

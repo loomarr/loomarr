@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/loomarr/loomarr/internal/proposals"
+	"github.com/loomarr/loomarr/internal/platform/store/proposalstore"
 )
 
 // openProposalStatus is the status of a proposal still waiting on a decision: the only ones whose
 // picks count. A decided proposal is history.
-const openProposalStatus = proposals.Submitted
+const openProposalStatus = proposalstore.SubmittedStatus
 
 // openProposalItems lists, sorted, the library items open proposals' picks name: the lineup,
 // acquisitions, alternates and refused picks. Every other record that names a library item does it
@@ -30,15 +30,9 @@ func (s *sqlStore) openProposalItems(ctx context.Context) ([]string, error) {
 			out = append(out, id)
 		}
 	}
-	for i := range open {
-		body := &open[i].Body
-		for _, list := range [][]proposals.ProposalItem{body.Lineup, body.Acquisitions, body.Alternates} {
-			for _, pick := range list {
-				add(pick.LibraryItemID)
-			}
-		}
-		for _, refused := range body.Refused {
-			add(refused.Item.LibraryItemID)
+	for _, p := range open {
+		for _, id := range p.NamedLibraryItemIDs() {
+			add(id)
 		}
 	}
 	slices.Sort(out)

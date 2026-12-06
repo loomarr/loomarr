@@ -75,3 +75,19 @@ func InsertNotificationReferenceRecipient(
 		referenceID, createdAt, personID)
 	return err
 }
+
+// InsertTitleRequester is InsertNotificationReferenceRecipient for a title, named by its key.
+func InsertTitleRequester(
+	ctx context.Context, q storedb.Querier, rebind storedb.Placeholder,
+	titleKey, personID string, createdAt int64,
+) error {
+	return InsertNotificationReferenceRecipient(ctx, q, rebind, notifications.ReferenceTitle, titleKey, personID, createdAt)
+}
+
+// InsertChannelRequester is InsertNotificationReferenceRecipient for a channel.
+func InsertChannelRequester(
+	ctx context.Context, q storedb.Querier, rebind storedb.Placeholder,
+	channelID, personID string, createdAt int64,
+) error {
+	return InsertNotificationReferenceRecipient(ctx, q, rebind, notifications.ReferenceChannel, channelID, personID, createdAt)
+}

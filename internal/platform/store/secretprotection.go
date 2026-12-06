@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/people/secretprotection"
+	"github.com/loomarr/loomarr/internal/platform/store/secretstore"
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 )
 
@@ -38,7 +38,7 @@ func (s *sqlStore) EnsureInstallationKeyFingerprint(ctx context.Context, fingerp
 	} else if err != nil {
 		return fmt.Errorf("read installation-key fingerprint: %w", err)
 	} else if stored != fingerprint {
-		return secretprotection.ErrInstallationKeyMismatch
+		return secretstore.ErrInstallationKeyMismatch
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit installation-key verification: %w", err)
@@ -46,7 +46,7 @@ func (s *sqlStore) EnsureInstallationKeyFingerprint(ctx context.Context, fingerp
 	return nil
 }
 
-func (s *sqlStore) EnsureSecretDataKey(ctx context.Context, candidate secretprotection.WrappedDataKey) (result secretprotection.WrappedDataKey, retErr error) {
+func (s *sqlStore) EnsureSecretDataKey(ctx context.Context, candidate secretstore.WrappedDataKey) (result secretstore.WrappedDataKey, retErr error) {
 	if err := validateWrappedDataKey(candidate); err != nil {
 		return result, err
 	}
@@ -68,7 +68,7 @@ func (s *sqlStore) EnsureSecretDataKey(ctx context.Context, candidate secretprot
 		FROM secret_data_keys WHERE active = TRUE LIMIT 1`))
 	if err == nil {
 		if err := tx.Commit(); err != nil {
-			return secretprotection.WrappedDataKey{}, fmt.Errorf("commit secret data-key read: %w", err)
+			return secretstore.WrappedDataKey{}, fmt.Errorf("commit secret data-key read: %w", err)
 		}
 		return result, nil
 	}
@@ -85,7 +85,7 @@ func (s *sqlStore) EnsureSecretDataKey(ctx context.Context, candidate secretprot
 	return candidate, nil
 }
 
-func (s *sqlStore) RotateSecretDataKey(ctx context.Context, next secretprotection.WrappedDataKey) (retErr error) {
+func (s *sqlStore) RotateSecretDataKey(ctx context.Context, next secretstore.WrappedDataKey) (retErr error) {
 	if err := validateWrappedDataKey(next); err != nil {
 		return err
 	}
@@ -116,14 +116,14 @@ func (s *sqlStore) RotateSecretDataKey(ctx context.Context, next secretprotectio
 	return nil
 }
 
-func (s *sqlStore) ListSecretDataKeys(ctx context.Context) ([]secretprotection.WrappedDataKey, error) {
+func (s *sqlStore) ListSecretDataKeys(ctx context.Context) ([]secretstore.WrappedDataKey, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, wrapped_key, active, created_at
 		FROM secret_data_keys ORDER BY created_at, id`)
 	if err != nil {
 		return nil, fmt.Errorf("list secret data keys: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	keys := make([]secretprotection.WrappedDataKey, 0)
+	keys := make([]secretstore.WrappedDataKey, 0)
 	for rows.Next() {
 		key, err := scanSecretDataKey(rows)
 		if err != nil {
@@ -138,7 +138,7 @@ func (s *sqlStore) ListSecretDataKeys(ctx context.Context) ([]secretprotection.W
 }
 
 func (s *sqlStore) ReplaceWrappedDataKeys(
-	ctx context.Context, expectedFingerprint, nextFingerprint string, keys []secretprotection.WrappedDataKey,
+	ctx context.Context, expectedFingerprint, nextFingerprint string, keys []secretstore.WrappedDataKey,
 ) (retErr error) {
 	if expectedFingerprint == "" || nextFingerprint == "" || len(keys) == 0 {
 		return errors.New("secret protection: replacement requires fingerprints and wrapped keys")
@@ -183,7 +183,7 @@ func (s *sqlStore) ReplaceWrappedDataKeys(
 		return fmt.Errorf("replace installation-key fingerprint: %w", err)
 	}
 	if affected, err := result.RowsAffected(); err != nil || affected != 1 {
-		return secretprotection.ErrInstallationKeyMismatch
+		return secretstore.ErrInstallationKeyMismatch
 	}
 	for _, key := range keys {
 		result, err := tx.ExecContext(ctx, s.ph(`UPDATE secret_data_keys SET wrapped_key = ? WHERE id = ?`), key.Wrapped, key.ID)
@@ -207,7 +207,7 @@ func (s *sqlStore) lockSecretDataKeys(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-func insertSecretDataKey(ctx context.Context, tx *sql.Tx, ph placeholder, key secretprotection.WrappedDataKey) error {
+func insertSecretDataKey(ctx context.Context, tx *sql.Tx, ph placeholder, key secretstore.WrappedDataKey) error {
 	_, err := tx.ExecContext(ctx, ph(`INSERT INTO secret_data_keys
 		(id, wrapped_key, active, created_at) VALUES (?, ?, ?, ?)`), key.ID, key.Wrapped, key.Active, key.CreatedAt.Unix())
 	if err != nil {
@@ -216,8 +216,8 @@ func insertSecretDataKey(ctx context.Context, tx *sql.Tx, ph placeholder, key se
 	return nil
 }
 
-func scanSecretDataKey(scanner scannable) (secretprotection.WrappedDataKey, error) {
-	var key secretprotection.WrappedDataKey
+func scanSecretDataKey(scanner scannable) (secretstore.WrappedDataKey, error) {
+	var key secretstore.WrappedDataKey
 	var createdAt int64
 	if err := scanner.Scan(&key.ID, &key.Wrapped, &key.Active, &createdAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -229,7 +229,7 @@ func scanSecretDataKey(scanner scannable) (secretprotection.WrappedDataKey, erro
 	return key, nil
 }
 
-func validateWrappedDataKey(key secretprotection.WrappedDataKey) error {
+func validateWrappedDataKey(key secretstore.WrappedDataKey) error {
 	if key.ID == "" || key.Wrapped == "" || key.CreatedAt.IsZero() {
 		return errors.New("secret data key requires id, wrapped material, and creation time")
 	}

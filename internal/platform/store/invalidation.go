@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 )
@@ -25,12 +24,12 @@ const (
 // a stop transition even when a later resume commits before a replica handles the first event.
 // Durable rows remain truth; reconnect reconciliation is what closes notification-loss gaps.
 type Invalidation struct {
-	Kind      InvalidationKind       `json:"kind"`
-	ChannelID string                 `json:"channelId,omitempty"`
-	Status    schedule.ChannelStatus `json:"status,omitempty"`
-	Backend   string                 `json:"backend,omitempty"`
-	Key       string                 `json:"key,omitempty"`
-	Value     string                 `json:"value,omitempty"`
+	Kind      InvalidationKind    `json:"kind"`
+	ChannelID string              `json:"channelId,omitempty"`
+	Status    channelstore.Status `json:"status,omitempty"`
+	Backend   string              `json:"backend,omitempty"`
+	Key       string              `json:"key,omitempty"`
+	Value     string              `json:"value,omitempty"`
 	// ScheduleVersion fingerprints the committed Desired cycle. Process-local
 	// encoders compare it with the last durable version they observed so a changed
 	// lineup cuts over on every Postgres replica without restarting unchanged sweeps.
@@ -62,7 +61,7 @@ func channelInvalidation(ch channelstore.Channel) (string, error) {
 func ChannelScheduleVersion(ch channelstore.Channel) string {
 	b, err := json.Marshal(ch.Desired)
 	if err != nil {
-		return "" // schedule.Slot is currently infallible; empty degrades to no cutover hint
+		return "" // the Desired slots are currently infallible to encode; empty degrades to no cutover hint
 	}
 	return fmt.Sprintf("%x", sha256.Sum256(b))
 }

@@ -8,11 +8,13 @@ import (
 	"io"
 	"sync"
 	"time"
+
+	"github.com/loomarr/loomarr/internal/platform/store/secretstore"
 )
 
 // ErrInstallationKeyMismatch means this database was initialized with a
 // different external installation key. Starting with the supplied key is unsafe.
-var ErrInstallationKeyMismatch = errors.New("secret protection: installation key does not match database")
+var ErrInstallationKeyMismatch = secretstore.ErrInstallationKeyMismatch
 
 // DataKeyRepository is the durable wrapped-key seam. Implementations never see
 // raw installation-key or data-key material.

@@ -24,7 +24,7 @@ One area of the [package map](../package-map.md#start-here).
   Resolves what this install can do for the filler detail work right now: which text model, speech-to-text and vision endpoint the settings name, the versions those choices stamp on the observations they produce, and the executors and signal loaders that run them.
 - **`filler/cliplibrary`** · 16 importers · → `filler/asset`, `filler/clips`, `filler/pod`, `filler/split`, `media/bgexec`, `media/tools`, `platform/storagegovernor`
   On-disk clip library: the clip folder's layout, the one intake route every clip takes into it, the folder and library scans that find clips, the names derived for them, and the thumbnail and preview artwork rendered from them.
-- **`filler/clips`** · 19 importers
+- **`filler/clips`** · 18 importers
   Clip catalog's value model (design §10): what a clip is, where it may be placed, who it suits, its broadcast geography, and its airing aggregates.
 - **`filler/defectfloor`** · 5 importers · → `filler`, `filler/asset`, `filler/cliplibrary`, `filler/clips`, `filler/identity`, `filler/pipelinestate`, `media/creative`, `media/defects`, `media/tools`, `platform/llm`, `platform/store/clipstore`
   Filler defect floor (#2034, #2036): it measures every published ad copy for picture and sound defects against an era-relative bar (the pure checks live in internal/media/defects), asks a vision model to rule on the borderline ones within a spend ceiling, records each verdict, and retires a copy that definitively fails once its fingerprint is saved.
@@ -72,7 +72,7 @@ One area of the [package map](../package-map.md#start-here).
   Operator split job: it detects the adverts inside a compilation, names and dedups them, proposes and confirms the cuts, and retires expired reels.
 - **`filler/splitstage`** · 2 importers · → `filler`, `filler/mediaassets`, `filler/pipelinestate`, `filler/split`, `filler/splitjob`, `filler/structure`, `filler/taxonomy`, `filler/visiongrounding`, `media/tools`, `platform/llm`, `platform/store/clipstore`
   Filler pipeline's `split` rung.
-- **`filler/station`** · 7 importers · → `filler/location`, `filler/research`
+- **`filler/station`** · 6 importers · → `filler/location`, `filler/research`
   Owns the directory of over-the-air TV stations a filler clip can name (#2059): each station's community of license and the dated call signs it has held.
 - **`filler/storeadapter`** · 2 importers · → `filler`, `filler/acquisition`, `filler/asset`, `filler/clips`, `filler/defectfloor`, `filler/enrichment`, `filler/identity`, `filler/pipelinestate`, `filler/pod`, `filler/records`, `filler/research`, `filler/split`, `filler/splitjob`, `filler/splitstage`, `filler/taxonomy`, `media/creative`, `media/defects`, `media/images`, `platform/store`, `platform/store/clipstore`
   Bridges the store's filler rows to the ports the filler packages declare.
@@ -84,7 +84,7 @@ One area of the [package map](../package-map.md#start-here).
   Owns the exact media contract shared by complete-timeline structure qualification and production assessment.
 - **`filler/structure/window`** · 2 importers · → `filler/structure`, `filler/structure/cut`
   Owns the complete-coverage plan used to assess long filler reels without pretending that independently processed windows are independent model votes.
-- **`filler/taxonomy`** · 11 importers
+- **`filler/taxonomy`** · 10 importers
   Clip tag vocabulary (§10 V45a): a forest of taxa on independent AXES (product / format / seasonal / audience-cue / presentation), the graph that turns a leaf tag like `beer` into its rollups (`alcohol`, `drinks`), and the resolve-or-drop grounding that keeps a model's output on the vocabulary.
 - **`filler/transcodestage`** · 1 importer · → `filler`, `filler/asset`, `filler/cliplibrary`, `filler/mediaassets`, `filler/pipelinestate`, `filler/split`, `media/defects`, `media/encode`, `media/measure`, `media/tools`, `platform/diagnostics`, `platform/storagegovernor`, `platform/store/clipstore`
   Pipeline's transcode rung: it retains a clip's source, produces the evidence and playback derivatives, and re-encodes airing clips onto the current profile.

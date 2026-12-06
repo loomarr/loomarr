@@ -7,43 +7,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/filler/station"
-	"github.com/loomarr/loomarr/internal/filler/taxonomy"
-	"github.com/loomarr/loomarr/internal/platform/holidayvocab"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
 // seedAfterMigrate runs idempotent boot seeds that must live in Go rather than SQL (the taxonomy, so
-// its graph and taxonomy.SeedForest() cannot drift — §10 V45a). Each is guarded to no-op when already
+// its graph and its shipped forest cannot drift — §10 V45a). Each is guarded to no-op when already
 // present, so it is safe on every open including test stores.
 func seedAfterMigrate(ctx context.Context, s *sqlStore) error {
-	now := time.Now()
-	if err := s.SeedTaxonomy(ctx, taxonomy.SeedForest(), now); err != nil {
-		return err
-	}
-	if err := clipstore.ConvergeTaxonomySeed(ctx, s.catalogCluster, taxonomy.SeedRevisions(), now); err != nil {
-		return err
-	}
-	// Holidays follow their taxa (a holiday row references its seasonal taxon), and the heal runs
-	// last so a shipped holiday is stored dated before an orphan taxon could claim its slug undated.
-	if err := clipstore.ConvergeHolidaySeed(ctx, s.catalogCluster, holidayvocab.SeedRevisions(), now); err != nil {
-		return err
-	}
-	if err := clipstore.HealUndatedHolidays(ctx, s.catalogCluster, now); err != nil {
-		return err
-	}
-	if err := clipstore.ConvergeBroadcastStationSeed(ctx, s.catalogCluster, station.SeedRevisions(), now); err != nil {
-		return err
-	}
-	// ⚠ Rebuild every taxonomy-derived projection on open, unlike the seed's empty-guard. This is the
-	// upgrade backstop for installs whose graph was edited before V55 made graph writes atomic, and it
-	// heals restored/manual data without an operator task. The work is set-based and commits under the
-	// same taxonomy lock as live edits, so another replica cannot observe or interleave half a generation.
-	taxa, err := s.ListTaxa(ctx)
-	if err != nil {
-		return err
-	}
-	return clipstore.RebuildTaxonomyDerived(ctx, s.catalogCluster, taxonomy.New(taxa))
+	return clipstore.SeedCatalog(ctx, s.catalogCluster, time.Now())
 }
 
 // Open selects and opens a backend from the DATABASE_URL scheme (§5) and, when
