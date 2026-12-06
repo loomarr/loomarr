@@ -16,9 +16,6 @@ import { channel } from "@/test/fixtures/channels";
 import { server } from "@/test/msw/server";
 import { ChannelLineupEditor } from "./channel-lineup-editor";
 
-// The remove button carries a tooltip, and Radix tooltips need a provider ancestor
-// (mounted once at the app root, __root.tsx / Storybook's preview.tsx) — wrap renders
-// so this isolated component test has one too (same fix as ProposalReview's test).
 const cartographer: LineupEntryDTO = {
   key: "movie:tmdb:90000949",
   name: "The Velvet Cartographer",

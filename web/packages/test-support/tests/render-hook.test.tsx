@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 
+import { Text } from "@loomarr/design-system";
 import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import type { PropsWithChildren } from "react";
 import { createContext, useContext } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { cleanup, createTestQueryClient, renderHookUi } from "../index";
+import { cleanup, createTestQueryClient, renderHookUi, screen } from "../index";
 
 afterEach(cleanup);
 
@@ -57,6 +58,20 @@ describe("renderHookUi", () => {
       { wrapper, initialProps: { n: 1 } },
     );
     rerender({ n: 2 });
-    expect(result.current).toEqual({ n: 2, client: queryClient, marker: "inner" });
+    expect(result.current.n).toBe(2);
+    expect(result.current.marker).toBe("inner");
+    // Identity, not equality: two fresh test clients compare equal field by field.
+    expect(result.current.client).toBe(queryClient);
+  });
+
+  it("mounts the wrapper under the theme the caller asks for", () => {
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <section aria-label="wrapped">
+        <Text textRole="body">frame</Text>
+        {children}
+      </section>
+    );
+    renderHookUi(() => null, { theme: "light", wrapper });
+    expect(screen.getByRole("region", { name: "wrapped" }).closest(".t_light")).not.toBeNull();
   });
 });

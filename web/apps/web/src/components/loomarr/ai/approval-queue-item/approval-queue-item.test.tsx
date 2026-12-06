@@ -258,36 +258,34 @@ describe("ApprovalQueueItem", () => {
 
   it("explains complete and specific episode modes in the mounted edit surface", () => {
     renderUi(
-      <>
-        <ApprovalQueueItem
-          title="Episode collections"
-          lineup={[
-            {
-              mediaType: "series",
-              name: "Complete Series",
-              tmdbId: 90000001,
-              inLibrary: true,
-              episodeSelection: { mode: "complete" },
-            },
-            { mediaType: "series", name: "Legacy Series", tmdbId: 90000002, inLibrary: true },
-            {
-              mediaType: "series",
-              name: "Christmas Series",
-              tmdbId: 90000003,
-              inLibrary: true,
-              episodeSelection: { mode: "holiday", holidays: ["christmas"] },
-            },
-            {
-              mediaType: "series",
-              name: "Holiday Series",
-              tmdbId: 90000004,
-              inLibrary: true,
-              episodeSelection: { mode: "holiday" },
-            },
-          ]}
-          onEdit={vi.fn()}
-        />
-      </>,
+      <ApprovalQueueItem
+        title="Episode collections"
+        lineup={[
+          {
+            mediaType: "series",
+            name: "Complete Series",
+            tmdbId: 90000001,
+            inLibrary: true,
+            episodeSelection: { mode: "complete" },
+          },
+          { mediaType: "series", name: "Legacy Series", tmdbId: 90000002, inLibrary: true },
+          {
+            mediaType: "series",
+            name: "Christmas Series",
+            tmdbId: 90000003,
+            inLibrary: true,
+            episodeSelection: { mode: "holiday", holidays: ["christmas"] },
+          },
+          {
+            mediaType: "series",
+            name: "Holiday Series",
+            tmdbId: 90000004,
+            inLibrary: true,
+            episodeSelection: { mode: "holiday" },
+          },
+        ]}
+        onEdit={vi.fn()}
+      />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: /review & edit picks/i }));
