@@ -46,9 +46,7 @@ address it saw, and everything to its left was written by whoever sent the reque
 left is taken, even past a private address, because a private address cannot be told apart from a
 LAN client. Behind a chain of proxies every client therefore shares the inner proxy's throttle key.
 A proxy that is not listed is a client: every visitor then shares the proxy's throttle key. The
-retired `security.trust_proxy` switch grants nothing: an install that had it on and has not written
-the list trusts loopback only and logs a startup warning to list its proxy in
-`security.trusted_proxies`. The list is read once per application generation.
+list is read once per application generation.
 
 **Machine access.** The generated `API_TOKEN` authenticates scripts through `Authorization: Bearer`
 and is the break-glass admin when no user can sign in.
@@ -134,8 +132,7 @@ rendering, retries, retention, and one adapter per **Delivery means**.
 - **Setup** is one provider-led form per means in Settings → Notifications, driven by a server-owned
   provider definition that also decides which fields are secret. MQTT requires certificate
   verification with no bypass. Browser Push asks for permission only on an explicit user gesture;
-  a 404/410 from the push service disables the destination. Legacy `notifications.email.*` and
-  `notifications.smtp.*` settings were migrated once into an SMTP destination and are never read again.
+  a 404/410 from the push service disables the destination.
 - **Attempts** record ids, means, safe labels, status (`queued | sending | delivered | failed |
   suppressed`) and a scrubbed error class, never content or credentials. Email grants are minted only
   when an attempt starts. A failure that may have followed SMTP acceptance is ambiguous: the grant

@@ -9,7 +9,6 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/library/mediaserver"
 	"github.com/loomarr/loomarr/internal/library/requester"
-	"github.com/loomarr/loomarr/internal/people/notifications"
 	"github.com/loomarr/loomarr/internal/people/protectedsettings"
 	"github.com/loomarr/loomarr/internal/people/secretprotection"
 	"github.com/loomarr/loomarr/internal/platform/config"
@@ -95,37 +94,6 @@ func (r resolved) homeGeography() pod.Geography {
 		Country: settings.FillerHomeCountry.Get(r), Place: settings.FillerHomePlace.Get(r),
 		Fallback: settings.FillerRegionFallback.Joined(r),
 	}.Normalize()
-}
-
-func (r resolved) legacyEmailConfig() (notifications.EmailConfig, error) {
-	if r.svc == nil {
-		return notifications.EmailConfig{}, nil
-	}
-	values, err := r.svc.ResolveMigrationOnly(
-		"notifications.email.enabled",
-		"notifications.smtp.host",
-		"notifications.smtp.port",
-		"notifications.smtp.security",
-		"notifications.smtp.username",
-		"notifications.smtp.password",
-		"notifications.email.from_address",
-		"notifications.email.from_name",
-	)
-	if err != nil {
-		return notifications.EmailConfig{}, err
-	}
-	stringValue := func(key string) string {
-		value, _ := values[key].Value.(string)
-		return value
-	}
-	boolValue, _ := values["notifications.email.enabled"].Value.(bool)
-	port, _ := values["notifications.smtp.port"].Value.(int)
-	return notifications.EmailConfig{
-		Enabled: boolValue, Host: stringValue("notifications.smtp.host"), Port: port,
-		Security: notifications.EmailSecurity(stringValue("notifications.smtp.security")),
-		Username: stringValue("notifications.smtp.username"), Password: stringValue("notifications.smtp.password"),
-		FromAddress: stringValue("notifications.email.from_address"), FromName: stringValue("notifications.email.from_name"),
-	}, nil
 }
 
 // freeze captures a coherent generation-scoped snapshot. Persistence remains

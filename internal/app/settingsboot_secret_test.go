@@ -68,12 +68,12 @@ func TestBootSettingsGeneratesOnlyOperationalTokensAndRedactsThem(t *testing.T) 
 	}
 }
 
-func TestBootSettingsRedactsSMTPPasswordFromApplicationLogs(t *testing.T) {
-	t.Setenv("NOTIFICATIONS_SMTP_PASSWORD", "")
+func TestBootSettingsRedactsAppManagedSecretFromApplicationLogs(t *testing.T) {
+	t.Setenv("SONARR_API_KEY", "")
 	st := testkit.MigratedSQLiteStore(t)
-	const password = "smtp-password-that-must-stay-secret"
+	const password = "sonarr-key-that-must-stay-secret"
 	protection := testSecretProtection(t, st)
-	if err := protectedsettings.Write(context.Background(), st, protection, "notifications.smtp.password", password); err != nil {
+	if err := protectedsettings.Write(context.Background(), st, protection, "sonarr.api_key", password); err != nil {
 		t.Fatal(err)
 	}
 
@@ -85,18 +85,17 @@ func TestBootSettingsRedactsSMTPPasswordFromApplicationLogs(t *testing.T) {
 	}
 	log.Error("delivery failed", "credential", password)
 	if strings.Contains(logs.String(), password) {
-		t.Fatalf("SMTP password leaked through application logger: %s", logs.String())
+		t.Fatalf("Sonarr API key leaked through application logger: %s", logs.String())
 	}
-	// A MigrationOnly key has no handle, so the test reads it by key.
-	if got, _ := set.Value("notifications.smtp.password").(string); got != password {
-		t.Fatalf("resolved SMTP password = %q, want plaintext in memory", got)
+	if got := settings.SonarrAPIKey.Get(set); got != password {
+		t.Fatalf("resolved Sonarr API key = %q, want plaintext in memory", got)
 	}
-	stored, err := st.GetSetting(context.Background(), "notifications.smtp.password")
+	stored, err := st.GetSetting(context.Background(), "sonarr.api_key")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if stored == password || !secretprotection.IsEnvelope(stored) {
-		t.Fatalf("SMTP password was not encrypted at rest: %q", stored)
+		t.Fatalf("Sonarr API key was not encrypted at rest: %q", stored)
 	}
 }
 
@@ -128,17 +127,17 @@ func TestStorePersisterEncryptsOnlySecretSettings(t *testing.T) {
 	protection := testSecretProtection(t, st)
 	persister := protectedsettings.NewPersister(st, protection)
 	if err := persister.Apply(context.Background(), settings.PersistenceBatch{Upserts: []settings.PersistedSetting{
-		{Key: "notifications.smtp.password", Value: "smtp-secret"},
-		{Key: "notifications.smtp.host", Value: "mail.example.com"},
+		{Key: "sonarr.api_key", Value: "sonarr-secret"},
+		{Key: "sonarr.url", Value: "http://sonarr.example.test:8989"},
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	secret, err := st.GetSetting(context.Background(), "notifications.smtp.password")
-	if err != nil || secret == "smtp-secret" || !secretprotection.IsEnvelope(secret) {
+	secret, err := st.GetSetting(context.Background(), "sonarr.api_key")
+	if err != nil || secret == "sonarr-secret" || !secretprotection.IsEnvelope(secret) {
 		t.Fatalf("stored password = (%q, %v), want envelope", secret, err)
 	}
-	host, err := st.GetSetting(context.Background(), "notifications.smtp.host")
-	if err != nil || host != "mail.example.com" {
+	host, err := st.GetSetting(context.Background(), "sonarr.url")
+	if err != nil || host != "http://sonarr.example.test:8989" {
 		t.Fatalf("stored host = (%q, %v), want plaintext ordinary setting", host, err)
 	}
 }
@@ -147,12 +146,27 @@ func TestBootSettingsRejectsCorruptProtectedCiphertext(t *testing.T) {
 	t.Setenv("API_TOKEN", "test-api-token")
 	t.Setenv("PLAYOUT_TOKEN", "test-playout-token")
 	st := testkit.MigratedSQLiteStore(t)
-	if err := st.SetSetting(context.Background(), "notifications.smtp.password", "loomarr-secret:v1:missing:bad"); err != nil {
+	if err := st.SetSetting(context.Background(), "sonarr.api_key", "loomarr-secret:v1:missing:bad"); err != nil {
 		t.Fatal(err)
 	}
 	protection := testSecretProtection(t, st)
 	if _, _, _, _, err := bootSettings(context.Background(), st, protection, slog.New(slog.DiscardHandler), ""); err == nil {
 		t.Fatal("boot accepted corrupt protected setting")
+	}
+}
+
+// An encrypted row left under a removed SMTP key is never opened, so an envelope that cannot be
+// opened does not fail the boot.
+func TestBootSettingsIgnoresUnopenableEnvelopeUnderRemovedSMTPKey(t *testing.T) {
+	t.Setenv("API_TOKEN", "test-api-token")
+	t.Setenv("PLAYOUT_TOKEN", "test-playout-token")
+	st := testkit.MigratedSQLiteStore(t)
+	if err := st.SetSetting(context.Background(), "notifications.smtp.password", "loomarr-secret:v1:missing:bad"); err != nil { // retired-ok: the removed key's stale row
+		t.Fatal(err)
+	}
+	protection := testSecretProtection(t, st)
+	if _, _, _, _, err := bootSettings(context.Background(), st, protection, slog.New(slog.DiscardHandler), ""); err != nil {
+		t.Fatalf("boot failed on a stale row under a removed key: %v", err)
 	}
 }
 
@@ -162,11 +176,11 @@ func TestBootSettingsFailsClosedOnPlaintextProtectedSettings(t *testing.T) {
 	t.Setenv("API_TOKEN", "test-api-token")
 	t.Setenv("PLAYOUT_TOKEN", "test-playout-token")
 	st := testkit.MigratedSQLiteStore(t)
-	const tokenValue, passwordValue = "plain-library-token-value", "plain-smtp-password-value"
+	const tokenValue, passwordValue = "plain-library-token-value", "plain-sonarr-key-value"
 	if err := st.SetSetting(context.Background(), "library.token", tokenValue); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetSetting(context.Background(), "notifications.smtp.password", passwordValue); err != nil {
+	if err := st.SetSetting(context.Background(), "sonarr.api_key", passwordValue); err != nil {
 		t.Fatal(err)
 	}
 	protection := testSecretProtection(t, st)
@@ -175,7 +189,7 @@ func TestBootSettingsFailsClosedOnPlaintextProtectedSettings(t *testing.T) {
 		t.Fatal("boot accepted plaintext protected settings")
 	}
 	msg := err.Error()
-	for _, want := range []string{"library.token", "notifications.smtp.password", "v0.2.0-beta.1", "re-enter"} {
+	for _, want := range []string{"library.token", "sonarr.api_key", "v0.2.0-beta.1", "re-enter"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("boot error %q lacks %q", msg, want)
 		}
@@ -193,11 +207,11 @@ func TestEncryptionServiceRotatesAndReencryptsStoredSettings(t *testing.T) {
 	protection := testSecretProtection(t, st)
 	persister := protectedsettings.NewPersister(st, protection)
 	if err := persister.Apply(context.Background(), settings.PersistenceBatch{Upserts: []settings.PersistedSetting{
-		{Key: "notifications.smtp.password", Value: "smtp-before-rotation"},
+		{Key: "sonarr.api_key", Value: "sonarr-before-rotation"},
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	before, err := st.GetSetting(context.Background(), "notifications.smtp.password")
+	before, err := st.GetSetting(context.Background(), "sonarr.api_key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +234,7 @@ func TestEncryptionServiceRotatesAndReencryptsStoredSettings(t *testing.T) {
 	if err := service.RotateDataKey(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	after, err := st.GetSetting(context.Background(), "notifications.smtp.password")
+	after, err := st.GetSetting(context.Background(), "sonarr.api_key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,8 +242,8 @@ func TestEncryptionServiceRotatesAndReencryptsStoredSettings(t *testing.T) {
 	if len(beforeParts) < 4 || len(afterParts) < 4 || beforeParts[2] == afterParts[2] {
 		t.Fatalf("setting did not move to rotated key: before=%q after=%q", before, after)
 	}
-	plain, err := protection.Open(protectedsettings.Record("notifications.smtp.password"), after)
-	if err != nil || string(plain) != "smtp-before-rotation" {
+	plain, err := protection.Open(protectedsettings.Record("sonarr.api_key"), after)
+	if err != nil || string(plain) != "sonarr-before-rotation" {
 		t.Fatalf("rotated setting = (%q, %v)", plain, err)
 	}
 	destinationAfter, err := st.GetNotificationDestinationRecord(context.Background(), "slack-rotation")

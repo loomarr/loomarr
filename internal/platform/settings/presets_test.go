@@ -48,7 +48,7 @@ func TestRegistry_JobSchedulesOfferTheCronPresets(t *testing.T) {
 		t.Fatalf("jobSchedulePresets = %v, want the household cron choices", labels)
 	}
 	for _, s := range NewRegistry().All() {
-		if s.Kind != KindCron || s.MigrationOnly {
+		if s.Kind != KindCron {
 			continue
 		}
 		if !slices.Equal(s.Presets, jobSchedulePresets) {

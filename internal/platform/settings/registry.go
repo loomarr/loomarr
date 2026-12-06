@@ -2,10 +2,9 @@ package settings
 
 import "fmt"
 
-// Registry is the ordered, indexed set of every app-managed Setting plus explicitly marked
-// one-time migration inputs. Runtime resolution reads both; API, docs, and write surfaces omit the
-// migration-only entries. Env-only bootstrap keys (config-design §1) are deliberately absent —
-// they live in config.Config and never resolve through here.
+// Registry is the ordered, indexed set of every app-managed Setting. Env-only bootstrap keys
+// (config-design §1) are deliberately absent — they live in config.Config and never resolve
+// through here.
 type Registry struct {
 	ordered []Setting          // declaration order (stable docs/UI ordering)
 	byKey   map[string]Setting // key → Setting
@@ -38,13 +37,11 @@ func newRegistry(list []Setting) *Registry {
 		if s.Kind == KindEnum && len(s.Enum) == 0 {
 			panic("settings: enum setting " + s.Key + " has no Enum values")
 		}
-		if !s.MigrationOnly {
-			if s.Owner == "" {
-				panic("settings: public setting " + s.Key + " has no owner")
-			}
-			if _, ok := knownOwners[s.Owner]; !ok {
-				panic("settings: public setting " + s.Key + " has unknown owner " + string(s.Owner))
-			}
+		if s.Owner == "" {
+			panic("settings: public setting " + s.Key + " has no owner")
+		}
+		if _, ok := knownOwners[s.Owner]; !ok {
+			panic("settings: public setting " + s.Key + " has unknown owner " + string(s.Owner))
 		}
 		switch s.Apply {
 		case ApplyLive, ApplyRestart:
@@ -80,7 +77,7 @@ func canonicalPresets(s Setting) []Preset {
 // Get returns the Setting for a key, or false if the key is not declared.
 func (r *Registry) Get(key string) (Setting, bool) { s, ok := r.byKey[key]; return s, ok }
 
-// All returns every declaration in stable order, including migration-only inputs.
+// All returns every declaration in stable order.
 func (r *Registry) All() []Setting { return r.ordered }
 
 // RestartKeys returns the app-managed settings that take effect at the next
@@ -100,7 +97,7 @@ func (r *Registry) RestartKeys() []string {
 func (r *Registry) ByGroup(g Group) []Setting {
 	var out []Setting
 	for _, s := range r.ordered {
-		if s.Group == g && !s.MigrationOnly {
+		if s.Group == g {
 			out = append(out, s)
 		}
 	}
@@ -113,9 +110,6 @@ func (r *Registry) Groups() []Group {
 	seen := map[Group]bool{}
 	var out []Group
 	for _, s := range r.ordered {
-		if s.MigrationOnly {
-			continue
-		}
 		if !seen[s.Group] {
 			seen[s.Group] = true
 			out = append(out, s.Group)

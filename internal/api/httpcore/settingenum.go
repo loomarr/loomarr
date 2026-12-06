@@ -33,9 +33,6 @@ func StringEnum[T ~string](values []T, description string) *huma.Schema {
 func SettingKeyWire() *huma.Schema {
 	var keys, names []any
 	for _, s := range settings.NewRegistry().All() {
-		if s.MigrationOnly {
-			continue
-		}
 		keys = append(keys, s.Key)
 		names = append(names, settings.HandleName(s.Key))
 	}

@@ -20,13 +20,11 @@ var allowedKeyLiterals = map[string]string{}
 // TestNoSettingKeyLiteralsOutsideSettings keeps reads on the generated handles: a string literal
 // equal to a registry key anywhere in production code under internal/ or cmd/ (outside this
 // package) is a string-keyed read that a misspelling or retirement would not catch at compile
-// time. MigrationOnly keys have no handle and are exempt.
+// time.
 func TestNoSettingKeyLiteralsOutsideSettings(t *testing.T) {
 	handles := map[string]string{}
 	for _, s := range NewRegistry().All() {
-		if !s.MigrationOnly {
-			handles[s.Key] = HandleName(s.Key)
-		}
+		handles[s.Key] = HandleName(s.Key)
 	}
 	var found []string
 	fset := token.NewFileSet()

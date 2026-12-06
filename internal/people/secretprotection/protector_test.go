@@ -21,7 +21,7 @@ func TestProtectorSealsAndOpensASecret(t *testing.T) {
 		t.Fatalf("new protector: %v", err)
 	}
 
-	record := secretprotection.Record{Kind: "setting", ID: "notifications.smtp.password", Field: "value"}
+	record := secretprotection.Record{Kind: "setting", ID: "example.secret", Field: "value"}
 	envelope, err := protector.Seal(record, []byte("smtp-password"))
 	if err != nil {
 		t.Fatalf("seal: %v", err)

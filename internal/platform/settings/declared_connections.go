@@ -153,56 +153,5 @@ func declaredConnections() []Setting {
 			Doc:    "The address people open from an invitation or sign-in recovery link.",
 			Detail: "The absolute browser address invitation and recovery recipients can reach, e.g. https://loomarr.example.com. General suggests the current browser origin when this is empty; save a different address when recipients reach Loomarr elsewhere. The server never infers it from request headers.",
 		},
-		{
-			Key: "notifications.email.enabled", Label: "Send email notifications", EnvVar: "NOTIFICATIONS_EMAIL_ENABLED", Group: GroupNotifications,
-			Kind: KindBool, Presentation: PresentationSwitch, Default: false, MigrationOnly: true,
-			Doc:    "Send account invitations and recovery messages by email.",
-			Detail: "An incomplete setup suppresses email without affecting copied links, QR codes, or direct account creation.",
-		},
-		{
-			Key: "notifications.smtp.host", Label: "SMTP host", EnvVar: "NOTIFICATIONS_SMTP_HOST", Group: GroupNotifications,
-			Kind: KindString, Default: "", MigrationOnly: true, ShowWhen: map[string][]string{"notifications.email.enabled": {"true"}},
-			Doc:    "The mail server Loomarr sends email through.",
-			Detail: "Hostname of the SMTP submission server. Required when email delivery is enabled.",
-		},
-		{
-			Key: "notifications.smtp.port", Label: "SMTP port", EnvVar: "NOTIFICATIONS_SMTP_PORT", Group: GroupNotifications,
-			Kind: KindInt, Default: 587, MigrationOnly: true, Validate: smtpPort, ShowWhen: map[string][]string{"notifications.email.enabled": {"true"}},
-			Doc: "Port of the SMTP submission server, from 1 through 65535.",
-		},
-		{
-			Key: "notifications.smtp.security", Label: "SMTP security", EnvVar: "NOTIFICATIONS_SMTP_SECURITY", Group: GroupNotifications,
-			Kind: KindEnum, Enum: []EnumOption{
-				opt("starttls", "STARTTLS (required)"),
-				opt("tls", "TLS"),
-				opt("none", "None (insecure local relay)"),
-			},
-			Default: "starttls", MigrationOnly: true, ShowWhen: map[string][]string{"notifications.email.enabled": {"true"}},
-			Doc:    "How the connection to the mail server is encrypted.",
-			Detail: "STARTTLS requires encryption and never downgrades; TLS connects encrypted immediately. None is only for an explicitly trusted local relay. Certificate verification is always enabled.",
-		},
-		{
-			Key: "notifications.smtp.username", Label: "SMTP username", EnvVar: "NOTIFICATIONS_SMTP_USERNAME", Group: GroupNotifications,
-			Kind: KindString, Default: "", MigrationOnly: true, ShowWhen: map[string][]string{"notifications.email.enabled": {"true"}},
-			Doc:    "The username for signing in to the mail server.",
-			Detail: "Username for SMTP authentication. Leave empty only for an unauthenticated relay.",
-		},
-		{
-			Key: "notifications.smtp.password", Label: "SMTP password", EnvVar: "NOTIFICATIONS_SMTP_PASSWORD", Group: GroupNotifications,
-			Kind: KindSecret, Default: "", MigrationOnly: true, ShowWhen: map[string][]string{"notifications.email.enabled": {"true"}},
-			Doc:    "The password for signing in to the mail server.",
-			Detail: "Password for SMTP authentication. It is write-only, masked on read, and must remain empty for an unauthenticated relay.",
-		},
-		{
-			Key: "notifications.email.from_address", Label: "Sender address", EnvVar: "NOTIFICATIONS_EMAIL_FROM_ADDRESS", Group: GroupNotifications,
-			Kind: KindString, Default: "", MigrationOnly: true, Validate: mailboxAddress, ShowWhen: map[string][]string{"notifications.email.enabled": {"true"}},
-			Doc:    "The email address Loomarr sends from.",
-			Detail: "Mailbox Loomarr sends from, such as loomarr@example.com. Required when email delivery is enabled.",
-		},
-		{
-			Key: "notifications.email.from_name", Label: "Sender name", EnvVar: "NOTIFICATIONS_EMAIL_FROM_NAME", Group: GroupNotifications,
-			Kind: KindString, Default: "Loomarr", MigrationOnly: true, ShowWhen: map[string][]string{"notifications.email.enabled": {"true"}},
-			Doc: "Display name shown beside the sender address.",
-		},
 	}
 }

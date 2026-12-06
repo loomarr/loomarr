@@ -105,7 +105,6 @@ const (
 	GroupPlayout       Group = "playout"
 	GroupFiller        Group = "filler"
 	GroupBackup        Group = "backup"
-	GroupNotifications Group = "notifications"
 	GroupUsersSecurity Group = "users_security"
 	// GroupSSO is its own group rather than more keys in users_security (§11, V8): the
 	// Security page renders one block per group, and provider settings sitting unlabelled
@@ -226,11 +225,8 @@ type Setting struct {
 	Enum       []EnumOption // Kind == KindEnum: the closed set, each with a display label
 	Presets    []Preset     // common choices offered before a custom value; each must parse as Kind
 	Advanced   bool         // hidden behind the per-page "Show advanced" toggle (§5)
-	// MigrationOnly retains a former setting solely long enough to import it into its successor.
-	// It is resolvable by the migration, but absent from every settings read/write and docs surface.
-	MigrationOnly bool
-	Required      Feature      // RequiredFor: the feature this key gates (§7); FeatureNone = always-optional
-	Validate      ValidateFunc // shape validation; nil = Kind-default only
+	Required   Feature      // RequiredFor: the feature this key gates (§7); FeatureNone = always-optional
+	Validate   ValidateFunc // shape validation; nil = Kind-default only
 	// Doc is the one plain sentence shown under the field: what the setting does, in a household's
 	// words. Detail is everything else an operator may want — trade-offs, units, edge cases — shown
 	// behind the field's info icon. The generated reference prints both.

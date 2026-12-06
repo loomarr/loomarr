@@ -166,25 +166,8 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 	// The channel packager is built after the resolver it reads the schedule through.
 	var packagedHLS *hls.PackagerHLS
 	var watched func() bool
-	// Host measurements live in playout.state_dir. The retired prepared library's setting is gone, so
-	// its default home, <data dir>/prepared (the sibling of the default state directory), is the one
-	// place left to reclaim; a custom layout finds nothing there.
+	// Host measurements live in playout.state_dir.
 	stateDir := settings.PlayoutStateDir.Get(set)
-	legacyPrepared := filepath.Join(filepath.Dir(filepath.Clean(stateDir)), "prepared")
-	// The retired library is media nothing reads (decision 0040). Reclaim it once the generation
-	// has built, off the critical path: an upgraded install can hold hundreds of GB there. Only what
-	// that library wrote goes (#1563).
-	owner.goBootPass(func(context.Context) {
-		got, err := playout.ReclaimRetiredPrepared(legacyPrepared)
-		if got.Entries > 0 {
-			log.Info("playout: removed the retired prepared-media library",
-				"dir", legacyPrepared, "entries", got.Entries, "reclaimed_bytes", got.Bytes, "dir_removed", got.DirRemoved)
-		}
-		if err != nil {
-			log.Warn("playout: could not remove all of the retired prepared-media library; delete what is left by hand",
-				"dir", legacyPrepared, "err", err)
-		}
-	})
 	ffmpegBin := settings.PlayoutFFmpegPath.Get(set)
 	// Soft subtitles (#2088 decision 5): each text track is read once, at background priority, and
 	// kept under the playout state directory so a restart doesn't read it again.

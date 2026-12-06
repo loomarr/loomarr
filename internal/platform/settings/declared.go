@@ -2,7 +2,6 @@ package settings
 
 import (
 	"fmt"
-	"net/mail"
 	"net/url"
 	"path/filepath"
 	"slices"
@@ -25,30 +24,6 @@ func recipientHTTPOrigin(value any) error {
 	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
 		parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return fmt.Errorf("want an HTTP or HTTPS origin without credentials, path, query, or fragment")
-	}
-	return nil
-}
-
-func smtpPort(value any) error {
-	port, ok := value.(int)
-	if !ok || port < 1 || port > 65535 {
-		return fmt.Errorf("want a port from 1 through 65535")
-	}
-	return nil
-}
-
-func mailboxAddress(value any) error {
-	raw, ok := value.(string)
-	if !ok {
-		return fmt.Errorf("want one mailbox address")
-	}
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return nil
-	}
-	parsed, err := mail.ParseAddress(raw)
-	if err != nil || parsed.Name != "" || parsed.Address != raw {
-		return fmt.Errorf("want one address such as loomarr@example.com, without a display name")
 	}
 	return nil
 }
@@ -436,9 +411,7 @@ func declared() []Setting {
 		declaredAdvanced(),
 	)
 	for i := range settings {
-		if !settings[i].MigrationOnly {
-			settings[i].Owner = ownerFor(settings[i])
-		}
+		settings[i].Owner = ownerFor(settings[i])
 	}
 	return settings
 }

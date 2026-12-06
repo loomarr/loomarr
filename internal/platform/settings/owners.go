@@ -43,8 +43,6 @@ func ownerFor(setting Setting) Owner {
 		return OwnerPlayback
 	case GroupBackup:
 		return OwnerBackup
-	case GroupNotifications:
-		return OwnerNotifications
 	case GroupUsersSecurity, GroupSSO:
 		return OwnerAccess
 	case GroupImages:

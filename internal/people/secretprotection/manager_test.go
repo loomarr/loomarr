@@ -208,7 +208,7 @@ func TestDatabaseBackupContainsCiphertextAndNeedsInstallationKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	record := secretprotection.Record{Kind: "setting", ID: "notifications.smtp.password", Field: "value"}
+	record := secretprotection.Record{Kind: "setting", ID: "example.secret", Field: "value"}
 	envelope, err := manager.Seal(record, []byte("backup-smtp-password"))
 	if err != nil {
 		t.Fatal(err)

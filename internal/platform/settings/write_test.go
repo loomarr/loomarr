@@ -78,24 +78,53 @@ func TestPatch_SaveInvalidUnknown(t *testing.T) {
 	}
 }
 
-func TestMigrationOnlySMTPSettingsAreNotPubliclyWritable(t *testing.T) {
+// Keys and environment variables that earlier releases declared. Each line says retired-ok so
+// scripts/check-retired.sh accepts the deliberate mention.
+const (
+	retiredTrustProxyKey = "security.trust_proxy"                     // retired-ok: a stored row for it must be ignored
+	retiredSMTPHostKey   = "notifications.smtp.host"                  // retired-ok: a stored row for it must be ignored
+	retiredSMTPSecretKey = "notifications.smtp.password"              // retired-ok: a stored row for it must be ignored
+	retiredMarkerKey     = "migration.notifications.smtp_provider.v1" // retired-ok: a stored row for it must be ignored
+	retiredSMTPPortEnv   = "NOTIFICATIONS_SMTP_PORT"                  // retired-ok: a stale pin must not fail the boot
+	retiredTrustProxyEnv = "TRUST_PROXY"                              // retired-ok: a stale pin must not fail the boot
+)
+
+// A row stored by an older release under a key the registry does not declare, and a stale environment
+// pin for it, neither fail the boot nor reach the settings list.
+func TestStoredRowsForUndeclaredKeysAreIgnored(t *testing.T) {
+	t.Setenv(retiredSMTPPortEnv, "not-a-port")
+	t.Setenv(retiredTrustProxyEnv, "perhaps")
+	stored := map[string]string{
+		retiredTrustProxyKey: "true",
+		retiredSMTPHostKey:   "smtp.example.test",
+		retiredSMTPSecretKey: "loomarr-secret:v1:gone",
+		retiredMarkerKey:     "true",
+	}
+	s, err := New(context.Background(), NewRegistry(), fakeLoader{m: stored}, nil)
+	if err != nil {
+		t.Fatalf("New with retired rows: %v", err)
+	}
+	for _, entry := range s.List(context.Background(), nil) {
+		if _, retired := stored[entry.Setting.Key]; retired {
+			t.Fatalf("settings list exposed retired key %q", entry.Setting.Key)
+		}
+	}
+}
+
+// A retired key is undeclared: it can be neither written nor cleared.
+func TestRetiredSettingsAreUndeclared(t *testing.T) {
 	s, p := patchService(t, nil)
 	results, err := s.Patch(context.Background(), p, map[string]string{
-		"notifications.smtp.host": "smtp.example.test",
+		retiredSMTPHostKey: "smtp.example.test",
 	}, "admin")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(results) != 1 || results[0].Status != PatchInvalid || p.applyCalls != 0 {
-		t.Fatalf("migration-only patch = %+v, apply calls %d", results, p.applyCalls)
+		t.Fatalf("retired-key patch = %+v, apply calls %d", results, p.applyCalls)
 	}
-	if result, err := s.Clear(context.Background(), p, "notifications.smtp.host"); err != nil || result.Status != PatchInvalid {
-		t.Fatalf("migration-only clear = %+v, %v", result, err)
-	}
-	for _, entry := range s.List(context.Background(), nil) {
-		if entry.Setting.MigrationOnly {
-			t.Fatalf("settings list exposed migration-only key %q", entry.Setting.Key)
-		}
+	if result, err := s.Clear(context.Background(), p, retiredSMTPHostKey); err != nil || result.Status != PatchInvalid {
+		t.Fatalf("retired-key clear = %+v, %v", result, err)
 	}
 }
 
