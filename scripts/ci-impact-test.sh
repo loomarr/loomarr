@@ -47,6 +47,27 @@ if ! grep -q 'web/(apps/tv/' <<<"$legacy_android_filter"; then
   exit 1
 fi
 
+# `.node-version` is the pin every setup-node step reads, so each legacy summary filter for a family
+# that installs Node matches it, as the classifier does (fixture node-pin-every-node-gate).
+legacy_filter() {
+  awk -v family="$1" '
+    index($0, "grep -qE '\''") { re = $0; sub(/.*grep -qE '\''/, "", re); sub(/'\''; then.*/, "", re) }
+    $0 ~ "^[[:space:]]*echo \"" family "=true\" >>" { print re; exit }
+  ' "$ROOT/.github/workflows/ci.yml"
+}
+for family in web clients docs agent android; do
+  filter="$(legacy_filter "$family")"
+  if [[ -z "$filter" ]] || ! grep -qE "$filter" <<<".node-version"; then
+    printf 'ci-impact-test: legacy %s summary does not select .node-version, its setup-node pin\n' \
+      "$family" >&2
+    exit 1
+  fi
+done
+if grep -qE "$(legacy_filter go)" <<<".node-version"; then
+  echo 'ci-impact-test: legacy filter extraction matches everything; the Go summary selected .node-version' >&2
+  exit 1
+fi
+
 clients_workflow="$(<"$ROOT/.github/workflows/ci-clients.yml")"
 if ! grep -q 'run: make clients-checks' <<<"$clients_workflow" ||
   ! grep -q 'run: make clients-bundles' <<<"$clients_workflow" ||

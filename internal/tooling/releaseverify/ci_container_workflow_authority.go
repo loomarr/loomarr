@@ -40,10 +40,7 @@ type workflowAuthority struct {
 }
 
 func standardWorkflowEnvironment() map[string]string {
-	return map[string]string{
-		"GO_VERSION":   "1.27",
-		"NODE_VERSION": "22",
-	}
+	return map[string]string{"GO_VERSION": "1.27"}
 }
 
 func standardWorkflowPermissions() map[string]string {
@@ -715,7 +712,6 @@ func workflowRunAuthorityEntries() map[string]workflowAuthority {
 		// The one job that runs the branch's Make targets reads, and its first step refuses the
 		// default branch's cache scope before any of the branch is fetched.
 		"visual-baselines-render.yml": {
-			environment: map[string]string{"NODE_VERSION": "22"},
 			permissions: map[string]string{"contents": "read"},
 			jobs: map[string]workflowJobAuthority{
 				"render": {

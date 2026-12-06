@@ -77,7 +77,7 @@ Exec'd, never linked, and shipped in the one image, so every feature is always a
 confirmed redistribution licence, so Loomarr neither bundles nor fetches them. Hosted providers can
 replace local transcription and vision; those modalities stay operator choices.
 
-## Clients (Node 22.5+, pnpm)
+## Clients (Node 26, pnpm)
 
 | Concern | Choice | Why |
 | --- | --- | --- |

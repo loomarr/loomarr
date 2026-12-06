@@ -54,7 +54,6 @@ concurrency:
 
 env:
   GO_VERSION: "1.27"
-  NODE_VERSION: "22"
 
 jobs:
   # Which trees moved. Everything else gates on this, so a docs-only PR costs one ~5s job
@@ -165,7 +164,7 @@ jobs:
           # DOC_GLOBS/LINK_GLOBS never include .github/workflows), so only a ci.yml edit that
           # changes how the docs job itself runs needs to re-trigger it. release.yml / pages.yml
           # carry no prose this job checks. (Go keeps the broad glob — it actionlints every one.)
-          if echo "$changed" | grep -qE '^docs/|^README\.md$|^CONTRIBUTING\.md$|^CLAUDE\.md$|^AGENTS\.md$|^CONTEXT\.md$|^PROGRESS\.md$|^design/.*\.md$|^\.agents/|^\.claude/|^docs-site/|^\.graphifyignore$|^\.vale|^lychee\.toml$|^\.markdownlint|^\.github/workflows/ci\.yml$'; then
+          if echo "$changed" | grep -qE '^docs/|^README\.md$|^CONTRIBUTING\.md$|^CLAUDE\.md$|^AGENTS\.md$|^CONTEXT\.md$|^PROGRESS\.md$|^design/.*\.md$|^\.agents/|^\.claude/|^docs-site/|^\.node-version$|^\.graphifyignore$|^\.vale|^lychee\.toml$|^\.markdownlint|^\.github/workflows/ci\.yml$'; then
             echo "docs=true" >> "$GITHUB_OUTPUT"
           else
             echo "docs=false" >> "$GITHUB_OUTPUT"
@@ -186,7 +185,7 @@ jobs:
           # bundle, so changing them must not spend an Android runner.
           # Control-plane classifiers and release admission validators are policy inputs, not
           # bundle inputs. The always-on policy job validates them independently.
-          if echo "$changed" | grep -qE '^store-listing/android-tv/|^web/(apps/tv/|packages/(api|core|design-system|ui|ui-tv|player)/|packages/fixtures/src/(channel-policy|client-platform|people|rule-vocabulary)/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.gitignore$|biome\.json$|tsconfig\.base\.json$)|^scripts/(android-version-code|build-android-beta|check-android-release-env|generate-android-tv-brand|publish-android-beta|test-android-release)\.sh$|^Makefile$|^mk/android\.mk$|^\.github/workflows/ci-android\.yml$'; then
+          if echo "$changed" | grep -qE '^store-listing/android-tv/|^web/(apps/tv/|packages/(api|core|design-system|ui|ui-tv|player)/|packages/fixtures/src/(channel-policy|client-platform|people|rule-vocabulary)/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.gitignore$|biome\.json$|tsconfig\.base\.json$)|^scripts/(android-version-code|build-android-beta|check-android-release-env|generate-android-tv-brand|publish-android-beta|test-android-release)\.sh$|^Makefile$|^\.node-version$|^mk/android\.mk$|^\.github/workflows/ci-android\.yml$'; then
             echo "android=true" >> "$GITHUB_OUTPUT"
           else
             echo "android=false" >> "$GITHUB_OUTPUT"
@@ -197,7 +196,7 @@ jobs:
           # affect a web job and must not spend six runners rebuilding + re-Playwrighting the SPA.
           # The Go filter keeps the broad glob on purpose: `make ci-lint` actionlints EVERY workflow
           # and `cmd/releaseverify` reads release.yml, so those genuinely need any-workflow coverage.
-          if echo "$changed" | grep -qE '^web/(apps/web/|packages/(api|core|fixtures|player|tokens)/|scripts/)|^web/(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.gitignore|biome\.json|tsconfig\.base\.json|tsconfig\.depcruise\.json|\.dependency-cruiser\.cjs)$|^Makefile$|^\.github/workflows/ci\.yml$'; then
+          if echo "$changed" | grep -qE '^web/(apps/web/|packages/(api|core|fixtures|player|tokens)/|scripts/)|^web/(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.gitignore|biome\.json|tsconfig\.base\.json|tsconfig\.depcruise\.json|\.dependency-cruiser\.cjs)$|^Makefile$|^\.node-version$|^\.github/workflows/ci\.yml$'; then
             echo "web=true" >> "$GITHUB_OUTPUT"
           else
             echo "web=false" >> "$GITHUB_OUTPUT"
@@ -209,7 +208,7 @@ jobs:
           # and player remain real client inputs even before a production screen imports a
           # particular shared module. Workspace-root dependency and tooling inputs still gate both
           # families because they can change how either graph resolves or builds.
-          if echo "$changed" | grep -qE '^brand-assets\.lock\.json$|^scripts/(generate-brand-assets|check-brand-assets)\.mjs$|^web/(apps/(mobile|tv)/|packages/(api|core|design-system|player|ui)/|packages/fixtures/src/(channel-policy|client-platform|people|rule-vocabulary)/|turbo\.json$)|^web/(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.gitignore|biome\.json|tsconfig\.base\.json|tsconfig\.depcruise\.json|\.dependency-cruiser\.cjs)$|^web/scripts/|^Makefile$|^\.github/workflows/ci\.yml$'; then
+          if echo "$changed" | grep -qE '^brand-assets\.lock\.json$|^scripts/(generate-brand-assets|check-brand-assets)\.mjs$|^web/(apps/(mobile|tv)/|packages/(api|core|design-system|player|ui)/|packages/fixtures/src/(channel-policy|client-platform|people|rule-vocabulary)/|turbo\.json$)|^web/(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.gitignore|biome\.json|tsconfig\.base\.json|tsconfig\.depcruise\.json|\.dependency-cruiser\.cjs)$|^web/scripts/|^Makefile$|^\.node-version$|^\.github/workflows/ci\.yml$'; then
             echo "clients=true" >> "$GITHUB_OUTPUT"
           else
             echo "clients=false" >> "$GITHUB_OUTPUT"

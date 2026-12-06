@@ -1,5 +1,6 @@
 // Vitest global setup — jest-dom matchers (toBeInTheDocument, toHaveAccessibleName,
 // …) for the Testing Library component tests. Loaded via vite.config test.setupFiles.
+import { File as NodeFile } from "node:buffer";
 import { configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { FakeEventSource } from "./fake-event-source";
@@ -58,3 +59,51 @@ globalThis.ResizeObserver ??= class {
 // this app — `packages/api/src/mutator/mutator.test.ts` tests the fetch wrapper itself, below the
 // layer MSW intercepts.
 installServerLifecycle({ beforeAll, afterEach, afterAll });
+
+// A FormData upload crosses from jsdom into Node's fetch (undici), and the two disagree about what
+// a File is. vitest's jsdom environment installs jsdom's FormData, File and Blob as globals but
+// keeps Node's fetch. MSW's fetch interceptor rebuilds each request with vitest's compat Request,
+// which copies a jsdom file part into a Node Blob and drops its name. Undici then wraps that Blob
+// with `new File([blob], "blob")`, and it resolves `File` on the global object when that line
+// runs, so in a test it constructs jsdom's File. On Node 22 the part is sent as "blob". On Node 26
+// the part also loses its bytes: jsdom stringifies the Node Blob it is handed into a File holding
+// the text "[object Blob]", and undici reads a foreign File only through `stream()`, which jsdom's
+// File lacks. Undici writes none of the part's bytes while Content-Length counts them, and fetch
+// rejects with "fetch failed" (RequestContentLengthMismatchError).
+//
+// The wrapper rebuilds a FormData body as Node's own FormData of node:buffer Files, keeping each
+// file's bytes, name, type and lastModified. Undici accepts those as they are and never
+// constructs a File. It covers `fetch(url, { body: formData })`, the shape the orval mutator
+// sends; a FormData inside a prebuilt `Request` passes through unconverted. It wraps the fetch MSW
+// installs, so it is installed after `listen`.
+// Undici's multipart parser constructs `File` the same way, so a handler that calls
+// `request.formData()` on a file upload fails undici's own type check. Such a handler reads the
+// raw body instead (`upload-body.test.ts`).
+//
+// Node exposes its FormData only on the global jsdom replaced; a form undici parses is one.
+const NodeFormData = (await new Response(new URLSearchParams()).formData()).constructor as typeof FormData;
+const toNodeFormData = async (form: FormData): Promise<FormData> => {
+  const nodeForm = new NodeFormData();
+  for (const [name, value] of form) {
+    if (typeof value === "string") {
+      nodeForm.append(name, value);
+      continue;
+    }
+    const bytes = await value.arrayBuffer();
+    const options = { type: value.type, lastModified: value.lastModified };
+    nodeForm.append(name, new NodeFile([bytes], value.name, options) as unknown as File);
+  }
+  return nodeForm;
+};
+let interceptedFetch: typeof fetch | undefined;
+beforeAll(() => {
+  const mswFetch = globalThis.fetch;
+  interceptedFetch = mswFetch;
+  globalThis.fetch = async (input, init) =>
+    init?.body instanceof FormData
+      ? mswFetch(input, { ...init, body: await toNodeFormData(init.body) })
+      : mswFetch(input, init);
+});
+afterAll(() => {
+  if (interceptedFetch) globalThis.fetch = interceptedFetch;
+});
