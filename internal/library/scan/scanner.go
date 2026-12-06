@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/library/inventory"
+	"github.com/loomarr/loomarr/internal/library/scan/progress"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
 
@@ -359,10 +360,13 @@ func (l *Library) Progress() Progress {
 	return l.Scanner.Importer.Progress()
 }
 
+// ProgressSnapshot is how far a running import is: the frame the API and the event stream show.
+type ProgressSnapshot = progress.Snapshot
+
 // Importing is how far a running import is now; the zero snapshot when none runs.
 func (l *Library) Importing() ProgressSnapshot {
 	if l.Scanner == nil {
-		return ProgressSnapshot{}
+		return progress.Snapshot{}
 	}
 	return l.Scanner.Importer.Tracker.Snapshot(l.now())
 }

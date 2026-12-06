@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/loomarr/loomarr/internal/library/scan/progress"
 )
 
 // scaleFiles is the library the scale guard builds: big enough that memory held per file stands
@@ -71,7 +73,7 @@ func TestALongHeaderStageHoldsTheLibraryOnce(t *testing.T) {
 	perPass := int64(scaleFiles * scalePasses)
 	t.Logf("%d passes left %d KB more held (%d B a file a pass)", scalePasses, grew/1024, grew/perPass)
 
-	if got := h.im.Tracker.Snapshot(time.Now()); got.Step != StepReading || got.Total != scaleFiles {
+	if got := h.im.Tracker.Snapshot(time.Now()); got.Step != progress.StepReading || got.Total != scaleFiles {
 		t.Errorf("step %v counts %d files after %d passes, want reading %d", got.Step, got.Total, scalePasses, scaleFiles)
 	}
 	const budget = 64 // bytes held per file per pass

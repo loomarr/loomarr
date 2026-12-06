@@ -11,6 +11,7 @@ import (
 	"time"
 
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
+	"github.com/loomarr/loomarr/internal/library/scan/progress"
 )
 
 func touch(t *testing.T, root, rel string) {
@@ -223,10 +224,10 @@ func TestStep1CountsARootItsEarlyCountMissed(t *testing.T) {
 	for _, name := range []string{"Tango", "Uniform", "Victor", "Whiskey"} {
 		touch(t, root, name+"/"+name+" S01E01.mkv")
 	}
-	tr := NewTracker(nil, nil)
-	tr.Begin(StepWalking, 0)
+	tr := progress.NewTracker(nil, nil)
+	tr.Begin(progress.StepWalking, 0)
 	other := &walkReport{tracker: tr, name: "Movies", entries: 6}
-	tr.Grow(StepWalking, other.entries)
+	tr.Grow(progress.StepWalking, other.entries)
 	other.listed(6)
 	other.wrote(6)
 
@@ -262,14 +263,9 @@ func TestStep1CountsAFewBigFoldersByWhatTheyHold(t *testing.T) {
 	touch(t, root, "readme.txt")
 	var mu sync.Mutex
 	seen := map[int]bool{}
-	var tr *Tracker
-	tr = NewTracker(nil, func(bool) {
-		s := tr.Snapshot(time.Now())
-		mu.Lock()
-		seen[s.Done] = true
-		mu.Unlock()
-	})
-	tr.Begin(StepWalking, 0)
+	var tr *progress.Tracker
+	tr = progress.NewTracker(nil, func(bool) { s := tr.Snapshot(time.Now()); mu.Lock(); seen[s.Done] = true; mu.Unlock() })
+	tr.Begin(progress.StepWalking, 0)
 	report := &walkReport{tracker: tr, name: "media"}
 	walk, err := walkRoot(context.Background(), root, nil, report)
 	if err != nil {

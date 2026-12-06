@@ -20,6 +20,7 @@ import (
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
 	"github.com/loomarr/loomarr/internal/library/metadataprovider/nfo"
 	"github.com/loomarr/loomarr/internal/library/metadataprovider/precedence"
+	"github.com/loomarr/loomarr/internal/library/scan/progress"
 	"github.com/loomarr/loomarr/internal/media/header"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
@@ -114,7 +115,7 @@ func newHarnessIn(t *testing.T, root string, managers ...Manager) *harness {
 		Busy:    func() bool { return h.busy.Add(-1) >= 0 },
 		Enabled: h.enable.Load,
 		Poll:    time.Millisecond,
-		Tracker: NewTracker(nil, nil),
+		Tracker: progress.NewTracker(nil, nil),
 	}
 	return h
 }
@@ -1739,7 +1740,7 @@ func TestPassesDuringAStageDoNotCountItsFilesAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := h.im.Tracker.Snapshot(time.Now()); got.Step != StepReading || got.Total != 2 {
+	if got := h.im.Tracker.Snapshot(time.Now()); got.Step != progress.StepReading || got.Total != 2 {
 		t.Errorf("step %v total = %d after three passes, want reading 2", got.Step, got.Total)
 	}
 	h.im.mu.Lock()

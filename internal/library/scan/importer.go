@@ -17,6 +17,7 @@ import (
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
 	"github.com/loomarr/loomarr/internal/library/metadataprovider/localart"
 	"github.com/loomarr/loomarr/internal/library/metadataprovider/precedence"
+	"github.com/loomarr/loomarr/internal/library/scan/progress"
 	"github.com/loomarr/loomarr/internal/media/header"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
@@ -122,7 +123,7 @@ type Importer struct {
 	RootsChanged func()
 	// Tracker records the walk's and the header reads' progress, steps 1 and 2 of an import; nil
 	// records none.
-	Tracker *Tracker
+	Tracker *progress.Tracker
 	// TitlesChanged hears each write that changes the Library's titles: an item written, a file's
 	// header read, files marked gone. It must not block; nil hears nothing.
 	TitlesChanged func()
@@ -244,7 +245,7 @@ func (im *Importer) Progress() Progress {
 // Settled reports whether a full pass has completed and neither the walk nor the header reads
 // run now.
 func (im *Importer) Settled() bool {
-	return !im.Progress().CompletedAt.IsZero() && !im.Tracker.Active(StepWalking) && !im.Tracker.Active(StepReading)
+	return !im.Progress().CompletedAt.IsZero() && !im.Tracker.Active(progress.StepWalking) && !im.Tracker.Active(progress.StepReading)
 }
 
 // titlesChanged tells TitlesChanged.
@@ -330,8 +331,8 @@ func (im *Importer) importAll(ctx context.Context) ([]pending, error) {
 	im.namedNow = map[namedKey]namedRecord{}
 	defer func() { im.namedNow = nil }()
 	// Its total is known once the roots are listed below.
-	im.Tracker.Begin(StepWalking, 0)
-	defer im.Tracker.End(StepWalking)
+	im.Tracker.Begin(progress.StepWalking, 0)
+	defer im.Tracker.End(progress.StepWalking)
 
 	all, err := im.Store.LibraryRoots(ctx)
 	if err != nil {
@@ -363,7 +364,7 @@ func (im *Importer) importAll(ctx context.Context) ([]pending, error) {
 				r.entries = topEntries(ctx, root.Path)
 			}
 			reports[root.Path] = r
-			im.Tracker.Grow(StepWalking, r.entries)
+			im.Tracker.Grow(progress.StepWalking, r.entries)
 		}
 	}
 

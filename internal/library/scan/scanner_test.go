@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/library/inventory"
+	"github.com/loomarr/loomarr/internal/library/scan/progress"
 	"github.com/loomarr/loomarr/internal/media/header"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
@@ -18,21 +19,23 @@ import (
 // A pass the watch wakes the scanner for, having lost track of what changed, is nobody's ask: it
 // is quiet unless it finds work, as the hourly one is. Scan now is asked for.
 func TestAPassTheWatchWakesForIsNotAskedFor(t *testing.T) {
-	tracker := &Tracker{}
+	tracker := &progress.Tracker{}
 	sc := NewScanner(&Importer{Tracker: tracker}, time.Hour)
-	pending := func() bool {
-		tracker.mu.Lock()
-		defer tracker.mu.Unlock()
-		return tracker.pending
+	// The pass the scanner wakes for begins with the walk, which takes any ask; a pass nobody
+	// asked for shows as quiet.
+	asked := func() bool {
+		tracker.Begin(progress.StepWalking, 0)
+		defer tracker.End(progress.StepWalking)
+		return !tracker.Snapshot(time.Now()).Quiet
 	}
 	sc.PassSoon()
-	if len(sc.trigger) != 1 || pending() {
-		t.Fatalf("PassSoon: woken %v, asked %v; want woken, not asked", len(sc.trigger) == 1, pending())
+	if woken, ask := len(sc.trigger) == 1, asked(); !woken || ask {
+		t.Fatalf("PassSoon: woken %v, asked %v; want woken, not asked", woken, ask)
 	}
 	<-sc.trigger
 	sc.Trigger()
-	if len(sc.trigger) != 1 || !pending() {
-		t.Fatalf("Trigger: woken %v, asked %v; want both", len(sc.trigger) == 1, pending())
+	if woken, ask := len(sc.trigger) == 1, asked(); !woken || !ask {
+		t.Fatalf("Trigger: woken %v, asked %v; want both", woken, ask)
 	}
 }
 

@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"sync"
+
+	"github.com/loomarr/loomarr/internal/library/scan/progress"
 )
 
 // walkReport tells the Tracker how one root goes through step 1 of an import: the folder it is on,
@@ -14,7 +16,7 @@ import (
 // share either can take minutes. The walk runs on its own goroutine, which a walk given up on
 // outlives, so it is locked, and close ends it.
 type walkReport struct {
-	tracker *Tracker
+	tracker *progress.Tracker
 	// name is the root's folder name; entries is how many top-level entries the import counted.
 	name    string
 	entries int
@@ -39,7 +41,7 @@ func (r *walkReport) listing(rel string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !r.closed {
-		r.tracker.Current(StepWalking, current)
+		r.tracker.Current(progress.StepWalking, current)
 	}
 }
 
@@ -64,7 +66,7 @@ func (r *walkReport) counted(n int) {
 	if r.closed || n == r.entries {
 		return
 	}
-	r.tracker.Grow(StepWalking, n-r.entries)
+	r.tracker.Grow(progress.StepWalking, n-r.entries)
 	r.entries = n
 }
 
@@ -90,7 +92,7 @@ func (r *walkReport) writing() {
 	if !r.closed {
 		r.walked = r.entries
 		r.tell()
-		r.tracker.Rebase(StepWalking)
+		r.tracker.Rebase(progress.StepWalking)
 	}
 }
 
@@ -112,7 +114,7 @@ func (r *walkReport) tell() {
 		return
 	}
 	if n := (r.walked + r.written) / 2; n > r.reported {
-		r.tracker.Advance(StepWalking, n-r.reported)
+		r.tracker.Advance(progress.StepWalking, n-r.reported)
 		r.reported = n
 	}
 }

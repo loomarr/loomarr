@@ -12,6 +12,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/library/provision"
 	"github.com/loomarr/loomarr/internal/library/scan"
+	"github.com/loomarr/loomarr/internal/library/scan/progress"
 	"github.com/loomarr/loomarr/internal/platform/events"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 	"github.com/loomarr/loomarr/internal/platform/store/proposalstore"
@@ -163,7 +164,7 @@ func (e *eventEmitter) SettingsChanged() {
 // LibraryScanChanged publishes a `library_scan` frame: how far a running library import is, whole
 // (#2151). Satisfies libraryFrames, which paces it. Latest-wins: GET /v1/library/status is the
 // truth on load and reconnect.
-func (e *eventEmitter) LibraryScanChanged(p scan.ProgressSnapshot) {
+func (e *eventEmitter) LibraryScanChanged(p progress.Snapshot) {
 	e.bus.Publish(events.Event{Type: "library_scan", Payload: opsapi.LibraryScanEvent{ScanProgress: libraryapi.ScanProgressOf(p)}})
 }
 
