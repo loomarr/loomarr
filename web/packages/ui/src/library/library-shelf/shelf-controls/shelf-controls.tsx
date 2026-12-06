@@ -40,6 +40,11 @@ const FILTERS: { label: string; value: LibraryShelfProps["filter"] }[] = [
 const listedGenre = (genres: LibraryShelfProps["genres"], genre: string | undefined) =>
   genres?.find((g) => g.name.toLowerCase() === genre?.toLowerCase());
 
+// Storybook's docgen resolves each call in an exported component's body to its import, and parsing
+// react-native's Flow source fails the build. Calling the react-native hook here keeps it out of
+// Controls' body.
+const useWindowHeight = () => useWindowDimensions().height;
+
 // A choice in the phone's sheet under the words that name it, as the other filters draw theirs.
 const Labelled = ({ label, children }: { label: string; children: ReactNode }) => (
   <Stack gap="inline">
@@ -90,7 +95,7 @@ const Controls = ({
   const [sheetOpen, setSheetOpen] = useState(false);
   const searchNode = useRef<FocusTarget | null>(null);
   const moreNode = useRef<FocusTarget | null>(null);
-  const { height } = useWindowDimensions();
+  const height = useWindowHeight();
   // The sheet is the phone's alone. A window that grows past it takes the sheet and Filters away,
   // so the sheet closes and focus goes to More filters, or the search field without it.
   useEffect(() => {
