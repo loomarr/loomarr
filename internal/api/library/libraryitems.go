@@ -104,7 +104,7 @@ type restoreLibraryExtraCopyInput struct {
 }
 
 func (s *Handlers) restoreLibraryExtraCopy(ctx context.Context, in *restoreLibraryExtraCopyInput) (*struct{}, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.copies()
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +130,7 @@ func (s *Handlers) restoreLibraryExtraCopy(ctx context.Context, in *restoreLibra
 }
 
 func (s *Handlers) removeLibraryExtraCopy(ctx context.Context, in *removeLibraryExtraCopyInput) (*removeLibraryExtraCopyOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.copies()
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +156,7 @@ func (s *Handlers) removeLibraryExtraCopy(ctx context.Context, in *removeLibrary
 }
 
 func (s *Handlers) updateLibraryItemDetails(ctx context.Context, in *libraryItemIDInput) (*struct{}, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.copies()
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +174,7 @@ func (s *Handlers) updateLibraryItemDetails(ctx context.Context, in *libraryItem
 }
 
 func (s *Handlers) checkLibraryItemFiles(ctx context.Context, in *libraryItemIDInput) (*struct{}, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.copies()
 	if err != nil {
 		return nil, err
 	}
@@ -308,7 +308,7 @@ type listLibraryGenresOutput struct {
 }
 
 func (s *Handlers) listLibraryGenres(ctx context.Context, in *listLibraryGenresInput) (*listLibraryGenresOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.titles()
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +325,7 @@ func (s *Handlers) listLibraryGenres(ctx context.Context, in *listLibraryGenresI
 }
 
 func (s *Handlers) listLibraryItems(ctx context.Context, in *listLibraryItemsInput) (*listLibraryItemsOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.titles()
 	if err != nil {
 		return nil, err
 	}
@@ -598,7 +598,7 @@ type getLibraryItemOutput struct {
 }
 
 func (s *Handlers) getLibraryItem(ctx context.Context, in *getLibraryItemInput) (*getLibraryItemOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.titles()
 	if err != nil {
 		return nil, err
 	}

@@ -20,7 +20,7 @@ func TestLibraryCreditsCarryPhotos(t *testing.T) {
 	h := startAPIHarness(t, func(defaults apiHarnessDefaults) http.Handler {
 		return api.Router(defaults.Log, api.Options{
 			Store: defaults.Store, Auth: defaults.Auth, Log: defaults.Log, Images: imgs,
-			Library: api.LibraryOptions{Roots: newScanLibrary(t, defaults.Store)},
+			Library: api.LibraryOptions{Services: scanServices(newScanLibrary(t, defaults.Store))},
 		})
 	})
 	seedMemberLibrary(t, h.Store)

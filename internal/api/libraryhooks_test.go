@@ -50,7 +50,7 @@ func TestLibraryHooks_DeliveryAndStatus(t *testing.T) {
 	h := startAPIHarness(t, func(defaults apiHarnessDefaults) http.Handler {
 		return api.Router(defaults.Log, api.Options{
 			Store: defaults.Store, Auth: defaults.Auth, Log: defaults.Log,
-			Library: api.LibraryOptions{Roots: newScanLibrary(t, defaults.Store), Hooks: hooks},
+			Library: api.LibraryOptions{Services: scanServices(newScanLibrary(t, defaults.Store)), Hooks: hooks},
 		})
 	})
 	post := func(path, user, password, body string) int {

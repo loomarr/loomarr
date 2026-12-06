@@ -5,19 +5,22 @@ package library
 
 import (
 	"context"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/loomarr/loomarr/internal/api/httpcore"
 	"github.com/loomarr/loomarr/internal/platform/settings"
-	"github.com/loomarr/loomarr/internal/platform/store"
+	"github.com/loomarr/loomarr/internal/platform/store/channeldatastore"
+	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 )
 
 // Store is the slice of the aggregate store these routes read directly: collections list the
 // channels that use them, and a title's page reads when it next airs.
 type Store interface {
-	store.ChannelStore
-	store.UpcomingAiringStore
+	ListChannels(ctx context.Context) ([]channelstore.Channel, error)
+	ChannelsNamingCollections(ctx context.Context) (map[string][]string, error)
+	UpcomingAiringsForItem(ctx context.Context, libraryItemID string, now time.Time) ([]channeldatastore.UpcomingAiring, error)
 }
 
 // Deps is what the library routes need from the rest of the server. Every field is optional: a nil
@@ -26,8 +29,8 @@ type Deps struct {
 	Store Store
 	// LiveSettings reads the TMDB key the movie-collection route needs.
 	LiveSettings settings.Reader
-	// The Library and Collections names match the api.Options fields they are copied from.
-	LibraryRoots     LibraryRootService
+	// The Services, LibraryHooks, Collections and MovieCollections fields are copied from api.Options.
+	Services         Services
 	LibraryHooks     LibraryHookService
 	Collections      CollectionService
 	MovieCollections MovieCollectionService
@@ -42,7 +45,7 @@ type Deps struct {
 type Handlers struct {
 	store             Store
 	liveSettings      settings.Reader
-	libraryRoots      LibraryRootService
+	services          Services
 	libraryHooks      LibraryHookService
 	collections       CollectionService
 	movieCollections  MovieCollectionService
@@ -61,7 +64,7 @@ func (s *Handlers) candidatePoster(ctx context.Context, itemID, url string) *htt
 // New returns the library handlers over d.
 func New(d Deps) *Handlers {
 	return &Handlers{
-		store: d.Store, liveSettings: d.LiveSettings, libraryRoots: d.LibraryRoots, libraryHooks: d.LibraryHooks,
+		store: d.Store, liveSettings: d.LiveSettings, services: d.Services, libraryHooks: d.LibraryHooks,
 		collections: d.Collections, movieCollections: d.MovieCollections,
 		libraryImagesFn: d.LibraryImages, candidatePosterFn: d.CandidatePoster,
 	}

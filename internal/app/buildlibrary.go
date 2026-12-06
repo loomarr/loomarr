@@ -91,7 +91,7 @@ func libraryNotifierOf(c *productNotificationCoordinator) libraryNotifier {
 
 // libraryServices is Settings → Library and the arrs' webhooks; both nil without a store.
 type libraryServices struct {
-	roots libraryapi.LibraryRootService
+	roots *scan.Library
 	hooks libraryapi.LibraryHookService
 }
 

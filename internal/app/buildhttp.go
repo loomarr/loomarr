@@ -9,6 +9,7 @@ import (
 	"github.com/loomarr/loomarr/internal/api"
 	guideapi "github.com/loomarr/loomarr/internal/api/guide"
 	"github.com/loomarr/loomarr/internal/api/httpcore"
+	libraryapi "github.com/loomarr/loomarr/internal/api/library"
 	opsapi "github.com/loomarr/loomarr/internal/api/ops"
 	"github.com/loomarr/loomarr/internal/api/people"
 	proposalsapi "github.com/loomarr/loomarr/internal/api/proposals"
@@ -223,7 +224,7 @@ func buildHTTP(deps httpBuild) http.Handler {
 			Search:           searchSvc,
 			MovieCollections: movieCollectionsSvc,
 			Collections:      collectionsSvc,
-			Roots:            deps.library.roots,
+			Services:         libraryapi.ServicesOf(deps.library.roots),
 			Hooks:            deps.library.hooks,
 			Configured:       libraryConfigured,
 		},

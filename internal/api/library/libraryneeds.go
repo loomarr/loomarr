@@ -181,7 +181,7 @@ type listLibraryNeedsOutput struct {
 }
 
 func (s *Handlers) listLibraryNeeds(ctx context.Context, _ *struct{}) (*listLibraryNeedsOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.needs()
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +281,7 @@ type listLibraryIgnoredOutput struct {
 }
 
 func (s *Handlers) listLibraryIgnored(ctx context.Context, in *listLibraryIgnoredInput) (*listLibraryIgnoredOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.needs()
 	if err != nil {
 		return nil, err
 	}
@@ -312,7 +312,7 @@ type linkLibraryItemInput struct {
 }
 
 func (s *Handlers) linkLibraryItem(ctx context.Context, in *linkLibraryItemInput) (*struct{}, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.answers()
 	if err != nil {
 		return nil, err
 	}
@@ -321,7 +321,7 @@ func (s *Handlers) linkLibraryItem(ctx context.Context, in *linkLibraryItemInput
 }
 
 func (s *Handlers) ignoreLibraryItem(ctx context.Context, in *libraryItemIDInput) (*struct{}, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.answers()
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +329,7 @@ func (s *Handlers) ignoreLibraryItem(ctx context.Context, in *libraryItemIDInput
 }
 
 func (s *Handlers) keepLibraryItem(ctx context.Context, in *libraryItemIDInput) (*struct{}, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.answers()
 	if err != nil {
 		return nil, err
 	}
@@ -337,7 +337,7 @@ func (s *Handlers) keepLibraryItem(ctx context.Context, in *libraryItemIDInput) 
 }
 
 func (s *Handlers) ignoreLibraryNeeds(ctx context.Context, in *libraryTitleIDsInput) (*ignoreLibraryNeedsOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.answers()
 	if err != nil {
 		return nil, err
 	}
@@ -350,7 +350,7 @@ func (s *Handlers) ignoreLibraryNeeds(ctx context.Context, in *libraryTitleIDsIn
 }
 
 func (s *Handlers) restoreLibraryIgnored(ctx context.Context, in *libraryTitleIDsInput) (*struct{}, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.answers()
 	if err != nil {
 		return nil, err
 	}
@@ -358,7 +358,7 @@ func (s *Handlers) restoreLibraryIgnored(ctx context.Context, in *libraryTitleID
 }
 
 func (s *Handlers) unanswerLibraryItem(ctx context.Context, in *libraryItemIDInput) (*struct{}, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.answers()
 	if err != nil {
 		return nil, err
 	}
@@ -406,7 +406,7 @@ type chooseLibraryEpisodeOrderInput struct {
 }
 
 func (s *Handlers) chooseLibraryEpisodeOrder(ctx context.Context, in *chooseLibraryEpisodeOrderInput) (*struct{}, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.answers()
 	if err != nil {
 		return nil, err
 	}
@@ -463,7 +463,7 @@ type searchLibraryTitlesOutput struct {
 }
 
 func (s *Handlers) searchLibraryTitles(ctx context.Context, in *searchLibraryTitlesInput) (*searchLibraryTitlesOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.needs()
 	if err != nil {
 		return nil, err
 	}
