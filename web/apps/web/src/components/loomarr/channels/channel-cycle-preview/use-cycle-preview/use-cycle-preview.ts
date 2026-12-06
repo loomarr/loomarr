@@ -2,10 +2,7 @@ import * as channelsApi from "@loomarr/api/endpoints/channels";
 import type { ChannelPolicy } from "@loomarr/api/models/channelPolicy";
 import { unwrap } from "@loomarr/api/unwrap";
 import { useEffect } from "react";
-
-// Matches use-channel-filler-draft's debounce: the two draft previews on this page should
-// settle on the same rhythm, or editing filler and editing rules feel like different apps.
-const PREVIEW_DEBOUNCE_MS = 300;
+import { afterPreviewSettles } from "@/lib/preview-debounce";
 
 // The cycle at `at` ("" = now): the saved schedule, or the draft's when one is being edited.
 const useCyclePreview = (channelId: string, at: string, draftPolicy: ChannelPolicy | undefined) => {
@@ -18,22 +15,20 @@ const useCyclePreview = (channelId: string, at: string, draftPolicy: ChannelPoli
   });
   const draft = channelsApi.usePreviewChannelProgramming();
 
-  // Debounced re-preview whenever the canonical draft settles — the same shape
-  // use-channel-filler-draft uses for the filler sandbox, deliberately, rather than a second
-  // hand-rolled debounce that could drift from it. Keying on the SERIALIZED policy means a
-  // parent re-render, or editing a field back to its old value, does not re-POST.
+  // Debounced re-preview whenever the canonical draft settles, on the channel page's one preview
+  // rhythm. Keying on the SERIALIZED policy means a parent re-render, or editing a field back to
+  // its old value, does not re-POST.
   const draftKey = draftPolicy ? JSON.stringify(draftPolicy) : "";
   // biome-ignore lint/correctness/useExhaustiveDependencies: draftKey + at ARE the dependencies
   useEffect(() => {
     if (!draftKey) return;
-    const t = setTimeout(() => {
+    return afterPreviewSettles(() => {
       draft.mutate({
         id: channelId,
         params: at ? { at } : undefined,
         data: { policy: JSON.parse(draftKey) as ChannelPolicy },
       });
-    }, PREVIEW_DEBOUNCE_MS);
-    return () => clearTimeout(t);
+    });
   }, [channelId, draftKey, at]);
 
   // One source, chosen once: consumers read `body`, `isLoading` and `error` and never ask

@@ -4,13 +4,8 @@ import type { FillerSelection } from "@loomarr/api/models/fillerSelection";
 import { unwrap } from "@loomarr/api/unwrap";
 import { useEffect, useState } from "react";
 import { ignoreFailure, useChannelSave } from "@/channels/use-channel-save";
+import { afterPreviewSettles } from "@/lib/preview-debounce";
 import type { ChannelFillerDraft, FillerDraft } from "./use-channel-filler-draft.type";
-
-// How long we let the criteria settle before re-assembling. The controls are commit-on-
-// blur (era) and instant (selects/checkboxes/chips), so a few hundred ms coalesces a
-// burst of toggles into one preview POST rather than one-per-click — cheap, and it keeps
-// the timeline from flickering as you tick several categories in a row.
-const PREVIEW_DEBOUNCE_MS = 300;
 
 const YEAR_MIN = 1900;
 const YEAR_MAX = 2099;
@@ -119,22 +114,23 @@ const useChannelFillerDraft = (channelId: string, policy: ChannelPolicy | undefi
   const draftKey = canonicalize(draft);
   const selection = previewSelection(draft);
 
-  // Debounced re-assemble: fire a preview whenever the canonical draft settles. Keying the
-  // effect on `draftKey` (not the object) means editing a field to the same value, or a
-  // parent re-render, doesn't re-POST. The timer is cleared on the next change so only the
-  // settled draft is sent. preview.mutate is stable across renders (react-query); depending
-  // on the canonical draft + channel is the whole intent — re-preview exactly when the
-  // selection changes.
+  // Debounced re-assemble: fire a preview whenever the canonical draft settles. The controls
+  // commit on blur (era) or instantly (selects, checkboxes, chips), so settling coalesces a burst
+  // of toggles into one preview POST and keeps the timeline from flickering. Keying the effect on
+  // `draftKey` (not the object) means editing a field to the same value, or a parent re-render,
+  // doesn't re-POST. A change inside the window cancels the pending send, so only the settled
+  // draft goes out. preview.mutate is stable across renders (react-query).
   // biome-ignore lint/correctness/useExhaustiveDependencies: draftKey IS the dependency
-  useEffect(() => {
-    const t = setTimeout(() => {
-      preview.mutate({
-        id: channelId,
-        data: { filler: selection, breakDuration },
-      });
-    }, PREVIEW_DEBOUNCE_MS);
-    return () => clearTimeout(t);
-  }, [channelId, draftKey, breakDuration]);
+  useEffect(
+    () =>
+      afterPreviewSettles(() => {
+        preview.mutate({
+          id: channelId,
+          data: { filler: selection, breakDuration },
+        });
+      }),
+    [channelId, draftKey, breakDuration],
+  );
 
   // Apply saves through the channel's one writer, which also refreshes the SAVED break preview
   // (GET …/pods, its own query key) once the save lands.
@@ -184,4 +180,4 @@ const useChannelFillerDraft = (channelId: string, policy: ChannelPolicy | undefi
   };
 };
 
-export { canonicalize, PREVIEW_DEBOUNCE_MS, useChannelFillerDraft };
+export { canonicalize, useChannelFillerDraft };
