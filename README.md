@@ -53,7 +53,7 @@ transcode, or if you already run it. You choose in the wizard, and can override 
 
 ## Develop
 
-Go 1.27+, the Rust toolchain pinned by `rust-toolchain.toml`, Node 22.x, `ffmpeg` and `ffprobe` on `PATH`, Docker for the Postgres and browser
+Go 1.27+, the Rust toolchain pinned by `rust-toolchain.toml`, Node 26.x, `ffmpeg` and `ffprobe` on `PATH`, Docker for the Postgres and browser
 test suites.
 
 ```bash

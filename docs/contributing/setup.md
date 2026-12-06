@@ -9,15 +9,17 @@
 | --- | --- | --- |
 | Go | 1.27+ | `go.mod` |
 | Rust | 1.99.x | `rust-toolchain.toml` |
-| Node | 22.x (22.5 minimum) | `.node-version` + `web/package.json` → `engines.node` |
+| Node | 26.x, CI on the exact `.node-version` release | `.node-version` + `web/package.json` → `engines.node` |
 | pnpm | 11.13.1, via Corepack from the pinned Node installation | `web/package.json` → `packageManager` |
 | GNU Make | 4.x | Make parser policy and the repository harness |
 | ffmpeg + ffprobe | on `PATH` | — |
 | Docker | for Postgres and browser suites | — |
 | shellcheck | on `PATH` | comprehensive verification validates every `scripts/*.sh` file |
 
-Node 22.5 is a hard floor: pnpm 11.13 uses the built-in `node:sqlite`, and older versions fail
-with `ERR_UNKNOWN_BUILTIN_MODULE`.
+Node 26 is the Active LTS line. `.node-version` holds the one exact release every CI workflow
+installs through `actions/setup-node`'s `node-version-file`; `engines.node` accepts any 26.x so a
+contributor a patch behind still installs. pnpm 11.13 also needs the built-in `node:sqlite`, which
+every 26.x release ships.
 
 Go 1.27's native macOS toolchain requires macOS 13 or newer. Older macOS releases can still build
 the Linux container through Docker, but they cannot run the supported native contributor toolchain.
@@ -27,15 +29,16 @@ there's nothing to install globally.
 
 ## macOS with Homebrew
 
-Homebrew's current `node` formula may be newer than Loomarr's CI version. Install the versioned
-formula and put its keg first on `PATH`; leaving an unversioned Node keg installed is harmless.
-Rustup is also keg-only, so it needs the same treatment.
+Homebrew's unversioned `node` formula follows the newest Node release, and it carries no `node@26`
+formula while that release is on the 26 line. Install `node` while `brew info node` reports 26.x;
+once it reports 27 or later, install `node@26` instead and put its keg (`$(brew --prefix node@26)/bin`)
+first on `PATH`. Rustup is keg-only, so it needs the same `PATH` treatment.
 
 ```bash
-brew install go node@22 rustup make ffmpeg shellcheck
+brew install go node rustup make ffmpeg shellcheck
 brew install --cask docker-desktop
 
-printf '%s\n' 'export PATH="$(brew --prefix make)/libexec/gnubin:$(brew --prefix node@22)/bin:$(brew --prefix rustup)/bin:$PATH"' >> ~/.zprofile
+printf '%s\n' 'export PATH="$(brew --prefix make)/libexec/gnubin:$(brew --prefix rustup)/bin:$PATH"' >> ~/.zprofile
 source ~/.zprofile
 
 corepack enable

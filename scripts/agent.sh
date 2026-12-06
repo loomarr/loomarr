@@ -434,8 +434,9 @@ doctor() {
 		esac
 	fi
 	if command -v node >/dev/null 2>&1; then
+		node_pin="$(cat "$SCRIPT_DIR/../.node-version")"
 		node_major="$(node -p 'process.versions.node.split(".")[0]')"
-		[ "$node_major" = 22 ] || { echo "  ERROR: Node 22 is required for CI parity (found $node_major)"; fail=1; }
+		[ "$node_major" = "${node_pin%%.*}" ] || { echo "  ERROR: Node ${node_pin%%.*} is required for CI parity (CI runs $node_pin from .node-version; found $node_major)"; fail=1; }
 	fi
 	if command -v pnpm >/dev/null 2>&1; then
 		[ "$(pnpm --version)" = 11.13.1 ] || { echo "  ERROR: pnpm 11.13.1 is required"; fail=1; }

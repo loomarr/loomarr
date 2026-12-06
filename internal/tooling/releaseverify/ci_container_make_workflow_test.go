@@ -287,7 +287,6 @@ android:
 on: push
 env:
   GO_VERSION: "1.27"
-  NODE_VERSION: "22"
 jobs:
   run:
     runs-on: ubuntu-latest

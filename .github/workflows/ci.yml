@@ -54,7 +54,6 @@ concurrency:
 
 env:
   GO_VERSION: "1.27"
-  NODE_VERSION: "22"
 
 jobs:
   # Which trees moved. Everything else gates on this, so a docs-only PR costs one ~5s job

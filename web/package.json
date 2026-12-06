@@ -5,7 +5,7 @@
   "description": "Loomarr client workspace. Shipping Vite web plus the gated Expo/Tamagui shared-client migration.",
   "type": "module",
   "engines": {
-    "node": ">=22.5 <23"
+    "node": ">=26 <27"
   },
   "packageManager": "pnpm@11.13.1",
   "scripts": {

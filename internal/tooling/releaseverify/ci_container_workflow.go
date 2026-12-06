@@ -84,9 +84,7 @@ func verifyPostgresWorkflow(path string) error {
 		}
 	}
 	if environment, ok := mappingValue(workflow, "env"); ok {
-		if err := requireExactScalarMap(environment, "workflow environment", map[string]string{
-			"GO_VERSION": "1.27", "NODE_VERSION": "22",
-		}); err != nil {
+		if err := requireExactScalarMap(environment, "workflow environment", map[string]string{"GO_VERSION": "1.27"}); err != nil {
 			return err
 		}
 	}

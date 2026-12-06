@@ -36,7 +36,6 @@ func TestVerifyCIContainerDownloadsRejectsHostileContextOnSourceBoundMakeSteps(t
 on: push
 env:
   GO_VERSION: "1.27"
-  NODE_VERSION: "22"
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -45,13 +44,13 @@ jobs:
 `
 	mutations := map[string]func(string) string{
 		"workflow MAKEFLAGS": func(workflow string) string {
-			return strings.Replace(workflow, "  NODE_VERSION: \"22\"\n", "  NODE_VERSION: \"22\"\n  MAKEFLAGS: --makefile=attacker.mk\n", 1)
+			return strings.Replace(workflow, "  GO_VERSION: \"1.27\"\n", "  GO_VERSION: \"1.27\"\n  MAKEFLAGS: --makefile=attacker.mk\n", 1)
 		},
 		"workflow PATH": func(workflow string) string {
-			return strings.Replace(workflow, "  NODE_VERSION: \"22\"\n", "  NODE_VERSION: \"22\"\n  PATH: /attacker\n", 1)
+			return strings.Replace(workflow, "  GO_VERSION: \"1.27\"\n", "  GO_VERSION: \"1.27\"\n  PATH: /attacker\n", 1)
 		},
 		"workflow BASH_ENV": func(workflow string) string {
-			return strings.Replace(workflow, "  NODE_VERSION: \"22\"\n", "  NODE_VERSION: \"22\"\n  BASH_ENV: /attacker\n", 1)
+			return strings.Replace(workflow, "  GO_VERSION: \"1.27\"\n", "  GO_VERSION: \"1.27\"\n  BASH_ENV: /attacker\n", 1)
 		},
 		"job ENV": func(workflow string) string {
 			return strings.Replace(workflow, "    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n    env:\n      ENV: /attacker\n", 1)

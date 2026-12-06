@@ -9,12 +9,11 @@
 # placeholder and serves a "not built" notice — the UI would be missing. Runs on
 # the BUILD platform (native), never emulated: the output is portable static assets.
 # codegen reads the committed api/openapi.yaml (orval) — no running server needed.
-# Node 22.23.4 satisfies the repository's >=22.5 <23 contract and includes the
-# built-in `node:sqlite` pnpm 11.13 uses for its store index. Keep the image on the
-# same major CI and contributors certify; a release build is not the place to trial
-# the next Node line. Corepack is separately pinned because it is no longer bundled
-# in newer official Node images.
-FROM --platform=$BUILDPLATFORM node:22.23.4-bookworm-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d AS fe
+# Node 26.14.0 is the exact release in .node-version, the one CI and contributors
+# certify; it includes the built-in `node:sqlite` pnpm 11.13 uses for its store index.
+# Keep the image on that release; a release build is not the place to trial the next
+# Node line. Corepack is separately pinned because official Node images do not bundle it.
+FROM --platform=$BUILDPLATFORM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS fe
 RUN npm install -g corepack@0.36.0 && corepack enable
 WORKDIR /src
 COPY web ./web
@@ -32,9 +31,10 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
 # keep: Renovate and the pin comment above govern both. Unlike `fe` this stage is deliberately NOT
 # --platform=$BUILDPLATFORM — the `node` binary is copied into the runtime image and must match
 # TARGETARCH (the digest is the multi-arch index, so each platform resolves its own binary).
-# Only /usr/local/bin/node is used; it is one dynamically linked executable whose libraries
-# (libc, libm, libstdc++, libgcc_s) debian:stable-slim already provides.
-FROM node:22.23.4-bookworm-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d AS node-runtime
+# Only /usr/local/bin/node is used; it is one dynamically linked executable. debian:stable-slim
+# provides libc, libm, libstdc++ and libgcc_s; the runtime stage installs libatomic1, which Node 26
+# also links and the slim base omits (without it `node --version` exits 127 at build time).
+FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS node-runtime
 
 # ---- build ----
 # Cross-compile the cgo-free binary on the BUILD platform for the TARGET arch —
@@ -301,7 +301,7 @@ RUN set -eux; \
       libva2 libva-drm2 libvulkan1 libdrm2 libx11-6 libxext6 \
       mesa-va-drivers mesa-vulkan-drivers \
       fonts-dejavu-core \
-      libgomp1; \
+      libgomp1 libatomic1; \
     if [ "$TARGETARCH" = "amd64" ]; then \
       apt-get install -y --no-install-recommends intel-media-va-driver; \
       install -d /tmp/intel-opencl; \
@@ -423,7 +423,7 @@ RUN set -eux; \
     /usr/local/bin/ffprobe -version | head -1; \
     /usr/local/bin/node --version; \
     # ...and yt-dlp must actually pick node up as its JS runtime, enabled exactly as internal/filler/fetch
-    # enables it. Offline: with no URL it prints its debug header (`JS runtimes: node-22.x`, or
+    # enables it. Offline: with no URL it prints its debug header (`JS runtimes: node-26.x`, or
     # `none` when node is missing) and exits nonzero for the missing URL, hence `|| true`.
     { /usr/local/bin/yt-dlp --no-config -v --js-runtimes node 2>&1 || true; } | grep -E 'JS runtimes: node-'; \
     # ⚠ whisper is NOT proved by `--help`: it returns 0 without ever initialising a compute

@@ -125,8 +125,9 @@ printf '%s\n' '#!/usr/bin/env sh' 'echo "go version go1.27.0 darwin/arm64"' > "$
 rust_pin=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' "$SCRIPT_DIR/../rust-toolchain.toml")
 printf '%s\n' '#!/usr/bin/env sh' "echo 'rustc $rust_pin (fixture)'" > "$TMP/doctor-bin/rustc"
 printf '%s\n' '#!/usr/bin/env sh' "echo 'cargo $rust_pin (fixture)'" > "$TMP/doctor-bin/cargo"
+node_pin=$(cat "$SCRIPT_DIR/../.node-version")
 # shellcheck disable=SC2016 # The generated fixture expands its own first argument.
-printf '%s\n' '#!/usr/bin/env sh' 'case "${1:-}" in -p) echo 22 ;; *) echo v22.5.0 ;; esac' > "$TMP/doctor-bin/node"
+printf '%s\n' '#!/usr/bin/env sh' 'case "${1:-}" in -p) echo '"${node_pin%%.*}"' ;; *) echo v'"$node_pin"' ;; esac' > "$TMP/doctor-bin/node"
 printf '%s\n' '#!/usr/bin/env sh' 'echo 11.13.1' > "$TMP/doctor-bin/pnpm"
 printf '%s\n' '#!/usr/bin/env sh' 'echo "GNU Make 4.4.1"' > "$TMP/doctor-bin/make"
 printf '%s\n' '#!/usr/bin/env sh' 'echo "ShellCheck - shell script analysis tool"' > "$TMP/doctor-bin/shellcheck"
@@ -168,6 +169,15 @@ if out="$(PATH="$doctor_path" DOCTOR_DOCKER_READY=1 LOOMARR_REPO_ROOT="$TMP" "$S
 	exit 1
 fi
 printf '%s\n' '#!/usr/bin/env sh' "echo 'rustc $rust_pin (fixture)'" > "$TMP/doctor-bin/rustc"
+# shellcheck disable=SC2016 # The generated fixture expands its own first argument.
+printf '%s\n' '#!/usr/bin/env sh' 'case "${1:-}" in -p) echo 22 ;; *) echo v22.23.4 ;; esac' > "$TMP/doctor-bin/node"
+if out="$(PATH="$doctor_path" DOCTOR_DOCKER_READY=1 LOOMARR_REPO_ROOT="$TMP" "$SCRIPT_DIR/agent.sh" doctor 2>&1)" ||
+	! printf '%s\n' "$out" | grep -qF "ERROR: Node ${node_pin%%.*} is required"; then
+	echo 'agent-harness-test: doctor accepted a Node major other than .node-version' >&2
+	exit 1
+fi
+# shellcheck disable=SC2016 # The generated fixture expands its own first argument.
+printf '%s\n' '#!/usr/bin/env sh' 'case "${1:-}" in -p) echo '"${node_pin%%.*}"' ;; *) echo v'"$node_pin"' ;; esac' > "$TMP/doctor-bin/node"
 
 step 'doctor checks the pinned macOS ffmpeg'
 pinned="$TMP/.tools/ffmpeg/bin"

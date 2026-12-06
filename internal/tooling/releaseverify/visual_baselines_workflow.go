@@ -470,14 +470,13 @@ func visualBaselinesDispatcher() visualBaselinesWorkflow {
 func visualBaselinesRender() visualBaselinesWorkflow {
 	return visualBaselinesWorkflow{
 		label:   "Visual baselines render workflow",
-		keys:    []string{"name", "run-name", "on", "permissions", "concurrency", "env", "jobs"},
+		keys:    []string{"name", "run-name", "on", "permissions", "concurrency", "jobs"},
 		name:    "Visual baselines render",
 		runName: "Render visual baselines ${{ inputs.request }}",
 		inputs:  []visualBaselinesInput{{name: "sha"}, {name: "request"}, {name: "force", optional: true}},
 		maps: map[string]map[string]string{
 			"permissions": {"contents": "read"},
 			"concurrency": {"group": "visual-baselines-render-${{ github.ref }}", "cancel-in-progress": "true"},
-			"env":         {"NODE_VERSION": "22"},
 		},
 		jobs: []visualBaselinesJob{{
 			name:        "render",

@@ -5,7 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@11.13.1",
   "engines": {
-    "node": ">=22.5"
+    "node": ">=26 <27"
   },
   "scripts": {
     "dev": "astro dev",

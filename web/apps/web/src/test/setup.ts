@@ -36,12 +36,32 @@ afterEach(() => FakeEventSource.reset());
 //       KEPT. The Guide's rows (react-virtual, in `ui/guide`) observe their scroller with one,
 //       so its absence is one un-exercised render away from a confusing throw. `??=` makes
 //       keeping it free.
+//
+//   Blob.prototype.stream
+//       KEPT. jsdom's Blob and File have no `stream()`, and the request goes out through Node's
+//       fetch (undici) with jsdom's FormData as its body. Undici reads a FormData file part that
+//       is not one of its own Blobs only through `stream()`: without it the file's bytes are
+//       dropped while Content-Length still counts them, and undici rejects the upload with
+//       "fetch failed" (RequestContentLengthMismatchError) once the body finishes writing. A
+//       handler that answers before then hides the short body; one that waits does not.
 Element.prototype.scrollIntoView ??= () => {};
 globalThis.ResizeObserver ??= class {
   observe(): void {}
   unobserve(): void {}
   disconnect(): void {}
 } as unknown as typeof ResizeObserver;
+const blobStream = {
+  stream(this: Blob) {
+    const blob = this;
+    return new ReadableStream({
+      async start(controller) {
+        controller.enqueue(new Uint8Array(await blob.arrayBuffer()));
+        controller.close();
+      },
+    });
+  },
+};
+Blob.prototype.stream ??= blobStream.stream;
 
 // The shared MSW server (V53d) — one mock layer for the whole suite, replacing the per-file
 // `stubFetch` helpers that 31 test files each hand-rolled. See `./msw/server` for why the
