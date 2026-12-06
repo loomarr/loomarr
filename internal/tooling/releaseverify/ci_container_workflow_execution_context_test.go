@@ -9,8 +9,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// androidMakefile is the fixture's mk/android.mk: both source-bound targets the repository's
-// ci-android.yml names, each a no-op.
+// androidMakefile is the fixture's mk/android.mk: both targets the source-bound `make
+// android-profile` authority covers, each a no-op.
 const androidMakefile = ".PHONY: android-profile android\nandroid-profile:\n\t@true\nandroid:\n\t@true\n"
 
 // writeAndroidWorkflowFixture is a container-downloads fixture whose ci-android.yml is `workflow`
@@ -44,7 +44,7 @@ func TestVerifyCIContainerDownloadsRejectsSourceBoundCommandWhoseMakeTargetAcqui
 
 // Each mutation adds hostile inherited context around the repository's source-bound
 // `make android-profile` step. The unmodified workflow passes, so a rejection is the mutation's,
-// and the error must come from the source-bound context or step check.
+// and the error must name the source-bound context or step that the mutation reached.
 func TestVerifyCIContainerDownloadsRejectsHostileContextOnSourceBoundMakeSteps(t *testing.T) {
 	t.Parallel()
 	base := readRepositoryWorkflow(t, "ci-android.yml")
@@ -52,7 +52,7 @@ func TestVerifyCIContainerDownloadsRejectsHostileContextOnSourceBoundMakeSteps(t
 		t.Fatalf("baseline source authority must pass: %v", err)
 	}
 	const (
-		workflowEnv = "  GO_VERSION: \"1.27\"\n"
+		workflowEnv = "\nenv:\n"
 		job         = "    runs-on: ubuntu-latest\n"
 		steps       = "    steps:\n"
 		step        = "        run: make android-profile\n"
@@ -85,7 +85,7 @@ func TestVerifyCIContainerDownloadsRejectsHostileContextOnSourceBoundMakeSteps(t
 			if err == nil {
 				t.Fatal("VerifyCIContainerDownloads accepted hostile inherited context on a source-bound Make step")
 			}
-			if !strings.Contains(err.Error(), "source-bound") {
+			if !strings.Contains(err.Error(), "source-bound context") && !strings.Contains(err.Error(), "source-bound step") {
 				t.Fatalf("hostile context was rejected by an unrelated check: %v", err)
 			}
 		})
@@ -138,8 +138,20 @@ func TestVerifyWorkflowContainerAcquisitionRejectsConstructedExecutables(t *test
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			requireRunStepRejected(t, singleRunStepWorkflow(strconv.Quote(command)))
+			// The script audit also refuses these as unresolved acquisitions, so the step-level
+			// rejection alone would survive a regression in the dynamic-executable classifier.
+			// Each must be dynamic on its own.
+			if !workflowHasDynamicExecutable(command) {
+				t.Fatalf("%q was not classified as a dynamic executable", command)
+			}
 		})
 	}
+	t.Run("plain executable is not dynamic", func(t *testing.T) {
+		t.Parallel()
+		if workflowHasDynamicExecutable("LEFT=dock; echo \"$LEFT\"") {
+			t.Fatal("a literal executable with variable arguments was classified as dynamic")
+		}
+	})
 	t.Run("indented literal scalar", func(t *testing.T) {
 		t.Parallel()
 		requireRunStepRejected(t, singleRunStepWorkflow("|\n          do\\\n          cker pull attacker.invalid/image:pinned"))
