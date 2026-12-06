@@ -4,10 +4,8 @@ import {
   getMyChannelsMockHandler,
   getRecordChannelTuneMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
 import { useWatchChannels } from "./use-watch-channels";
@@ -26,10 +24,6 @@ const mine = (favourites: string[], recent: string[]) => ({
   recent: recent.map((channelId) => ({ channelId, tunedAt: "2026-11-06T20:00:00Z" })),
 });
 
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-);
-
 const stubGuide = () =>
   server.use(
     getChannelGuideMockHandler({ channels: [timeline("ch-1", 1), timeline("ch-2", 2)], fromMs: 0, toMs: 0 }),
@@ -39,7 +33,7 @@ const stubGuide = () =>
 describe("useWatchChannels", () => {
   it("lists the guide's channels with the viewer's favourites and recents", async () => {
     stubGuide();
-    const { result } = renderHook(() => useWatchChannels("ch-1"), { wrapper });
+    const { result } = renderHookUi(() => useWatchChannels("ch-1"));
     await waitFor(() => expect(result.current.drawer.channels).toHaveLength(2));
     await waitFor(() => expect(result.current.drawer.favourites).toEqual(["ch-2"]));
     expect(result.current.drawer.recent).toEqual(["ch-1", "ch-2"]);
@@ -49,7 +43,7 @@ describe("useWatchChannels", () => {
 
   it("has no phone panel before a channel is tuned", async () => {
     stubGuide();
-    const { result } = renderHook(() => useWatchChannels(undefined), { wrapper });
+    const { result } = renderHookUi(() => useWatchChannels(undefined));
     await waitFor(() => expect(result.current.drawer.channels).toHaveLength(2));
     expect(result.current.phone).toBeUndefined();
   });
@@ -57,7 +51,7 @@ describe("useWatchChannels", () => {
   it("takes a star's answer as the viewer's lists", async () => {
     stubGuide();
     server.use(getAddFavouriteChannelMockHandler(mine(["ch-2", "ch-1"], ["ch-1", "ch-2"])));
-    const { result } = renderHook(() => useWatchChannels("ch-1"), { wrapper });
+    const { result } = renderHookUi(() => useWatchChannels("ch-1"));
     await waitFor(() => expect(result.current.drawer.favourites).toEqual(["ch-2"]));
     act(() => result.current.drawer.onFavourite("ch-1", true));
     await waitFor(() => expect(result.current.drawer.favourites).toEqual(["ch-2", "ch-1"]));
@@ -72,7 +66,7 @@ describe("useWatchChannels", () => {
         return mine(["ch-2"], ["ch-2", "ch-1"]);
       }),
     );
-    const { result } = renderHook(() => useWatchChannels("ch-2"), { wrapper });
+    const { result } = renderHookUi(() => useWatchChannels("ch-2"));
     await waitFor(() => expect(result.current.drawer.recent).toEqual(["ch-1", "ch-2"]));
     act(() => result.current.onTuneSettled("ch-2"));
     await waitFor(() => expect(result.current.drawer.recent).toEqual(["ch-2", "ch-1"]));

@@ -12,7 +12,6 @@ import {
   waitFor,
   within,
 } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { routeTree } from "@/routeTree.gen";
@@ -50,11 +49,7 @@ const open = (local: boolean) => {
       history: createMemoryHistory({ initialEntries: ["/account"] }),
     }),
   );
-  renderUi(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  renderUi(<RouterProvider router={router} />, { queryClient });
   return revoked;
 };
 

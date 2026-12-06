@@ -1,18 +1,11 @@
 import type { GuideAiring } from "@loomarr/api/models/guideAiring";
 import type { ImageDTO } from "@loomarr/api/models/imageDTO";
 import { getChannelTimelineMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
 import { ChannelHero } from "./channel-hero";
-
-const wrapper = ({ children }: { children: ReactNode }) => {
-  const queryClient = createTestQueryClient();
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-};
 
 const image = (src: string, role: string): ImageDTO => ({
   animated: false,
@@ -38,7 +31,7 @@ const airing = (over: Partial<GuideAiring>): GuideAiring => ({
 
 const show = (airings: GuideAiring[]) => {
   server.use(getChannelTimelineMockHandler({ airings, serverNowMs: Date.now() }));
-  return renderUi(<ChannelHero channelId="ch-1" channel={{ name: "Field Notes", number: 7 }} />, { wrapper });
+  return renderUi(<ChannelHero channelId="ch-1" channel={{ name: "Field Notes", number: 7 }} />);
 };
 
 describe("ChannelHero (#2753)", () => {

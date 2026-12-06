@@ -5,10 +5,8 @@ import {
   getSettingsListMockHandler,
   getUploadChannelWatermarkMockHandler,
 } from "@loomarr/api/msw";
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { renderUi } from "@loomarr/test-support";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { useState } from "react";
@@ -54,17 +52,12 @@ describe("ChannelOnScreenLogo", () => {
     );
     const policy = { seasonal: { holidays: ["halloween"] }, watermark: { look: "tint" as const } };
     const savePolicy = vi.fn();
-    const client = createTestQueryClient();
-    render(
-      <QueryClientProvider client={client}>
-        <LoomarrProvider theme="dark">
-          <ChannelOnScreenLogo
-            channel={channel({ id: "ch-1", policy })}
-            onOpenProgramming={vi.fn()}
-            savePolicy={savePolicy}
-          />
-        </LoomarrProvider>
-      </QueryClientProvider>,
+    renderUi(
+      <ChannelOnScreenLogo
+        channel={channel({ id: "ch-1", policy })}
+        onOpenProgramming={vi.fn()}
+        savePolicy={savePolicy}
+      />,
     );
 
     expect(await screen.findByText("Oct 1 – Oct 31")).toBeInTheDocument();
@@ -98,19 +91,14 @@ describe("ChannelOnScreenLogo", () => {
         HttpResponse.arrayBuffer(new ArrayBuffer(8), { headers: { "Content-Type": "image/png" } }),
       ),
     );
-    const client = createTestQueryClient();
     const ui = (p: ChannelPolicy) => (
-      <QueryClientProvider client={client}>
-        <LoomarrProvider theme="dark">
-          <ChannelOnScreenLogo
-            channel={channel({ id: "ch-1", policy: p })}
-            onOpenProgramming={vi.fn()}
-            savePolicy={savePolicy}
-          />
-        </LoomarrProvider>
-      </QueryClientProvider>
+      <ChannelOnScreenLogo
+        channel={channel({ id: "ch-1", policy: p })}
+        onOpenProgramming={vi.fn()}
+        savePolicy={savePolicy}
+      />
     );
-    const view = render(ui(policy));
+    const view = renderUi(ui(policy));
     return { rerender: (p: ChannelPolicy) => view.rerender(ui(p)) };
   };
   const pickFile = async () => {
@@ -179,24 +167,17 @@ describe("ChannelOnScreenLogo", () => {
     const Page = () => {
       const [policy, setPolicy] = useState<ChannelPolicy>({ watermark: { look: "text" } });
       return (
-        <LoomarrProvider theme="dark">
-          <ChannelOnScreenLogo
-            channel={channel({ id: "ch-1", policy })}
-            onOpenProgramming={vi.fn()}
-            savePolicy={(next) => {
-              held = true;
-              setPolicy(next);
-            }}
-          />
-        </LoomarrProvider>
+        <ChannelOnScreenLogo
+          channel={channel({ id: "ch-1", policy })}
+          onOpenProgramming={vi.fn()}
+          savePolicy={(next) => {
+            held = true;
+            setPolicy(next);
+          }}
+        />
       );
     };
-    const client = createTestQueryClient();
-    render(
-      <QueryClientProvider client={client}>
-        <Page />
-      </QueryClientProvider>,
-    );
+    const { queryClient } = renderUi(<Page />);
 
     const styleGroup = await screen.findByRole("radiogroup", { name: "Style" });
     const region = screen.getByRole("region", { name: "On-screen logo" });
@@ -214,7 +195,7 @@ describe("ChannelOnScreenLogo", () => {
     expect(styleGroup).toContainElement(document.activeElement as HTMLElement);
 
     release();
-    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(screen.getByRole("radiogroup", { name: "Style" })).toBe(styleGroup);
     expect(styleGroup).toContainElement(document.activeElement as HTMLElement);
   });

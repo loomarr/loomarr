@@ -1,8 +1,7 @@
 import type { BrowseLibraryFoldersOutputBody } from "@loomarr/api/models/browseLibraryFoldersOutputBody";
 import { getBrowseLibraryFoldersMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { PropsWithChildren } from "react";
 import { describe, expect, it } from "vitest";
@@ -12,9 +11,7 @@ import { server } from "@/test/msw/server";
 import { useFolderBrowser } from "./use-folder-browser";
 
 const wrapper = ({ children }: PropsWithChildren) => (
-  <QueryClientProvider client={createTestQueryClient()}>
-    <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
-  </QueryClientProvider>
+  <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
 );
 
 const listing = (path: string, names: string[]): BrowseLibraryFoldersOutputBody => ({
@@ -29,14 +26,14 @@ const listing = (path: string, names: string[]): BrowseLibraryFoldersOutputBody 
 // frames: nothing polls, and a slow share keeps the last folder listed while the next opens.
 describe("useFolderBrowser", () => {
   it("lists nothing until it is opened", () => {
-    const { result } = renderHook(() => useFolderBrowser(), { wrapper });
+    const { result } = renderHookUi(() => useFolderBrowser(), { wrapper });
     expect(result.current.listing).toBeUndefined();
     expect(result.current.opening).toBeUndefined();
   });
 
   it("fills a folder's count from its frame", async () => {
     server.use(getBrowseLibraryFoldersMockHandler(listing("/media", ["Shows", "Films"])));
-    const { result } = renderHook(() => useFolderBrowser(), { wrapper });
+    const { result } = renderHookUi(() => useFolderBrowser(), { wrapper });
     act(() => result.current.onOpen("/media"));
     await waitFor(() => expect(result.current.listing?.path).toBe("/media"));
     expect(result.current.listing?.folders[0]?.summary).toBeUndefined();
@@ -72,7 +69,7 @@ describe("useFolderBrowser", () => {
         return HttpResponse.json(listing(path, path === "/media" ? ["Shows"] : ["Night Ferry"]));
       }),
     );
-    const { result } = renderHook(() => useFolderBrowser(), { wrapper });
+    const { result } = renderHookUi(() => useFolderBrowser(), { wrapper });
     act(() => result.current.onOpen("/media"));
     await waitFor(() => expect(result.current.listing?.path).toBe("/media"));
 
@@ -94,7 +91,7 @@ describe("useFolderBrowser", () => {
         ),
       ),
     );
-    const { result } = renderHook(() => useFolderBrowser(), { wrapper });
+    const { result } = renderHookUi(() => useFolderBrowser(), { wrapper });
     act(() => result.current.onOpen("/gone"));
     await waitFor(() => expect(result.current.error).toBe("Not Found. That folder isn't on this machine."));
   });

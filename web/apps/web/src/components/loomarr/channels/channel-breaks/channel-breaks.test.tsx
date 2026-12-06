@@ -1,6 +1,5 @@
 import { getPreviewChannelPodsMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactElement } from "react";
@@ -8,10 +7,7 @@ import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
 import { ChannelBreaks } from "./channel-breaks";
 
-const renderBreaks = (ui: ReactElement) => {
-  const client = createTestQueryClient();
-  return renderUi(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
-};
+const renderBreaks = (ui: ReactElement) => renderUi(ui);
 
 const pod = {
   entries: [

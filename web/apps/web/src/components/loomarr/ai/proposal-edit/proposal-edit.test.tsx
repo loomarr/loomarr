@@ -1,22 +1,14 @@
 import type { ProposalItem } from "@loomarr/api";
 import { getResolveMovieCollectionsMockHandler, getSearchMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
 import { ProposalEdit } from "./proposal-edit";
 
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
-
-const render = (ui: ReactElement) => renderUi(ui, { wrapper: makeWrapper() });
+const render = (ui: ReactElement) => renderUi(ui);
 
 const stubSearch = (candidates: ProposalItem[]) => {
   server.use(

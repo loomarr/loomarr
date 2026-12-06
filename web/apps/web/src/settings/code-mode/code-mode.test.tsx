@@ -1,25 +1,19 @@
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
 import { useCodeModeDevices, useSetCodeMode } from "./code-mode";
 
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-);
-
 describe("code mode hooks", () => {
   it("reads which devices have Code Mode on", async () => {
     server.use(http.get("*/v1/agents/code-mode", () => HttpResponse.json({ devices: ["a", "b"] })));
-    const { result } = renderHook(() => useCodeModeDevices(true), { wrapper });
+    const { result } = renderHookUi(() => useCodeModeDevices(true));
     await waitFor(() => expect(result.current.data).toEqual(new Set(["a", "b"])));
   });
 
   it("asks nothing when not enabled", () => {
-    const { result } = renderHook(() => useCodeModeDevices(false), { wrapper });
+    const { result } = renderHookUi(() => useCodeModeDevices(false));
     expect(result.current.fetchStatus).toBe("idle");
   });
 
@@ -35,7 +29,7 @@ describe("code mode hooks", () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    const { result } = renderHook(() => useSetCodeMode(), { wrapper });
+    const { result } = renderHookUi(() => useSetCodeMode());
     result.current.mutate({ id: "dev/1", on: false });
     await waitFor(() => expect(seen).toEqual({ id: "dev/1", on: false, csrf: "1" }));
   });

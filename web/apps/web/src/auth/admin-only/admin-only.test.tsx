@@ -1,7 +1,5 @@
 import { getMeMockHandler } from "@loomarr/api/msw";
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderUi } from "@loomarr/test-support";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -10,7 +8,7 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { me } from "@/test/fixtures/users";
@@ -35,13 +33,7 @@ const renderGated = () => {
     createRoute({ getParentRoute: () => rootRoute, path: "/dashboard", component: () => <p>Home body</p> }),
   ]);
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/private"] }) });
-  render(
-    <QueryClientProvider client={queryClient}>
-      <LoomarrProvider theme="dark">
-        <RouterProvider router={router} />
-      </LoomarrProvider>
-    </QueryClientProvider>,
-  );
+  renderUi(<RouterProvider router={router} />, { queryClient });
   return router;
 };
 

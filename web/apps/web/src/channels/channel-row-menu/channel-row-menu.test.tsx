@@ -4,23 +4,14 @@ import {
   getMeMockHandler,
   getUpdateChannelMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { channel } from "@/test/fixtures/channels";
 import { me } from "@/test/fixtures/users";
 import { server } from "@/test/msw/server";
 import { ChannelRowMenu } from "./channel-row-menu";
-
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
 
 // Records the PATCH body and the DELETE url so a test can prove pause sends status:paused and
 // delete carries purge=true.
@@ -63,7 +54,6 @@ describe("ChannelRowMenu", () => {
       <a href="/channels/ch-1" onClick={onLinkClick}>
         <ChannelRowMenu channel={live} />
       </a>,
-      { wrapper: makeWrapper() },
     );
 
     await user.click(screen.getByRole("button", { name: /actions for/i }));
@@ -75,7 +65,7 @@ describe("ChannelRowMenu", () => {
   it("Pause sends a PATCH with status:paused", async () => {
     const user = userEvent.setup();
     const { patches } = stubChannel();
-    renderUi(<ChannelRowMenu channel={live} />, { wrapper: makeWrapper() });
+    renderUi(<ChannelRowMenu channel={live} />);
 
     await user.click(screen.getByRole("button", { name: /actions for/i }));
     await user.click(await screen.findByRole("menuitem", { name: "Pause" }));
@@ -87,7 +77,7 @@ describe("ChannelRowMenu", () => {
   it("a paused channel offers Resume (status:building)", async () => {
     const user = userEvent.setup();
     const { patches } = stubChannel();
-    renderUi(<ChannelRowMenu channel={paused} />, { wrapper: makeWrapper() });
+    renderUi(<ChannelRowMenu channel={paused} />);
 
     await user.click(screen.getByRole("button", { name: /actions for/i }));
     await user.click(await screen.findByRole("menuitem", { name: "Resume" }));
@@ -99,7 +89,7 @@ describe("ChannelRowMenu", () => {
   it("Delete is a two-step confirm (no name typing) and DELETEs with purge=true", async () => {
     const user = userEvent.setup();
     const { deletes } = stubChannel();
-    renderUi(<ChannelRowMenu channel={live} />, { wrapper: makeWrapper() });
+    renderUi(<ChannelRowMenu channel={live} />);
 
     await user.click(screen.getByRole("button", { name: /actions for/i }));
     await user.click(await screen.findByRole("menuitem", { name: /delete/i }));
@@ -126,7 +116,7 @@ describe("ChannelRowMenu", () => {
   it("a member sees Watch and Channel details, and no Edit, Pause or Delete", async () => {
     const user = userEvent.setup();
     stubChannel("member");
-    renderUi(<ChannelRowMenu channel={live} />, { wrapper: makeWrapper() });
+    renderUi(<ChannelRowMenu channel={live} />);
 
     await user.click(screen.getByRole("button", { name: /actions for/i }));
     expect(await screen.findByRole("menuitem", { name: "Channel details" })).toBeInTheDocument();

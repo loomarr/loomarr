@@ -1,17 +1,11 @@
 import { getLibraryStatusMockHandler, getListLibraryRootsMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import type { PropsWithChildren } from "react";
 import { describe, expect, it } from "vitest";
 import { libraryStatus } from "@/test/fixtures/library";
 import { server } from "@/test/msw/server";
 import { useLibraryFolders } from "./use-library-folders";
-
-const wrapper = ({ children }: PropsWithChildren) => (
-  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-);
 
 // The wiring: with no folder ever recorded it looks for them once by itself, and a folder the
 // server refuses comes back as a sentence saying why.
@@ -26,7 +20,7 @@ describe("useLibraryFolders", () => {
         return HttpResponse.json({ roots: [], pathMap: [] });
       }),
     );
-    const { result } = renderHook(() => useLibraryFolders(), { wrapper });
+    const { result } = renderHookUi(() => useLibraryFolders());
 
     await waitFor(() => expect(result.current.checked).toBe(true));
     expect(looks).toBe(1);
@@ -48,7 +42,7 @@ describe("useLibraryFolders", () => {
         ),
       ),
     );
-    const { result } = renderHook(() => useLibraryFolders(), { wrapper });
+    const { result } = renderHookUi(() => useLibraryFolders());
     await waitFor(() => expect(result.current.roots).toBeDefined());
 
     expect(await result.current.onAddFolder("/nowhere")).toContain("Loomarr can't open that folder");

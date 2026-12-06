@@ -1,19 +1,10 @@
 import { getMeMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
 import { useAuth } from "./use-auth";
-
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
 
 // ⚠ The 401 case is hand-written where the success cases are generated, and the reason is a
 // property of the SPEC rather than a shortcut: this API declares errors with OpenAPI's `default:`
@@ -44,7 +35,7 @@ describe("useAuth", () => {
         quota: 0,
       }),
     );
-    const { result } = renderHook(() => useAuth(), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useAuth());
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.isAuthenticated).toBe(true);
@@ -54,7 +45,7 @@ describe("useAuth", () => {
 
   it("is unauthenticated when me returns 401", async () => {
     server.use(unauthorized());
-    const { result } = renderHook(() => useAuth(), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useAuth());
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.isAuthenticated).toBe(false);
@@ -75,7 +66,7 @@ describe("useAuth", () => {
         quota: 5,
       }),
     );
-    const { result } = renderHook(() => useAuth(), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useAuth());
 
     await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
     expect(result.current.isAdmin).toBe(false);

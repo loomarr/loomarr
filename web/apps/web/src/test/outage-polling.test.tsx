@@ -1,8 +1,7 @@
 import * as channelsApi from "@loomarr/api/endpoints/channels";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useWatchChannels } from "@/channels/use-watch-channels";
 import { server } from "@/test/msw/server";
@@ -39,11 +38,7 @@ describe("an outage", () => {
 
   it("asks each Watch endpoint at most 6 times in its first minute", async () => {
     const { createQueryClient } = await import("@/lib/query-client");
-    const client = createQueryClient();
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    );
-    renderHook(() => probe("ch-1"), { wrapper });
+    renderHookUi(() => probe("ch-1"), { queryClient: createQueryClient() });
 
     for (let second = 0; second < 60; second += 1) {
       await act(async () => {

@@ -1,6 +1,5 @@
 import { getChannelsNowNextMockHandler, getGetChannelMockHandler, getMeMockHandler } from "@loomarr/api/msw";
 import { cleanup, createTestQueryClient, renderUi, screen } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { routeTree } from "@/routeTree.gen";
@@ -27,11 +26,7 @@ const open = (role: "admin" | "member") => {
       history: createMemoryHistory({ initialEntries: ["/channels/ch-1/info"] }),
     }),
   );
-  renderUi(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  renderUi(<RouterProvider router={router} />, { queryClient });
 };
 
 afterEach(cleanup);

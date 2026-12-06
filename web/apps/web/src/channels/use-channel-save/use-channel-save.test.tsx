@@ -1,11 +1,9 @@
 import { channelsApi, type LineupEntryDTO } from "@loomarr/api";
 import type { ChannelPolicy } from "@loomarr/api/models/channelPolicy";
 import type { UpdateChannelInputBody } from "@loomarr/api/models/updateChannelInputBody";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { createTestQueryClient, renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { delay, HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { channel } from "@/test/fixtures/channels";
@@ -59,12 +57,12 @@ const renderSave = (stored: Stored | undefined) => {
     });
   }
   const invalidate = vi.spyOn(client, "invalidateQueries");
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-  const hook = renderHook(({ id }) => useChannelSave(id), { wrapper, initialProps: { id: "ch-1" } });
+  const hook = renderHookUi(({ id }) => useChannelSave(id), {
+    queryClient: client,
+    initialProps: { id: "ch-1" },
+  });
   // A second editor on the same page, e.g. the lineup editor beside the policy fields.
-  const other = renderHook(() => useChannelSave("ch-1"), { wrapper });
+  const other = renderHookUi(() => useChannelSave("ch-1"), { queryClient: client });
   return { ...hook, other, invalidate };
 };
 

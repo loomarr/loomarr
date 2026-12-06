@@ -1,9 +1,8 @@
 import * as libraryApi from "@loomarr/api/endpoints/library";
 import { getLibraryStatusMockHandler } from "@loomarr/api/msw";
 import { unwrap } from "@loomarr/api/unwrap";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { describe, expect, it } from "vitest";
 import { LoomarrEventsProvider } from "@/events/events-provider";
@@ -13,9 +12,7 @@ import { server } from "@/test/msw/server";
 import { useLibraryScanFrames } from "./use-library-scan-frames";
 
 const wrapper = ({ children }: PropsWithChildren) => (
-  <QueryClientProvider client={createTestQueryClient()}>
-    <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
-  </QueryClientProvider>
+  <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
 );
 
 const frame = {
@@ -34,7 +31,7 @@ const frame = {
 describe("useLibraryScanFrames", () => {
   it("writes each frame into the library status", async () => {
     server.use(getLibraryStatusMockHandler(libraryStatus()));
-    const { result } = renderHook(
+    const { result } = renderHookUi(
       () => {
         useLibraryScanFrames();
         return unwrap(libraryApi.useLibraryStatus().data);

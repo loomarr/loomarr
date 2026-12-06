@@ -3,21 +3,12 @@ import {
   getFetchFillerSourceMockHandler,
   getSetFillerSourceEnabledMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { createElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
 import { useSourceActions } from "./use-source-actions";
-
-// One client per test file would leak cache between tests, and a client built inside the wrapper
-// would be rebuilt on every render — dropping the mutation state under test.
-const wrapperFor = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
-};
 
 describe("useSourceActions", () => {
   it("sends the update body for the source named, and reports which one is in flight", async () => {
@@ -28,9 +19,7 @@ describe("useSourceActions", () => {
         return { id: String(params.id), enabled: false };
       }),
     );
-    const { result } = renderHook(() => useSourceActions({ onSourceRemoved: vi.fn() }), {
-      wrapper: wrapperFor(),
-    });
+    const { result } = renderHookUi(() => useSourceActions({ onSourceRemoved: vi.fn() }));
 
     expect(result.current.updatingSourceID).toBeUndefined();
     act(() => result.current.updateSource("archive:classic", { enabled: false }));
@@ -44,7 +33,7 @@ describe("useSourceActions", () => {
   it("tells the caller when a removal lands so the drawer can close", async () => {
     server.use(getDeleteFillerSourceMockHandler(() => undefined));
     const onSourceRemoved = vi.fn();
-    const { result } = renderHook(() => useSourceActions({ onSourceRemoved }), { wrapper: wrapperFor() });
+    const { result } = renderHookUi(() => useSourceActions({ onSourceRemoved }));
 
     act(() => result.current.removeSource("library:ads"));
 
@@ -65,9 +54,7 @@ describe("useSourceActions", () => {
         pruned: 0,
       })),
     );
-    const { result } = renderHook(() => useSourceActions({ onSourceRemoved: vi.fn() }), {
-      wrapper: wrapperFor(),
-    });
+    const { result } = renderHookUi(() => useSourceActions({ onSourceRemoved: vi.fn() }));
     const onResult = vi.fn();
 
     act(() => result.current.fetchSource.run("folder", onResult));
