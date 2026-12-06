@@ -36,7 +36,7 @@ var areas = []area{
 			"Sonarr or Radarr to fetch a title the household does not have yet. The metadata providers " +
 			"decide which source's facts about a file win.",
 		Packages: []string{
-			"library/mediaserver", "library/arrhook", "library/resolvers", "library/scan", "library/inventory", "library/tmdb", "library/titlesearch",
+			"library/mediaserver", "library/arrhook", "library/resolvers", "library/scan", "library/scan/naming", "library/scan/progress", "library/inventory", "library/tmdb", "library/titlesearch",
 			"library/provision", "library/provisionbackstop", "library/requester",
 			"library/metadataprovider", "library/metadataprovider/arr", "library/metadataprovider/localart",
 			"library/metadataprovider/nfo", "library/metadataprovider/precedence", "library/metadataprovider/providertest",

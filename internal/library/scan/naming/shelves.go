@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"path"
@@ -31,8 +31,8 @@ var catchAllNames = map[string]bool{
 // "D-F", "#", "0-9". A show is never named by a letter alone, as a shelf is.
 var alphabetFolder = regexp.MustCompile(`^(?:#|0-9|\pL|\pL ?- ?\pL)$`)
 
-// showsFolderNames are catch-alls that hold shows: a folder in one is a show's.
-var showsFolderNames = map[string]bool{
+// ShowsFolderNames are catch-alls that hold shows: a folder in one is a show's.
+var ShowsFolderNames = map[string]bool{
 	"tv": true, "tv shows": true, "tvshows": true, "shows": true, "television": true, "anime": true,
 	"series": true, "tv series": true, "serien": true, "séries": true, "cartoons": true, "kids tv": true,
 	"miniseries": true, "mini series": true, "recorded tv": true, "kids shows": true, "all shows": true,
@@ -41,17 +41,17 @@ var showsFolderNames = map[string]bool{
 	"sports": true, "sport": true,
 }
 
-// amongFilms says whether a folder, relative to the root, is a films' catch-all or in one: the
+// AmongFilms says whether a folder, relative to the root, is a films' catch-all or in one: the
 // nearest catch-all of a kind, itself or above it, is a films' ("Movies/", "Movies/Kids/",
 // "Movies/Ferrow Lane (2019)/"), not a shows' ("Movies/TV/Kettle Bay/").
 //
 // A films' run's folder ("Thistledown Saga/") is among films unless a shows' catch-all holds it: a
 // show may be called a saga ("TV/Lisk Saga/").
-func amongFilms(dir string) bool {
+func AmongFilms(dir string) bool {
 	run := false
 	for d := dir; d != "."; d = path.Dir(d) {
-		switch key := folderKey(path.Base(d)); {
-		case showsFolderNames[key], showLabelled(path.Base(d)):
+		switch key := FolderKey(path.Base(d)); {
+		case ShowsFolderNames[key], showLabelled(path.Base(d)):
 			// A folder labelled a show's, "Movies/The Long Watch Miniseries/", is one on any shelf.
 			return false
 		case filmsFolderNames[key], franchiseFilms.MatchString(path.Base(d)):
@@ -69,26 +69,26 @@ func amongFilms(dir string) bool {
 // by them, as one root's "TV/" and "Movies/" do.
 func rootShelf(root string) string {
 	base := filepath.Base(filepath.Clean(root))
-	if key := folderKey(base); showsFolderNames[key] || filmsFolderNames[key] || animeFolderNames[key] || audienceNames[key] {
+	if key := FolderKey(base); ShowsFolderNames[key] || filmsFolderNames[key] || animeFolderNames[key] || audienceNames[key] {
 		return base
 	}
 	return ""
 }
 
-// shelved is a folder of a file's, relative to the root, as the shelf predicates (underShows,
+// Shelved is a folder of a file's, relative to the root, as the shelf predicates (underShows,
 // amongFilms, inAnime) read it: under the root's own name when that is a shelf, so "Hop Glen" in a
 // root named "TV" is read as "TV/Hop Glen".
-func shelved(file File, dir string) string {
+func Shelved(file File, dir string) string {
 	if file.Notes.Root == "" {
 		return dir
 	}
 	return path.Join(file.Notes.Root, dir)
 }
 
-// inAnime says whether a folder, relative to the root, is an anime catch-all or in one.
-func inAnime(dir string) bool {
+// InAnime says whether a folder, relative to the root, is an anime catch-all or in one.
+func InAnime(dir string) bool {
 	for d := dir; d != "."; d = path.Dir(d) {
-		if animeFolderNames[folderKey(path.Base(d))] {
+		if animeFolderNames[FolderKey(path.Base(d))] {
 			return true
 		}
 	}
@@ -110,24 +110,24 @@ var franchiseFilms = regexp.MustCompile(`(?i)^.+[ ._-](?:movies|films)(?:[ ._]*[
 // underShows says whether a folder, relative to the root, is in a catch-all that holds shows.
 func underShows(dir string) bool {
 	for d := path.Dir(dir); d != "."; d = path.Dir(d) {
-		if showsFolderNames[folderKey(path.Base(d))] {
+		if ShowsFolderNames[FolderKey(path.Base(d))] {
 			return true
 		}
 	}
 	return false
 }
 
-// catchAllFolder says whether a folder's name is a catch-all's.
-func catchAllFolder(name string) bool {
-	key := folderKey(name)
-	return catchAllNames[key] || showsFolderNames[key] || filmsFolderNames[key] || alphabetFolder.MatchString(key)
+// CatchAllFolder says whether a folder's name is a catch-all's.
+func CatchAllFolder(name string) bool {
+	key := FolderKey(name)
+	return catchAllNames[key] || ShowsFolderNames[key] || filmsFolderNames[key] || alphabetFolder.MatchString(key)
 }
 
-// folderKey is a folder's name as the catch-all lists read it: its words, in lower case. A name
+// FolderKey is a folder's name as the catch-all lists read it: its words, in lower case. A name
 // the lists don't hold is read by its words when every one of them is a shelf's (shelfWords): one
 // with a films' word is a films' shelf ("Christmas Movies", "Movies - Kids", "Movies2"), one with
 // a shows' word a shows' ("TV Show", "TV 2"), and any other a catch-all ("DVD Rips", "Westerns").
-func folderKey(name string) string {
+func FolderKey(name string) string {
 	key := strings.Join(strings.Fields(strings.NewReplacer(".", " ", "_", " ").Replace(strings.ToLower(name))), " ")
 	if knownKey(key) {
 		return key
@@ -171,7 +171,7 @@ func folderKey(name string) string {
 
 // knownKey says whether a folder's key is on a shelf list.
 func knownKey(key string) bool {
-	return catchAllNames[key] || showsFolderNames[key] || filmsFolderNames[key] || animeFolderNames[key] ||
+	return catchAllNames[key] || ShowsFolderNames[key] || filmsFolderNames[key] || animeFolderNames[key] ||
 		audienceNames[key] || contentShelves[key]
 }
 

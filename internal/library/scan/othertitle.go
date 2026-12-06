@@ -9,6 +9,7 @@ import (
 	"github.com/loomarr/loomarr/internal/library/inventory"
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
 	"github.com/loomarr/loomarr/internal/library/metadataprovider/precedence"
+	naming "github.com/loomarr/loomarr/internal/library/scan/naming"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
 
@@ -20,7 +21,7 @@ type said struct {
 
 // saidBy is what a name says: its title and year as the catalog's search reads them.
 func saidBy(name string) said {
-	title, year, _ := searchQuery(strings.TrimSpace(embeddedID.ReplaceAllString(name, "")), 0)
+	title, year, _ := naming.SearchQuery(strings.TrimSpace(naming.EmbeddedID.ReplaceAllString(name, "")), 0)
 	return said{title: title, year: year}
 }
 
@@ -41,8 +42,8 @@ type told struct {
 
 // movieTold is what a movie file's names and length say of it. Its length is the header's as it
 // is read, or else as the last read left it.
-func (b *builder) movieTold(ctx context.Context, origin inventory.OriginKey, file File) told {
-	t := told{name: saidBy(fallbackName(file.Rel, mp.KindMovie, file.Part, file.Sole))}
+func (b *builder) movieTold(ctx context.Context, origin inventory.OriginKey, file naming.File) told {
+	t := told{name: saidBy(naming.FallbackName(file.Rel, mp.KindMovie, file.Part, file.Sole))}
 	if dir := path.Dir(file.Rel); dir != "." {
 		if folder := saidBy(path.Base(dir)); folder.year > 0 {
 			t.folder = folder

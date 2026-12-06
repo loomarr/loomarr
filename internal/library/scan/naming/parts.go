@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"crypto/sha256"
@@ -21,7 +21,7 @@ var partToken = regexp.MustCompile(`(?i)^(.*)(?:cd|dvd|part|pt|disc|disk)[ ._-]*
 // partCount matches what follows a part's number when it says how many there are: " of 3".
 var partCount = regexp.MustCompile(`(?i)^[ ._-]*of[ ._-]*\d`)
 
-// partsOf is which of a folder's videos are parts of one movie, by name, and each one's number
+// PartsOf is which of a folder's videos are parts of one movie, by name, and each one's number
 // from 1. A file is a part only beside the rest of its set: two or more videos whose names are
 // the same but for a part mark, numbered 1, 2, … (or A, B, …) with none missing. A name alone
 // never says it, so "Kettle Part 2 (2011)", alone in its folder, is a movie of its own.
@@ -29,18 +29,18 @@ var partCount = regexp.MustCompile(`(?i)^[ ._-]*of[ ._-]*\d`)
 // folder is the folder's name, "" for none. In a film's own dated folder, "Wexcombe (2008)/", its
 // title then "Part 1" is the film's part: a sequel would give its own year, and this one has the
 // folder's.
-func partsOf(folder string, names []string) map[string]int {
+func PartsOf(folder string, names []string) map[string]int {
 	type part struct {
 		name   string
 		number int
 	}
-	title, year, _ := searchQuery(folder, 0)
+	title, year, _ := SearchQuery(folder, 0)
 	sets := map[string][]part{}
 	for _, name := range names {
 		// A TV capture's parts are a broadcast's episodes (capturedEpisode).
 		set, number, ok := partIn(name)
-		if m := titledPartWord.FindStringSubmatch(plainStem(name)); !ok && m != nil && year != 0 && title != "" &&
-			sameWords(m[1], title) && !yearAnywhere.MatchString(plainStem(name)) {
+		if m := titledPartWord.FindStringSubmatch(PlainStem(name)); !ok && m != nil && year != 0 && title != "" &&
+			SameWords(m[1], title) && !yearAnywhere.MatchString(PlainStem(name)) {
 			set, number, ok = partIn(m[1] + " - Part " + m[2] + filepath.Ext(name))
 		}
 		if ok && !tvCapture.MatchString(name) {
@@ -107,18 +107,18 @@ func partFolderOf(dir string) int {
 		}
 		names = append(names, e.Name())
 	}
-	return partsOf("", names)[filepath.Base(dir)]
+	return PartsOf("", names)[filepath.Base(dir)]
 }
 
 // oneTitlesPart says whether a part folder's video can be one part of the title the set's first
 // video names, setting title from the first: a video with an episode's mark is an episode, and a
 // video named for another title than the first's is that title.
 func oneTitlesPart(video string, title *string, first bool) bool {
-	if _, marked := numberingIn(video); marked {
+	if _, marked := NumberingIn(video); marked {
 		return false
 	}
 	own := partLetter.ReplaceAllString(withoutPart(strings.TrimSuffix(video, filepath.Ext(video))), "")
-	own = normName(own)
+	own = NormName(own)
 	if first {
 		*title = own
 	}
@@ -141,7 +141,7 @@ var trailingNotes = regexp.MustCompile(`(?:[ ._-]*\[[^\]]*\])+$`)
 func bareMarkPart(stem, ext string) (set string, number int, ok bool) {
 	stem = trailingNotes.ReplaceAllString(stem, "")
 	if m := halfMark.FindStringSubmatch(stem); m != nil && strings.TrimSpace(m[1]) != "" {
-		return strings.ToLower(m[1] + "\x00half\x00" + ext), atoi(m[2]), true
+		return strings.ToLower(m[1] + "\x00half\x00" + ext), Atoi(m[2]), true
 	}
 	if m := joinedLetter.FindStringSubmatch(stem); m != nil {
 		return strings.ToLower(m[1] + "\x00a\x00" + ext), int(unicode.ToLower(rune(m[2][0]))-'a') + 1, true
@@ -161,19 +161,19 @@ func videosIn(dir string) []string {
 	}
 	var videos []string
 	for _, e := range entries {
-		if lower := strings.ToLower(e.Name()); !e.IsDir() && videoExtensions[filepath.Ext(lower)] && !extraIn(e.Name(), filepath.Base(dir)) {
+		if lower := strings.ToLower(e.Name()); !e.IsDir() && VideoExtensions[filepath.Ext(lower)] && !extraIn(e.Name(), filepath.Base(dir)) {
 			videos = append(videos, e.Name())
 		}
 	}
 	return videos
 }
 
-// partsNamespace is the scanner's own id for a movie in parts: every part of one set carries the
+// PartsNamespace is the scanner's own id for a movie in parts: every part of one set carries the
 // same value, so the parts are one title before any catalog names it. It is never listed.
-const partsNamespace = inventory.InferredNamespacePrefix + "parts"
+const PartsNamespace = inventory.InferredNamespacePrefix + "parts"
 
-// partsID is the id a set's parts share, from where the set is in its root.
-func partsID(set string) string {
+// PartsID is the id a set's parts share, from where the set is in its root.
+func PartsID(set string) string {
 	sum := sha256.Sum256([]byte(set))
 	return hex.EncodeToString(sum[:16])
 }

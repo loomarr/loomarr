@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 )
 
 // watchResync is how often the watched roots are compared with the in-use ones.
@@ -180,8 +181,7 @@ func (w *Watcher) shareFailed(root string, err error, permanent bool) {
 // addTree watches dir and every folder under it a walk would enter. A folder the kernel will not
 // watch (the inotify limit) is logged once per tree; its changes wait for the hourly walk.
 func (w *Watcher) addTree(fsw *fsnotify.Watcher, root, dir string) {
-	walker := walker{root: root}
-	if walker.within(dir) {
+	if naming.SkippedDir(root, dir) {
 		return
 	}
 	var failed error
@@ -201,12 +201,8 @@ func (w *Watcher) addTree(fsw *fsnotify.Watcher, root, dir string) {
 				return
 			}
 		}
-		titled := holdsTitle(relTo(root, d), entries)
-		for _, e := range entries {
-			if !e.IsDir() || skippedDir(relTo(root, d), e.Name(), titled) || discDirs[strings.ToLower(e.Name())] {
-				continue
-			}
-			add(filepath.Join(d, e.Name()))
+		for _, name := range naming.WalkedDirs(root, d, entries) {
+			add(filepath.Join(d, name))
 		}
 	}
 	add(dir)

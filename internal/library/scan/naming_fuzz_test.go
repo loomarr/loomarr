@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
+	naming "github.com/loomarr/loomarr/internal/library/scan/naming"
 )
 
 // FuzzNamingFromAPath reads what a file's path says, over any path, and holds the scanner's naming
@@ -48,8 +49,8 @@ func FuzzNamingFromAPath(f *testing.F) {
 			t.Skip("a file has a name")
 		}
 
-		rec, seriesDir := embeddedRecord(File{Rel: rel})
-		again, againDir := embeddedRecord(File{Rel: rel})
+		rec, seriesDir := naming.EmbeddedRecord(naming.File{Rel: rel})
+		again, againDir := naming.EmbeddedRecord(naming.File{Rel: rel})
 		if rec.Kind != again.Kind || seriesDir != againDir {
 			t.Fatalf("%q read %v in %q, then %v in %q", rel, rec.Kind, seriesDir, again.Kind, againDir)
 		}
@@ -64,19 +65,19 @@ func FuzzNamingFromAPath(f *testing.F) {
 			t.Errorf("%q is a %v", rel, rec.Kind)
 		}
 
-		if n, ok := numberingIn(path.Base(rel)); ok && n.EpisodeEnd != 0 && n.EpisodeEnd <= n.Episode {
+		if n, ok := naming.NumberingIn(path.Base(rel)); ok && n.EpisodeEnd != 0 && n.EpisodeEnd <= n.Episode {
 			t.Errorf("%q holds episodes %d through %d", rel, n.Episode, n.EpisodeEnd)
 		}
 		for _, name := range strings.Split(rel, "/") {
-			if strings.TrimSpace(embeddedID.ReplaceAllString(name, "")) != "" && showFolderName(name) == "" {
+			if strings.TrimSpace(naming.EmbeddedID.ReplaceAllString(name, "")) != "" && naming.ShowFolderName(name) == "" {
 				t.Errorf("show folder %q is named nothing", name)
 			}
-			if _, year, _ := searchQuery(name, 0); year != 0 && (year < 1900 || year > 2099) {
+			if _, year, _ := naming.SearchQuery(name, 0); year != 0 && (year < 1900 || year > 2099) {
 				t.Errorf("%q is searched for with year %d", name, year)
 			}
 		}
-		_ = fallbackName(rel, rec.Kind, 0, true)
-		_ = fallbackName(rel, rec.Kind, 1, false)
+		_ = naming.FallbackName(rel, rec.Kind, 0, true)
+		_ = naming.FallbackName(rel, rec.Kind, 1, false)
 	})
 }
 
@@ -94,7 +95,7 @@ func checkEpisode(t *testing.T, rel string, rec mp.Record, seriesDir string) {
 	// A season pack's release folder stands for its show's folder beside it: "Downloads/Kettle.Bay.
 	// S02.1080p.WEB/" for "Downloads/Kettle Bay".
 	for d := dir; !inFolder && d != "."; d = path.Dir(d) {
-		show := showFolderName(path.Base(d))
+		show := naming.ShowFolderName(path.Base(d))
 		inFolder = show != path.Base(d) && path.Join(path.Dir(d), show) == seriesDir
 	}
 	if !inFolder {
@@ -102,7 +103,7 @@ func checkEpisode(t *testing.T, rel string, rec mp.Record, seriesDir string) {
 		// labels) is kept by its name alone, or by its name inside a shows' catch-all the file is in:
 		// "Kettle Bay", "TV/Kettle Bay" (showKey).
 		container := path.Dir(seriesDir)
-		kept := container == "." || showsFolderNames[folderKey(path.Base(container))] &&
+		kept := container == "." || naming.ShowsFolderNames[naming.FolderKey(path.Base(container))] &&
 			(dir == container || strings.HasPrefix(dir, container+"/"))
 		if !kept || strings.TrimSpace(path.Base(seriesDir)) == "" {
 			t.Errorf("%q files under %q, which is not one of its folders", rel, seriesDir)
@@ -114,14 +115,14 @@ func checkEpisode(t *testing.T, rel string, rec mp.Record, seriesDir string) {
 	// The episode is named by its file, or by the episode's own folder it is in; a file marked as
 	// another episode than its folder is named by itself (seriesFolderOf).
 	name := path.Base(rel)
-	for d := path.Dir(rel); d != "." && episodeMark.MatchString(path.Base(d)); d = path.Dir(d) {
+	for d := path.Dir(rel); d != "." && naming.EpisodeMark.MatchString(path.Base(d)); d = path.Dir(d) {
 		name = path.Base(d)
 	}
-	namedSo := catchAllFolder(path.Base(path.Dir(seriesDir))) &&
-		(sameWords(looseSeries(name), path.Base(seriesDir)) || sameWords(looseSeries(path.Base(rel)), path.Base(seriesDir)))
+	namedSo := naming.CatchAllFolder(path.Base(path.Dir(seriesDir))) &&
+		(naming.SameWords(naming.LooseSeries(name), path.Base(seriesDir)) || naming.SameWords(naming.LooseSeries(path.Base(rel)), path.Base(seriesDir)))
 	// A folder carrying a show's id ("S0 {tvdb-1}") is the show's, whatever its name: a season's
 	// folder never carries one.
-	if isSeasonFolder(seriesDir) && path.Dir(seriesDir) != "." && !namedSo && len(idsIn(path.Base(seriesDir))) == 0 {
+	if naming.IsSeasonFolder(seriesDir) && path.Dir(seriesDir) != "." && !namedSo && len(naming.IDsIn(path.Base(seriesDir))) == 0 {
 		t.Errorf("%q files under the season folder %q", rel, seriesDir)
 	}
 	// A folder the file is in that only groups a show's episodes ("01/", "Part 2/", "All/"), inside a
@@ -135,14 +136,14 @@ func checkEpisode(t *testing.T, rel string, rec mp.Record, seriesDir string) {
 	if ownFolder && dir != seriesDir {
 		below, _, _ := strings.Cut(strings.TrimPrefix(dir, seriesDir+"/"), "/")
 		// A shelf inside it ("Sd/A/") holds titles loose, read on their own names.
-		ownFolder = !seasonOf(path.Join(seriesDir, below)) && !shelfAt(path.Join(seriesDir, below))
+		ownFolder = !naming.SeasonOf(path.Join(seriesDir, below)) && !naming.ShelfAt(path.Join(seriesDir, below))
 	}
 	// A films' shelf's folders are its films' ("Movies/Gorse Vale (2008)/Volume 1/"), and a folder
 	// the file names as its show is the show's whatever its name ("24/24 1x02.mkv").
-	films := amongFilms(shelved(File{Rel: rel}, dir))
-	named := sameWords(looseSeries(path.Base(rel)), path.Base(seriesDir))
-	if parent := path.Dir(seriesDir); ownFolder && !films && !named && parent != "." && !shelfAt(parent) && !isSeasonFolder(parent) &&
-		groupsOnly(parent, path.Base(seriesDir)) && len(idsIn(path.Base(seriesDir))) == 0 {
+	films := naming.AmongFilms(naming.Shelved(naming.File{Rel: rel}, dir))
+	named := naming.SameWords(naming.LooseSeries(path.Base(rel)), path.Base(seriesDir))
+	if parent := path.Dir(seriesDir); ownFolder && !films && !named && parent != "." && !naming.ShelfAt(parent) && !naming.IsSeasonFolder(parent) &&
+		naming.GroupsOnly(parent, path.Base(seriesDir)) && len(naming.IDsIn(path.Base(seriesDir))) == 0 {
 		t.Errorf("%q files under %q, a folder that only groups %q's episodes", rel, seriesDir, parent)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/library/inventory"
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
 
@@ -19,14 +20,14 @@ import (
 // movedFrom is each file this pass no longer finds whose header was read, by its size and
 // modification time: a new path with the same pair is the same bytes renamed or moved, as Sonarr
 // and Radarr do on every rename. A pair two vanished files share names neither.
-func movedFrom(prev map[string]librarystore.LibraryFile, found map[string]bool, inScope func(string) bool) map[Stat]librarystore.LibraryFile {
-	out := map[Stat]librarystore.LibraryFile{}
-	shared := map[Stat]bool{}
+func movedFrom(prev map[string]librarystore.LibraryFile, found map[string]bool, inScope func(string) bool) map[naming.Stat]librarystore.LibraryFile {
+	out := map[naming.Stat]librarystore.LibraryFile{}
+	shared := map[naming.Stat]bool{}
 	for path, r := range prev {
 		if found[path] || !inScope(path) || !r.MissingAt.IsZero() || r.Problem != "" || r.Header != librarystore.LibraryHeaderRead {
 			continue
 		}
-		key := Stat{Size: r.Size, ModifiedNs: r.ModifiedNs}
+		key := naming.Stat{Size: r.Size, ModifiedNs: r.ModifiedNs}
 		if _, ok := out[key]; ok {
 			shared[key] = true
 		}
@@ -87,7 +88,7 @@ func existingFolders(root string, dirs []string) []string {
 		// A folder named through a symlink is scoped as the walk records it: its canonical path,
 		// so the pass's removals cover the files it lists (#3227).
 		if real, err := filepath.EvalSymlinks(d); err == nil && rootErr == nil {
-			if canonical, ok := canonicalPath(root, realRoot, real); ok {
+			if canonical, ok := naming.CanonicalPath(root, realRoot, real); ok {
 				d = canonical
 			}
 		}

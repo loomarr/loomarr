@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"path"
@@ -82,15 +82,15 @@ func showLabelled(name string) bool {
 	if m == nil {
 		return false
 	}
-	words := strings.Fields(normName(m[1]))
+	words := strings.Fields(NormName(m[1]))
 	return slices.ContainsFunc(words, func(w string) bool { return w == "mini" || w == "miniseries" || w == "limited" || w == "docuseries" }) &&
 		!slices.ContainsFunc(words, func(w string) bool { return !showKinds[w] })
 }
 
-// withoutShowLabels is a show's name less the labels after it that say what it is or when it ran
+// WithoutShowLabels is a show's name less the labels after it that say what it is or when it ran
 // (showKinds, a span of years "(2010-2015)" or "(2010 - )", a bare "Miniseries"), as many as it
 // has; a name of nothing but a label keeps it.
-func withoutShowLabels(name string) string {
+func WithoutShowLabels(name string) string {
 	if loc := bareShowLabel.FindStringIndex(name); loc != nil && strings.TrimSpace(name[:loc[0]]) != "" {
 		name = strings.TrimSpace(name[:loc[0]])
 	}
@@ -100,7 +100,7 @@ func withoutShowLabels(name string) string {
 			return name
 		}
 		inner := name[m[2]:m[3]]
-		words := strings.Fields(normName(inner))
+		words := strings.Fields(NormName(inner))
 		kind := len(words) > 0 && !slices.ContainsFunc(words, func(w string) bool { return !showKinds[w] })
 		span := runSpan.MatchString(strings.TrimSpace(inner))
 		bare := strings.TrimSpace(name[:m[0]])
@@ -119,8 +119,8 @@ var runSpan = regexp.MustCompile(`(?i)^(?:19|20)\d{2}\s*[-–]\s*(?:(?:19|20)\d{
 // 2, "0" and "00" its specials', whatever spaces are around the number. ok is false for any other
 // name.
 func seasonNumbered(name string) (season int, ok bool) {
-	if name = strings.TrimSpace(name); len(name) <= 2 && digits(name) {
-		return atoi(name), true
+	if name = strings.TrimSpace(name); len(name) <= 2 && Digits(name) {
+		return Atoi(name), true
 	}
 	return 0, false
 }
@@ -128,7 +128,7 @@ func seasonNumbered(name string) (season int, ok bool) {
 // holdsWhole says whether a folder in a show's names only that it holds the show's episodes, with
 // no number: "All", "Complete", "Episodes".
 func holdsWhole(name string) bool {
-	return holdingOnly(strings.Fields(normName(name))) && !strings.ContainsFunc(name, unicode.IsDigit)
+	return holdingOnly(strings.Fields(NormName(name))) && !strings.ContainsFunc(name, unicode.IsDigit)
 }
 
 // groupingOf reads a folder named as a grouping of a show's episodes (groupingFolder): the name
@@ -158,17 +158,17 @@ func numberedIn(parent, name string) (season int, ok bool) {
 // notesOnly says whether a folder is named by a release's notes alone: "x265", "1080p", "WEB-DL
 // 1080p". It holds a copy of the episodes of the folder it is in.
 func notesOnly(name string) bool {
-	words := strings.Fields(normName(name))
+	words := strings.Fields(NormName(name))
 	return len(words) > 0 && !slices.ContainsFunc(words, func(w string) bool { return !releaseToken(w) })
 }
 
-// seasonOf says whether the folder dir is one of the show's above it keeps its episodes in by
+// SeasonOf says whether the folder dir is one of the show's above it keeps its episodes in by
 // season: a season's folder, one numbered alone (numberedIn), or a year's, "Pell Daily/2021/". A
 // folder that keeps them is a show's.
-func seasonOf(dir string) bool {
+func SeasonOf(dir string) bool {
 	_, numbered := numberedIn(path.Dir(dir), path.Base(dir))
 	_, _, ordinal := seasonGrouping(path.Base(dir))
-	return isSeasonFolder(dir) || numbered || ordinal || yearToken.MatchString(path.Base(dir))
+	return IsSeasonFolder(dir) || numbered || ordinal || yearToken.MatchString(path.Base(dir))
 }
 
 // seasonGrouping reads a grouping folder (groupingOf) whose word counts a show's seasons: "Book
@@ -181,11 +181,11 @@ func seasonGrouping(name string) (before string, season int, ok bool) {
 	return before, n, true
 }
 
-// groupsOnly says whether a folder in parent only groups a show's episodes by its name: a season's
+// GroupsOnly says whether a folder in parent only groups a show's episodes by its name: a season's
 // number alone (numberedIn), words that say it holds the show whole, or a grouping's word and
 // number with no name of its own ("Part 2", "Arc 1"). In a show's folder it is the show's
 // (regrouped).
-func groupsOnly(parent, name string) bool {
+func GroupsOnly(parent, name string) bool {
 	if _, ok := numberedIn(parent, name); ok || holdsWhole(name) {
 		return true
 	}
@@ -193,13 +193,13 @@ func groupsOnly(parent, name string) bool {
 	return ok && before == ""
 }
 
-// shelfAt says whether the folder at dir, relative to the root, is a shelf: a catch-all its name
+// ShelfAt says whether the folder at dir, relative to the root, is a shelf: a catch-all its name
 // says is one (catchAllFolder). A name the lists hold, "Movies", "Downloads", "A-C", is one
 // anywhere; one only its words read as a shelf, "Animated Series", "DVD Rips", is one only at the
 // top or among shelves: inside a show's folder, "Star Ridge/Animated Series/", it is the title's.
-func shelfAt(dir string) bool {
+func ShelfAt(dir string) bool {
 	name := path.Base(dir)
-	if !catchAllFolder(name) {
+	if !CatchAllFolder(name) {
 		return false
 	}
 	key := strings.Join(strings.Fields(strings.NewReplacer(".", " ", "_", " ").Replace(strings.ToLower(name))), " ")
@@ -207,13 +207,13 @@ func shelfAt(dir string) bool {
 		return true
 	}
 	parent := path.Dir(dir)
-	return parent == "." || shelfAt(parent)
+	return parent == "." || ShelfAt(parent)
 }
 
 // extrasName says whether a folder is named by a kind of extra alone: "Extras", "Bloopers",
 // "Making Of", "Others", "Bonus Features".
 func extrasName(name string) bool {
-	words := strings.Fields(normName(name))
+	words := strings.Fields(NormName(name))
 	tail, notes := extrasTail(words)
 	return tail > 0 && tail+notes == len(words)
 }
@@ -221,7 +221,7 @@ func extrasName(name string) bool {
 // extrasAfter is the words a folder's name gives before the kind of extra it ends in: "Rowan Tor"
 // of "Rowan Tor Extras"; nil for a name that ends in none, or is one alone.
 func extrasAfter(name string) []string {
-	words := strings.Fields(normName(name))
+	words := strings.Fields(NormName(name))
 	tail, notes := extrasTail(words)
 	if tail == 0 || tail+notes == len(words) {
 		return nil

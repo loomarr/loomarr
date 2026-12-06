@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	naming "github.com/loomarr/loomarr/internal/library/scan/naming"
 )
 
 // The folder browser (#2151): Settings → Library picks a folder by clicking down from what this
@@ -222,13 +224,13 @@ func inside(path, dir string) bool {
 // listFolders is the names of the folders in path the scan would walk, in name order, within
 // readableTimeout. A folder reached by a link counts when it leads to a folder.
 func listFolders(ctx context.Context, path string) ([]string, error) {
-	entries, err := readDirWithin(ctx, path, readableTimeout)
+	entries, err := readDirWithin(ctx, path, naming.ReadableTimeout)
 	if err != nil {
 		return nil, ErrUnreadable
 	}
 	var names []string
 	for _, e := range entries {
-		if neverMedia(e.Name()) {
+		if naming.NeverMedia(e.Name()) {
 			continue
 		}
 		if e.IsDir() {
@@ -282,10 +284,10 @@ func countFolder(path string) FolderSummary {
 	s := FolderSummary{Path: path, State: SummaryCounted}
 	for _, e := range entries {
 		switch {
-		case neverMedia(e.Name()):
+		case naming.NeverMedia(e.Name()):
 		case e.IsDir():
 			s.Folders++
-		case videoExtensions[strings.ToLower(filepath.Ext(e.Name()))]:
+		case naming.VideoExtensions[strings.ToLower(filepath.Ext(e.Name()))]:
 			s.Videos++
 		}
 	}

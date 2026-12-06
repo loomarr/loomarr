@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
 
@@ -25,16 +26,16 @@ func TestEditionLabel(t *testing.T) {
 		"THEATRICAL":         "",
 		"Theatrical Cut":     "",
 	} {
-		if got := editionLabel(in); got != want {
+		if got := naming.EditionLabel(in); got != want {
 			t.Errorf("editionLabel(%q) = %q, want %q", in, got, want)
 		}
 	}
 	for _, same := range [][2]string{{"Extended", "EXTENDED Cut"}, {"Director's Cut", "Directors Cut"}, {"Uncut", "UNCUT"}} {
-		if editionKey(same[0]) != editionKey(same[1]) {
+		if naming.EditionKey(same[0]) != naming.EditionKey(same[1]) {
 			t.Errorf("%q and %q are different editions, want one", same[0], same[1])
 		}
 	}
-	if editionKey("Extended") == editionKey("Unrated") {
+	if naming.EditionKey("Extended") == naming.EditionKey("Unrated") {
 		t.Error("Extended and Unrated are one edition")
 	}
 }
@@ -47,7 +48,7 @@ func TestAFilmNamedAsItsFolderWithItsReleasesNotesIsNamedAsTheFolder(t *testing.
 		"Tarn Ridge (1972)/Tarn Ridge (1972) [imdbid-tt9000158] - [Bluray-2160p][HDR10]-GRP.mkv": "Tarn Ridge (1972)",
 		"Tarn Ridge (1972)/Tarn Ridge Revisited (1972) - X264.mkv":                               "Tarn Ridge Revisited (1972) - X264",
 	} {
-		if got := fallbackName(rel, mp.KindMovie, 0, true); got != want {
+		if got := naming.FallbackName(rel, mp.KindMovie, 0, true); got != want {
 			t.Errorf("fallbackName(%q) = %q, want %q", rel, got, want)
 		}
 	}
@@ -229,7 +230,7 @@ func TestADuplicatedFileIsNamedAsItsOriginal(t *testing.T) {
 		"Kilo (2016)/Kilo (2016) - Copy.mkv":                               "Kilo (2016)",
 		"Certified Copy (2010)/Certified Copy (2010).mkv":                  "Certified Copy (2010)",
 	} {
-		if got := fallbackName(rel, mp.KindMovie, 0, false); got != want {
+		if got := naming.FallbackName(rel, mp.KindMovie, 0, false); got != want {
 			t.Errorf("fallbackName(%q) = %q, want %q", rel, got, want)
 		}
 	}

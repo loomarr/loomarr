@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import "testing"
 
@@ -17,7 +17,7 @@ func TestResolutionLabelReadsWidthToo(t *testing.T) {
 		{720, 480, "480p"},
 		{0, 0, ""},
 	} {
-		if got := resolutionLabel(tc.w, tc.h); got != tc.want {
+		if got := ResolutionLabel(tc.w, tc.h); got != tc.want {
 			t.Errorf("%dx%d = %q, want %q", tc.w, tc.h, got, tc.want)
 		}
 	}
@@ -37,7 +37,7 @@ func TestHDRLabel(t *testing.T) {
 		{"", true, 0, "HDR"},
 		{"bt709", false, 0, ""},
 	} {
-		if got := hdrLabel(tc.transfer, tc.hdr, tc.dolbyVision); got != tc.want {
+		if got := HDRLabel(tc.transfer, tc.hdr, tc.dolbyVision); got != tc.want {
 			t.Errorf("%q/%v/%d = %q, want %q", tc.transfer, tc.hdr, tc.dolbyVision, got, tc.want)
 		}
 	}
@@ -54,7 +54,7 @@ func TestAudioFormatLabel(t *testing.T) {
 		{"wmapro", "", "WMAPRO"},
 		{"", "", ""},
 	} {
-		if got := audioFormatLabel(tc.codec, tc.profile); got != tc.want {
+		if got := AudioFormatLabel(tc.codec, tc.profile); got != tc.want {
 			t.Errorf("%q/%q = %q, want %q", tc.codec, tc.profile, got, tc.want)
 		}
 	}
@@ -73,7 +73,7 @@ func TestLanguageLabel(t *testing.T) {
 		{" Qq-Made-Up ", "qq-made-up", ""},
 		{"ENG", "en", "English"},
 	} {
-		code, name := languageLabel(tc.in)
+		code, name := LanguageLabel(tc.in)
 		if code != tc.code || name != tc.name {
 			t.Errorf("%q = %q, %q; want %q, %q", tc.in, code, name, tc.code, tc.name)
 		}

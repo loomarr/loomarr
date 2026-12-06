@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"path"
@@ -49,9 +49,9 @@ var (
 	ordinalSeason = regexp.MustCompile(`(?i)^(\d{1,2})(?:st|nd|rd|th)[ ._-]+(?:season|series)(?:[ ._\-\[(].*)?$`)
 )
 
-// seasonIn is the season a season folder's own name gives, "Specials" 0; ok is false for a name
+// SeasonIn is the season a season folder's own name gives, "Specials" 0; ok is false for a name
 // that names no season. A name in brackets is read inside them: "(Season 1)".
-func seasonIn(name string) (season int, ok bool) {
+func SeasonIn(name string) (season int, ok bool) {
 	if len(name) > 2 && (name[0] == '(' && name[len(name)-1] == ')' || name[0] == '[' && name[len(name)-1] == ']') {
 		name = name[1 : len(name)-1]
 	}
@@ -59,7 +59,7 @@ func seasonIn(name string) (season int, ok bool) {
 	name = strings.Join(strings.Fields(strings.NewReplacer("_", " ", ".", " ").Replace(name)), " ")
 	// The year it aired first, "2019 - Season 6", as "S03 - 2012" gives it last.
 	if m := yearThenSeason.FindStringSubmatch(name); m != nil {
-		return seasonIn(m[1])
+		return SeasonIn(m[1])
 	}
 	switch strings.ToLower(name) {
 	case "specials", "special", "season specials", "season 00 specials", "extras specials", "ova", "ovas", "oad", "oads":
@@ -70,21 +70,21 @@ func seasonIn(name string) (season int, ok bool) {
 		return 0, true
 	}
 	if m := ordinalSeason.FindStringSubmatch(name); m != nil {
-		return atoi(m[1]), true
+		return Atoi(m[1]), true
 	}
 	if m := cjkSeason.FindStringSubmatch(name); m != nil {
-		return atoi(matched(m[1], m[2])), true
+		return Atoi(matched(m[1], m[2])), true
 	}
 	m := seasonFolder.FindStringSubmatch(name)
 	if m == nil {
 		// A season's word misspelled by a letter, "Sesaon 3", "Seson 2", "Seasn 1", with its number.
-		if words := strings.Fields(name); len(words) == 2 && len(words[1]) <= 2 && digits(words[1]) && seasonTypo(words[0]) {
-			return atoi(words[1]), true
+		if words := strings.Fields(name); len(words) == 2 && len(words[1]) <= 2 && Digits(words[1]) && seasonTypo(words[0]) {
+			return Atoi(words[1]), true
 		}
 		return 0, false
 	}
 	if m[2] != "" {
-		return atoi(m[2]), true
+		return Atoi(m[2]), true
 	}
 	// A name written all in lower case writes its numeral so too: "season iv".
 	if name == strings.ToLower(name) {
@@ -104,12 +104,12 @@ var yearThenSeason = regexp.MustCompile(`^(?:19|20)\d{2} ?- ?(\S.*)$`)
 // typist rarely misses, so "Reason" and "Mason" are words of their own.
 func seasonTypo(word string) bool {
 	w := strings.ToLower(word)
-	return w != "" && w[0] == 's' && isASCIILetters(w) && oneSlip(w, "season")
+	return w != "" && w[0] == 's' && isASCIILetters(w) && OneSlip(w, "season")
 }
 
-// oneSlip says whether w is want typed with one slip: two letters swapped, one missing, one extra
+// OneSlip says whether w is want typed with one slip: two letters swapped, one missing, one extra
 // or one wrong. The same word is no slip.
-func oneSlip(w, want string) bool {
+func OneSlip(w, want string) bool {
 	if w == want {
 		return false
 	}
@@ -154,8 +154,8 @@ var specialsKinds = map[string]bool{
 
 // seasonNumberWord is a season's number written in digits or spelled out.
 func seasonNumberWord(w string) (int, bool) {
-	if digits(w) {
-		return atoi(w), true
+	if Digits(w) {
+		return Atoi(w), true
 	}
 	if n, ok := spelledNumbers[strings.ToLower(w)]; ok {
 		return n, true
@@ -194,18 +194,18 @@ var romanNumbers = map[string]int{
 	"XI": 11, "XII": 12, "XIII": 13, "XIV": 14, "XV": 15,
 }
 
-// isSeasonFolder says whether dir, relative to the root, is a season folder. One that starts with a
+// IsSeasonFolder says whether dir, relative to the root, is a season folder. One that starts with a
 // show's name, or its initials, is one only inside that show's folder: "Kettle Bay/Kettle Bay
 // Season 1" and "Kettle Bay/KB Season 1" are, while a "Kettle Bay Season 1" folder of its own, with
 // no show folder above it, is the show's.
-func isSeasonFolder(dir string) bool {
+func IsSeasonFolder(dir string) bool {
 	name := path.Base(dir)
-	if _, ok := seasonIn(name); ok {
+	if _, ok := SeasonIn(name); ok {
 		return true
 	}
 	// "Westerly Specials", "Westerly - Specials" and "Tamsworth.Specials" in the show's own folder
 	// are its specials; "TV/Kettle Specials/" alone is a show's own folder.
-	if m := showSpecials.FindStringSubmatch(name); m != nil && path.Dir(dir) != "." && sameWords(m[1], path.Base(path.Dir(dir))) {
+	if m := ShowSpecials.FindStringSubmatch(name); m != nil && path.Dir(dir) != "." && SameWords(m[1], path.Base(path.Dir(dir))) {
 		return true
 	}
 	m := namedSeason.FindStringSubmatch(name)
@@ -216,12 +216,12 @@ func isSeasonFolder(dir string) bool {
 		return false
 	}
 	show := path.Base(path.Dir(dir))
-	return sameWords(m[1], show) || strings.EqualFold(m[1], initials(show))
+	return SameWords(m[1], show) || strings.EqualFold(m[1], initials(show))
 }
 
-// showSpecials matches a show's specials' folder named by the show: "Westerly Specials", "Westerly
+// ShowSpecials matches a show's specials' folder named by the show: "Westerly Specials", "Westerly
 // - Specials", "Tamsworth.Specials", "Kaito Run OVAs". Its group is the show's name.
-var showSpecials = regexp.MustCompile(`(?i)^(.+?)[ ._-]+(?:specials|ovas?|oads?)$`)
+var ShowSpecials = regexp.MustCompile(`(?i)^(.+?)[ ._-]+(?:specials|ovas?|oads?)$`)
 
 // animeAside matches an anime release's show named with a special's or a recap's word after a
 // dash, ahead of its number: "Kame - Special" of "[Grp] Kame - Special - 01".
@@ -244,9 +244,9 @@ func seasonDirOf(dir string) string {
 	switch {
 	case dir == ".":
 		return ""
-	case isSeasonFolder(dir):
+	case IsSeasonFolder(dir):
 		return dir
-	case path.Dir(dir) != "." && isSeasonFolder(path.Dir(dir)):
+	case path.Dir(dir) != "." && IsSeasonFolder(path.Dir(dir)):
 		return path.Dir(dir)
 	}
 	return ""
@@ -256,14 +256,14 @@ func seasonDirOf(dir string) string {
 // ("Show/Season 1/Season 1" is "Show", as an archive unpacked into its own name leaves it); "." is
 // the root, for season folders with no show folder above them.
 func aboveSeasons(dir string) string {
-	for dir != "." && isSeasonFolder(dir) {
+	for dir != "." && IsSeasonFolder(dir) {
 		dir = path.Dir(dir)
 	}
 	return dir
 }
 
-// sameWords says whether two names have the same words, whatever their case and separators.
-func sameWords(a, b string) bool {
+// SameWords says whether two names have the same words, whatever their case and separators.
+func SameWords(a, b string) bool {
 	words := func(s string) string {
 		return strings.Join(strings.Fields(strings.NewReplacer(".", " ", "_", " ", "-", " ").Replace(strings.ToLower(s))), " ")
 	}

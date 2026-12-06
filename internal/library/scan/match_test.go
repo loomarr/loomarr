@@ -8,6 +8,7 @@ import (
 	"time"
 
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 	"github.com/loomarr/loomarr/internal/library/tmdb"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
@@ -27,7 +28,7 @@ func TestTheShowsYearInAnEpisodesName(t *testing.T) {
 		"Harbour Lights - 2004-03-05 - Night.mkv":     0,
 		"Harbour Lights (1963) - Behind the Lamp.mkv": 0,
 	} {
-		if got := showYearIn(name); got != want {
+		if got := naming.ShowYearIn(name); got != want {
 			t.Errorf("%s: %d, want %d", name, got, want)
 		}
 	}
@@ -45,12 +46,12 @@ func TestSameNameReadsLettersHoweverTheyAreWritten(t *testing.T) {
 		{"Strasse", "Straße"},
 		{"Harbor's Twelve", "Harbors Twelve"},
 	} {
-		if !sameName(pair[0], pair[1]) {
+		if !naming.SameName(pair[0], pair[1]) {
 			t.Errorf("%q and %q read as different titles", pair[0], pair[1])
 		}
 	}
 	for _, pair := range [][2]string{{"Comet", "Comets"}, {"A Lantern", "Lantern"}, {"Tide 2", "Tide"}} {
-		if sameName(pair[0], pair[1]) {
+		if naming.SameName(pair[0], pair[1]) {
 			t.Errorf("%q and %q read as the same title", pair[0], pair[1])
 		}
 	}
@@ -108,7 +109,7 @@ func TestSearchQueryReadsTheTitleAndYearFromAName(t *testing.T) {
 		{"Bramble.CAM", 0, "Bramble", 0},
 		{"Lantern.Cove.German.DL.1080p", 0, "Lantern Cove", 0},
 	} {
-		title, year, _ := searchQuery(tc.name, tc.known)
+		title, year, _ := naming.SearchQuery(tc.name, tc.known)
 		if title != tc.title || year != tc.year {
 			t.Errorf("searchQuery(%q, %d) = %q, %d; want %q, %d", tc.name, tc.known, title, year, tc.title, tc.year)
 		}
@@ -125,14 +126,14 @@ func TestSearchQueryKeepsTheWholeNameWhenTheYearIsBare(t *testing.T) {
 		{"Lantern Keeper [1984]", ""},
 		{"Lantern Keeper", ""},
 	} {
-		if _, _, whole := searchQuery(tc.name, 0); whole != tc.whole {
+		if _, _, whole := naming.SearchQuery(tc.name, 0); whole != tc.whole {
 			t.Errorf("searchQuery(%q) whole = %q; want %q", tc.name, whole, tc.whole)
 		}
 	}
 }
 
 func TestCandidateAgreement(t *testing.T) {
-	if !sameName("Harbor's Twelve", "Harbors Twelve") || !sameName("Lantern & Kettle", "lantern and kettle") || sameName("Comet", "Comets") {
+	if !naming.SameName("Harbor's Twelve", "Harbors Twelve") || !naming.SameName("Lantern & Kettle", "lantern and kettle") || naming.SameName("Comet", "Comets") {
 		t.Error("names compare by their words, any case and punctuation")
 	}
 	if !sameYear(2002, 2001) || sameYear(2002, 2004) || sameYear(0, 0) {
@@ -523,13 +524,13 @@ func TestMatcherSearchesOnPastATitleItsCatalogRefuses(t *testing.T) {
 	if err != nil || len(needs) != titles {
 		t.Fatalf("%d needs, %v; want %d", len(needs), err, titles)
 	}
-	refused, _, _ = searchQuery(needs[0].Name, needs[0].Year)
+	refused, _, _ = naming.SearchQuery(needs[0].Name, needs[0].Year)
 	if err := m.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
 	needs, _ = h.st.LibraryNeeds(ctx)
 	for _, need := range needs {
-		name, _, _ := searchQuery(need.Name, need.Year)
+		name, _, _ := naming.SearchQuery(need.Name, need.Year)
 		if searched := need.Searched != ""; searched == (name == refused) {
 			t.Errorf("%s: searched = %v after a tick that refused only %q", need.Name, searched, refused)
 		}

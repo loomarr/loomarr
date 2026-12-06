@@ -7,12 +7,9 @@ import (
 	"io"
 	"os"
 	"strings"
-	"time"
-)
 
-// readableTimeout bounds one readability check. A NAS that has gone away can hang a directory
-// open far longer; past this the folder counts as unreadable and the check moves on.
-const readableTimeout = 5 * time.Second
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
+)
 
 // systemMountPrefixes hold mounts that never carry media.
 var systemMountPrefixes = []string{"/proc", "/sys", "/dev", "/run", "/etc", "/boot", "/snap", "/var/lib/docker"}
@@ -25,7 +22,7 @@ type OSDisk struct {
 
 // Look opens the directory and lists one entry, within readableTimeout.
 func (d OSDisk) Look(ctx context.Context, path string) Folder {
-	ctx, cancel := context.WithTimeout(ctx, readableTimeout)
+	ctx, cancel := context.WithTimeout(ctx, naming.ReadableTimeout)
 	defer cancel()
 	done := make(chan Folder, 1)
 	go func() { done <- look(path) }()
@@ -39,7 +36,7 @@ func (d OSDisk) Look(ctx context.Context, path string) Folder {
 
 // File stats path within readableTimeout; a share that does not answer has no file.
 func (d OSDisk) File(ctx context.Context, path string) bool {
-	ctx, cancel := context.WithTimeout(ctx, readableTimeout)
+	ctx, cancel := context.WithTimeout(ctx, naming.ReadableTimeout)
 	defer cancel()
 	done := make(chan bool, 1)
 	go func() {

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/loomarr/loomarr/internal/library/inventory"
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 )
 
 // ForgetReleased forgets the files of every root no longer walked, now, outside a pass: "Stop
@@ -53,7 +54,7 @@ func (im *Importer) releasedWithin(root string) []string {
 // bytes: the file's own, read before the folder was released and added again, or before the
 // outer folder replaced the inner. A file the root already knew, one whose bytes have changed
 // since, or one no released folder read, has none.
-func (im *Importer) headerWithin(ctx context.Context, released []string, file File, known bool) (*inventory.SourceFacts, int) {
+func (im *Importer) headerWithin(ctx context.Context, released []string, file naming.File, known bool) (*inventory.SourceFacts, int) {
 	if known {
 		return nil, 0
 	}

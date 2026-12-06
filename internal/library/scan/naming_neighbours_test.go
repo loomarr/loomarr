@@ -4,6 +4,8 @@ import (
 	"path"
 	"strings"
 	"testing"
+
+	naming "github.com/loomarr/loomarr/internal/library/scan/naming"
 )
 
 // namingNeighbours are ways a household writes the same file's name that say nothing new about it:
@@ -15,29 +17,29 @@ var namingNeighbours = []struct {
 }{
 	{"container", func(file string) string {
 		if strings.EqualFold(path.Ext(file), ".mkv") {
-			return stem(file) + ".mp4"
+			return naming.Stem(file) + ".mp4"
 		}
-		return stem(file) + ".mkv"
+		return naming.Stem(file) + ".mkv"
 	}},
-	{"note", func(file string) string { return stem(file) + " [1080p]" + path.Ext(file) }},
+	{"note", func(file string) string { return naming.Stem(file) + " [1080p]" + path.Ext(file) }},
 	{"dots", func(file string) string {
 		if strings.ContainsAny(file, "()[]{}") {
 			return file
 		}
-		return strings.ReplaceAll(stem(file), " ", ".") + path.Ext(file)
+		return strings.ReplaceAll(naming.Stem(file), " ", ".") + path.Ext(file)
 	}},
 	{"lower", strings.ToLower},
 	{"underscores", func(file string) string {
 		if strings.ContainsAny(file, "()[]{}") {
 			return file
 		}
-		return strings.ReplaceAll(stem(file), " ", "_") + path.Ext(file)
+		return strings.ReplaceAll(naming.Stem(file), " ", "_") + path.Ext(file)
 	}},
 	{"spaces", func(file string) string {
-		if strings.Contains(stem(file), " ") || strings.Contains(strings.ToLower(file), "www.") {
+		if strings.Contains(naming.Stem(file), " ") || strings.Contains(strings.ToLower(file), "www.") {
 			return file
 		}
-		return strings.ReplaceAll(stem(file), ".", " ") + path.Ext(file)
+		return strings.ReplaceAll(naming.Stem(file), ".", " ") + path.Ext(file)
 	}},
 }
 
@@ -67,7 +69,7 @@ var folderNeighbours = []struct {
 func renamedFolders(rel string, rename func(string) string) string {
 	parts := strings.Split(rel, "/")
 	for i := range parts[:len(parts)-1] {
-		if !skippedDirs[strings.ToLower(parts[i])] && (i == 0 || !skippedDirs[strings.ToLower(parts[i-1])]) {
+		if !naming.SkippedDirs[strings.ToLower(parts[i])] && (i == 0 || !naming.SkippedDirs[strings.ToLower(parts[i-1])]) {
 			parts[i] = rename(parts[i])
 		}
 	}
@@ -168,4 +170,4 @@ func TestNamingFolderNeighbours(t *testing.T) {
 
 // neighbourRead is an outcome as a neighbour is held to it: its words, whatever their case or the
 // separators between them, so "movie Ferrow.Lane 2019" reads as "movie Ferrow Lane 2019".
-func neighbourRead(outcome string) string { return normName(outcome) }
+func neighbourRead(outcome string) string { return naming.NormName(outcome) }

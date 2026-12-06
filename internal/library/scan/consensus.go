@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 )
 
 // settleFolders lets a show's own folder settle what the folders inside it are. Each file is read
@@ -37,7 +38,7 @@ func (b *builder) settleFolders(ids, others []identity) {
 	// that groups a show's episodes holds them, not seasons.
 	seasoned := map[string]bool{}
 	for d := range b.dirs {
-		if seasonOf(d) {
+		if naming.SeasonOf(d) {
 			seasoned[path.Dir(d)] = true
 		}
 	}
@@ -89,11 +90,11 @@ func (b *builder) splitNamed(ids, others []identity) {
 				len(s.ids) > 0 || !b.dirs[id.seriesDir] {
 				continue
 			}
-			if !own[id.seriesDir][[2]int{n.Season, n.Episode}] && !amongFilms(id.seriesDir) &&
+			if !own[id.seriesDir][[2]int{n.Season, n.Episode}] && !naming.AmongFilms(id.seriesDir) &&
 				(len(own[id.seriesDir]) == 0 || !strangerShow(id.named, path.Base(id.seriesDir))) {
 				continue
 			}
-			split[key{id.seriesDir, normName(id.named)}] = true
+			split[key{id.seriesDir, naming.NormName(id.named)}] = true
 		}
 	}
 	if len(split) == 0 {
@@ -102,11 +103,11 @@ func (b *builder) splitNamed(ids, others []identity) {
 	for _, list := range [][]identity{others, ids} {
 		for i := range list {
 			id := &list[i]
-			if id.kind != mp.KindEpisode || !split[key{id.seriesDir, normName(id.named)}] {
+			if id.kind != mp.KindEpisode || !split[key{id.seriesDir, naming.NormName(id.named)}] {
 				continue
 			}
 			from := b.series[id.seriesDir]
-			to := showKey(path.Dir(id.seriesDir), id.named)
+			to := naming.ShowKey(path.Dir(id.seriesDir), id.named)
 			s := b.series[to]
 			if s == nil {
 				s = &seriesSeen{dir: to, last: map[int]int{}, years: map[int]int{}, named: map[string]int{}}
@@ -115,7 +116,7 @@ func (b *builder) splitNamed(ids, others []identity) {
 			if n := id.numbering(); n != nil && n.Episode > 0 {
 				s.last[n.Season] = max(s.last[n.Season], n.Episode, n.EpisodeEnd)
 			}
-			name := normName(id.named)
+			name := naming.NormName(id.named)
 			s.named[name]++
 			if from.named[name]--; from.named[name] <= 0 {
 				delete(from.named, name)
@@ -132,11 +133,11 @@ func (b *builder) splitNamed(ids, others []identity) {
 // Fen/", "Corrow S01E01", "The Fen S01E01" and "The Mere S01E01" in "Kettlemere/" may be the
 // folder's own spelt their way, and stay.
 func strangerShow(named, folder string) bool {
-	words := strings.Fields(normName(named))
-	if len(words) < 2 || abbreviates(named, showFolderName(folder)) {
+	words := strings.Fields(naming.NormName(named))
+	if len(words) < 2 || naming.Abbreviates(named, naming.ShowFolderName(folder)) {
 		return false
 	}
-	theirs := strings.ReplaceAll(normName(showFolderName(folder)), " ", "")
+	theirs := strings.ReplaceAll(naming.NormName(naming.ShowFolderName(folder)), " ", "")
 	return !slices.ContainsFunc(words, func(w string) bool { return !articles[w] && strings.Contains(theirs, w) })
 }
 
@@ -150,11 +151,11 @@ func ownEpisode(id identity) bool {
 		return true
 	}
 	bare := func(name string) string {
-		title, _, _ := searchQuery(name, 0)
+		title, _, _ := naming.SearchQuery(name, 0)
 		return title
 	}
-	for _, folder := range []string{showFolderName(path.Base(id.seriesDir)), withoutShowLabels(path.Base(id.seriesDir))} {
-		if sameWords(folder, id.named) || sameWords(bare(folder), bare(id.named)) {
+	for _, folder := range []string{naming.ShowFolderName(path.Base(id.seriesDir)), naming.WithoutShowLabels(path.Base(id.seriesDir))} {
+		if naming.SameWords(folder, id.named) || naming.SameWords(bare(folder), bare(id.named)) {
 			return true
 		}
 	}
@@ -165,7 +166,7 @@ func ownEpisode(id identity) bool {
 // catch-all or the root: a shelf ("TV/", "Kids/") is no show's.
 func homeAbove(dir string, isHome func(string) bool) string {
 	for d := path.Dir(dir); d != "."; d = path.Dir(d) {
-		if shelfAt(d) {
+		if naming.ShelfAt(d) {
 			return ""
 		}
 		if isHome(d) {
@@ -179,12 +180,12 @@ func homeAbove(dir string, isHome func(string) bool) string {
 // episodes': its name runs on the home's, or its episodes name it, or name a show other than the
 // home's.
 func ownShow(dir, home string, s *seriesSeen) bool {
-	own, homeName := showFolderName(path.Base(dir)), showFolderName(path.Base(home))
-	if relatedName(own, homeName) || s.named[normName(own)] > 0 {
+	own, homeName := naming.ShowFolderName(path.Base(dir)), naming.ShowFolderName(path.Base(home))
+	if naming.RelatedName(own, homeName) || s.named[naming.NormName(own)] > 0 {
 		return true
 	}
 	for name := range s.named {
-		if !relatedName(name, homeName) {
+		if !naming.RelatedName(name, homeName) {
 			return true
 		}
 	}

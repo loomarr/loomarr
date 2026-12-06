@@ -17,6 +17,7 @@ import (
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
 	"github.com/loomarr/loomarr/internal/library/metadataprovider/localart"
 	"github.com/loomarr/loomarr/internal/library/metadataprovider/precedence"
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 	"github.com/loomarr/loomarr/internal/library/scan/progress"
 	"github.com/loomarr/loomarr/internal/media/header"
 	"github.com/loomarr/loomarr/internal/platform/store"
@@ -142,7 +143,7 @@ type Importer struct {
 	// the import's lock: tests act there as a folder pass or a release would.
 	listed func(root string)
 	// nfoRoots are the NFOs read for whether they say their file is an episode.
-	nfoRoots nfoRoots
+	nfoRoots naming.NFORoots
 	// named are the records files' names gave (embeddedRecord), kept from one pass to the next
 	// under run: a folder pass identifies every other file of its root too, and its names have
 	// not changed. A full pass keeps only what it named.
@@ -265,7 +266,7 @@ func (im *Importer) setProgress(update func(*Progress)) {
 // that waits pass after pass has its sidecar read once, by the read that writes it.
 type pending struct {
 	row  librarystore.LibraryFile
-	file File
+	file naming.File
 	id   identity
 	b    *builder
 	// gen is the import that queued it.
@@ -356,15 +357,15 @@ func (im *Importer) importAll(ctx context.Context) ([]pending, error) {
 	begun := im.gen
 
 	// The walk's total is the top-level entries of every root it walks, listed once up front.
-	reports := map[string]*walkReport{}
+	reports := map[string]*naming.WalkReport{}
 	for _, root := range all.Roots {
 		if root.InUse && roots[root.Path] {
-			r := &walkReport{tracker: im.Tracker, name: filepath.Base(root.Path)}
+			entries := 0
 			if !im.stalled(root.Path) {
-				r.entries = topEntries(ctx, root.Path)
+				entries = naming.TopEntries(ctx, root.Path)
 			}
-			reports[root.Path] = r
-			im.Tracker.Grow(progress.StepWalking, r.entries)
+			reports[root.Path] = naming.NewWalkReport(im.Tracker, filepath.Base(root.Path), entries)
+			im.Tracker.Grow(progress.StepWalking, entries)
 		}
 	}
 
@@ -384,7 +385,7 @@ func (im *Importer) importAll(ctx context.Context) ([]pending, error) {
 		if still, err := im.stillScanned(ctx, root.Path); err != nil {
 			return nil, err
 		} else if !still || im.releasedSince(root.Path, begun) {
-			reports[root.Path].close()
+			reports[root.Path].Close()
 			continue
 		}
 		walk, cancel := context.WithCancelCause(ctx)
@@ -423,7 +424,7 @@ func (im *Importer) importAll(ctx context.Context) ([]pending, error) {
 		im.mu.Unlock()
 		cancel(nil)
 		// However its walk ended, every one of the root's entries is finished with.
-		reports[root.Path].close()
+		reports[root.Path].Close()
 		if err != nil && ctx.Err() == nil && (errors.Is(err, errReleased) || errors.Is(context.Cause(walk), errReleased)) {
 			// Released while it was walked: what was written of it is forgotten now, and the
 			// other roots go on.
@@ -535,7 +536,7 @@ func within(root string, walked map[string]bool) (string, bool) {
 // scanRoot walks one root, or only the folders of it in scope when scope is set, and writes what
 // changed. It returns the files whose headers are unread. report, when not nil, hears how the
 // walk of the whole root goes. The caller holds run throughout.
-func (im *Importer) scanRoot(ctx context.Context, root string, idx managerIndex, scope []string, report *walkReport) (RootResult, []pending, error) {
+func (im *Importer) scanRoot(ctx context.Context, root string, idx managerIndex, scope []string, report *naming.WalkReport) (RootResult, []pending, error) {
 	walk, result, ok, err := im.listRoot(ctx, root, scope, report)
 	if !ok || err != nil {
 		return result, nil, err
@@ -547,7 +548,7 @@ func (im *Importer) scanRoot(ctx context.Context, root string, idx managerIndex,
 // only the share, so it needs no lock: a full pass lists a root without run, and header reads and
 // folder passes write meanwhile. ok is false when the root is not to be written: unreadable, or
 // its share stalled.
-func (im *Importer) listRoot(ctx context.Context, root string, scope []string, report *walkReport) (walk Walk, result RootResult, ok bool, err error) {
+func (im *Importer) listRoot(ctx context.Context, root string, scope []string, report *naming.WalkReport) (walk naming.Walk, result RootResult, ok bool, err error) {
 	result = RootResult{Root: root, State: RootScanned}
 	if im.Disk != nil {
 		look := im.Disk.Look(ctx, root)
@@ -563,11 +564,11 @@ func (im *Importer) listRoot(ctx context.Context, root string, scope []string, r
 		result.State = RootUnreadable
 		return walk, result, false, nil
 	}
-	walk, done, err := watchedWalk(ctx, orDuration(im.WalkStall, walkStall), func(steps *atomic.Int64) (Walk, error) {
+	walk, done, err := watchedWalk(ctx, orDuration(im.WalkStall, walkStall), func(steps *atomic.Int64) (naming.Walk, error) {
 		if scope == nil {
-			return walkRoot(ctx, root, steps, report)
+			return naming.WalkRoot(ctx, root, steps, report)
 		}
-		return walkFolders(ctx, root, existingFolders(root, scope), steps)
+		return naming.WalkFolders(ctx, root, existingFolders(root, scope), steps)
 	})
 	if errors.Is(err, errWalkStalled) {
 		im.log().Warn("library scan: a media folder stopped answering mid-walk; nothing in it is marked missing", "root", root)
@@ -587,7 +588,7 @@ func (im *Importer) listRoot(ctx context.Context, root string, scope []string, r
 	}
 	for _, path := range walk.Skipped {
 		im.log().Warn("library scan: a name is not UTF-8 and was skipped", "path", path)
-		result.Unreadable = append(result.Unreadable, strings.ToValidUTF8(relTo(root, path), "�"))
+		result.Unreadable = append(result.Unreadable, strings.ToValidUTF8(naming.RelTo(root, path), "�"))
 	}
 	return walk, result, true, nil
 }
@@ -596,7 +597,7 @@ func (im *Importer) listRoot(ctx context.Context, root string, scope []string, r
 // headers are unread. The caller holds run. since is the import generation when the listing
 // began: a file a folder pass wrote after it, or a folder released after it, is newer than the
 // listing, and is left as that import left it.
-func (im *Importer) importListed(ctx context.Context, root string, idx managerIndex, scope []string, walk Walk, result RootResult, since int64, report *walkReport) (RootResult, []pending, error) {
+func (im *Importer) importListed(ctx context.Context, root string, idx managerIndex, scope []string, walk naming.Walk, result RootResult, since int64, report *naming.WalkReport) (RootResult, []pending, error) {
 	newer, lateReleased := im.changedSince(since)
 	if slices.ContainsFunc(lateReleased, func(r string) bool { return r == root || inside(root, r) }) {
 		return result, nil, errReleased
@@ -653,11 +654,11 @@ func (im *Importer) importListed(ctx context.Context, root string, idx managerIn
 	// below takes only what is gone from the folders it walked.
 	var others []identity
 	for _, r := range rows {
-		if inScope(r.Path) || !r.MissingAt.IsZero() || walkProblem(r.Problem) {
+		if inScope(r.Path) || !r.MissingAt.IsZero() || naming.WalkProblem(r.Problem) {
 			continue
 		}
 		if rel, err := filepath.Rel(root, r.Path); err == nil {
-			others = append(others, b.identify(File{Path: r.Path, Rel: filepath.ToSlash(rel)}, true))
+			others = append(others, b.identify(naming.File{Path: r.Path, Rel: filepath.ToSlash(rel)}, true))
 		}
 	}
 	// Every file is identified before any is written, so an episode's series knows each season on
@@ -673,7 +674,7 @@ func (im *Importer) importListed(ctx context.Context, root string, idx managerIn
 	b.settleFolders(ids, others)
 	b.joinShows(ids, others)
 	// The walk is over; the writes below are the other half of step 1, and can take as long.
-	report.writing()
+	report.Writing()
 	writingDir := ""
 	for i, file := range walk.Files {
 		// A root released mid-pass stops writing at the file it is on (ForgetReleased).
@@ -681,10 +682,10 @@ func (im *Importer) importListed(ctx context.Context, root string, idx managerIn
 			return result, nil, err
 		}
 		// The entries before this file's are written, and the step names the folder it is on.
-		report.wrote(file.Top)
-		if dir := relDir(file.Rel); dir != writingDir {
+		report.Wrote(file.Top)
+		if dir := naming.RelDir(file.Rel); dir != writingDir {
 			writingDir = dir
-			report.listing(dir)
+			report.Listing(dir)
 		}
 		if listedLate(file.Path) {
 			continue
@@ -888,10 +889,10 @@ func (im *Importer) applyFile(ctx context.Context, snapshot inventory.Snapshot) 
 	case err == nil:
 		return string(id), "", nil
 	case errors.Is(err, inventory.ErrIdentityConflict):
-		return "", ProblemIdentityConflict, nil
+		return "", naming.ProblemIdentityConflict, nil
 	case errors.Is(err, inventory.ErrInvalid):
 		im.log().Warn("library scan: a file's facts were refused", "err", err)
-		return "", ProblemInvalid, nil
+		return "", naming.ProblemInvalid, nil
 	default:
 		return "", "", err
 	}

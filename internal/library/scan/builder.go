@@ -18,6 +18,7 @@ import (
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
 	"github.com/loomarr/loomarr/internal/library/metadataprovider/localart"
 	"github.com/loomarr/loomarr/internal/library/metadataprovider/precedence"
+	naming "github.com/loomarr/loomarr/internal/library/scan/naming"
 	"github.com/loomarr/loomarr/internal/library/tmdb"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
@@ -47,7 +48,7 @@ type seriesSeen struct {
 	// episode's identity digest includes them, so editing one rewrites the episodes and, through
 	// them, the series, in a full walk and a folder pass alike (#3226). sidecarsRead is whether they
 	// are: only a file the pass writes needs them, so a folder pass reads no other show's folder.
-	sidecars     map[string]Stat
+	sidecars     map[string]naming.Stat
 	sidecarsRead bool
 	// last is the highest episode number on disk in each season, from every file the pass
 	// identified before writing any.
@@ -168,23 +169,23 @@ type identity struct {
 }
 
 // runTogetherOf is identity.runTogether for a file whose numbering is n.
-func runTogetherOf(file File, n *mp.Numbering) int {
+func runTogetherOf(file naming.File, n *mp.Numbering) int {
 	if n == nil || n.Season != 0 || n.Episode != 0 || n.Absolute < 101 || n.Absolute > 999 || n.Absolute%100 == 0 {
 		return 0
 	}
-	if name := path.Base(file.Rel); leadingTags.MatchString(name) || inAnime(shelved(file, path.Dir(file.Rel))) {
+	if name := path.Base(file.Rel); naming.LeadingTags.MatchString(name) || naming.InAnime(naming.Shelved(file, path.Dir(file.Rel))) {
 		return 0
 	}
 	return n.Absolute
 }
 
 // runOnOf is identity.runOn for a file whose numbering is n.
-func runOnOf(file File, n *mp.Numbering) int {
-	m := kodiTitled.FindStringSubmatch(plainStem(path.Base(file.Rel)))
+func runOnOf(file naming.File, n *mp.Numbering) int {
+	m := naming.KodiTitled.FindStringSubmatch(naming.PlainStem(path.Base(file.Rel)))
 	if m == nil || n == nil {
 		return 0
 	}
-	if v := atoi(m[1]); n.Season == v/100 && n.Episode == v%100 && n.EpisodeEnd == 0 {
+	if v := naming.Atoi(m[1]); n.Season == v/100 && n.Episode == v%100 && n.EpisodeEnd == 0 {
 		return v
 	}
 	return 0
@@ -209,7 +210,7 @@ func newBuilder(im *Importer, root string, idx managerIndex) *builder {
 // identify reads what a file is from its name, its arr's record and its own NFO. One the pass
 // only sees beside those it walked (other) is never written, so it needs no digest, and its show's
 // folder is not read for it.
-func (b *builder) identify(file File, other bool) identity {
+func (b *builder) identify(file naming.File, other bool) identity {
 	m := b.idx.byPath[file.Path]
 	for d := path.Dir(file.Rel); d != "." && !b.dirs[d]; d = path.Dir(d) {
 		b.dirs[d] = true
@@ -224,25 +225,25 @@ func (b *builder) identify(file File, other bool) identity {
 	if (embedded.Kind == mp.KindMovie || placedOnly) && len(m.records) == 0 && path.Dir(file.Rel) != "." {
 		own := strings.ToLower(strings.TrimSuffix(file.Path, filepath.Ext(file.Path)))
 		for nfo, st := range file.Sidecars {
-			if !isNFO(nfo) || strings.ToLower(strings.TrimSuffix(nfo, filepath.Ext(nfo))) != own {
+			if !naming.IsNFO(nfo) || strings.ToLower(strings.TrimSuffix(nfo, filepath.Ext(nfo))) != own {
 				continue
 			}
-			head := b.im.nfoRoots.headOf(nfo, st)
-			switch root := head.root; {
+			head := b.im.nfoRoots.HeadOf(nfo, st)
+			switch root := head.Root; {
 			case root == "episodedetails" && (embedded.Kind == mp.KindMovie || placedOnly):
 				if embedded.Kind == mp.KindMovie {
-					seriesDir = seriesFolderOf(file)
-					embedded = mp.Record{Source: embedded.Source, Kind: mp.KindEpisode, Parent: idsIn(path.Base(seriesDir))}
+					seriesDir = naming.SeriesFolderOf(file)
+					embedded = mp.Record{Source: embedded.Source, Kind: mp.KindEpisode, Parent: naming.IDsIn(path.Base(seriesDir))}
 				}
 				// The show its NFO names is the episode's when the folder it sits in is no show's of
 				// that name: "TV/Unsorted/zz9.mkv" with <showtitle>Ollerton</showtitle> is Ollerton's,
 				// kept as a folder of its own there would be.
-				if head.show != "" && !namesShow(path.Base(seriesDir), head.show) {
+				if head.Show != "" && !namesShow(path.Base(seriesDir), head.Show) {
 					container := path.Dir(file.Rel)
 					if seriesDir != "" {
 						container = path.Dir(seriesDir)
 					}
-					seriesDir = showKey(container, head.show)
+					seriesDir = naming.ShowKey(container, head.Show)
 					embedded.Parent = nil
 				}
 			case root == "movie" && placedOnly:
@@ -255,7 +256,7 @@ func (b *builder) identify(file File, other bool) identity {
 	if len(m.records) > 0 {
 		id.kind = m.records[0].Kind
 		if id.kind == mp.KindEpisode && seriesDir == "" {
-			id.seriesDir = seriesFolderOf(file)
+			id.seriesDir = naming.SeriesFolderOf(file)
 		}
 	} else if id.kind == mp.KindEpisode {
 		// An arr's record places its file itself; only the name's own reading is the catalog's to check.
@@ -263,7 +264,7 @@ func (b *builder) identify(file File, other bool) identity {
 		id.runTogether = runTogetherOf(file, embedded.Numbering)
 	}
 	b.seen[fileOrigin(b.root, file.Rel)] = true
-	var seriesSidecars map[string]Stat
+	var seriesSidecars map[string]naming.Stat
 	if id.kind == mp.KindEpisode {
 		s := b.series[id.seriesDir]
 		if s == nil {
@@ -280,11 +281,11 @@ func (b *builder) identify(file File, other bool) identity {
 		if n := id.numbering(); n != nil && n.Episode > 0 {
 			s.last[n.Season] = max(s.last[n.Season], n.Episode, n.EpisodeEnd)
 		}
-		if own := looseSeries(path.Base(file.Rel)); own != "" {
-			s.named[normName(own)]++
+		if own := naming.LooseSeries(path.Base(file.Rel)); own != "" {
+			s.named[naming.NormName(own)]++
 			id.named = own
 		}
-		if year := showYearIn(path.Base(file.Rel)); year > 0 {
+		if year := naming.ShowYearIn(path.Base(file.Rel)); year > 0 {
 			s.years[year]++
 		}
 		b.seen[seriesOrigin(b.root, id.seriesDir)] = true
@@ -298,8 +299,8 @@ func (b *builder) identify(file File, other bool) identity {
 // namesShow is whether a folder's name could be show's, spelled its own way: they share a word
 // ("Ollerton (2010)", "The Ollerton Files" for "Ollerton"). "Unsorted" and "Downloads" share none.
 func namesShow(folder, show string) bool {
-	own := strings.Fields(normName(showFolderName(folder)))
-	return slices.ContainsFunc(strings.Fields(normName(show)), func(w string) bool {
+	own := strings.Fields(naming.NormName(naming.ShowFolderName(folder)))
+	return slices.ContainsFunc(strings.Fields(naming.NormName(show)), func(w string) bool {
 		return w != "and" && slices.Contains(own, w)
 	})
 }
@@ -307,12 +308,12 @@ func namesShow(folder, show string) bool {
 // seriesFolderSidecars stats a series folder's own tvshow.nfo and folder art. It reads the folder
 // itself rather than the walk's listing, so a folder pass over one season digests the same
 // sidecars a full walk does. A loose series names no folder, and an unreadable one has none.
-func seriesFolderSidecars(dir string) map[string]Stat {
+func seriesFolderSidecars(dir string) map[string]naming.Stat {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
 	}
-	var out map[string]Stat
+	var out map[string]naming.Stat
 	for _, e := range entries {
 		name := e.Name()
 		if !strings.EqualFold(name, "tvshow.nfo") && !localart.IsFolderArt(name) {
@@ -323,9 +324,9 @@ func seriesFolderSidecars(dir string) map[string]Stat {
 			continue
 		}
 		if out == nil {
-			out = map[string]Stat{}
+			out = map[string]naming.Stat{}
 		}
-		out[filepath.Join(dir, name)] = Stat{Size: info.Size(), ModifiedNs: info.ModTime().UnixNano()}
+		out[filepath.Join(dir, name)] = naming.Stat{Size: info.Size(), ModifiedNs: info.ModTime().UnixNano()}
 	}
 	return out
 }
@@ -391,7 +392,7 @@ func (id identity) cheapIDs() []inventory.ExternalID {
 // it. The Enricher asks for that pass once it has the record, but it can
 // fetch the record while this pass is still writing, before the file's row is saved; the row's
 // identity must not then say the file is written as it will stay (#3565).
-func (b *builder) snapshot(ctx context.Context, file File, id identity, now time.Time) (snapshot inventory.Snapshot, waiting bool) {
+func (b *builder) snapshot(ctx context.Context, file naming.File, id identity, now time.Time) (snapshot inventory.Snapshot, waiting bool) {
 	snapshot = inventory.Snapshot{
 		Origin: fileOrigin(b.root, file.Rel),
 		Observation: inventory.Observation[inventory.ItemFacts]{
@@ -414,7 +415,7 @@ func (b *builder) snapshot(ctx context.Context, file File, id identity, now time
 		records = []mp.Record{first}
 	}
 	records = append(records, id.embedded)
-	if file.hasNFO() {
+	if file.HasNFO() {
 		// An episode's NFO that numbers it as another episode than its name's mark does is that
 		// episode's, copied beside the wrong file: the name's number stands (precedence), and the
 		// NFO's title, overview and ids, another episode's, are set aside with its number.
@@ -425,7 +426,7 @@ func (b *builder) snapshot(ctx context.Context, file File, id identity, now time
 			}
 		}
 	}
-	if names := file.art(); b.im.Art != nil && len(names) > 0 {
+	if names := file.Art(); b.im.Art != nil && len(names) > 0 {
 		// The walk has just listed the folder: its artwork files are the file's sidecars.
 		if rec, err := localart.Beside(id.kind, file.Path, names, file.Sole); err == nil {
 			records = append(records, rec)
@@ -460,8 +461,8 @@ func (b *builder) snapshot(ctx context.Context, file File, id identity, now time
 			// A day the name writes so it reads either way, "11-05-2019", that airs none of the
 			// show's episodes is the other way round when that one airs one: the catalog says how
 			// the name is written.
-			if other := otherReading(file, day); other != "" && res.catalog.String() == "" && !res.waiting {
-				if alt := b.byAirDate(ctx, b.series[id.seriesDir], withDay(in, other), res, other); alt.catalog.String() != "" && !alt.waiting {
+			if other := naming.OtherReading(file, day); other != "" && res.catalog.String() == "" && !res.waiting {
+				if alt := b.byAirDate(ctx, b.series[id.seriesDir], naming.WithDay(in, other), res, other); alt.catalog.String() != "" && !alt.waiting {
 					res = alt
 				}
 			}
@@ -484,7 +485,7 @@ func (b *builder) snapshot(ctx context.Context, file File, id identity, now time
 	// What its NFO or catalog says the file is, before any name stands in for it.
 	known := facts
 	if facts.Name == "" {
-		facts.Name = fallbackName(file.Rel, id.kind, file.Part, file.Sole)
+		facts.Name = naming.FallbackName(file.Rel, id.kind, file.Part, file.Sole)
 		// An episode numbered across its show is named by the title after its number, as one
 		// numbered "S01E02" is by the title after its mark.
 		if told := toldAfterNumber(file.Rel); id.kind == mp.KindEpisode && id.absolute() > 0 && told != "" {
@@ -506,8 +507,8 @@ func (b *builder) snapshot(ctx context.Context, file File, id identity, now time
 		seriesKey = seriesOrigin(b.root, id.seriesDir)
 	}
 	snapshot.Observation.Extension = originExtensionOf(id.kind, res, seriesKey, fileNotes{
-		Managed: len(id.managed.records) > 0, Edition: fileEdition(records), Part: file.Part, Trickplay: file.trickplay(),
-		External: file.externalTracks(), Markers: readEDL(file.edl()),
+		Managed: len(id.managed.records) > 0, Edition: naming.FileEdition(records), Part: file.Part, Trickplay: file.Trickplay(),
+		External: file.ExternalTracks(), Markers: naming.ReadEDL(file.EDL()),
 	})
 	if res.kept {
 		further = nil
@@ -516,7 +517,7 @@ func (b *builder) snapshot(ctx context.Context, file File, id identity, now time
 	// Every part of a movie in parts names its set, so the parts are one title from the first
 	// pass, before any catalog names it.
 	if id.kind == mp.KindMovie && file.Part > 0 && file.PartSet != "" {
-		snapshot.ExternalIDs = append(snapshot.ExternalIDs, inventory.ExternalID{Namespace: partsNamespace, Value: partsID(file.PartSet)})
+		snapshot.ExternalIDs = append(snapshot.ExternalIDs, inventory.ExternalID{Namespace: naming.PartsNamespace, Value: naming.PartsID(file.PartSet)})
 	}
 	// Every copy of one episode names it alike, so its copies are one title from the first pass,
 	// whatever ids each carries: a 720p beside a 1080p, a "Season 01" beside a "Season 1". One the
@@ -558,16 +559,16 @@ const filmCopiesNamespace = inventory.InferredNamespacePrefix + "film"
 // year off its folder's is the same film, as catalogs date a film by its release in one country
 // or another; a title sharing no word with the folder's is another film.
 func filmCopyID(root, rel, title string, year int) string {
-	dir := filmFolder(path.Dir(rel))
-	if dir == "." || shelfAt(dir) {
+	dir := naming.FilmFolder(path.Dir(rel))
+	if dir == "." || naming.ShelfAt(dir) {
 		return ""
 	}
-	folderTitle, folderYear, _ := searchQuery(path.Base(dir), 0)
+	folderTitle, folderYear, _ := naming.SearchQuery(path.Base(dir), 0)
 	if folderYear == 0 || folderTitle == "" {
 		return ""
 	}
-	named, namedYear, _ := searchQuery(plainStem(path.Base(rel)), 0)
-	if (namedYear != 0 && namedYear != folderYear) || !sameWords(named, folderTitle) {
+	named, namedYear, _ := naming.SearchQuery(naming.PlainStem(path.Base(rel)), 0)
+	if (namedYear != 0 && namedYear != folderYear) || !naming.SameWords(named, folderTitle) {
 		return ""
 	}
 	if year != 0 && (year < folderYear-1 || year > folderYear+1) || title != "" && apart(title, folderTitle) {
@@ -592,7 +593,7 @@ func episodeCopyID(root, seriesDir, title string, n *mp.Numbering) string {
 		return ""
 	}
 	var words []string
-	for _, w := range strings.Fields(normName(title)) {
+	for _, w := range strings.Fields(naming.NormName(title)) {
 		if !smallWord[w] {
 			words = append(words, w)
 		}
@@ -798,35 +799,35 @@ func (b *builder) writeSeries(ctx context.Context, now time.Time) error {
 		// "TV/Kids/Kettle Bay" is "Kettle Bay".
 		if facts.Name == "" && s.dir != "" {
 			base := filepath.Base(filepath.FromSlash(s.dir))
-			facts.Name = showFolderName(base)
+			facts.Name = naming.ShowFolderName(base)
 			// A show its own episodes name as its folder does, "Unit S9/Unit S9 S01E01.mkv" or
 			// "Brockle 1x1/Brockle 1x1 S01E01.mkv", is called so: what reads as a season's mark after
 			// the name is the name's.
-			if whole := strings.TrimSpace(embeddedID.ReplaceAllString(base, "")); whole != facts.Name && s.named[normName(whole)] > 0 {
+			if whole := strings.TrimSpace(naming.EmbeddedID.ReplaceAllString(base, "")); whole != facts.Name && s.named[naming.NormName(whole)] > 0 {
 				facts.Name = whole
 			}
 			// A tagged release's folder holding one episode, "[Grp] Ame Furu - 07 [1080p] [ABCD1234]",
 			// names its show before the number (showIdentity).
-			if bare := strings.TrimSpace(trimReleaseNotes(leadingTags.ReplaceAllString(base, ""))); bare != base {
-				if m := animeDashed.FindStringSubmatch(bare); m != nil && strings.TrimSpace(m[1]) != "" {
+			if bare := strings.TrimSpace(naming.TrimReleaseNotes(naming.LeadingTags.ReplaceAllString(base, ""))); bare != base {
+				if m := naming.AnimeDashed.FindStringSubmatch(bare); m != nil && strings.TrimSpace(m[1]) != "" {
 					facts.Name = strings.TrimSpace(m[1])
 				}
 			}
 			// A show's specials kept in a folder of their own with no show's above it, "Holly Day
 			// Specials/Holly Day S00E05.mkv", are the show its episodes name.
-			if m := showSpecials.FindStringSubmatch(facts.Name); m != nil && s.named[normName(m[1])] > 0 {
+			if m := naming.ShowSpecials.FindStringSubmatch(facts.Name); m != nil && s.named[naming.NormName(m[1])] > 0 {
 				facts.Name = strings.TrimSpace(m[1])
 			}
 			// So is one whose folder reads its first word as its year, "2020.Vision.Street", when its
 			// episodes name it whole with spaces, "2020 Vision Street S01E01": the year is the title's.
-			if title, year, _ := searchQuery(facts.Name, 0); year != 0 && !strings.Contains(facts.Name, " ") && s.named[normName(facts.Name)] > 0 {
+			if title, year, _ := naming.SearchQuery(facts.Name, 0); year != 0 && !strings.Contains(facts.Name, " ") && s.named[naming.NormName(facts.Name)] > 0 {
 				if spaced := strings.Join(strings.FieldsFunc(facts.Name, func(r rune) bool { return r == '.' || r == '_' }), " "); spaced != title {
 					facts.Name = spaced
 				}
 			}
 		}
 		// A show whose folder and NFO give no year takes the one its episodes' names agree on.
-		if _, named, _ := searchQuery(facts.Name, 0); facts.ProductionYear == 0 && named == 0 && len(s.years) == 1 {
+		if _, named, _ := naming.SearchQuery(facts.Name, 0); facts.ProductionYear == 0 && named == 0 && len(s.years) == 1 {
 			for year := range s.years {
 				facts.ProductionYear = year
 			}

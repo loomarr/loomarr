@@ -9,6 +9,7 @@ import (
 	"time"
 
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
 
@@ -68,7 +69,7 @@ func TestPartsOf(t *testing.T) {
 		{"other names", []string{"Ashgrove - cd1.mkv", "Brindle - cd2.mkv"}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := partsOf("", c.names); !maps.Equal(got, c.want) {
+			if got := naming.PartsOf("", c.names); !maps.Equal(got, c.want) {
 				t.Errorf("partsOf(%q) = %v, want %v", c.names, got, c.want)
 			}
 		})
@@ -88,7 +89,7 @@ func TestAPartIsNamedWithoutItsMark(t *testing.T) {
 		{"Ashgrove/Ashgrove (2015) [disc 1] 1080p.mkv", 1, "Ashgrove (2015) 1080p"},
 		{"Kettle Part 2 (2011)/Kettle Part 2 (2011).mkv", 0, "Kettle Part 2 (2011)"},
 	} {
-		if got := fallbackName(c.rel, mp.KindMovie, c.part, true); got != c.want {
+		if got := naming.FallbackName(c.rel, mp.KindMovie, c.part, true); got != c.want {
 			t.Errorf("fallbackName(%q, part %d) = %q, want %q", c.rel, c.part, got, c.want)
 		}
 	}
@@ -136,7 +137,7 @@ func TestAMovieInPartsPlaysEveryPart(t *testing.T) {
 	if length != 2*1_320_000*time.Millisecond {
 		t.Errorf("length = %v, want both parts' together", length)
 	}
-	w, err := walkRoot(ctx, h.root, nil, nil)
+	w, err := naming.WalkRoot(ctx, h.root, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +250,7 @@ func TestPartFoldersAreAWholeSetOfOneVideoEach(t *testing.T) {
 			for _, f := range c.files {
 				h.file(f, 10)
 			}
-			w, err := walkRoot(context.Background(), h.root, nil, nil)
+			w, err := naming.WalkRoot(context.Background(), h.root, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -300,7 +301,7 @@ func TestAnEpisodeIsNamedByWhatFollowsItsShowAndMark(t *testing.T) {
 		// A longer show name that only starts with this one is not this one's.
 		{"Kettle Bayside/Season 01/Kettle Bayside S01E01.mkv", "Kettle Bayside S01E01"},
 	} {
-		if got := fallbackName(c.rel, mp.KindEpisode, 0, true); got != c.want {
+		if got := naming.FallbackName(c.rel, mp.KindEpisode, 0, true); got != c.want {
 			t.Errorf("fallbackName(%q) = %q, want %q", c.rel, got, c.want)
 		}
 	}

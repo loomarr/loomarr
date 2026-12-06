@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"path"
@@ -52,14 +52,14 @@ type folderPlace struct {
 func placeOf(file File) folderPlace {
 	dir := path.Dir(file.Rel)
 	p := folderPlace{
-		file: file, dir: dir, raw: stem(path.Base(file.Rel)), name: plainStem(path.Base(file.Rel)),
-		show: path.Base(dir), season: 1, anime: inAnime(shelved(file, dir)),
+		file: file, dir: dir, raw: Stem(path.Base(file.Rel)), name: PlainStem(path.Base(file.Rel)),
+		show: path.Base(dir), season: 1, anime: InAnime(Shelved(file, dir)),
 	}
 	if seasonDir := seasonDirOf(dir); seasonDir != "" {
 		p.inSeason, p.show = true, path.Base(aboveSeasons(seasonDir))
-		if n, ok := seasonIn(path.Base(seasonDir)); ok {
+		if n, ok := SeasonIn(path.Base(seasonDir)); ok {
 			p.season = n
-		} else if showSpecials.MatchString(path.Base(seasonDir)) {
+		} else if ShowSpecials.MatchString(path.Base(seasonDir)) {
 			p.season = 0
 		} else if m := namedSeason.FindStringSubmatch(path.Base(seasonDir)); m != nil {
 			p.season, _ = seasonNumberWord(matched(m[2], m[3]))
@@ -82,7 +82,7 @@ func (p folderPlace) episode(e int) (mp.Numbering, bool) {
 
 // tagged says the name carries a release group's tag first, "[Kumo] Show - 05": a fansub's,
 // numbered across its show (animeRelease).
-func (p folderPlace) tagged() bool { return leadingTags.MatchString(p.name) }
+func (p folderPlace) tagged() bool { return LeadingTags.MatchString(p.name) }
 
 // released says the file's siblings number its show and year as a release's episodes do
 // (folderNotes.Released).
@@ -159,7 +159,7 @@ func throughLast(n mp.Numbering, name string) mp.Numbering {
 		return n
 	}
 	for _, m := range numberRun.FindAllStringSubmatch(name, -1) {
-		if last := atoi(m[2]); atoi(m[1]) == n.Episode && last > n.Episode && last-n.Episode <= 3 {
+		if last := Atoi(m[2]); Atoi(m[1]) == n.Episode && last > n.Episode && last-n.Episode <= 3 {
 			n.EpisodeEnd = last
 			break
 		}
@@ -183,7 +183,7 @@ func makeMKVTitleRule(p folderPlace) (mp.Numbering, bool, bool) {
 // their season too, which is theirs before the folder's.
 func seasonEpisodeWordsRule(p folderPlace) (mp.Numbering, bool, bool) {
 	if m := seasonEpisodeWords.FindStringSubmatch(p.name); m != nil {
-		return decide(mp.Numbering{Season: atoi(m[1]), Episode: atoi(m[2])}, atoi(m[2]) > 0)
+		return decide(mp.Numbering{Season: Atoi(m[1]), Episode: Atoi(m[2])}, Atoi(m[2]) > 0)
 	}
 	return undecided()
 }
@@ -193,7 +193,7 @@ func seasonEpisodeWordsRule(p folderPlace) (mp.Numbering, bool, bool) {
 // Episode 17", is its number in the whole show (looseAnime).
 func dashedEpisodeRule(p folderPlace) (mp.Numbering, bool, bool) {
 	if m := dashedEpisode.FindStringSubmatch(p.name); m != nil && !p.tagged() {
-		return decide(p.episode(atoi(m[1])))
+		return decide(p.episode(Atoi(m[1])))
 	}
 	return undecided()
 }
@@ -202,15 +202,15 @@ func dashedEpisodeRule(p folderPlace) (mp.Numbering, bool, bool) {
 // Episode 09" is.
 func animeEpisodeWordRule(p folderPlace) (mp.Numbering, bool, bool) {
 	if m := episodeWord.FindStringSubmatch(p.name); m != nil && !p.tagged() && p.anime {
-		return decide(p.episode(atoi(m[1])))
+		return decide(p.episode(Atoi(m[1])))
 	}
 	return undecided()
 }
 
 // sceneNumberRule: a scene release's "larchmont.road.312.hdtv-lol" is season 3, episode 12.
 func sceneNumberRule(p folderPlace) (mp.Numbering, bool, bool) {
-	if m := sceneNumber.FindStringSubmatch(p.raw); m != nil && atoi(m[2]) > 0 {
-		return decide(mp.Numbering{Season: atoi(m[1]), Episode: atoi(m[2])}, true)
+	if m := sceneNumber.FindStringSubmatch(p.raw); m != nil && Atoi(m[2]) > 0 {
+		return decide(mp.Numbering{Season: Atoi(m[1]), Episode: Atoi(m[2])}, true)
 	}
 	return undecided()
 }
@@ -226,8 +226,8 @@ func capturedEpisodeRule(p folderPlace) (mp.Numbering, bool, bool) {
 
 // partOfWordRule: a miniseries' "Part 2 of 6" after its name says what it is wherever it is.
 func partOfWordRule(p folderPlace) (mp.Numbering, bool, bool) {
-	if m := partOfWord.FindStringSubmatch(p.name); m != nil && atoi(m[1]) <= atoi(m[2]) {
-		return decide(p.episode(atoi(m[1])))
+	if m := partOfWord.FindStringSubmatch(p.name); m != nil && Atoi(m[1]) <= Atoi(m[2]) {
+		return decide(p.episode(Atoi(m[1])))
 	}
 	return undecided()
 }
@@ -244,8 +244,8 @@ func countedPartRule(p folderPlace) (mp.Numbering, bool, bool) {
 // titledPartRule: a miniseries' part with its own title after it, "Wild Shore (2020) - Part 1 -
 // Tides"; a film's part never has one.
 func titledPartRule(p folderPlace) (mp.Numbering, bool, bool) {
-	if m := titledPart.FindStringSubmatch(p.name); m != nil && atoi(m[2]) > 0 {
-		return decide(p.episode(atoi(m[2])))
+	if m := titledPart.FindStringSubmatch(p.name); m != nil && Atoi(m[2]) > 0 {
+		return decide(p.episode(Atoi(m[2])))
 	}
 	return undecided()
 }
@@ -262,8 +262,8 @@ func shelvedEpisodeRule(p folderPlace) (mp.Numbering, bool, bool) {
 // dashes, its episode's title after. An anime's number across its show is padded, "- 014 -", or on
 // its shelf.
 func kodiTitledRule(p folderPlace) (mp.Numbering, bool, bool) {
-	if m := kodiTitled.FindStringSubmatch(p.name); m != nil && !p.tagged() && !p.anime {
-		if n := atoi(m[1]); n%100 > 0 && (!p.inSeason || n/100 == p.season) {
+	if m := KodiTitled.FindStringSubmatch(p.name); m != nil && !p.tagged() && !p.anime {
+		if n := Atoi(m[1]); n%100 > 0 && (!p.inSeason || n/100 == p.season) {
 			return decide(mp.Numbering{Season: n / 100, Episode: n % 100}, true)
 		}
 	}
@@ -274,12 +274,12 @@ func kodiTitledRule(p folderPlace) (mp.Numbering, bool, bool) {
 // episode apart by a dash.
 func dashedSeasonRule(p folderPlace) (mp.Numbering, bool, bool) {
 	m := dashedSeason.FindStringSubmatch(p.name)
-	if m == nil || p.dir == "." || p.inSeason || atoi(m[3]) == 0 || p.tagged() || p.anime {
+	if m == nil || p.dir == "." || p.inSeason || Atoi(m[3]) == 0 || p.tagged() || p.anime {
 		return undecided()
 	}
-	before, _, _ := searchQuery(m[1], 0)
-	if own, _, _ := searchQuery(showFolderName(p.show), 0); relatedName(before, own) {
-		return decide(mp.Numbering{Season: atoi(m[2]), Episode: atoi(m[3])}, true)
+	before, _, _ := SearchQuery(m[1], 0)
+	if own, _, _ := SearchQuery(ShowFolderName(p.show), 0); RelatedName(before, own) {
+		return decide(mp.Numbering{Season: Atoi(m[2]), Episode: Atoi(m[3])}, true)
 	}
 	return undecided()
 }
@@ -292,15 +292,15 @@ func topRule(p folderPlace) (mp.Numbering, bool, bool) {
 		return undecided()
 	}
 	if m := spelledEpisode.FindStringSubmatch(p.name); m != nil && p.file.Notes.Spelled && !p.tagged() {
-		return decide(p.episode(atoi(m[2])))
+		return decide(p.episode(Atoi(m[2])))
 	}
 	return decide(mp.Numbering{}, false)
 }
 
 // seasonDashEpisodeRule: "Tiddlywinks Farm - Series 2 - 05 - Muddy Day" is series 2's fifth.
 func seasonDashEpisodeRule(p folderPlace) (mp.Numbering, bool, bool) {
-	if m := seasonDashEpisode.FindStringSubmatch(p.name); m != nil && atoi(m[2]) > 0 {
-		return decide(mp.Numbering{Season: atoi(m[1]), Episode: atoi(m[2])}, true)
+	if m := seasonDashEpisode.FindStringSubmatch(p.name); m != nil && Atoi(m[2]) > 0 {
+		return decide(mp.Numbering{Season: Atoi(m[1]), Episode: Atoi(m[2])}, true)
 	}
 	return undecided()
 }
@@ -308,7 +308,7 @@ func seasonDashEpisodeRule(p folderPlace) (mp.Numbering, bool, bool) {
 // seasonedRule reads a name by its season's folder, or by a folder named by its show and season,
 // "Bracken Hall (S07)", but for an anime's pack.
 func seasonedRule(p folderPlace) (mp.Numbering, bool, bool) {
-	seasoned := p.inSeason || p.namedFolder && !leadingTags.MatchString(path.Base(p.dir)) && !p.anime
+	seasoned := p.inSeason || p.namedFolder && !LeadingTags.MatchString(path.Base(p.dir)) && !p.anime
 	if !seasoned || p.season <= 0 || p.tagged() {
 		return undecided()
 	}
@@ -316,15 +316,15 @@ func seasonedRule(p folderPlace) (mp.Numbering, bool, bool) {
 	// and the season's number then the episode's apart by a dash, "Bramley Court - 3 - 01" or
 	// "2-03" in Season 3 or 2.
 	for _, re := range []*regexp.Regexp{seasonDotEpisode, seasonDashedEpisode} {
-		if m := re.FindStringSubmatch(p.name); m != nil && atoi(m[1]) == p.season {
-			return decide(p.episode(atoi(m[2])))
+		if m := re.FindStringSubmatch(p.name); m != nil && Atoi(m[1]) == p.season {
+			return decide(p.episode(Atoi(m[2])))
 		}
 	}
 	// A two-digit number in a season folder ("Kettle Bay - 03" or "Kettle Bay 06" in Season 2) is
 	// the season's episode: an anime's number across its show is three digits, as Sonarr writes
 	// it, and a fansub's carries its group's tag.
 	// A show's season folder named by both, "Larchmere Series 2", names the show before its season.
-	own := showFolderName(p.show)
+	own := ShowFolderName(p.show)
 	if m := namedSeason.FindStringSubmatch(p.show); p.namedFolder && m != nil {
 		own = strings.TrimSpace(m[1])
 	}
@@ -363,7 +363,7 @@ func animeReleaseRule(p folderPlace) (mp.Numbering, bool, bool) {
 // folder to number it after, unless it is one of several numbered after a name they share
 // ("Cartoons/Fizzy Fox 01.mp4" beside "… 02").
 func catchAllRule(p folderPlace) (mp.Numbering, bool, bool) {
-	if !p.inSeason && catchAllFolder(p.show) && !p.file.Notes.Numbered && !p.file.Notes.Spelled {
+	if !p.inSeason && CatchAllFolder(p.show) && !p.file.Notes.Numbered && !p.file.Notes.Spelled {
 		return decide(mp.Numbering{}, false)
 	}
 	return undecided()
@@ -374,22 +374,22 @@ func catchAllRule(p folderPlace) (mp.Numbering, bool, bool) {
 func spelledEpisodeRule(p folderPlace) (mp.Numbering, bool, bool) {
 	// "Brass Fen - Chapter 19 - The Gate" beside "… Chapter 20" counts its chapters across the
 	// show: with no season folder to say otherwise, its catalog places the 19th (byAbsolute).
-	if m := chapterEpisode.FindStringSubmatch(p.name); m != nil && p.file.Notes.Spelled && atoi(m[2]) > 0 {
+	if m := chapterEpisode.FindStringSubmatch(p.name); m != nil && p.file.Notes.Spelled && Atoi(m[2]) > 0 {
 		if p.inSeason {
-			return decide(p.episode(atoi(m[2])))
+			return decide(p.episode(Atoi(m[2])))
 		}
-		return decide(mp.Numbering{Absolute: atoi(m[2])}, true)
+		return decide(mp.Numbering{Absolute: Atoi(m[2])}, true)
 	}
 	if m := spelledEpisode.FindStringSubmatch(p.name); m != nil && p.file.Notes.Spelled {
-		return decide(p.episode(atoi(m[2])))
+		return decide(p.episode(Atoi(m[2])))
 	}
 	return undecided()
 }
 
 // capMarkRule: a season and episode written as capMark writes them, but for a year.
 func capMarkRule(p folderPlace) (mp.Numbering, bool, bool) {
-	if m := capMark.FindStringSubmatch(p.name); m != nil && atoi(m[2]) > 0 && !yearToken.MatchString(m[1]+m[2]) {
-		return decide(mp.Numbering{Season: atoi(m[1]), Episode: atoi(m[2])}, true)
+	if m := capMark.FindStringSubmatch(p.name); m != nil && Atoi(m[2]) > 0 && !yearToken.MatchString(m[1]+m[2]) {
+		return decide(mp.Numbering{Season: Atoi(m[1]), Episode: Atoi(m[2])}, true)
 	}
 	return undecided()
 }
@@ -399,8 +399,8 @@ func capMarkRule(p folderPlace) (mp.Numbering, bool, bool) {
 // "2019.10.05", is no season's.
 func looseSeasonDotRule(p folderPlace) (mp.Numbering, bool, bool) {
 	m := seasonDotEpisode.FindStringSubmatch(p.name)
-	if m != nil && !p.inSeason && !p.namedFolder && atoi(m[1]) > 0 && atoi(m[2]) > 0 && airDateIn(p.name) == "" {
-		return decide(mp.Numbering{Season: atoi(m[1]), Episode: atoi(m[2])}, true)
+	if m != nil && !p.inSeason && !p.namedFolder && Atoi(m[1]) > 0 && Atoi(m[2]) > 0 && airDateIn(p.name) == "" {
+		return decide(mp.Numbering{Season: Atoi(m[1]), Episode: Atoi(m[2])}, true)
 	}
 	return undecided()
 }
@@ -408,7 +408,7 @@ func looseSeasonDotRule(p folderPlace) (mp.Numbering, bool, bool) {
 // episodeWordRule: an episode's word and its number, "Ep02", in a show's folder.
 func episodeWordRule(p folderPlace) (mp.Numbering, bool, bool) {
 	if m := episodeWord.FindStringSubmatch(p.name); m != nil {
-		return decide(p.episode(atoi(m[1])))
+		return decide(p.episode(Atoi(m[1])))
 	}
 	return undecided()
 }
@@ -417,7 +417,7 @@ func episodeWordRule(p folderPlace) (mp.Numbering, bool, bool) {
 // show's.
 func episodeOnlyRule(p folderPlace) (mp.Numbering, bool, bool) {
 	if m := episodeOnly.FindStringSubmatch(p.name); m != nil {
-		return decide(p.episode(atoi(m[1])))
+		return decide(p.episode(Atoi(m[1])))
 	}
 	return undecided()
 }
@@ -425,15 +425,15 @@ func episodeOnlyRule(p folderPlace) (mp.Numbering, bool, bool) {
 // cjkEpisodeRule: an episode numbered as Japanese and Chinese write it, "第05話".
 func cjkEpisodeRule(p folderPlace) (mp.Numbering, bool, bool) {
 	if m := cjkEpisode.FindStringSubmatch(p.name); m != nil {
-		return decide(p.episode(atoi(matched(m[1], m[2]))))
+		return decide(p.episode(Atoi(matched(m[1], m[2]))))
 	}
 	return undecided()
 }
 
 // partOfRule: a miniseries' "2of6" or "2 of 6".
 func partOfRule(p folderPlace) (mp.Numbering, bool, bool) {
-	if m := partOf.FindStringSubmatch(p.name); m != nil && atoi(m[1]) <= atoi(m[2]) {
-		return decide(p.episode(atoi(m[1])))
+	if m := partOf.FindStringSubmatch(p.name); m != nil && Atoi(m[1]) <= Atoi(m[2]) {
+		return decide(p.episode(Atoi(m[1])))
 	}
 	return undecided()
 }
@@ -442,7 +442,7 @@ func partOfRule(p folderPlace) (mp.Numbering, bool, bool) {
 // (folderNotes.Composite).
 func compositeRule(p folderPlace) (mp.Numbering, bool, bool) {
 	if m := leadingComposite.FindStringSubmatch(p.name); m != nil && !p.inSeason && p.file.Notes.Composite {
-		n := atoi(m[1])
+		n := Atoi(m[1])
 		return decide(mp.Numbering{Season: n / 100, Episode: n % 100}, true)
 	}
 	return undecided()
@@ -454,7 +454,7 @@ func leadingNumberRule(p folderPlace) (mp.Numbering, bool, bool) {
 	// "1001 - The Return" in Season 10 is its first: its season's number and its episode's run
 	// together in four digits, the season's the one its folder gives.
 	if m := leadingComposite.FindStringSubmatch(p.name); m != nil && len(m[1]) == 4 && p.inSeason && p.season >= 10 {
-		if n := atoi(m[1]); n/100 == p.season && n%100 > 0 {
+		if n := Atoi(m[1]); n/100 == p.season && n%100 > 0 {
 			return decide(p.episode(n % 100))
 		}
 	}
@@ -464,14 +464,14 @@ func leadingNumberRule(p folderPlace) (mp.Numbering, bool, bool) {
 	}
 	// "101 - Tidewater" in Season 1 is its first episode, when every numbered name in the folder
 	// is in its hundred; "101" among "99" and "100" is the hundred and first.
-	if n := atoi(m[1]); p.season > 0 && p.file.Notes.Hundreds == p.season {
+	if n := Atoi(m[1]); p.season > 0 && p.file.Notes.Hundreds == p.season {
 		return decide(p.episode(n % 100))
 	}
 	// A number alone with no season folder, "Fizzy Hen/01.mp4", is its place in the whole show.
-	if !p.inSeason && !p.namedFolder && digits(p.name) {
-		return decide(mp.Numbering{Absolute: atoi(m[1])}, atoi(m[1]) > 0)
+	if !p.inSeason && !p.namedFolder && Digits(p.name) {
+		return decide(mp.Numbering{Absolute: Atoi(m[1])}, Atoi(m[1]) > 0)
 	}
-	return decide(p.episode(atoi(m[1])))
+	return decide(p.episode(Atoi(m[1])))
 }
 
 // seasonBareRule: "Kettle Bay - 3.05" in Season 3, and "Kettle Bay E03" in any season.
@@ -479,11 +479,11 @@ func seasonBareRule(p folderPlace) (mp.Numbering, bool, bool) {
 	if !p.inSeason || p.season <= 0 {
 		return undecided()
 	}
-	if m := seasonDotEpisode.FindStringSubmatch(p.name); m != nil && atoi(m[1]) == p.season {
-		return decide(p.episode(atoi(m[2])))
+	if m := seasonDotEpisode.FindStringSubmatch(p.name); m != nil && Atoi(m[1]) == p.season {
+		return decide(p.episode(Atoi(m[2])))
 	}
 	if m := bareEpisode.FindStringSubmatch(p.name); m != nil {
-		return decide(p.episode(atoi(m[1])))
+		return decide(p.episode(Atoi(m[1])))
 	}
 	return undecided()
 }
@@ -495,9 +495,9 @@ func ownBareEpisodeRule(p folderPlace) (mp.Numbering, bool, bool) {
 	if p.inSeason || m == nil {
 		return undecided()
 	}
-	before, _, _ := searchQuery(p.name[:m[0]], 0)
-	if own, _, _ := searchQuery(showFolderName(p.show), 0); relatedName(before, own) {
-		return decide(p.episode(atoi(p.name[m[2]:m[3]])))
+	before, _, _ := SearchQuery(p.name[:m[0]], 0)
+	if own, _, _ := SearchQuery(ShowFolderName(p.show), 0); RelatedName(before, own) {
+		return decide(p.episode(Atoi(p.name[m[2]:m[3]])))
 	}
 	return undecided()
 }
@@ -505,7 +505,7 @@ func ownBareEpisodeRule(p folderPlace) (mp.Numbering, bool, bool) {
 // showNumbered is the numbering a name no rule decides gives by a number after its show's name
 // (numberAfterShow), or, in a show's own folder, by a part or a number alone.
 func (p folderPlace) showNumbered() (mp.Numbering, bool) {
-	n, ok := numberAfterShow(p.name, showFolderName(p.show), p.file.Notes.Numbered)
+	n, ok := numberAfterShow(p.name, ShowFolderName(p.show), p.file.Notes.Numbered)
 	// A two-digit number in a season folder ("Kettle Bay - 03" or "Kettle Bay 06" in Season 2) is the
 	// season's episode: an anime's number across its show is three digits, as Sonarr writes it. So
 	// is one in a folder named by its show and season, "TV/Owlbeck Season 2/Owlbeck 01".
@@ -515,28 +515,28 @@ func (p folderPlace) showNumbered() (mp.Numbering, bool) {
 	// A show's folder in a shows' catch-all numbers its episodes by a number alone or after the
 	// show's name, "TV/Ivory Fen/02.mkv" and "Anime/Hoshizora/Hoshizora 12.mkv": its episode by
 	// its place in the whole show. In a film's folder, "Marrow Point 2" is the sequel.
-	if !ok && !p.inSeason && (underShows(shelved(p.file, p.dir)) || p.file.Notes.Series || showLabelled(path.Base(p.dir))) {
+	if !ok && !p.inSeason && (underShows(Shelved(p.file, p.dir)) || p.file.Notes.Series || showLabelled(path.Base(p.dir))) {
 		// A miniseries' "Ridge Point Part 2" and "Ridge Fall - Part Two" are its episodes.
 		// Its "Part 2" straight after the show's name is no film's sequel here (partIn's titlesOwnPart).
 		if _, part, ok := partIn(p.name + ".mkv"); ok && part > 0 {
 			return p.episode(part)
 		}
-		if m := capturedPart.FindStringSubmatch(p.name); m != nil && atoi(m[1]) > 0 {
-			return p.episode(atoi(m[1]))
+		if m := capturedPart.FindStringSubmatch(p.name); m != nil && Atoi(m[1]) > 0 {
+			return p.episode(Atoi(m[1]))
 		}
 		if m := partWord.FindStringSubmatch(p.name); m != nil {
 			if part, ok := spelledNumbers[strings.ToLower(m[1])]; ok {
 				return p.episode(part)
 			}
 		}
-		words, own := strings.Fields(normName(p.name)), showWordsOf(p.show)
+		words, own := strings.Fields(NormName(p.name)), showWordsOf(p.show)
 		if len(words) == len(own)+1 && slices.Equal(words[:len(own)], own) || len(words) == 1 {
-			if last := words[len(words)-1]; digits(last) && len(last) <= 3 && atoi(last) > 0 {
+			if last := words[len(words)-1]; Digits(last) && len(last) <= 3 && Atoi(last) > 0 {
 				// A folder named by its show and season, "Pebble Pals Season 1", gives the season.
 				if p.namedFolder {
-					return p.episode(atoi(last))
+					return p.episode(Atoi(last))
 				}
-				return mp.Numbering{Absolute: atoi(last)}, true
+				return mp.Numbering{Absolute: Atoi(last)}, true
 			}
 		}
 	}
@@ -552,7 +552,7 @@ func numberAfterShow(name, show string, numbered bool) (mp.Numbering, bool) {
 	}
 	// The show is its title without its year, and the name's year is passed over: "Kettle Bay (2019)
 	// - 013" in "Kettle Bay (2019)".
-	title, _, _ := searchQuery(show, 0)
+	title, _, _ := SearchQuery(show, 0)
 	nameWords, showWords := slices.DeleteFunc(words(name), func(w string) bool {
 		return len(w) == 6 && w[0] == '(' && w[5] == ')' && yearToken.MatchString(w[1:5])
 	}), words(title)
@@ -561,7 +561,7 @@ func numberAfterShow(name, show string, numbered bool) (mp.Numbering, bool) {
 		if !numbered {
 			return mp.Numbering{}, false
 		}
-		at = slices.IndexFunc(nameWords, func(w string) bool { return digits(w) })
+		at = slices.IndexFunc(nameWords, func(w string) bool { return Digits(w) })
 		if at < 1 {
 			return mp.Numbering{}, false
 		}
@@ -571,10 +571,10 @@ func numberAfterShow(name, show string, numbered bool) (mp.Numbering, bool) {
 		at++
 	}
 	num, _, _ := strings.Cut(nameWords[at], "-") // "001-003" starts at 1
-	if !digits(num) || len(num) > 4 || yearToken.MatchString(num) {
+	if !Digits(num) || len(num) > 4 || yearToken.MatchString(num) {
 		return mp.Numbering{}, false
 	}
-	n := atoi(num)
+	n := Atoi(num)
 	switch {
 	case dashed || num[0] == '0':
 		return mp.Numbering{Absolute: n}, n > 0
@@ -592,15 +592,15 @@ func titledDigitAfter(name, show string) (int, bool) {
 	words := func(s string) []string {
 		return strings.Fields(strings.NewReplacer(".", " ", "_", " ").Replace(strings.ToLower(s)))
 	}
-	title, _, _ := searchQuery(show, 0)
+	title, _, _ := SearchQuery(show, 0)
 	nameWords, showWords := words(name), words(title)
 	at := len(showWords)
 	if at == 0 || len(nameWords) < at+3 || !slices.Equal(nameWords[:at], showWords) {
 		return 0, false
 	}
 	num := nameWords[at]
-	if len(num) != 1 || !digits(num) || num == "0" || nameWords[at+1] != "-" {
+	if len(num) != 1 || !Digits(num) || num == "0" || nameWords[at+1] != "-" {
 		return 0, false
 	}
-	return atoi(num), true
+	return Atoi(num), true
 }

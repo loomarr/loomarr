@@ -1,21 +1,22 @@
-package scan
+package naming
 
 import (
 	"context"
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/loomarr/loomarr/internal/library/scan/progress"
 )
 
-// walkReport tells the Tracker how one root goes through step 1 of an import: the folder it is on,
+// WalkReport tells the Tracker how one root goes through step 1 of an import: the folder it is on,
 // named from the root's own folder name down ("TV / Night Ferry / Season 2"), and how many of the
 // root's top-level entries are finished. An entry is finished in two halves, once the walk has
 // listed it and once the import has written its files, so the count moves through both: over a
 // share either can take minutes. The walk runs on its own goroutine, which a walk given up on
 // outlives, so it is locked, and close ends it.
-type walkReport struct {
+type WalkReport struct {
 	tracker *progress.Tracker
 	// name is the root's folder name; entries is how many top-level entries the import counted.
 	name    string
@@ -29,8 +30,13 @@ type walkReport struct {
 	closed   bool
 }
 
-// listing names the folder the walk lists, by its path relative to the root.
-func (r *walkReport) listing(rel string) {
+// NewWalkReport reports a root, named by its folder name, of entries top-level entries to tracker.
+func NewWalkReport(tracker *progress.Tracker, name string, entries int) *WalkReport {
+	return &WalkReport{tracker: tracker, name: name, entries: entries}
+}
+
+// Listing names the folder the walk lists, by its path relative to the root.
+func (r *WalkReport) Listing(rel string) {
 	if r == nil {
 		return
 	}
@@ -45,8 +51,8 @@ func (r *walkReport) listing(rel string) {
 	}
 }
 
-// relDir is the folder of a path relative to the root, "." for a file in the root itself.
-func relDir(rel string) string {
+// RelDir is the folder of a path relative to the root, "." for a file in the root itself.
+func RelDir(rel string) string {
 	if i := strings.LastIndexByte(rel, '/'); i >= 0 {
 		return rel[:i]
 	}
@@ -57,7 +63,7 @@ func relDir(rel string) string {
 // can come back empty (a listing late past readableTimeout) or be stale (an entry added or removed
 // since), so step 1's total takes the walk's count: a root counted as nothing would otherwise read
 // full while every one of its files is still to come.
-func (r *walkReport) counted(n int) {
+func (r *WalkReport) counted(n int) {
 	if r == nil {
 		return
 	}
@@ -71,7 +77,7 @@ func (r *walkReport) counted(n int) {
 }
 
 // listed reports n of the root's top-level entries listed by the walk.
-func (r *walkReport) listed(n int) {
+func (r *WalkReport) listed(n int) {
 	if r == nil {
 		return
 	}
@@ -81,9 +87,9 @@ func (r *walkReport) listed(n int) {
 	r.tell()
 }
 
-// writing begins the import's writes: the walk is over, and what is left goes at the writes' rate,
+// Writing begins the import's writes: the walk is over, and what is left goes at the writes' rate,
 // so the time left is worked out from here.
-func (r *walkReport) writing() {
+func (r *WalkReport) Writing() {
 	if r == nil {
 		return
 	}
@@ -96,8 +102,8 @@ func (r *walkReport) writing() {
 	}
 }
 
-// wrote reports the files of n of the root's top-level entries written.
-func (r *walkReport) wrote(n int) {
+// Wrote reports the files of n of the root's top-level entries written.
+func (r *WalkReport) Wrote(n int) {
 	if r == nil {
 		return
 	}
@@ -109,7 +115,7 @@ func (r *walkReport) wrote(n int) {
 
 // tell reports to the Tracker the entries finished since it was last told: half of those listed
 // and those written, never more than were counted. Called with mu held.
-func (r *walkReport) tell() {
+func (r *WalkReport) tell() {
 	if r.closed {
 		return
 	}
@@ -119,8 +125,8 @@ func (r *walkReport) tell() {
 	}
 }
 
-// close finishes every counted entry, however the root's pass ended, and stops hearing it.
-func (r *walkReport) close() {
+// Close finishes every counted entry, however the root's pass ended, and stops hearing it.
+func (r *WalkReport) Close() {
 	if r == nil {
 		return
 	}
@@ -131,11 +137,15 @@ func (r *walkReport) close() {
 	r.closed = true
 }
 
-// topEntries counts root's top-level entries within readableTimeout; 0 when it cannot be listed
+// ReadableTimeout bounds one readability check. A NAS that has gone away can hang a directory
+// open far longer; past this the folder counts as unreadable and the check moves on.
+const ReadableTimeout = 5 * time.Second
+
+// TopEntries counts root's top-level entries within readableTimeout; 0 when it cannot be listed
 // in time. A mount whose server went away can block a listing for good, so one that is late is
 // left to end on its own.
-func topEntries(ctx context.Context, root string) int {
-	ctx, cancel := context.WithTimeout(ctx, readableTimeout)
+func TopEntries(ctx context.Context, root string) int {
+	ctx, cancel := context.WithTimeout(ctx, ReadableTimeout)
 	defer cancel()
 	n := make(chan int, 1)
 	go func() {

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/loomarr/loomarr/internal/library/inventory"
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 	"github.com/loomarr/loomarr/internal/media/header"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
@@ -15,15 +16,15 @@ import (
 // An external track's name says its language and flags; a file that only shares the stem's
 // prefix, and a sidecar that is not a track, are not tracks.
 func TestExternalTracksReadTheirNames(t *testing.T) {
-	f := File{Path: "/m/Film (2001)/Film (2001).mkv", Sidecars: map[string]Stat{
+	f := naming.File{Path: "/m/Film (2001)/Film (2001).mkv", Sidecars: map[string]naming.Stat{
 		"/m/Film (2001)/Film (2001).en.forced.srt":       {},
 		"/m/Film (2001)/Film (2001).eng.sdh.default.ass": {},
 		"/m/Film (2001)/Film (2001).fr.commentary.mka":   {},
 		"/m/Film (2001)/Film (2001).srt":                 {},
 		"/m/Film (2001)/Film (2001).nfo":                 {},
 	}}
-	got := f.externalTracks()
-	want := []externalTrack{
+	got := f.ExternalTracks()
+	want := []naming.ExternalTrack{
 		{Ref: "/m/Film (2001)/Film (2001).en.forced.srt", Kind: "subtitle", Codec: "subrip", Language: "en", Forced: true},
 		{Ref: "/m/Film (2001)/Film (2001).eng.sdh.default.ass", Kind: "subtitle", Codec: "ass", Language: "en", Default: true, HearingImpaired: true},
 		{Ref: "/m/Film (2001)/Film (2001).fr.commentary.mka", Kind: "audio", Language: "fr", Commentary: true},
@@ -42,16 +43,16 @@ func TestReadEDL(t *testing.T) {
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	want := []marker{
+	want := []naming.Marker{
 		{StartMs: 12500, EndMs: 30000, Kind: "commercial"},
 		{StartMs: 0, EndMs: 1250, Kind: "cut"},
 		{StartMs: 40000, EndMs: 41000, Kind: "mute"},
 		{StartMs: 70000, EndMs: 71000, Kind: "scene"},
 	}
-	if got := readEDL(path); !slices.Equal(got, want) {
+	if got := naming.ReadEDL(path); !slices.Equal(got, want) {
 		t.Fatalf("markers = %+v, want %+v", got, want)
 	}
-	if got := readEDL(filepath.Join(t.TempDir(), "none.edl")); got != nil {
+	if got := naming.ReadEDL(filepath.Join(t.TempDir(), "none.edl")); got != nil {
 		t.Fatalf("missing .edl markers = %+v, want none", got)
 	}
 }

@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"path"
@@ -19,11 +19,11 @@ func extrasFolder(name, parent string) bool {
 	// A release's material in a title's folder, "[Grp] Kasa Hoshi [BD]/CDs/", "…/Scans/", holds
 	// its soundtrack and its booklet's pages, never an episode; at the top or among shelves the
 	// name may be a shelf's.
-	if packMaterial[normName(name)] && parent != "." && !shelfAt(parent) {
+	if packMaterial[NormName(name)] && parent != "." && !ShelfAt(parent) {
 		return true
 	}
 	// Its kind first, then its disc's label: "Extras - Disc 2", "Bonus Features Disc 3".
-	if words := strings.Fields(normName(name)); parent != "." {
+	if words := strings.Fields(NormName(name)); parent != "." {
 		for n := 1; n <= 2 && n < len(words); n++ {
 			if partFolder.MatchString(strings.Join(words[len(words)-n:], " ")) && extrasName(strings.Join(words[:len(words)-n], " ")) {
 				return true
@@ -39,8 +39,8 @@ func extrasFolder(name, parent string) bool {
 		return true
 	}
 	// The title is its show's, or its film's without its year: "Sallowmere (2008)/Sallowmere Extras".
-	title, _, _ := searchQuery(path.Base(parent), 0)
-	for _, own := range [][]string{showWordsOf(path.Base(parent)), strings.Fields(normName(title))} {
+	title, _, _ := SearchQuery(path.Base(parent), 0)
+	for _, own := range [][]string{showWordsOf(path.Base(parent)), strings.Fields(NormName(title))} {
 		if len(own) > 0 && len(head) >= len(own) && slices.Equal(head[:len(own)], own) {
 			return true
 		}
@@ -59,7 +59,7 @@ var packMaterial = map[string]bool{
 // film's extras: the folder of a film's parts holds no film of its own (partFolderOf), and a
 // show's or a season's discs hold its episodes. videos are the folder's own videos.
 func bonusDisc(name string, videos []string, shows bool) bool {
-	return !shows && partFolder.MatchString(name) && len(videos) == 1 && !episodeMark.MatchString(videos[0])
+	return !shows && partFolder.MatchString(name) && len(videos) == 1 && !EpisodeMark.MatchString(videos[0])
 }
 
 // seasonExtrasFolder says whether a folder is a season's extras by its own name, wherever it is:
@@ -85,12 +85,12 @@ var plexSuffix = regexp.MustCompile(`-(?:trailer|short|scene|clip|featurette|beh
 // does, "Movies/Extras/Pinfold (2011).mkv", is a film kept there, never skipped unread. dir is the
 // folder, relative to the root.
 func shelfBonusExtras(dir string, names []string) map[string]bool {
-	if dir == "." || path.Dir(dir) == "." || !shelfBonus[normName(path.Base(dir))] || !amongFilms(path.Dir(dir)) {
+	if dir == "." || path.Dir(dir) == "." || !shelfBonus[NormName(path.Base(dir))] || !AmongFilms(path.Dir(dir)) {
 		return nil
 	}
 	out := map[string]bool{}
 	for _, name := range names {
-		if _, year, _ := searchQuery(plainStem(name), 0); year == 0 {
+		if _, year, _ := SearchQuery(PlainStem(name), 0); year == 0 {
 			out[name] = true
 		}
 	}
@@ -101,7 +101,7 @@ func shelfBonusExtras(dir string, names []string) map[string]bool {
 // "Samples/" holds (shelfExtras): every one but a film named as the folder, "Movies/Sample/Sample.mkv".
 // dir is the folder, relative to the root.
 func shelfSamples(dir string, names []string) map[string]bool {
-	if dir == "." || path.Dir(dir) == "." || normName(path.Base(dir)) != "sample" || !amongFilms(path.Dir(dir)) {
+	if dir == "." || path.Dir(dir) == "." || NormName(path.Base(dir)) != "sample" || !AmongFilms(path.Dir(dir)) {
 		return nil
 	}
 	out := map[string]bool{}
