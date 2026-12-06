@@ -155,6 +155,21 @@ func TestBootSettingsRejectsCorruptProtectedCiphertext(t *testing.T) {
 	}
 }
 
+// An encrypted row left under a removed SMTP key is never opened, so an envelope that cannot be
+// opened does not fail the boot.
+func TestBootSettingsIgnoresUnopenableEnvelopeUnderRemovedSMTPKey(t *testing.T) {
+	t.Setenv("API_TOKEN", "test-api-token")
+	t.Setenv("PLAYOUT_TOKEN", "test-playout-token")
+	st := testkit.MigratedSQLiteStore(t)
+	if err := st.SetSetting(context.Background(), "notifications.smtp.password", "loomarr-secret:v1:missing:bad"); err != nil { // retired-ok: the removed key's stale row
+		t.Fatal(err)
+	}
+	protection := testSecretProtection(t, st)
+	if _, _, _, _, err := bootSettings(context.Background(), st, protection, slog.New(slog.DiscardHandler), ""); err != nil {
+		t.Fatalf("boot failed on a stale row under a removed key: %v", err)
+	}
+}
+
 // A protected setting stored as plaintext predates encrypted settings. Boot names every such
 // key with the remedy, never echoes the value, and leaves the row untouched.
 func TestBootSettingsFailsClosedOnPlaintextProtectedSettings(t *testing.T) {

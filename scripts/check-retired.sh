@@ -515,6 +515,8 @@ RETIRED=(
   'removed the retired prepared-media library|#4706: the prepared-media reclaim pass is gone'
   'ResolveMigrationOnly|#4706: no setting is migration-only; a removed key is simply undeclared'
   'MigrationOnly|#4706: no setting is migration-only; a removed key is simply undeclared'
+  'migration-only|#4706: no setting is migration-only; a removed key is simply undeclared'
+  'notifications.smtp.password|#4706: the SMTP settings were removed; configure the SMTP destination in Settings → Notifications'
 
 )
 # ⚠ `internal/platform/store/migrations/` is exempt, and it is the one exemption that is forced rather than

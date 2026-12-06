@@ -2,10 +2,9 @@ package settings
 
 import "fmt"
 
-// Registry is the ordered, indexed set of every app-managed Setting plus explicitly marked
-// one-time migration inputs. Runtime resolution reads both; API, docs, and write surfaces omit the
-// migration-only entries. Env-only bootstrap keys (config-design §1) are deliberately absent —
-// they live in config.Config and never resolve through here.
+// Registry is the ordered, indexed set of every app-managed Setting. Env-only bootstrap keys
+// (config-design §1) are deliberately absent — they live in config.Config and never resolve
+// through here.
 type Registry struct {
 	ordered []Setting          // declaration order (stable docs/UI ordering)
 	byKey   map[string]Setting // key → Setting
@@ -78,7 +77,7 @@ func canonicalPresets(s Setting) []Preset {
 // Get returns the Setting for a key, or false if the key is not declared.
 func (r *Registry) Get(key string) (Setting, bool) { s, ok := r.byKey[key]; return s, ok }
 
-// All returns every declaration in stable order, including migration-only inputs.
+// All returns every declaration in stable order.
 func (r *Registry) All() []Setting { return r.ordered }
 
 // RestartKeys returns the app-managed settings that take effect at the next

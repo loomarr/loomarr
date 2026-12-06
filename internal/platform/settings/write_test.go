@@ -89,7 +89,7 @@ const (
 	retiredTrustProxyEnv = "TRUST_PROXY"                              // retired-ok: a stale pin must not fail the boot
 )
 
-// A row stored by an older release under a key that is no longer declared, and a stale environment
+// A row stored by an older release under a key the registry does not declare, and a stale environment
 // pin for it, neither fail the boot nor reach the settings list.
 func TestStoredRowsForUndeclaredKeysAreIgnored(t *testing.T) {
 	t.Setenv(retiredSMTPPortEnv, "not-a-port")
