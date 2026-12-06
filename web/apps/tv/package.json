@@ -7,7 +7,7 @@
   "scripts": {
     "start": "EXPO_TV=1 expo start",
     "storybook": "EXPO_PUBLIC_LOOMARR_STORYBOOK_DENSITY=tv EXPO_TV=1 STORYBOOK_ENABLED=true expo start",
-    "doctor": "EXPO_TV=1 expo-doctor",
+    "doctor": "EXPO_OFFLINE=1 EXPO_TV=1 expo-doctor",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs && vitest run",
     "test:emulator": "../../scripts/test-tv-emulator-journey.sh",

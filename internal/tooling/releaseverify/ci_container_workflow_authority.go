@@ -584,6 +584,23 @@ func workflowRunAuthorityEntries() map[string]workflowAuthority {
 				},
 			},
 		},
+		// Weekly report: the script reads Expo's published version map and keeps one issue current. The
+		// job holds issues:write and no contents write; the script edits no manifest.
+		"expo-patches.yml": {
+			permissions: map[string]string{"contents": "read"},
+			jobs: map[string]workflowJobAuthority{
+				"report": {
+					permissions: map[string]string{"contents": "read", "issues": "write"},
+					steps: map[string]workflowStepAuthority{
+						"make fe-install": exactWorkflowStep(3, "", workflowStepAuthority{targets: []string{"fe-install"}, allowsAcquisition: true}),
+						"./scripts/expo-patch-check.sh --issue": exactWorkflowStep(4, "Compare the pins with Expo's published set", workflowStepAuthority{
+							allowsAcquisition: true,
+							environment:       map[string]string{"GH_TOKEN": "${{ github.token }}"},
+						}),
+					},
+				},
+			},
+		},
 		// Read-only: the script asks archive.org and YouTube whether each curated source still exists.
 		"curated-sources.yml": {
 			permissions: map[string]string{"contents": "read"},

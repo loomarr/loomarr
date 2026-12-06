@@ -282,6 +282,7 @@ from the same impact policy as CI. Use `make verify SCOPE=all` only for a compre
 | `make tuner-e2e-host` | ✅ | 100-Channel tuner controller matrix in host-installed browsers (§9.1); TUNER_PROJECT / TUNER_REPEAT_EACH narrow a manual rerun <br>*runs:* `fe-build` |
 | `make tuner-e2e-quarantine` | ✅ | only the tuner tests the flake quarantine holds out (after tuner-quarantine) <br>*runs:* `tuner-e2e-host` |
 | `make route-timing-e2e-host` | ✅ | route timing budgets (warm and cold, main nav) in host-installed Chromium (#3399) <br>*runs:* `fe-build` |
+| `make expo-patch-check` |  | report Expo patches newer than our pins (online, read-only, exit 0; the weekly workflow files the issue) |
 | `make e2e-update` | ✅ | regenerate the committed e2e page snapshots (sanctioned update path) <br>*runs:* `fe-build` `ensure-playwright-image` |
 
 ## Maintainer smoke (NOT CI)
