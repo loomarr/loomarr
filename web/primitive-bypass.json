@@ -334,8 +334,14 @@
     "packages/ui/src/library/library-needs/lock-in/lock-in.tsx": {
       "inlineStyle": 1
     },
-    "packages/ui/src/library/library-shelf/library-shelf.tsx": {
-      "inlineStyle": 3
+    "packages/ui/src/library/library-shelf/shelf-controls/shelf-controls.tsx": {
+      "inlineStyle": 1
+    },
+    "packages/ui/src/library/library-shelf/title-grid/title-grid.tsx": {
+      "inlineStyle": 1
+    },
+    "packages/ui/src/library/library-shelf/title-tile/title-tile.tsx": {
+      "inlineStyle": 1
     },
     "packages/ui/src/library/title-parts/title-parts.tsx": {
       "inlineStyle": 3
