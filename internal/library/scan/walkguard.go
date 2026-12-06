@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sync/atomic"
 	"time"
+
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 )
 
 // walkStall is how long a walk may go without listing a folder or reading a file before the pass
@@ -18,9 +20,9 @@ var errWalkStalled = errors.New("library scan: the walk stopped making progress"
 // watchedWalk runs walk and gives up on it once it makes no progress for stall. A call blocked on a
 // dead mount cannot be cancelled, so a walk given up on is left to end on its own: done closes
 // when it does.
-func watchedWalk(ctx context.Context, stall time.Duration, walk func(steps *atomic.Int64) (Walk, error)) (Walk, <-chan struct{}, error) {
+func watchedWalk(ctx context.Context, stall time.Duration, walk func(steps *atomic.Int64) (naming.Walk, error)) (naming.Walk, <-chan struct{}, error) {
 	type result struct {
-		walk Walk
+		walk naming.Walk
 		err  error
 	}
 	var steps atomic.Int64
@@ -39,14 +41,14 @@ func watchedWalk(ctx context.Context, stall time.Duration, walk func(steps *atom
 		case r := <-out:
 			return r.walk, done, r.err
 		case <-ctx.Done():
-			return Walk{}, done, ctx.Err()
+			return naming.Walk{}, done, ctx.Err()
 		case now := <-check.C:
 			if n := steps.Load(); n != last {
 				last, lastAt = n, now
 				continue
 			}
 			if now.Sub(lastAt) >= stall {
-				return Walk{}, done, errWalkStalled
+				return naming.Walk{}, done, errWalkStalled
 			}
 		}
 	}

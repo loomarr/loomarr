@@ -8,6 +8,7 @@ import (
 
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
 	"github.com/loomarr/loomarr/internal/library/metadataprovider/localart"
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
 
@@ -76,7 +77,7 @@ func TestSeasonsApartOnlyOnARestart(t *testing.T) {
 		{[]int{5, 6}, []int{1, 2}, true},
 		{[]int{6}, []int{0, 1}, true},
 	} {
-		if got := seasonsApart(c.yearless, c.dated); got != c.apart {
+		if got := naming.SeasonsApart(c.yearless, c.dated); got != c.apart {
 			t.Errorf("seasonsApart(%v, %v) = %v, want %v", c.yearless, c.dated, got, c.apart)
 		}
 	}
@@ -98,7 +99,7 @@ func TestCompositeNumbersSpanSeasons(t *testing.T) {
 		{[]string{"101 Pilot.mkv", "201 Return.mkv", "Bonus.mkv"}, true},              // a name with no number says nothing
 		{[]string{"101 Pilot.mkv", "201 Return.mkv", "07 Odd.mkv"}, false},            // a short number does
 	} {
-		if got := compositeNumbers(c.names); got != c.want {
+		if got := naming.CompositeNumbers(c.names); got != c.want {
 			t.Errorf("compositeNumbers(%v) = %v, want %v", c.names, got, c.want)
 		}
 	}
@@ -109,12 +110,12 @@ func TestSeasonInReadsAMisspelledSeason(t *testing.T) {
 	for name, want := range map[string]int{
 		"Sesaon 3": 3, "Seson 2": 2, "Seasn 1": 1, "Seasoon 4": 4, "Seasin 5": 5, "SEASNO 6": 6,
 	} {
-		if got, ok := seasonIn(name); !ok || got != want {
+		if got, ok := naming.SeasonIn(name); !ok || got != want {
 			t.Errorf("seasonIn(%q) = %d, %v; want %d", name, got, ok, want)
 		}
 	}
 	for _, name := range []string{"Reason 3", "Mason 2", "Seasonal 1", "Sason Bay 2", "Sea 1", "Sesaon"} {
-		if got, ok := seasonIn(name); ok {
+		if got, ok := naming.SeasonIn(name); ok {
 			t.Errorf("seasonIn(%q) = %d, true; want no season", name, got)
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/library/inventory"
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 	"github.com/loomarr/loomarr/internal/media/header"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
@@ -273,7 +274,7 @@ func TestTheCopyThatPlays(t *testing.T) {
 	const hd, sd = 1920 * 1080, 720 * 480
 	const film, trailer = 6_000_000, 150_000
 	plays := func(copies []copy) []bool {
-		return playingCopies(len(copies), func(int) string { return "" }, func(int) int { return 0 },
+		return naming.PlayingCopies(len(copies), func(int) string { return "" }, func(int) int { return 0 },
 			func(i int) bool { return copies[i].managed }, func(i int) int { return copies[i].pixels },
 			func(i int) int64 { return copies[i].size }, func(i int) int64 { return copies[i].length })
 	}

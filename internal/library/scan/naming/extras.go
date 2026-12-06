@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"path/filepath"
@@ -17,7 +17,7 @@ func extraName(lowerName string) bool {
 	base := strings.TrimRight(strings.TrimSuffix(lowerName, filepath.Ext(lowerName)), "0123456789")
 	hidden := strings.HasPrefix(lowerName, "._") || strings.HasPrefix(lowerName, ".") && !strings.Contains(lowerName, " ")
 	if hidden || strings.HasPrefix(lowerName, "~") || base == "sample" || strings.HasPrefix(base, "sample-") ||
-		creditless.MatchString(lowerName) || (leadingTags.MatchString(lowerName) && animeOpening.MatchString(lowerName)) ||
+		creditless.MatchString(lowerName) || (LeadingTags.MatchString(lowerName) && animeOpening.MatchString(lowerName)) ||
 		siteName(strings.TrimSuffix(lowerName, filepath.Ext(lowerName))) ||
 		promoNames[strings.TrimSuffix(lowerName, filepath.Ext(lowerName))] || strings.HasSuffix(base, ".partial") ||
 		otherKind.MatchString(strings.TrimSuffix(lowerName, filepath.Ext(lowerName))) {
@@ -32,7 +32,7 @@ func extraName(lowerName string) bool {
 	}
 	// An episode's title set apart by a spaced dash after its mark, "Thornbury S01E07 - Sample", is
 	// the episode's in any case: a release joins its sample to its name ("….x264-grp.sample").
-	if before, ok := strings.CutSuffix(base, " - sample"); ok && episodeMark.MatchString(before) {
+	if before, ok := strings.CutSuffix(base, " - sample"); ok && EpisodeMark.MatchString(before) {
 		return false
 	}
 	// Otherwise it follows a release's own words: "Movie (2001) sample", "Kettle Bay S01E02
@@ -48,7 +48,7 @@ func extraName(lowerName string) bool {
 			return false
 		}
 		last := fields[len(fields)-1]
-		if strings.HasSuffix(last, ")") || strings.HasSuffix(last, "]") || episodeMark.MatchString(last) || yearToken.MatchString(last) {
+		if strings.HasSuffix(last, ")") || strings.HasSuffix(last, "]") || EpisodeMark.MatchString(last) || yearToken.MatchString(last) {
 			return true
 		}
 		// The release's words, and its group's after a dash: "x264-grp".
@@ -61,7 +61,7 @@ func extraName(lowerName string) bool {
 // titles one, "Thornbury S01E07 - Sample", is that episode, where a release's lower-case "kettle bay
 // s01e02 - sample" is its sample.
 func extraFile(name string) bool {
-	return extraName(strings.ToLower(name)) && !titledSample.MatchString(stem(name))
+	return extraName(strings.ToLower(name)) && !titledSample.MatchString(Stem(name))
 }
 
 // extraIn is extraFile for a file in its folder, named folder: a video named as its own folder is
@@ -77,13 +77,13 @@ func namedAsFolder(name, folder string) bool {
 	if folder == "" || strings.HasPrefix(name, ".") {
 		return false
 	}
-	if strings.EqualFold(stem(name), folder) {
+	if strings.EqualFold(Stem(name), folder) {
 		return true
 	}
 	// Only its year and its release's notes may go: "Ashgrove (2015)-sample" is no "Ashgrove".
-	own := strings.TrimSpace(bracketYear.ReplaceAllString(trimReleaseNotes(plainStem(name)), ""))
-	title, _, _ := searchQuery(folder, 0)
-	return title != "" && sameWords(own, title)
+	own := strings.TrimSpace(BracketYear.ReplaceAllString(TrimReleaseNotes(PlainStem(name)), ""))
+	title, _, _ := SearchQuery(folder, 0)
+	return title != "" && SameWords(own, title)
 }
 
 // titledSample matches an episode's mark, then its title "Sample", capitalised, after a dash set
@@ -175,10 +175,10 @@ func kindEnds(words []string) bool {
 			continue
 		}
 		// "Making of Season 1" is its season's extra.
-		if _, season := seasonIn(strings.Join(words[len(kind):], " ")); season && len(words) > len(kind) {
+		if _, season := SeasonIn(strings.Join(words[len(kind):], " ")); season && len(words) > len(kind) {
 			return true
 		}
-		return !slices.ContainsFunc(words[len(kind):], func(w string) bool { return !digits(w) && !releaseToken(w) })
+		return !slices.ContainsFunc(words[len(kind):], func(w string) bool { return !Digits(w) && !releaseToken(w) })
 	}
 	return false
 }
@@ -204,11 +204,11 @@ func extrasBeside(names []string) map[string]bool {
 	// What follows its last mark, set apart any way: "S01E02 - Sample", "S01E01 Trailer",
 	// "S01E02.Preview".
 	afterMark := func(name string) []string {
-		marks := episodeMark.FindAllStringIndex(stem(name), -1)
+		marks := EpisodeMark.FindAllStringIndex(Stem(name), -1)
 		if len(marks) == 0 {
 			return nil
 		}
-		return extraWords(stem(name)[marks[len(marks)-1][1]:])
+		return extraWords(Stem(name)[marks[len(marks)-1][1]:])
 	}
 	titledExtra := func(name string) bool {
 		words := afterMark(name)
@@ -219,9 +219,9 @@ func extrasBeside(names []string) map[string]bool {
 	// Alone, or beside a copy titled as it is, "S01E01 - Behind Enemy Lines" is the episode.
 	kindTitled := func(name string) bool { return strongExtraKind(afterMark(name)) }
 	for _, name := range names {
-		mark, marked := numberingIn(name)
+		mark, marked := NumberingIn(name)
 		if !marked {
-			if seasonExtrasFolder(stem(name)) || seasonKindFirst(name) || dashedExtra(name) {
+			if seasonExtrasFolder(Stem(name)) || seasonKindFirst(name) || dashedExtra(name) {
 				add(name)
 			}
 			continue
@@ -231,7 +231,7 @@ func extrasBeside(names []string) map[string]bool {
 			continue
 		}
 		if slices.ContainsFunc(names, func(other string) bool {
-			n, ok := numberingIn(other)
+			n, ok := NumberingIn(other)
 			return other != name && ok && !titledExtra(other) && (titled || !kindTitled(other)) &&
 				n.Season == mark.Season && n.Episode == mark.Episode
 		}) {
@@ -265,11 +265,11 @@ func seasonKindFirst(name string) bool {
 // "[Grp] Kame Tsuki - Next Episode Preview". "Ashlow Run - The Interview" and "Hilltop - Interview
 // with a Ghost" may be episodes' titles, and stay them; so does a recap, its show's season 0's.
 func dashedExtra(name string) bool {
-	head, after, ok := strings.Cut(stem(leadingTags.ReplaceAllString(name, "")), " - ")
+	head, after, ok := strings.Cut(Stem(LeadingTags.ReplaceAllString(name, "")), " - ")
 	if !ok || strings.TrimSpace(head) == "" {
 		return false
 	}
-	words := extraWords(trimReleaseNotes(after))
+	words := extraWords(TrimReleaseNotes(after))
 	if len(words) == 0 {
 		return false
 	}
@@ -318,7 +318,7 @@ var titleWordExtra = regexp.MustCompile(`[a-zA-Z]-(?:(?i:short|scene)|[A-Z][a-z]
 // extraWords are a name's lower-cased words, split at its separators and brackets; an apostrophe
 // stays in its word ("barney's"), as the title it is matched against keeps it.
 func extraWords(name string) []string {
-	return strings.FieldsFunc(strings.ToLower(stem(name)), func(r rune) bool {
+	return strings.FieldsFunc(strings.ToLower(Stem(name)), func(r rune) bool {
 		return unicode.IsSpace(r) || strings.ContainsRune("._-()[]{}#,", r)
 	})
 }
@@ -334,14 +334,14 @@ func extraWords(name string) []string {
 func siblingExtras(folder string, names []string, shows bool) map[string]bool {
 	// A title is keyed by its letters alone: "E.T.A. the Ferry" and its extra's words, "e t a the
 	// ferry", are one.
-	compact := func(title string) string { return strings.ReplaceAll(normName(title), " ", "") }
+	compact := func(title string) string { return strings.ReplaceAll(NormName(title), " ", "") }
 	key := func(words []string) string {
-		title, _, _ := searchQuery(strings.Join(words, " "), 0)
+		title, _, _ := SearchQuery(strings.Join(words, " "), 0)
 		return compact(title)
 	}
 	titles := map[string]bool{}
 	titled := false
-	if title, year, _ := searchQuery(folder, 0); folder != "" && title != "" && year != 0 {
+	if title, year, _ := SearchQuery(folder, 0); folder != "" && title != "" && year != 0 {
 		titles[compact(title)], titled = true, true
 	}
 	type marked struct {
@@ -351,37 +351,37 @@ func siblingExtras(folder string, names []string, shows bool) map[string]bool {
 	}
 	var kinds []marked
 	out := map[string]bool{}
-	episodes := slices.ContainsFunc(names, episodeMark.MatchString)
+	episodes := slices.ContainsFunc(names, EpisodeMark.MatchString)
 	// The film a film's own folder holds, named as the folder is: "Corbel Ridge (2013).mkv". One
 	// ending in a kind of extra, "Corbel Ridge (2013) 1080p-trailer", is no film; "Sample Lane
 	// (2011)" is.
 	film := titled && slices.ContainsFunc(names, func(name string) bool {
 		words := extraWords(name)
 		at := extraKindAt(words)
-		return !strings.Contains(stem(name), " - ") && titles[key(strings.Fields(stem(name)))] && (at <= 0 || !kindEnds(words[at:]))
+		return !strings.Contains(Stem(name), " - ") && titles[key(strings.Fields(Stem(name)))] && (at <= 0 || !kindEnds(words[at:]))
 	})
 	// A video named as a household names a film, not as MakeMKV numbers what it rips, is the film:
 	// the disc's other titles left beside it, "Gilded Road_t03", are the disc's extras.
 	renamed := !shows && !episodes && slices.ContainsFunc(names, func(name string) bool {
-		return !makeMKVTitle.MatchString(plainStem(name))
+		return !makeMKVTitle.MatchString(PlainStem(name))
 	})
 	for _, name := range names {
 		words := extraWords(name)
 		at := extraKindAt(words)
-		if renamed && makeMKVTitle.MatchString(plainStem(name)) {
+		if renamed && makeMKVTitle.MatchString(PlainStem(name)) {
 			out[name] = true
 			continue
 		}
 		// In a release's pack, its group's tag on the folder, "[Grp] Tora Michi [01-24]/Tora Michi -
 		// Menu.mkv" is the release's extra as a tagged name's is (extraName).
-		if leadingTags.MatchString(folder) && animeOpening.MatchString(stem(name)) {
+		if LeadingTags.MatchString(folder) && animeOpening.MatchString(Stem(name)) {
 			out[name] = true
 			continue
 		}
 		// A hidden copy of a video beside it, ".Fenwick Garth (2003).mkv", is a shadow a copy or a
 		// sync left, never a second copy; ".45 Calibre Kings" alone is a title.
 		if strings.HasPrefix(name, ".") && slices.ContainsFunc(names, func(other string) bool {
-			return other != name && strings.EqualFold(plainStem(other), plainStem(name[1:]))
+			return other != name && strings.EqualFold(PlainStem(other), PlainStem(name[1:]))
 		}) {
 			out[name] = true
 			continue
@@ -389,28 +389,28 @@ func siblingExtras(folder string, names []string, shows bool) map[string]bool {
 		// Beside that film, Plex's own suffix, joined on in lower case, says its extra whatever the
 		// name before it: "Ashwick Short Film-short", "… Gala-scene". "Cut-Short" is a title, and so
 		// is a name all in lower case, "cut-short", which can't say which it is.
-		if film && plexSuffix.MatchString(stem(name)) && name != strings.ToLower(name) {
+		if film && plexSuffix.MatchString(Stem(name)) && name != strings.ToLower(name) {
 			out[name] = true
 			continue
 		}
 		// Beside that film, "<film> - <anything else>" is its extra, whatever the household called
 		// it ("- Animatic", "- Press Conference"), unless what follows says which copy of the film
 		// it is: "- 1080p", "- Directors Cut", "- Part 2".
-		if before, after, ok := strings.Cut(stem(name), " - "); film && ok && titles[key(strings.Fields(before))] && !filmVersion(name, after) &&
-			!episodeMark.MatchString(name) && airDateIn(stem(name)) == "" {
+		if before, after, ok := strings.Cut(Stem(name), " - "); film && ok && titles[key(strings.Fields(before))] && !filmVersion(name, after) &&
+			!EpisodeMark.MatchString(name) && airDateIn(Stem(name)) == "" {
 			out[name] = true
 			continue
 		}
 		// In a show's folder, a name its kind ends that only an extra is named by, with no episode's
 		// mark, is the show's extra: "Gannet Rock - Official Trailer", "Gannet Rock S02 Trailer",
 		// "trailer.mkv". "Gannet Rock S01E05 - The Trailer" is an episode.
-		if shows && at >= 0 && strongExtraKind(words[at:]) && kindEnds(words[at:]) && !episodeMark.MatchString(name) {
+		if shows && at >= 0 && strongExtraKind(words[at:]) && kindEnds(words[at:]) && !EpisodeMark.MatchString(name) {
 			out[name] = true
 			continue
 		}
 		// A name written all in lower case can't say "Paper-Clip" from Jellyfin's "Tidewater-clip":
 		// it is the episode, never skipped unread.
-		if episodeMark.MatchString(name) && episodeExtra.MatchString(stem(name)) && !titleWordExtra.MatchString(stem(name)) &&
+		if EpisodeMark.MatchString(name) && episodeExtra.MatchString(Stem(name)) && !titleWordExtra.MatchString(Stem(name)) &&
 			name != strings.ToLower(name) {
 			out[name] = true
 			continue
@@ -422,7 +422,7 @@ func siblingExtras(folder string, names []string, shows bool) map[string]bool {
 		// Beside a show's marked episodes, a word an episode is as often titled by, "Hilltop -
 		// Credits", "… - Recap", is its title: only a kind only an extra is named by is an extra.
 		noKind := at < 0
-		numbered := episodeMark.MatchString(name) || airDateIn(stem(name)) != ""
+		numbered := EpisodeMark.MatchString(name) || airDateIn(Stem(name)) != ""
 		yearAfterKind := !noKind && slices.ContainsFunc(words[at:], releaseYear)
 		titledByKind := !noKind && at > 0 && !kindEnds(words[at:]) && (!titled || episodes)
 		episodeTitleWord := !noKind && at > 0 && episodes && slices.Contains(titleKinds, words[at])
@@ -430,8 +430,8 @@ func siblingExtras(folder string, names []string, shows bool) map[string]bool {
 			titles[key(words)] = true
 			// An episode's show is a title its extras name: "Cold Coast - Making Of" beside
 			// "Cold Coast S01E01".
-			if show := looseSeries(name); show != "" {
-				title, _, _ := searchQuery(show, 0)
+			if show := LooseSeries(name); show != "" {
+				title, _, _ := SearchQuery(show, 0)
 				titles[compact(title)] = true
 			}
 			continue
@@ -444,7 +444,7 @@ func siblingExtras(folder string, names []string, shows bool) map[string]bool {
 			// title's own folder: one named with its year, or holding that one title. In a catch-all
 			// ("Movies/Outtakes.mkv") it is a title of its own, and so is one named as its own
 			// folder's title: "Featurette (1999)/Featurette.mkv" is the film.
-			if (titled || len(titles) == 1 && !catchAllFolder(folder)) && !namedAsFolder(k.name, folder) {
+			if (titled || len(titles) == 1 && !CatchAllFolder(folder)) && !namedAsFolder(k.name, folder) {
 				out[k.name] = true
 			}
 			continue
@@ -470,7 +470,7 @@ func siblingExtras(folder string, names []string, shows bool) map[string]bool {
 // episodes, and its play-all title is the largest, so a show's folder is never read this way.
 func rippedExtras(folder string, names []string, sizeOf func(name string) int64) map[string]bool {
 	if len(names) < 2 || seasonDisc.MatchString(folder) || slices.ContainsFunc(names, func(name string) bool {
-		return !makeMKVTitle.MatchString(plainStem(name))
+		return !makeMKVTitle.MatchString(PlainStem(name))
 	}) {
 		return nil
 	}
@@ -496,14 +496,14 @@ func rippedExtras(folder string, names []string, sizeOf func(name string) int64)
 // and has no episode's or day's mark; a set's part is named before this is asked. It keeps its own name (fallbackName): an unlabelled
 // bonus feature waits in Needs you, and a film kept there is its own, never skipped.
 func bonusBeside(folder, name string) bool {
-	plain := plainStem(name)
-	title, _, _ := searchQuery(folder, 0)
-	own, _, _ := searchQuery(name, 0)
+	plain := PlainStem(name)
+	title, _, _ := SearchQuery(folder, 0)
+	own, _, _ := SearchQuery(name, 0)
 	if title == "" || own == "" || yearAnywhere.MatchString(plain) || markIn(name) != nil || airDateIn(plain) != "" ||
 		makeMKVTitle.MatchString(plain) || genericStem.MatchString(plain) {
 		return false
 	}
-	if sameWords(own, title) || runsOn(own, title) || abbreviates(own, title) || strings.EqualFold(own, initials(title)) {
+	if SameWords(own, title) || runsOn(own, title) || Abbreviates(own, title) || strings.EqualFold(own, initials(title)) {
 		return false
 	}
 	return true

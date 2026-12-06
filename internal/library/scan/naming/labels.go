@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"strings"
@@ -10,10 +10,10 @@ import (
 // The labels a track is stored with, computed once from its raw header values (#2151 decision 44)
 // so every reader shows and filters on the same words.
 
-// resolutionLabel names a picture's resolution by its height, or by its width where the picture
+// ResolutionLabel names a picture's resolution by its height, or by its width where the picture
 // is wider than 16:9: a 1920×800 scope film is 1080p, a 3840×1600 one 4K. Heights round to the
 // nearest standard, since encoders pad (1088) and crop (718).
-func resolutionLabel(width, height int) string {
+func ResolutionLabel(width, height int) string {
 	h := max(height, width*9/16)
 	switch {
 	case h <= 0:
@@ -33,10 +33,10 @@ func resolutionLabel(width, height int) string {
 	}
 }
 
-// hdrLabel names a picture's dynamic range: "Dolby Vision" for any Dolby Vision profile, whatever
+// HDRLabel names a picture's dynamic range: "Dolby Vision" for any Dolby Vision profile, whatever
 // its base layer, then from its transfer "HDR10" for PQ, "HLG", "HDR" for one the header marks HDR
 // another way, "" for SDR.
-func hdrLabel(transfer string, hdr bool, dolbyVision int) string {
+func HDRLabel(transfer string, hdr bool, dolbyVision int) string {
 	if dolbyVision > 0 {
 		return "Dolby Vision"
 	}
@@ -60,8 +60,8 @@ var audioFormats = map[string]string{
 	"alac": "ALAC",
 }
 
-// audioFormatLabel names an audio track's format; a DTS track's profile says which DTS it is.
-func audioFormatLabel(codec, profile string) string {
+// AudioFormatLabel names an audio track's format; a DTS track's profile says which DTS it is.
+func AudioFormatLabel(codec, profile string) string {
 	codec = strings.ToLower(codec)
 	if codec == "" {
 		return ""
@@ -85,11 +85,11 @@ func audioFormatLabel(codec, profile string) string {
 	return strings.ToUpper(codec)
 }
 
-// languageLabel is a track's language as an ISO 639-1 code where one exists ("eng" is "en"),
+// LanguageLabel is a track's language as an ISO 639-1 code where one exists ("eng" is "en"),
 // and its English name. A code the file gives that names no language is kept, unnamed; "und"
 // and "" are no language. Every code is lower case: the Library's language filters compare the
 // stored code as it is.
-func languageLabel(code string) (string, string) {
+func LanguageLabel(code string) (string, string) {
 	code = strings.ToLower(strings.TrimSpace(code))
 	if code == "" || strings.EqualFold(code, "und") {
 		return "", ""

@@ -1,4 +1,4 @@
-package scan
+package progress
 
 import (
 	"sync"
@@ -39,9 +39,9 @@ const (
 // would otherwise tell "50 hours left" long after it has sped up.
 const etaWindow = 2 * time.Minute
 
-// ProgressSnapshot is what the maintainer sees of an import at one moment: the earliest step still
+// Snapshot is what the maintainer sees of an import at one moment: the earliest step still
 // running, how far it is, and the time it has left.
-type ProgressSnapshot struct {
+type Snapshot struct {
 	// Step is the earliest step running; "" when none is.
 	Step Step
 	// Number is Step's place, 1 to 3; 0 when none runs.
@@ -247,9 +247,9 @@ func (t *Tracker) Active(step Step) bool {
 }
 
 // Snapshot is the import as it stands at now.
-func (t *Tracker) Snapshot(now time.Time) ProgressSnapshot {
+func (t *Tracker) Snapshot(now time.Time) Snapshot {
 	if t == nil {
-		return ProgressSnapshot{}
+		return Snapshot{}
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -264,7 +264,7 @@ func (t *Tracker) Snapshot(now time.Time) ProgressSnapshot {
 		if steps[i] == StepWalking && reading.active && reading.began.Before(s.began) {
 			continue
 		}
-		out := ProgressSnapshot{
+		out := Snapshot{
 			Step: steps[i], Number: i + 1, Done: min(s.done, s.total), Total: s.total,
 			Current: s.current, Paused: s.paused,
 		}
@@ -278,7 +278,7 @@ func (t *Tracker) Snapshot(now time.Time) ProgressSnapshot {
 			!t.state[StepReading.index()].active && !t.state[StepLookingUp.index()].active
 		return out
 	}
-	return ProgressSnapshot{}
+	return Snapshot{}
 }
 
 // rate is what the step has done a second since its rate baseline, once it has run etaAfter and

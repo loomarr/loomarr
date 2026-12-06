@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"path"
@@ -16,7 +16,7 @@ import (
 // folder, else the nearest folder whose name carries an id, else its own folder. An episode with
 // no series folder, loose at the root's top or in a season folder there, takes the folder its show
 // would have: its name before the episode mark. "" is the root, for one with no such name.
-func seriesFolder(rel string) string { return seriesFolderOf(File{Rel: rel}) }
+func seriesFolder(rel string) string { return SeriesFolderOf(File{Rel: rel}) }
 
 // folderBeside is the folder beside a loose episode, in its own folder dir, that is the show its
 // name gives, "" for none: the show's folder, named as the show is with or without its year.
@@ -24,9 +24,9 @@ func folderBeside(file File, dir, show string) string {
 	if dir != path.Dir(file.Rel) {
 		return ""
 	}
-	want, _, _ := searchQuery(show, 0)
+	want, _, _ := SearchQuery(show, 0)
 	for _, folder := range file.Notes.Folders {
-		if title, _, _ := searchQuery(showFolderName(folder), 0); title != "" && strings.EqualFold(normName(title), normName(want)) {
+		if title, _, _ := SearchQuery(ShowFolderName(folder), 0); title != "" && strings.EqualFold(NormName(title), NormName(want)) {
 			// A season pack's folder, "Ravenmoor.S01.1080p.WEB-DL", stands for its show's.
 			if show := packShow(path.Join(dir, folder)); show != "" {
 				return show
@@ -40,8 +40,8 @@ func folderBeside(file File, dir, show string) string {
 // namedInFull says whether a file's own name gives its show as the folder dir is named, whole:
 // "TV/Unit S9/Unit S9 S01E01.mkv" is "Unit S9"'s, whose "S9" is its name and no season's.
 func namedInFull(file File, dir string) bool {
-	own := looseSeries(path.Base(file.Rel))
-	return own != "" && sameWords(own, strings.TrimSpace(embeddedID.ReplaceAllString(path.Base(dir), "")))
+	own := LooseSeries(path.Base(file.Rel))
+	return own != "" && SameWords(own, strings.TrimSpace(EmbeddedID.ReplaceAllString(path.Base(dir), "")))
 }
 
 // packShow is the show a season pack's release folder, or a complete series' copy, stands for:
@@ -54,10 +54,10 @@ func packShow(dir string) string {
 	// A season's disc label, "DAPPLE_ROAD_SEASON1_DISC2" or "Saltwick Bay S1D2", is its show's.
 	// One in its show's own folder, "TV/Ashcombe/Ashcombe S1D1/", is that folder's.
 	if m := seasonDisc.FindStringSubmatch(base); m != nil && dir != "." {
-		if parent := path.Dir(dir); parent != "." && sameWords(showSpelling(m[1]), showFolderName(path.Base(parent))) {
+		if parent := path.Dir(dir); parent != "." && SameWords(showSpelling(m[1]), ShowFolderName(path.Base(parent))) {
 			return parent
 		}
-		return showKey(path.Dir(dir), showSpelling(m[1]))
+		return ShowKey(path.Dir(dir), showSpelling(m[1]))
 	}
 	words := strings.FieldsFunc(base, func(r rune) bool { return strings.ContainsRune(" ._", r) })
 	if dir == "." || len(words) < 2 || seasonToken.MatchString(words[0]) ||
@@ -65,24 +65,24 @@ func packShow(dir string) string {
 			namedSeasonOf(base) == 0 && !completeWord.MatchString(base) {
 		return ""
 	}
-	show := showFolderName(base)
-	if show == base || show == "" || isSeasonFolder(path.Join(path.Dir(dir), show)) {
+	show := ShowFolderName(base)
+	if show == base || show == "" || IsSeasonFolder(path.Join(path.Dir(dir), show)) {
 		return ""
 	}
-	if parent := path.Dir(dir); parent != "." && !shelfAt(parent) {
+	if parent := path.Dir(dir); parent != "." && !ShelfAt(parent) {
 		return path.Join(parent, show)
 	}
-	return showKey(path.Dir(dir), showSpelling(show))
+	return ShowKey(path.Dir(dir), showSpelling(show))
 }
 
-// showKey is how a show with no folder of its own, named show, is kept when its files are in
+// ShowKey is how a show with no folder of its own, named show, is kept when its files are in
 // container: in a shows' catch-all, as the show's folder there would be, "TV/Kettle Lane", so its
 // season packs and loose episodes join the folder beside them; at the top or in any other
 // catch-all, where no show keeps a folder ("Downloads/", "Torrents/"), by its name alone, so its
 // releases there are one show wherever they are.
-func showKey(container, show string) string {
+func ShowKey(container, show string) string {
 	show = looseKey(show)
-	if container != "." && showsFolderNames[folderKey(path.Base(container))] {
+	if container != "." && ShowsFolderNames[FolderKey(path.Base(container))] {
 		return path.Join(container, show)
 	}
 	return show
@@ -108,31 +108,31 @@ func looseKey(show string) string {
 
 // noShowIn says whether a show's folder seriesFolderOf gives is no show's: none at all, or a shelf.
 func noShowIn(seriesDir string) bool {
-	return seriesDir == "" || shelfAt(seriesDir)
+	return seriesDir == "" || ShelfAt(seriesDir)
 }
 
 // looseYear matches a show's name and the year after it, bare or bracketed: "Fernhill 2019",
 // "Fernhill (2019)".
 var looseYear = regexp.MustCompile(`^(.*\S)[ ._]+[(\[]?((?:19|20)\d{2})[)\]]?$`)
 
-// seriesFolderOf is seriesFolder for a file the walk found. A copy of a show's folder inside it, as
+// SeriesFolderOf is seriesFolder for a file the walk found. A copy of a show's folder inside it, as
 // unpacking leaves one ("TV/Moss Hollow/Moss Hollow/Season 2/"), stands for the show's folder; so
 // does a volume of it beside it ("Kids/Puddle Ducks Vol 2/" for "Kids/Puddle Ducks").
-func seriesFolderOf(file File) string {
+func SeriesFolderOf(file File) string {
 	dir := showFolderIn(regrouped(file))
 	// A season's folder off a shelf is never a show's: its show's is the one above its seasons,
 	// whatever the folders below it say ("A/Season One/S0E0/Season One S1E0/"). On a shelf, one its
 	// episodes name, "TV/Season One/Season 1/Season One S01E01", is a show so named, as is one
 	// carrying a show's id.
-	if dir != "" && dir != "." && path.Dir(dir) != "." && isSeasonFolder(dir) && len(idsIn(path.Base(dir))) == 0 &&
-		(!catchAllFolder(path.Base(path.Dir(dir))) || !sameWords(looseSeries(path.Base(file.Rel)), path.Base(dir))) {
+	if dir != "" && dir != "." && path.Dir(dir) != "." && IsSeasonFolder(dir) && len(IDsIn(path.Base(dir))) == 0 &&
+		(!CatchAllFolder(path.Base(path.Dir(dir))) || !SameWords(LooseSeries(path.Base(file.Rel)), path.Base(dir))) {
 		dir = aboveSeasons(dir)
 	}
 	if dir == "" || dir == "." || path.Dir(dir) == "." {
 		return dir
 	}
 	parent, base := path.Dir(dir), path.Base(dir)
-	if !shelfAt(parent) && !isSeasonFolder(parent) && sameWords(showFolderName(base), showFolderName(path.Base(parent))) {
+	if !ShelfAt(parent) && !IsSeasonFolder(parent) && SameWords(ShowFolderName(base), ShowFolderName(path.Base(parent))) {
 		return parent
 	}
 	if bare := strings.TrimSpace(volumeTag.ReplaceAllString(base, "")); volumeTag.MatchString(base) && bare != "" {
@@ -157,7 +157,7 @@ func regrouped(file File) File {
 	}
 	base := path.Base(dir)
 	_, inNumbered := numberedIn(path.Dir(parent), path.Base(parent))
-	if inNumbered || notesOnly(base) || episodeMark.MatchString(base) || normName(base) == normName(path.Base(parent)) {
+	if inNumbered || notesOnly(base) || EpisodeMark.MatchString(base) || NormName(base) == NormName(path.Base(parent)) {
 		// One folder deeper, in a folder that groups a show's episodes: any folder in a season's
 		// numbered alone, "Bircham/01/Disc 2/", is the season's, as one in "Season 1/" is
 		// (seasonDirOf); "Bircham/All/x265/" and "Bircham/All/All!/" are copies of "Bircham/All/"'s
@@ -176,7 +176,7 @@ func regrouped(file File) File {
 func groupedIn(file File) File {
 	dir := path.Dir(file.Rel)
 	parent := path.Dir(dir)
-	if dir == "." || parent == "." || shelfAt(parent) || amongFilms(shelved(file, dir)) {
+	if dir == "." || parent == "." || ShelfAt(parent) || AmongFilms(Shelved(file, dir)) {
 		return file
 	}
 	base := path.Base(dir)
@@ -187,13 +187,13 @@ func groupedIn(file File) File {
 		// "Bircham/01/" and "Hobtor/2/" are the show's seasons, numbered alone, and "Bircham/00/" its
 		// specials; a year's "2022/11/" is its month's.
 		grouped = path.Join(parent, "Season "+strconv.Itoa(season), path.Base(file.Rel))
-	case isSeasonFolder(dir):
+	case IsSeasonFolder(dir):
 		return file
 	case holdsWhole(base):
 		// "Hobmoor/All/" and "Hobwick/Complete/" hold the show's episodes, as its own folder does.
 	default:
 		before, _, _, ok := groupingOf(base)
-		if !ok || before != "" && !sameWords(before, showFolderName(path.Base(parent))) {
+		if !ok || before != "" && !SameWords(before, ShowFolderName(path.Base(parent))) {
 			return file
 		}
 		if _, n, ok := seasonGrouping(base); ok {
@@ -222,17 +222,17 @@ func showFolderIn(file File) string {
 	// the show as a loose episode's name does.
 	// A file marked as another episode is not that episode's: "Block 2x4/Block 2x4 S01E01.mkv" is in
 	// its show's folder.
-	for dir != "." && episodeMark.MatchString(path.Base(dir)) {
-		own, marked := numberingIn(name)
-		if folder, _ := numberingIn(path.Base(dir)); marked && (own.Season != folder.Season || own.Episode != folder.Episode) {
+	for dir != "." && EpisodeMark.MatchString(path.Base(dir)) {
+		own, marked := NumberingIn(name)
+		if folder, _ := NumberingIn(path.Base(dir)); marked && (own.Season != folder.Season || own.Episode != folder.Episode) {
 			break
 		}
 		dir, name = path.Dir(dir), path.Base(dir)
 	}
 	// A folder named by a bare number in a show's folder is a season's when the episode's mark says
 	// that season: "Kettle Bay/1/Kettle Bay S01E01.mkv".
-	if n, ok := numberingIn(name); ok && path.Dir(dir) != "." && len(path.Base(dir)) <= 2 &&
-		digits(path.Base(dir)) && atoi(path.Base(dir)) == n.Season {
+	if n, ok := NumberingIn(name); ok && path.Dir(dir) != "." && len(path.Base(dir)) <= 2 &&
+		Digits(path.Base(dir)) && Atoi(path.Base(dir)) == n.Season {
 		dir = path.Dir(dir)
 	}
 	// A catch-all folder ("Downloads/Complete", "Media", "TV/All Shows") names no show: an episode
@@ -241,7 +241,7 @@ func showFolderIn(file File) string {
 	// folder names several too, when the show was renamed or its files spell it two ways, but one of
 	// them is the folder's.
 	show := ownSeries(name)
-	if show == "" && (inAnime(shelved(file, dir)) || released(file)) {
+	if show == "" && (InAnime(Shelved(file, dir)) || released(file)) {
 		show, _, _ = animeRelease(name, true)
 	}
 	// A folder's files numbered after a name they share, "Cartoons/Fizzy Fox 01.mp4" beside "… 02",
@@ -254,26 +254,26 @@ func showFolderIn(file File) string {
 	}
 	// "Anime/Kame Ep 5.mkv" in a catch-all is Kame's: a shelf names no show, so the words before
 	// the episode's word are its show.
-	if m := episodeWord.FindStringIndex(plainStem(name)); show == "" && m != nil && m[0] > 0 && shelfAt(dir) {
-		show = showSpelling(strings.TrimSpace(plainStem(name)[:m[0]]))
+	if m := episodeWord.FindStringIndex(PlainStem(name)); show == "" && m != nil && m[0] > 0 && ShelfAt(dir) {
+		show = showSpelling(strings.TrimSpace(PlainStem(name)[:m[0]]))
 	}
 	// And "Kids/Hob Duck - Big Pond.mp4" beside "… - Wet Feet.mp4" is Hob Duck's (dashedOf).
 	if shared := dashedOf(file); show == "" && shared != "" && dir == path.Dir(file.Rel) {
 		show = shared
 	}
 	// So, loose at the top or in a catch-all, is "Bramblecourt E01" beside "Bramblecourt E02".
-	if m := spelledEpisode.FindStringSubmatch(plainStem(name)); show == "" && m != nil &&
-		(dir == "." || shelfAt(dir)) && file.Notes.Spelled &&
-		!leadingTags.MatchString(name) {
+	if m := spelledEpisode.FindStringSubmatch(PlainStem(name)); show == "" && m != nil &&
+		(dir == "." || ShelfAt(dir)) && file.Notes.Spelled &&
+		!LeadingTags.MatchString(name) {
 		show = showSpelling(strings.TrimSpace(m[1]))
 	}
 	show = looseKey(show)
 	// "Pembroke.Gate.S01E02" beside "Pembroke.Gate.2019.S01E01" is the 2019 show's: the one year
 	// its folder's episodes give it.
-	if year := file.Notes.Years[normName(show)]; year != 0 && dir == path.Dir(file.Rel) {
+	if year := file.Notes.Years[NormName(show)]; year != 0 && dir == path.Dir(file.Rel) {
 		show += " (" + strconv.Itoa(year) + ")"
 	}
-	if (dir == "." || shelfAt(dir) || file.Notes.Dump && dir == path.Dir(file.Rel)) && show != "" {
+	if (dir == "." || ShelfAt(dir) || file.Notes.Dump && dir == path.Dir(file.Rel)) && show != "" {
 		// Beside its show's own folder, "TV/Holm Lane S01E02.mkv" by "TV/Holm Lane/", it is that
 		// show's.
 		if own := folderBeside(file, dir, show); own != "" {
@@ -285,22 +285,22 @@ func showFolderIn(file File) string {
 		// A folder in a show's own that names no show, "Kettle Bay/new/" or a misspelt
 		// "Kettle Bay/Seaosn 2/", holds that show's episodes.
 		for d := path.Dir(dir); d != "."; d = path.Dir(d) {
-			if !shelfAt(d) && !isSeasonFolder(d) && relatedName(show, showFolderName(path.Base(d))) {
+			if !ShelfAt(d) && !IsSeasonFolder(d) && RelatedName(show, ShowFolderName(path.Base(d))) {
 				return d
 			}
 		}
-		return showKey(dir, show)
+		return ShowKey(dir, show)
 	}
 	if dir == "." {
 		return show
 	}
 	if season := seasonDirOf(dir); season != "" {
 		show := aboveSeasons(season)
-		if show != "." && !shelfAt(show) {
+		if show != "." && !ShelfAt(show) {
 			// "Hollyhock Lane (Complete Series)/S04/" is a copy of the show's, kept as its other
 			// releases are.
 			above := showFolderAbove(show)
-			if pack := packShow(above); pack != "" && (path.Dir(above) == "." || shelfAt(path.Dir(above))) &&
+			if pack := packShow(above); pack != "" && (path.Dir(above) == "." || ShelfAt(path.Dir(above))) &&
 				!namedInFull(file, above) {
 				return pack
 			}
@@ -312,23 +312,23 @@ func showFolderIn(file File) string {
 		for path.Dir(top) != show {
 			top = path.Dir(top)
 		}
-		if own := looseSeries(name); own != "" && sameWords(own, path.Base(top)) {
+		if own := LooseSeries(name); own != "" && SameWords(own, path.Base(top)) {
 			return top
 		}
-		return looseKey(looseSeries(name))
+		return looseKey(LooseSeries(name))
 	}
 	// A year's folder in a show's ("Evening Ledger/2024/") holds that year's episodes, as a season's
 	// does, and so does a month's in it ("Morning Desk/2022/12/").
-	if base := path.Base(dir); len(base) <= 2 && digits(base) && atoi(base) >= 1 && atoi(base) <= 12 &&
+	if base := path.Base(dir); len(base) <= 2 && Digits(base) && Atoi(base) >= 1 && Atoi(base) <= 12 &&
 		yearToken.MatchString(path.Base(path.Dir(dir))) {
 		dir = path.Dir(dir)
 	}
-	if yearToken.MatchString(path.Base(dir)) && path.Dir(dir) != "." && !shelfAt(path.Dir(dir)) {
+	if yearToken.MatchString(path.Base(dir)) && path.Dir(dir) != "." && !ShelfAt(path.Dir(dir)) {
 		dir = path.Dir(dir)
 	}
 	dir = showFolderAbove(dir)
 	for d := dir; d != "."; d = path.Dir(d) {
-		if len(idsIn(path.Base(d))) > 0 {
+		if len(IDsIn(path.Base(d))) > 0 {
 			return d
 		}
 	}
@@ -341,7 +341,7 @@ func showFolderIn(file File) string {
 	}
 	// A shelf names no show: "Downloads/S01E01.mkv" and "TV/S01E07.mkv" name none, as "S01E01.mkv"
 	// loose at the top does, and two such files are no one show's.
-	if shelfAt(dir) {
+	if ShelfAt(dir) {
 		return ""
 	}
 	return dir
@@ -357,12 +357,12 @@ func showFolderIn(file File) string {
 func showFolderAbove(dir string) string {
 	for dir != "." && path.Dir(dir) != "." {
 		base, above := path.Base(dir), path.Base(path.Dir(dir))
-		if shelfAt(path.Dir(dir)) || isSeasonFolder(path.Dir(dir)) {
+		if ShelfAt(path.Dir(dir)) || IsSeasonFolder(path.Dir(dir)) {
 			break
 		}
-		release := showFolderName(base) != base && relatedName(showFolderName(base), showFolderName(above))
-		if !release && !copyOfShow(base, showFolderName(above)) && !holdingOnly(strings.Fields(normName(base))) &&
-			!groupsOnly(path.Dir(dir), base) {
+		release := ShowFolderName(base) != base && RelatedName(ShowFolderName(base), ShowFolderName(above))
+		if !release && !copyOfShow(base, ShowFolderName(above)) && !holdingOnly(strings.Fields(NormName(base))) &&
+			!GroupsOnly(path.Dir(dir), base) {
 			break
 		}
 		dir = path.Dir(dir)
@@ -374,7 +374,7 @@ func showFolderAbove(dir string) string {
 // holds of it: "Kettle Bay Complete", "Kettle Bay (Season 2)", "Kettle Bay DVD 1", "Kettle Bay
 // 1080p".
 func copyOfShow(folder, show string) bool {
-	words, own := strings.Fields(normName(folder)), strings.Fields(normName(show))
+	words, own := strings.Fields(NormName(folder)), strings.Fields(NormName(show))
 	if len(own) == 0 || len(words) <= len(own) || !slices.Equal(words[:len(own)], own) {
 		return false
 	}
@@ -385,7 +385,7 @@ func copyOfShow(folder, show string) bool {
 // holds of a show: "Complete", "Volume 1", "DVD 2", "1080p". A number first, or a year, names
 // another show: "Kettlebridge 2", "Starhaven (1978)".
 func holdingOnly(words []string) bool {
-	if len(words) == 0 || digits(words[0]) {
+	if len(words) == 0 || Digits(words[0]) {
 		return false
 	}
 	for _, w := range words {
@@ -407,7 +407,7 @@ func packSeason(name string) int {
 	for _, w := range words[min(1, len(words)):] {
 		// "Bracken Hall (S07)" brackets its season.
 		if w = strings.Trim(w, "()[]"); seasonToken.MatchString(w) && !strings.Contains(w, "-") {
-			return atoi(w[1:])
+			return Atoi(w[1:])
 		}
 	}
 	return 0
@@ -421,15 +421,15 @@ var seasonToken = regexp.MustCompile(`(?i)^s\d{1,2}(?:-s?\d{1,2})?$`)
 // episode's mark: "Show (1963) - S01E01", "Show (1963) - S01xE01", "Show.[1963].1x01".
 var showYear = regexp.MustCompile(`[(\[]((?:18|19|20)\d\d)[)\]][\s._-]*(?:[Ss]\d{1,4}[xX]?[Ee]\d|\d{1,2}[xX]\d)`)
 
-// episodeRange matches a fansub pack's run of episodes, bracketed or after a dash: "(01-12)",
+// EpisodeRange matches a fansub pack's run of episodes, bracketed or after a dash: "(01-12)",
 // "[01~26]", " - 01-12 [Batch]".
-var episodeRange = regexp.MustCompile(`[(\[]\s*\d{1,4}\s*[-~]\s*\d{1,4}\s*[)\]]|[ ._]-[ ._]+\d{1,4}(?:[-~]|\s+~\s+)\d{1,4}(?:[ ._\[(]|$)`)
+var EpisodeRange = regexp.MustCompile(`[(\[]\s*\d{1,4}\s*[-~]\s*\d{1,4}\s*[)\]]|[ ._]-[ ._]+\d{1,4}(?:[-~]|\s+~\s+)\d{1,4}(?:[ ._\[(]|$)`)
 
 // batchWord matches the word a pack is named by: "[Batch]", "(batch)".
 var batchWord = regexp.MustCompile(`(?i)[\[( ._]batch[\]) ._]|[\[( ._]batch$`)
 
-// showYearIn is the year an episode's file name gives its show; 0 when it gives none.
-func showYearIn(name string) int {
+// ShowYearIn is the year an episode's file name gives its show; 0 when it gives none.
+func ShowYearIn(name string) int {
 	m := showYear.FindStringSubmatch(name)
 	if m == nil {
 		return 0
@@ -438,23 +438,23 @@ func showYearIn(name string) int {
 	return year
 }
 
-// showFolderName is a show's name from its folder: the folder's own name, less its ids, or, for a
+// ShowFolderName is a show's name from its folder: the folder's own name, less its ids, or, for a
 // release folder, its words before what the folder holds of the show ("Kettle.Bay.S02.1080p-GRP" and
 // "Kettle Bay Complete Series (2010-2015)" are "Kettle Bay"). A fansub pack's folder is named less
 // its group, its run of episodes and its notes: "[Kumo] Sora no Kettle (01-12) [BD 1080p]" is "Sora
 // no Kettle".
-func showFolderName(folder string) string {
-	name := strings.TrimSpace(embeddedID.ReplaceAllString(folder, ""))
+func ShowFolderName(folder string) string {
+	name := strings.TrimSpace(EmbeddedID.ReplaceAllString(folder, ""))
 	// "Copper Vale (TV Series)" and "Ledbury Row (2010-2015)" are "Copper Vale" and "Ledbury Row";
 	// "(TV)" alone is its own name.
-	name = withoutShowLabels(name)
+	name = WithoutShowLabels(name)
 	// "Puddle Ducks Vol 2" is "Puddle Ducks" (seriesFolderOf).
 	if bare := strings.TrimSpace(volumeTag.ReplaceAllString(name, "")); bare != "" {
 		name = bare
 	}
-	if (leadingTags.MatchString(name) || batchWord.MatchString(name)) && episodeRange.MatchString(name) {
+	if (LeadingTags.MatchString(name) || batchWord.MatchString(name)) && EpisodeRange.MatchString(name) {
 		// A pack named by nothing but its tags and its run keeps its name.
-		if pack := strings.TrimSpace(leadingTags.ReplaceAllString(strings.TrimSpace(name[:episodeRange.FindStringIndex(name)[0]]), "")); pack != "" {
+		if pack := strings.TrimSpace(LeadingTags.ReplaceAllString(strings.TrimSpace(name[:EpisodeRange.FindStringIndex(name)[0]]), "")); pack != "" {
 			name = pack
 		}
 	}
@@ -476,7 +476,7 @@ func showFolderName(folder string) string {
 		run, _, _ := strings.Cut(next, "-")
 		bare := strings.Trim(w, "()[]")
 		holds := seasonToken.MatchString(bare) ||
-			((bare == "season" || bare == "seasons" || bare == "series" || bare == "staffel" || bare == "saison") && digits(run)) || complete ||
+			((bare == "season" || bare == "seasons" || bare == "series" || bare == "staffel" || bare == "saison") && Digits(run)) || complete ||
 			(w == "the" && next == "complete")
 		if holds {
 			if show := strings.Trim(strings.Join(words[:i], " "), " -.("); show != "" {
@@ -512,19 +512,19 @@ var discWords = map[string]bool{"dvd": true, "dvds": true, "bluray": true, "blu-
 // ownSeries is the show an episode's own name gives: before its mark (looseSeries), or a dated
 // release's before its day (datedShow).
 func ownSeries(name string) string {
-	if show := looseSeries(name); show != "" {
+	if show := LooseSeries(name); show != "" {
 		return show
 	}
 	if airDateIn(name) != "" {
-		return datedShow(plainStem(name))
+		return datedShow(PlainStem(name))
 	}
 	return ""
 }
 
-// looseSeries is the show an episode with no series folder names before its episode mark:
+// LooseSeries is the show an episode with no series folder names before its episode mark:
 // "Example.Show.S01E02.mkv" is "Example Show", so loose episodes of two shows are two shows.
 // With nothing before the mark it is the root, "": a season folder never names a show.
-func looseSeries(name string) string {
+func LooseSeries(name string) string {
 	if show, _, ok := looseAnime(name); ok {
 		return show
 	}
@@ -568,7 +568,7 @@ func untagged(name string) string {
 	}
 	// A tag with nothing after it is the show's name in brackets, no group's: "[Tolland Mews]" of
 	// "[Tolland Mews] S01E09".
-	bare := leadingTags.ReplaceAllString(name, "")
+	bare := LeadingTags.ReplaceAllString(name, "")
 	if strings.IndexFunc(bare, unicode.IsLetter) < 0 {
 		return strings.NewReplacer("[", "", "]", "", "【", "", "】", "").Replace(name)
 	}

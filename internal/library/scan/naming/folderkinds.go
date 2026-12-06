@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"io/fs"
@@ -11,12 +11,12 @@ import (
 // Folder kinds: what a folder's name and place say it is before the walk goes in (a by-product
 // it passes over, a title's own, its extras), which the walk asks and the folder browser shares.
 
-// skippedDirs hold media-server and NAS by-products, snapshots and recycle bins, never media. A
+// SkippedDirs hold media-server and NAS by-products, snapshots and recycle bins, never media. A
 // ".trash-<uid>" folder is skipped as hidden; a NAS's "@…" folders (QNAP's "@Recycle" and
 // "@Recently-Snapshot", Synology's "@eaDir") and a downloader's unfinished "_UNPACK_…" and
 // "_FAILED_…" folders by their prefixes (skippedPrefixes). A snapshot holds a second copy of the
 // whole library.
-var skippedDirs = map[string]bool{
+var SkippedDirs = map[string]bool{
 	// Emby's and Kodi's artwork folders: trickplay tiles, extra backdrops and thumbnails, cast photos.
 	"trickplay": true, "extrafanart": true, "extrathumbs": true, ".actors": true,
 	".recycle.bin": true, "#recycle": true, "$recycle.bin": true, "lost+found": true, "incomplete": true,
@@ -45,26 +45,26 @@ func skippedDir(parent, name string, titled bool) bool {
 	lower := strings.ToLower(name)
 	// A film's own "Specials" ("Movies/Ashwood (2015)/Specials/") are its extras, where a show's
 	// are its season 0; and a subtitles' folder holds no title, whatever a release put in it.
-	filmSpecials := lower == "specials" && parent != "." && amongFilms(parent) && !shelfAt(parent)
+	filmSpecials := lower == "specials" && parent != "." && AmongFilms(parent) && !ShelfAt(parent)
 	// A films' shelf's "Trailers/" or "Samples/" holds its films' trailers and samples, named as
 	// the films are; a film called so names its folder with its year, "Trailers (2019)/".
 	// "Trailers/" at a root's top, or on a shelf of shelves ("Media/Library/"), holds trailers too.
 	// Its "Extras/" is walked: a film may be kept there (shelfBonusExtras).
-	shelfTrailers := shelfExtras[lower] && parent != "." && amongFilms(parent) ||
-		shelfExtras[lower] && (parent == "." || shelfAt(parent) && !underShows(name) && !showsFolderNames[folderKey(path.Base(parent))])
-	return neverMedia(name) || seasonExtrasFolder(name) || filmSpecials || shelfTrailers ||
-		(parent != "." && extrasFolder(name, parent) && titled && !shelfAt(parent)) ||
-		(lower == "specials" && parent != "." && isSeasonFolder(parent) && !strings.EqualFold(path.Base(parent), "specials"))
+	shelfTrailers := shelfExtras[lower] && parent != "." && AmongFilms(parent) ||
+		shelfExtras[lower] && (parent == "." || ShelfAt(parent) && !underShows(name) && !ShowsFolderNames[FolderKey(path.Base(parent))])
+	return NeverMedia(name) || seasonExtrasFolder(name) || filmSpecials || shelfTrailers ||
+		(parent != "." && extrasFolder(name, parent) && titled && !ShelfAt(parent)) ||
+		(lower == "specials" && parent != "." && IsSeasonFolder(parent) && !strings.EqualFold(path.Base(parent), "specials"))
 }
 
-// neverMedia says whether a folder's name alone says it holds no media, wherever it is: a NAS's,
+// NeverMedia says whether a folder's name alone says it holds no media, wherever it is: a NAS's,
 // an OS's or a downloader's own folder ("@eaDir", "#recycle", ".Trash-1000", "lost+found") or a
 // subtitles' folder. The folder browser hides what this says, so it and the scan agree.
-func neverMedia(name string) bool {
+func NeverMedia(name string) bool {
 	lower := strings.ToLower(name)
 	// A NAS's own folders have no spaces ("@eaDir", ".Trash-1000"); "@Home Again (2019)" is a title's.
 	prefixed := !strings.Contains(lower, " ") && slices.ContainsFunc(skippedPrefixes, func(p string) bool { return strings.HasPrefix(lower, p) })
-	return skippedDirs[lower] || prefixed || subsDirs[lower]
+	return SkippedDirs[lower] || prefixed || subsDirs[lower]
 }
 
 // holdsTitle says whether a folder, rel to the root with its entries, is a title's own: a season
@@ -74,15 +74,15 @@ func holdsTitle(rel string, entries []fs.DirEntry) bool {
 	if rel == "." {
 		return false
 	}
-	if title, year, _ := searchQuery(path.Base(rel), 0); isSeasonFolder(rel) || title != "" && year != 0 {
+	if title, year, _ := SearchQuery(path.Base(rel), 0); IsSeasonFolder(rel) || title != "" && year != 0 {
 		return true
 	}
 	for _, e := range entries {
 		lower := strings.ToLower(e.Name())
 		switch {
-		case e.IsDir() && (discDirs[lower] || isSeasonFolder(path.Join(rel, e.Name()))):
+		case e.IsDir() && (discDirs[lower] || IsSeasonFolder(path.Join(rel, e.Name()))):
 			return true
-		case !e.IsDir() && (videoExtensions[filepath.Ext(lower)] && !extraIn(e.Name(), path.Base(rel)) || filepath.Ext(lower) == ".iso"):
+		case !e.IsDir() && (VideoExtensions[filepath.Ext(lower)] && !extraIn(e.Name(), path.Base(rel)) || filepath.Ext(lower) == ".iso"):
 			return true
 		}
 	}

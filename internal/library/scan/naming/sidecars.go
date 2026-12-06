@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"bufio"
@@ -11,9 +11,9 @@ import (
 	"strings"
 )
 
-// externalTrack is a subtitle or audio file beside a media file, as its name describes it
+// ExternalTrack is a subtitle or audio file beside a media file, as its name describes it
 // ("Film (2001).en.forced.srt"): never opened (decision 61).
-type externalTrack struct {
+type ExternalTrack struct {
 	Ref             string `json:"ref"`
 	Kind            string `json:"kind"`
 	Codec           string `json:"codec,omitempty"`
@@ -24,19 +24,19 @@ type externalTrack struct {
 	Commentary      bool   `json:"commentary,omitempty"`
 }
 
-// externalTracks is the file's external tracks, by path. The words between the media file's name
+// ExternalTracks is the file's external tracks, by path. The words between the media file's name
 // and the extension say the language (the first a language code names) and the flags: "forced",
 // "default", "sdh", "cc" or "hi" (for the deaf and hard of hearing), and "commentary".
-func (f File) externalTracks() []externalTrack {
+func (f File) ExternalTracks() []ExternalTrack {
 	stem := strings.ToLower(strings.TrimSuffix(filepath.Base(f.Path), filepath.Ext(f.Path)))
-	var out []externalTrack
+	var out []ExternalTrack
 	for path := range f.Sidecars {
 		kind := externalTrackKind(path)
 		if kind == "" {
 			continue
 		}
 		ext := filepath.Ext(path)
-		t := externalTrack{Ref: path, Kind: kind, Codec: externalCodecs[strings.ToLower(ext)][1]}
+		t := ExternalTrack{Ref: path, Kind: kind, Codec: externalCodecs[strings.ToLower(ext)][1]}
 		base := strings.ToLower(strings.TrimSuffix(filepath.Base(path), ext))
 		for _, word := range strings.Split(strings.TrimPrefix(base, stem), ".") {
 			switch word {
@@ -51,7 +51,7 @@ func (f File) externalTracks() []externalTrack {
 				t.Commentary = true
 			default:
 				if t.Language == "" {
-					if code, name := languageLabel(word); name != "" {
+					if code, name := LanguageLabel(word); name != "" {
 						t.Language = code
 					}
 				}
@@ -59,12 +59,12 @@ func (f File) externalTracks() []externalTrack {
 		}
 		out = append(out, t)
 	}
-	slices.SortFunc(out, func(a, b externalTrack) int { return strings.Compare(a.Ref, b.Ref) })
+	slices.SortFunc(out, func(a, b ExternalTrack) int { return strings.Compare(a.Ref, b.Ref) })
 	return out
 }
 
-// marker is one span of an .edl file, in milliseconds; Kind names its action.
-type marker struct {
+// Marker is one span of an .edl file, in milliseconds; Kind names its action.
+type Marker struct {
 	StartMs int64  `json:"startMs"`
 	EndMs   int64  `json:"endMs"`
 	Kind    string `json:"kind"`
@@ -79,15 +79,15 @@ const maxEDLBytes = 64 << 10
 // maxEDLSeconds is the latest time a marker may name, a week: no file runs longer.
 const maxEDLSeconds = 7 * 24 * 60 * 60
 
-// readEDL reads an .edl file's spans: "start end [action]" a line, in seconds. A line that does
+// ReadEDL reads an .edl file's spans: "start end [action]" a line, in seconds. A line that does
 // not parse, or a span that ends before it starts, is skipped; a file that cannot be read has none.
-func readEDL(path string) []marker {
+func ReadEDL(path string) []Marker {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil
 	}
 	defer func() { _ = f.Close() }()
-	var out []marker
+	var out []Marker
 	lines := bufio.NewScanner(io.LimitReader(f, maxEDLBytes))
 	for lines.Scan() {
 		fields := strings.Fields(lines.Text())
@@ -106,7 +106,7 @@ func readEDL(path string) []marker {
 				continue
 			}
 		}
-		out = append(out, marker{StartMs: int64(math.Round(start * 1000)), EndMs: int64(math.Round(end * 1000)), Kind: kind})
+		out = append(out, Marker{StartMs: int64(math.Round(start * 1000)), EndMs: int64(math.Round(end * 1000)), Kind: kind})
 	}
 	return out
 }

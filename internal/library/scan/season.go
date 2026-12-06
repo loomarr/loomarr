@@ -13,6 +13,7 @@ import (
 	"github.com/loomarr/loomarr/internal/library/inventory"
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
 	"github.com/loomarr/loomarr/internal/library/metadataprovider/precedence"
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
 
@@ -153,10 +154,10 @@ func namesAs(title, told string) bool {
 	}
 	a, b := wordsOf(title), wordsOf(told)
 	for _, set := range []map[string]bool{a, b} {
-		maps.DeleteFunc(set, func(w string, _ bool) bool { return digits(w) })
+		maps.DeleteFunc(set, func(w string, _ bool) bool { return naming.Digits(w) })
 	}
 	return min(len(a), len(b)) >= 2 || len(a) == len(b) ||
-		strings.ReplaceAll(normName(title), " ", "") == strings.ReplaceAll(normName(told), " ", "")
+		strings.ReplaceAll(naming.NormName(title), " ", "") == strings.ReplaceAll(naming.NormName(told), " ", "")
 }
 
 // apart says whether two titles share no word, small ones aside, and neither runs the other's
@@ -169,7 +170,7 @@ func apart(a, b string) bool {
 			return false
 		}
 	}
-	ra, rb := strings.ReplaceAll(normName(a), " ", ""), strings.ReplaceAll(normName(b), " ", "")
+	ra, rb := strings.ReplaceAll(naming.NormName(a), " ", ""), strings.ReplaceAll(naming.NormName(b), " ", "")
 	return ra == "" || rb == "" || !strings.Contains(ra, rb) && !strings.Contains(rb, ra)
 }
 
@@ -216,7 +217,7 @@ func withinCatalog(d *mp.Descriptive, last map[int]int) bool {
 //
 // An id that gives way takes the NFO that carried it along: an NFO with another episode's id was
 // written for that episode, so its title and overview name the file no more than its id does.
-func (b *builder) ownNumberOver(ctx context.Context, origin inventory.OriginKey, file File, id identity, in precedence.Input, res resolution) resolution {
+func (b *builder) ownNumberOver(ctx context.Context, origin inventory.OriginKey, file naming.File, id identity, in precedence.Input, res resolution) resolution {
 	own := id.embedded.Numbering
 	if len(id.managed.records) > 0 || own == nil || own.Episode <= 0 {
 		return res
@@ -276,7 +277,7 @@ func (b *builder) ownNumberOver(ctx context.Context, origin inventory.OriginKey,
 // after its show was renumbered, beside the wrong file. The file is then described by its own
 // name, numbered by its show's catalog (byNumber) as a file with no id is. An NFO its name's title
 // agrees with, or a name with no title, keeps it.
-func (b *builder) unknownNFOAside(ctx context.Context, file File, in precedence.Input, res resolution) (precedence.Input, bool) {
+func (b *builder) unknownNFOAside(ctx context.Context, file naming.File, in precedence.Input, res resolution) (precedence.Input, bool) {
 	told := toldTitle(file.Rel)
 	if told == "" || !b.im.catalogMisses(ctx, res.catalog) {
 		return in, false
@@ -322,12 +323,12 @@ var genericTitle = regexp.MustCompile(`(?i)^(?:(?:episode|ep|part|chapter|show|p
 // toldTitle is the title an episode's file name gives after its mark (episodeName), "" for a name
 // with none, or one that names only its place.
 func toldTitle(rel string) string {
-	name := stem(path.Base(rel))
-	_, end, ok := markSpan(name)
+	name := naming.Stem(path.Base(rel))
+	_, end, ok := naming.MarkSpan(name)
 	if !ok {
 		return ""
 	}
-	title, ok := titleIn(name[end:])
+	title, ok := naming.TitleIn(name[end:])
 	if !ok || genericTitle.MatchString(strings.TrimSpace(title)) {
 		return ""
 	}
@@ -343,7 +344,7 @@ func toldAfterNumber(rel string) string {
 	if told := toldTitle(rel); told != "" {
 		return told
 	}
-	name := episodeName(rel, stem(path.Base(rel)))
+	name := naming.EpisodeName(rel, naming.Stem(path.Base(rel)))
 	m := leadNumber.FindStringIndex(name)
 	if m == nil {
 		return ""
@@ -369,7 +370,7 @@ func oneTitle(title, told string) bool {
 	}
 	a, b := wordsOf(title), wordsOf(told)
 	// A title that runs its words together is the one that spaces them: "Saltmarsh", "Salt Marsh".
-	if strings.ReplaceAll(normName(title), " ", "") == strings.ReplaceAll(normName(told), " ", "") {
+	if strings.ReplaceAll(naming.NormName(title), " ", "") == strings.ReplaceAll(naming.NormName(told), " ", "") {
 		return true
 	}
 	if len(a) == 0 || len(b) == 0 {
@@ -389,7 +390,7 @@ func oneTitle(title, told string) bool {
 // wordsOf are the words a title is told by, small ones aside.
 func wordsOf(s string) map[string]bool {
 	set := map[string]bool{}
-	for _, w := range strings.Fields(normName(s)) {
+	for _, w := range strings.Fields(naming.NormName(s)) {
 		if !smallWord[w] {
 			set[w] = true
 		}

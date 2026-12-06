@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"path"
@@ -31,8 +31,8 @@ var animeFilm = regexp.MustCompile(`(?i)[ ._]-[ ._]+(?:the[ ._]+)?(?:movie|gekij
 // release's as if its group had tagged it: "Anime/Usagi Den 07 [1080p].mkv", "Anime/Kumo Tetsu - 07
 // (BD 1080p) [Grp].mkv", "Anime/Usagi.Den.08.1080p.mkv", read without its release's words.
 func animeRelease(name string, inAnime bool) (string, mp.Numbering, bool) {
-	s := stem(name)
-	if inAnime && !leadingTags.MatchString(s) {
+	s := Stem(name)
+	if inAnime && !LeadingTags.MatchString(s) {
 		words := strings.Fields(strings.NewReplacer(".", " ", "_", " ").Replace(s))
 		if at := slices.IndexFunc(words, releaseToken); at > 0 {
 			words = words[:at]
@@ -42,12 +42,12 @@ func animeRelease(name string, inAnime bool) (string, mp.Numbering, bool) {
 	// A group's tag last, "Show - 06 [Kumo]", says a release as one first does, for a number written
 	// as an anime's is, padded or after a dash: "Apollo Ridge 13 [Criterion]" is a film's.
 	grouped := false
-	if plain := trimReleaseNotes(s); !leadingTags.MatchString(plain) {
+	if plain := TrimReleaseNotes(s); !LeadingTags.MatchString(plain) {
 		if m := trailingGroup.FindStringSubmatchIndex(plain); m != nil && groupTag(plain[m[2]:m[3]]) {
 			s, grouped = plain[:m[0]], true
 		}
 	}
-	tagged := inAnime || leadingTags.MatchString(s)
+	tagged := inAnime || LeadingTags.MatchString(s)
 	// A release's film of its show, "[Grp] Kage Hana - Movie 1 - Dawn", "[Grp] Kage Hana - The
 	// Movie", is a film, numbered among the show's films, never an episode.
 	if (tagged || grouped) && animeFilm.MatchString(s) {
@@ -56,30 +56,30 @@ func animeRelease(name string, inAnime bool) (string, mp.Numbering, bool) {
 	// A release's special, "[Kumo] Show - SP01" or "Show - OVA 2 [Kumo]", is the show's season 0's.
 	// An OVA with no number, "[Kumo] Show - OVA", is still the season's; a "Special" alone may be a
 	// title's word.
-	if m := animeSpecial.FindStringSubmatch(leadingTags.ReplaceAllString(s, "")); m != nil && (tagged || grouped) &&
-		(atoi(m[2]) > 0 || m[2] == "" && ovaWord.MatchString(m[0])) {
-		return showSpelling(m[1]), mp.Numbering{Season: 0, Episode: atoi(m[2])}, true
+	if m := animeSpecial.FindStringSubmatch(LeadingTags.ReplaceAllString(s, "")); m != nil && (tagged || grouped) &&
+		(Atoi(m[2]) > 0 || m[2] == "" && ovaWord.MatchString(m[0])) {
+		return showSpelling(m[1]), mp.Numbering{Season: 0, Episode: Atoi(m[2])}, true
 	}
 	// A release's recap with no number, "[Grp] Hoshino Rail - Recap", is the show's season 0's, as
 	// "- Recap - 06.5" is: no film is tagged so.
-	if bare := leadingTags.ReplaceAllString(s, ""); tagged || grouped {
-		if m := animeAside.FindStringSubmatch(strings.TrimSpace(trimReleaseNotes(bare))); m != nil && !strings.EqualFold(m[2], "special") {
+	if bare := LeadingTags.ReplaceAllString(s, ""); tagged || grouped {
+		if m := animeAside.FindStringSubmatch(strings.TrimSpace(TrimReleaseNotes(bare))); m != nil && !strings.EqualFold(m[2], "special") {
 			return showSpelling(m[1]), mp.Numbering{Season: 0}, true
 		}
 	}
 	show, number, zero := "", 0, false
 	// A bracketed year is the release's, never its number: "[Kumo] Show [2019] [1080p]".
 	if m := animeBrackets.FindStringSubmatch(s); m != nil && !yearToken.MatchString(m[3]) {
-		show, number = strings.TrimSpace(matched(m[1], m[2])), atoi(m[3])
-	} else if tagged || grouped || paddedAbsolute.MatchString(plainStem(name)) ||
-		releaseNotes.MatchString(s) && dashedLast.MatchString(plainStem(name)) {
+		show, number = strings.TrimSpace(matched(m[1], m[2])), Atoi(m[3])
+	} else if tagged || grouped || paddedAbsolute.MatchString(PlainStem(name)) ||
+		ReleaseNotes.MatchString(s) && dashedLast.MatchString(PlainStem(name)) {
 		// With no group's tag, a number written as Sonarr writes an anime's ("Show - 08", "Show -
 		// 013"), or a dashed number last before a release's notes ("Show - 7 [1080p]"), say a name
 		// is a release's; "Show - 7", "Show 11 [1080p]" and "Show - 03 - Tidewater [1080p]" may be
 		// titles or a season's episodes. A year says a film, "[Tracker] Show 11 (2001)", unless a
 		// dashed number follows it: "[Kumo] Show (2019) - 07" is the 2019 show's episode.
-		bare := leadingTags.ReplaceAllString(s, "")
-		m := animeDashed.FindStringSubmatch(bare)
+		bare := LeadingTags.ReplaceAllString(s, "")
+		m := AnimeDashed.FindStringSubmatch(bare)
 		if m == nil {
 			m = animeNumber.FindStringSubmatch(bare)
 		}
@@ -88,20 +88,20 @@ func animeRelease(name string, inAnime bool) (string, mp.Numbering, bool) {
 		// a sequel's, "[Grp] Dusk Lantern - 2 (2015)", unless an anime's shelf holds it, or the
 		// release's siblings number the same show and year (folderNotes.Released): a film's parts
 		// never share a year.
-		if m != nil && bracketYear.MatchString(s) && (m[2] == "" || !bracketYear.MatchString(m[1]) && len(m[2]) < 2 && !inAnime) {
+		if m != nil && BracketYear.MatchString(s) && (m[2] == "" || !BracketYear.MatchString(m[1]) && len(m[2]) < 2 && !inAnime) {
 			m = nil
 		}
 		if m != nil && (tagged || m[2] != "" || grouped && strings.HasPrefix(m[3], "0")) && !yearToken.MatchString(matched(m[2], m[3])) {
-			show, number = m[1], atoi(matched(m[2], m[3]))
+			show, number = m[1], Atoi(matched(m[2], m[3]))
 			// A tagged release's "- 00" is its prologue, an episode before the first: the show's,
 			// placed by the catalog.
 			zero = number == 0 && (tagged || grouped) && m[2] != ""
 		}
 	}
 	// A tagged release numbered as Japanese and Chinese write it: "[Kumo] Hoshi Kettle 第03話".
-	if bare := leadingTags.ReplaceAllString(s, ""); number == 0 && bare != s {
+	if bare := LeadingTags.ReplaceAllString(s, ""); number == 0 && bare != s {
 		if m := cjkEpisode.FindStringSubmatch(bare); m != nil {
-			show, number = strings.TrimSpace(bare[:strings.Index(bare, m[0])]), atoi(matched(m[1], m[2]))
+			show, number = strings.TrimSpace(bare[:strings.Index(bare, m[0])]), Atoi(matched(m[1], m[2]))
 		}
 	}
 	if number == 0 && !zero || show == "" {
@@ -112,12 +112,12 @@ func animeRelease(name string, inAnime bool) (string, mp.Numbering, bool) {
 		show = bare
 	}
 	// "[Grp] Kaze no Brindle (BD 1080p) - 05" is "Kaze no Brindle"'s: its notes are the release's.
-	if bare := trimReleaseNotes(show); strings.TrimSpace(bare) != "" {
+	if bare := TrimReleaseNotes(show); strings.TrimSpace(bare) != "" {
 		show = bare
 	}
 	show = showSpelling(show)
 	// "[Grp] Kame Specials - 01" and "[Grp] Kame OVA - 02" are Kame's season 0's.
-	if m := showSpecials.FindStringSubmatch(show); m != nil {
+	if m := ShowSpecials.FindStringSubmatch(show); m != nil {
 		return strings.TrimSpace(m[1]), mp.Numbering{Season: 0, Episode: number}, true
 	}
 	// So are "[Grp] Kame - Special - 01" and its "[Grp] Kame - Recap - 06.5": a recap's number is
@@ -134,7 +134,7 @@ func animeRelease(name string, inAnime bool) (string, mp.Numbering, bool) {
 		return show, mp.Numbering{Season: 0}, true
 	}
 	if m := animeSeason.FindStringSubmatch(show); m != nil {
-		season := atoi(matched(m[2], m[3], m[4]))
+		season := Atoi(matched(m[2], m[3], m[4]))
 		return strings.TrimSpace(m[1]), mp.Numbering{Season: season, Episode: number}, true
 	}
 	return show, mp.Numbering{Absolute: number}, true
@@ -160,29 +160,29 @@ var (
 // a batch of episodes from its first (animeRelease).
 // "TV/blackthorn.203.avi", three digits last, is season 2's third as a scene release's is.
 func shelvedEpisode(name, dir string) (string, mp.Numbering, bool) {
-	m := dashedSeason.FindStringSubmatch(plainStem(name))
-	if h := shelvedHundreds.FindStringSubmatch(plainStem(name)); m == nil && h != nil && h[2]+h[3] != "480" &&
+	m := dashedSeason.FindStringSubmatch(PlainStem(name))
+	if h := shelvedHundreds.FindStringSubmatch(PlainStem(name)); m == nil && h != nil && h[2]+h[3] != "480" &&
 		h[2]+h[3] != "576" && h[2]+h[3] != "720" {
 		m = h
 	}
-	if m == nil || dir == "." || !showsFolderNames[folderKey(path.Base(dir))] || atoi(m[3]) == 0 ||
-		strings.HasSuffix(strings.TrimSpace(m[1]), "-") || leadingTags.MatchString(m[1]) || animeFolderNames[folderKey(path.Base(dir))] {
+	if m == nil || dir == "." || !ShowsFolderNames[FolderKey(path.Base(dir))] || Atoi(m[3]) == 0 ||
+		strings.HasSuffix(strings.TrimSpace(m[1]), "-") || LeadingTags.MatchString(m[1]) || animeFolderNames[FolderKey(path.Base(dir))] {
 		return "", mp.Numbering{}, false
 	}
-	return showSpelling(m[1]), mp.Numbering{Season: atoi(m[2]), Episode: atoi(m[3])}, true
+	return showSpelling(m[1]), mp.Numbering{Season: Atoi(m[2]), Episode: Atoi(m[3])}, true
 }
 
 // countedPart is the part a name with no year counts out of its whole, "Wild Moor 1of3" 1: a
 // miniseries' episode. 0 for a name that counts none, or gives a year, as a film's part does.
 func countedPart(name string) int {
 	m := partOf.FindStringSubmatch(name)
-	if m == nil || atoi(m[1]) < 1 || atoi(m[1]) > atoi(m[2]) || atoi(m[2]) < 2 {
+	if m == nil || Atoi(m[1]) < 1 || Atoi(m[1]) > Atoi(m[2]) || Atoi(m[2]) < 2 {
 		return 0
 	}
-	if _, year, _ := searchQuery(name, 0); year != 0 || bracketYear.MatchString(name) {
+	if _, year, _ := SearchQuery(name, 0); year != 0 || BracketYear.MatchString(name) {
 		return 0
 	}
-	return atoi(m[1])
+	return Atoi(m[1])
 }
 
 // groupTag says whether a bracketed word at a name's end is a release group's: not a release's
@@ -195,6 +195,6 @@ func groupTag(inner string) bool {
 // "Show 2nd Season", "Show Season 2", "Show (Season 2)".
 var animeSeason = regexp.MustCompile(`(?i)^(.+?)[ ._]+[(\[]?(?:s(\d{1,2})|(\d{1,2})(?:st|nd|rd|th)[ ._]+season|season[ ._]+(\d{1,2}))[)\]]?$`)
 
-// kodiTitled matches Kodi's episode named by its show, its season and episode in three digits,
+// KodiTitled matches Kodi's episode named by its show, its season and episode in three digits,
 // and its title, apart by dashes: "Cutters Bay - 214 - Late".
-var kodiTitled = regexp.MustCompile(`^.+?[ ._]+-[ ._]+([1-9]\d{2})[ ._]+-[ ._]+\S`)
+var KodiTitled = regexp.MustCompile(`^.+?[ ._]+-[ ._]+([1-9]\d{2})[ ._]+-[ ._]+\S`)

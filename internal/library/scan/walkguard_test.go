@@ -6,6 +6,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 )
 
 // A walk that keeps making progress is waited for however long it takes; one that stops is given
@@ -13,21 +15,21 @@ import (
 func TestWatchedWalkGivesUpOnlyOnAStall(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	slow := func(steps *atomic.Int64) (Walk, error) {
+	slow := func(steps *atomic.Int64) (naming.Walk, error) {
 		for range 10 {
 			time.Sleep(5 * time.Millisecond)
 			steps.Add(1)
 		}
-		return Walk{Complete: true}, nil
+		return naming.Walk{Complete: true}, nil
 	}
 	if w, _, err := watchedWalk(ctx, 20*time.Millisecond, slow); err != nil || !w.Complete {
 		t.Fatalf("slow but moving walk = %+v, %v", w, err)
 	}
 
 	release := make(chan struct{})
-	stuck := func(*atomic.Int64) (Walk, error) {
+	stuck := func(*atomic.Int64) (naming.Walk, error) {
 		<-release // a call blocked on a dead mount
-		return Walk{}, nil
+		return naming.Walk{}, nil
 	}
 	_, done, err := watchedWalk(ctx, 20*time.Millisecond, stuck)
 	if !errors.Is(err, errWalkStalled) {

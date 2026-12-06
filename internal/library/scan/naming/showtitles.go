@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"path"
@@ -16,11 +16,11 @@ import (
 // its name is the folder's (namedSeries), and among films a franchise's films are named so. Two
 // videos must name a show, but on a shows' shelf ("TV/Tansy Mill - Pilot.mkv") one does.
 func dashedShows(rel string, names []string) map[string]string {
-	if rel != "." && !shelfAt(rel) || amongFilms(rel) {
+	if rel != "." && !ShelfAt(rel) || AmongFilms(rel) {
 		return nil
 	}
 	least := 2
-	if rel != "." && (showsFolderNames[folderKey(path.Base(rel))] || underShows(rel)) {
+	if rel != "." && (ShowsFolderNames[FolderKey(path.Base(rel))] || underShows(rel)) {
 		least = 1
 	}
 	count, spelled := map[string]int{}, map[string]string{}
@@ -29,7 +29,7 @@ func dashedShows(rel string, names []string) map[string]string {
 		if !ok {
 			continue
 		}
-		key := normName(show)
+		key := NormName(show)
 		count[key]++
 		spelled[key] = show
 	}
@@ -49,12 +49,12 @@ func dashedShows(rel string, names []string) map[string]string {
 // episode's mark or number: "Hob Duck - Big Pond" is "Hob Duck". So is one with its episode's
 // number between two dashes, "Gorse Hill - 12 - The End".
 func dashedShow(name string) (string, bool) {
-	s := plainStem(name)
-	if m := dashedNumberTitle.FindStringSubmatch(s); m != nil && !leadingTags.MatchString(s) && !yearAnywhere.MatchString(s) {
+	s := PlainStem(name)
+	if m := dashedNumberTitle.FindStringSubmatch(s); m != nil && !LeadingTags.MatchString(s) && !yearAnywhere.MatchString(s) {
 		return strings.TrimSpace(m[1]), true
 	}
 	at := showTitleDash.FindStringIndex(s)
-	if at == nil || episodeMark.MatchString(s) || strings.ContainsFunc(s, unicode.IsDigit) || leadingTags.MatchString(s) {
+	if at == nil || EpisodeMark.MatchString(s) || strings.ContainsFunc(s, unicode.IsDigit) || LeadingTags.MatchString(s) {
 		return "", false
 	}
 	show, title := strings.TrimSpace(s[:at[0]]), strings.TrimSpace(s[at[1]:])
@@ -75,15 +75,15 @@ func dashedOf(file File) string {
 	if !ok || file.Notes.Dashed == nil {
 		return ""
 	}
-	return file.Notes.Dashed[normName(show)]
+	return file.Notes.Dashed[NormName(show)]
 }
 
 // showTitled says whether a file's name is its folder's show, a dash and a title: "Busy Bees -
 // Christmas Buzz (2015)" in "Busy Bees/".
 func showTitled(name, folder string) bool {
-	own, s := showWordsOf(folder), plainStem(name)
+	own, s := showWordsOf(folder), PlainStem(name)
 	at := showTitleDash.FindStringIndex(s)
-	return len(own) > 0 && at != nil && slices.Equal(strings.Fields(normName(s[:at[0]])), own)
+	return len(own) > 0 && at != nil && slices.Equal(strings.Fields(NormName(s[:at[0]])), own)
 }
 
 // showTitleDash matches the dash between a show's name and its episode's title: "Pebble Pals -
@@ -93,11 +93,11 @@ var showTitleDash = regexp.MustCompile(`[ ._]-[ ._]`)
 // showWordsOf is the words of the show a folder's name gives: "Pebble Pals Season 1" and "Sunny
 // Hollow Volume 1" are "pebble pals" and "sunny hollow".
 func showWordsOf(folder string) []string {
-	name := showFolderName(folder)
+	name := ShowFolderName(folder)
 	if m := namedSeason.FindStringSubmatch(name); m != nil {
 		name = m[1]
 	}
-	words := strings.Fields(normName(name))
+	words := strings.Fields(NormName(name))
 	for i := 1; i < len(words); i++ {
 		if holdingOnly(words[i:]) {
 			return words[:i]

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/library/inventory"
+	"github.com/loomarr/loomarr/internal/library/scan/progress"
 	"github.com/loomarr/loomarr/internal/media/header"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
@@ -64,7 +65,7 @@ func (im *Importer) readHeaders(ctx context.Context, queue []pending) (complete 
 			kept++
 		}
 		// Counted under the pass lock, so the stage's Begin is never after a hand-off's Grow.
-		im.Tracker.Grow(StepReading, kept)
+		im.Tracker.Grow(progress.StepReading, kept)
 		im.mu.Unlock()
 		return true, nil
 	}
@@ -75,7 +76,7 @@ func (im *Importer) readHeaders(ctx context.Context, queue []pending) (complete 
 		im.staged[job.file.Path] = true
 		im.countUnread(job, 1)
 	}
-	im.Tracker.Begin(StepReading, len(queue))
+	im.Tracker.Begin(progress.StepReading, len(queue))
 	im.mu.Unlock()
 	// released is set when this stage stops taking files, after which the next pass may become a
 	// stage while this one's last reads finish.
@@ -90,7 +91,7 @@ func (im *Importer) readHeaders(ctx context.Context, queue []pending) (complete 
 		ended := !im.reading
 		im.mu.Unlock()
 		if ended {
-			im.Tracker.End(StepReading)
+			im.Tracker.End(progress.StepReading)
 			if im.AfterReading != nil {
 				im.AfterReading()
 			}
@@ -143,7 +144,7 @@ func (im *Importer) readHeaders(ctx context.Context, queue []pending) (complete 
 			if len(set) > 0 && rounds < headerRounds && im.awaitRoots(ctx, set) {
 				rounds++
 				queue = set
-				im.Tracker.Grow(StepReading, len(set))
+				im.Tracker.Grow(progress.StepReading, len(set))
 				continue
 			}
 			im.mu.Lock()
@@ -182,7 +183,7 @@ func (im *Importer) readHeaders(ctx context.Context, queue []pending) (complete 
 		go func() {
 			defer wg.Done()
 			for job := range work {
-				im.Tracker.Current(StepReading, filepath.Base(job.file.Path))
+				im.Tracker.Current(progress.StepReading, filepath.Base(job.file.Path))
 				row, err := im.readOne(ctx, job)
 				mu.Lock()
 				switch {
@@ -221,7 +222,7 @@ func (im *Importer) readHeaders(ctx context.Context, queue []pending) (complete 
 				inflight--
 				idle.Broadcast()
 				mu.Unlock()
-				im.Tracker.Advance(StepReading, 1)
+				im.Tracker.Advance(progress.StepReading, 1)
 			}
 		}()
 	}
@@ -246,12 +247,12 @@ func (im *Importer) readHeaders(ctx context.Context, queue []pending) (complete 
 		case faulted[job.root()]:
 			left++
 			im.doneUnread([]pending{job})
-			im.Tracker.Grow(StepReading, -1)
+			im.Tracker.Grow(progress.StepReading, -1)
 		case im.stalled(job.root()):
 			// A read under this root was given up on and has still not returned: the file waits
 			// rather than blocking another reader on the same mount.
 			aside = append(aside, job)
-			im.Tracker.Grow(StepReading, -1)
+			im.Tracker.Grow(progress.StepReading, -1)
 		default:
 			inflight++
 			mu.Unlock()
@@ -579,7 +580,7 @@ func (im *Importer) waitForHeadroom(ctx context.Context) error {
 		poll = 5 * time.Second
 	}
 	for im.Busy() {
-		im.Tracker.Pause(StepReading, true)
+		im.Tracker.Pause(progress.StepReading, true)
 		t := time.NewTimer(poll)
 		select {
 		case <-ctx.Done():
@@ -588,7 +589,7 @@ func (im *Importer) waitForHeadroom(ctx context.Context) error {
 		case <-t.C:
 		}
 	}
-	im.Tracker.Pause(StepReading, false)
+	im.Tracker.Pause(progress.StepReading, false)
 	return ctx.Err()
 }
 

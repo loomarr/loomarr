@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"io/fs"
@@ -21,7 +21,7 @@ type folderReading struct {
 	extras map[string]bool
 	// videos are the folder's other videos, the ones it records.
 	videos []string
-	notes  folderNotes
+	notes  FolderNotes
 	// parts are the videos that are one movie's parts, by name, with each one's part.
 	parts map[string]int
 	// folderPart is the part a folder of one video, named by a part mark alone, is of a movie
@@ -63,7 +63,7 @@ func (w *walker) readFolder(dir string, entries []fs.DirEntry, videoNames []stri
 			extras[name] = true
 		}
 	}
-	notes, parts := notesOf(videoNames), partsOf(folder, videoNames)
+	notes, parts := notesOf(videoNames), PartsOf(folder, videoNames)
 	if shows || showLabelled(folder) {
 		// A shows' folder's "Part 1", "Part 2" are a miniseries' episodes (numberingInFolder), as
 		// are a folder's labelled a show's on any shelf, "Movies/The Long Watch Miniseries/".
@@ -71,18 +71,18 @@ func (w *walker) readFolder(dir string, entries []fs.DirEntry, videoNames []stri
 	}
 	marked := 0
 	for _, name := range videoNames {
-		if episodeMark.MatchString(name) {
+		if EpisodeMark.MatchString(name) {
 			marked++
 		}
 	}
 	// In a shows' catch-all, one marked episode says a show's folder, as does one that names the
 	// folder's show: "Kids/Puffin Patrol/Puffin Patrol 1x02.mp4".
 	ownMarked := dir != w.root && slices.ContainsFunc(videoNames, func(name string) bool {
-		show := looseSeries(name)
-		return show != "" && sameWords(show, showFolderName(folder))
+		show := LooseSeries(name)
+		return show != "" && SameWords(show, ShowFolderName(folder))
 	})
 	notes.Episodes = marked >= 2 || marked == 1 && (shows || ownMarked) || slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
-		return e.IsDir() && dir != w.root && isSeasonFolder(path.Join(w.rel(dir), e.Name()))
+		return e.IsDir() && dir != w.root && IsSeasonFolder(path.Join(w.rel(dir), e.Name()))
 	})
 	notes.Leading = leadingEpisodes(folder, videoNames)
 	notes.Series = dir != w.root && namedSeries(folder, videoNames, onAudienceShelf(path.Join(w.shelf, w.rel(dir))))
@@ -98,8 +98,8 @@ func (w *walker) readFolder(dir string, entries []fs.DirEntry, videoNames []stri
 		}
 	}
 	// A season folder's episodes name their show, not the season: it is never a dump.
-	notes.Dump = dir != w.root && seasonDirOf(w.rel(dir)) == "" && len(idsIn(filepath.Base(dir))) == 0 &&
-		dumpFolder(filepath.Base(dir), videoNames, showsFolderNames[folderKey(path.Base(path.Dir(w.rel(dir))))])
+	notes.Dump = dir != w.root && seasonDirOf(w.rel(dir)) == "" && len(IDsIn(filepath.Base(dir))) == 0 &&
+		dumpFolder(filepath.Base(dir), videoNames, ShowsFolderNames[FolderKey(path.Base(path.Dir(w.rel(dir))))])
 	// A folder holding one video, named by a part mark alone, may be one part of a movie whose
 	// parts each have a folder: the movie's folder is the set.
 	folderPart := 0
@@ -116,8 +116,8 @@ func (w *walker) readFolder(dir string, entries []fs.DirEntry, videoNames []stri
 	return folderReading{shows: shows, extras: extras, videos: videoNames, notes: notes, parts: parts, folderPart: folderPart, movies: movies}
 }
 
-// folderNotes are what a folder's videos say about each of them together.
-type folderNotes struct {
+// FolderNotes are what a folder's videos say about each of them together.
+type FolderNotes struct {
 	// Numbered is a folder two or more of whose videos number themselves after a name they share
 	// ("kb 101", "kb 201").
 	Numbered bool
@@ -178,16 +178,16 @@ type folderNotes struct {
 // releasedShow is the show and year a group-tagged video numbers itself by one digit after a dash
 // before ("[Grp] Hoshi Rail - 3 (2020)" gives "hoshi rail 2020", and its number), "" for any other.
 func releasedShow(name string) (string, int) {
-	s := stem(name)
-	if !leadingTags.MatchString(s) {
+	s := Stem(name)
+	if !LeadingTags.MatchString(s) {
 		return "", 0
 	}
-	m := animeDashed.FindStringSubmatch(leadingTags.ReplaceAllString(s, ""))
-	year := bracketYear.FindString(s)
-	if m == nil || len(m[2]) != 1 || year == "" || bracketYear.MatchString(m[1]) {
+	m := AnimeDashed.FindStringSubmatch(LeadingTags.ReplaceAllString(s, ""))
+	year := BracketYear.FindString(s)
+	if m == nil || len(m[2]) != 1 || year == "" || BracketYear.MatchString(m[1]) {
 		return "", 0
 	}
-	return normName(m[1]) + " " + year[1:5], atoi(m[2])
+	return NormName(m[1]) + " " + year[1:5], Atoi(m[2])
 }
 
 // released says a file's siblings number its show and year as a release's episodes do: its folder
@@ -232,7 +232,7 @@ func looseYears(names []string) map[string]int {
 	clash := map[string]bool{}
 	seasons := map[string]map[bool][]int{}
 	for _, name := range names {
-		n, ok := numberingIn(name)
+		n, ok := NumberingIn(name)
 		if !ok {
 			continue
 		}
@@ -240,7 +240,7 @@ func looseYears(names []string) map[string]int {
 		if m := looseYear.FindStringSubmatch(key); m != nil {
 			key, dated = m[1], true
 		}
-		e := episode{title: normName(key), dated: dated, season: n.Season, number: n.Episode}
+		e := episode{title: NormName(key), dated: dated, season: n.Season, number: n.Episode}
 		seen[e] = true
 		if other := (episode{title: e.title, dated: !dated, season: e.season, number: e.number}); seen[other] {
 			clash[e.title] = true
@@ -253,16 +253,16 @@ func looseYears(names []string) map[string]int {
 	// So is one whose seasons with and without the year are apart: "Moss.Ridge.S05E01" beside
 	// "Moss.Ridge.2019.S01E01" is the original's, not the remake's.
 	for title, s := range seasons {
-		if seasonsApart(s[false], s[true]) {
+		if SeasonsApart(s[false], s[true]) {
 			clash[title] = true
 		}
 	}
 	for _, name := range names {
 		m := looseYear.FindStringSubmatch(looseKey(ownSeries(name)))
-		if m == nil || clash[normName(m[1])] {
+		if m == nil || clash[NormName(m[1])] {
 			continue
 		}
-		title, year := normName(m[1]), atoi(m[2])
+		title, year := NormName(m[1]), Atoi(m[2])
 		if seen, ok := years[title]; ok && seen != year {
 			years[title] = 0
 			continue
@@ -275,11 +275,11 @@ func looseYears(names []string) map[string]int {
 	return years
 }
 
-// seasonsApart says whether a show's seasons kept without its year are an original's and those kept
+// SeasonsApart says whether a show's seasons kept without its year are an original's and those kept
 // with it a remake's: the dated ones start again at season 1 while the yearless ones run on past
 // them. "S06" beside "S01 (2019)" are two shows'; "S01" beside "S02 (2016)" or "S03 (2016)" are
 // one show's, missing a season or not, and a show's specials (season 0) say nothing either way.
-func seasonsApart(yearless, dated []int) bool {
+func SeasonsApart(yearless, dated []int) bool {
 	yearless = slices.DeleteFunc(slices.Clone(yearless), func(s int) bool { return s == 0 })
 	dated = slices.DeleteFunc(slices.Clone(dated), func(s int) bool { return s == 0 })
 	if len(yearless) == 0 || len(dated) == 0 {
@@ -293,11 +293,11 @@ func seasonsApart(yearless, dated []int) bool {
 // year, as a collection's films do ("01 - Marrow Point (2010)").
 func leadingEpisodes(folder string, names []string) bool {
 	numbered, franchise := 0, 0
-	_, folderYear, _ := searchQuery(folder, 0)
+	_, folderYear, _ := SearchQuery(folder, 0)
 	own := showWordsOf(folder)
 	for _, name := range names {
-		s := stem(name)
-		if _, year, _ := searchQuery(s, 0); year != 0 || bracketYear.MatchString(s) {
+		s := Stem(name)
+		if _, year, _ := SearchQuery(s, 0); year != 0 || BracketYear.MatchString(s) {
 			return false
 		}
 		// A franchise's films in order are each named by it, "01 - Ironclad Sky", "02 - Ironclad Sky
@@ -305,14 +305,14 @@ func leadingEpisodes(folder string, names []string) bool {
 		// one: "01 - Ocean Halls - The Deep".
 		if m := leadingPlace.FindStringSubmatchIndex(s); m != nil && len(own) > 0 {
 			title := s[m[1]-1:]
-			if words := strings.Fields(normName(title)); len(words) >= len(own) && slices.Equal(words[:len(own)], own) &&
+			if words := strings.Fields(NormName(title)); len(words) >= len(own) && slices.Equal(words[:len(own)], own) &&
 				!showTitleDash.MatchString(title) {
 				franchise++
 			}
 		}
 		// "Fizzy Hen/01.mp4" beside "02.mp4" is numbered by its place alone; in a film's folder,
 		// "Ashgrove (2015)/01.mkv", those are its titles.
-		if bare := plainStem(name); leadingPlace.MatchString(s) || folderYear == 0 && digits(bare) && len(bare) == 2 && bare[0] == '0' {
+		if bare := PlainStem(name); leadingPlace.MatchString(s) || folderYear == 0 && Digits(bare) && len(bare) == 2 && bare[0] == '0' {
 			numbered++
 		}
 	}
@@ -325,26 +325,26 @@ func leadingEpisodes(folder string, names []string) bool {
 // episodes, not a film's sequels: a kids' show is numbered so far more than a film is.
 func namedSeries(folder string, names []string, audience bool) bool {
 	own := showWordsOf(folder)
-	if len(own) == 0 || catchAllFolder(folder) {
+	if len(own) == 0 || CatchAllFolder(folder) {
 		return false
 	}
 	alone := slices.ContainsFunc(names, func(name string) bool {
-		return slices.Equal(strings.Fields(normName(plainStem(name))), own)
+		return slices.Equal(strings.Fields(NormName(PlainStem(name))), own)
 	})
 	named := 0
 	for _, name := range names {
-		s := plainStem(name)
-		words := strings.Fields(normName(s))
+		s := PlainStem(name)
+		words := strings.Fields(NormName(s))
 		// The show's own film kept with it, "Peppy Hog Movie (2019)", says nothing of its episodes.
 		if len(words) > len(own) && slices.Equal(words[:len(own)], own) && showFilm.MatchString(s) {
 			continue
 		}
-		if _, year, _ := searchQuery(s, 0); year != 0 || bracketYear.MatchString(s) {
+		if _, year, _ := SearchQuery(s, 0); year != 0 || BracketYear.MatchString(s) {
 			return false
 		}
 		// "Ironvale 2" and "Ironvale 3" beside "Ironvale" are a film's sequels: a show's episodes
 		// say more after its name.
-		sequel := len(words) == len(own)+1 && digits(words[len(own)])
+		sequel := len(words) == len(own)+1 && Digits(words[len(own)])
 		if sequel && audience && !alone && slices.Equal(words[:len(own)], own) {
 			named++
 			continue
@@ -368,25 +368,25 @@ func titledEpisodes(rel string, names []string) bool {
 	folder := path.Base(rel)
 	// At an unlabelled root's top, three or more say it: read as films, "Bumbleton/Hats.mp4" may find
 	// another film called so, where a film shelf read as a show finds none and waits in Needs you.
-	topShow := unshelved(rel) && len(names) >= 3 && !contentShelves[folderKey(folder)]
-	if !onAudienceShelf(rel) && !topShow || catchAllFolder(folder) || filmSeries.MatchString(folder) ||
-		len(idsIn(folder)) > 0 || len(names) < 2 || len(partsOf(folder, names)) > 0 {
+	topShow := unshelved(rel) && len(names) >= 3 && !contentShelves[FolderKey(folder)]
+	if !onAudienceShelf(rel) && !topShow || CatchAllFolder(folder) || filmSeries.MatchString(folder) ||
+		len(IDsIn(folder)) > 0 || len(names) < 2 || len(PartsOf(folder, names)) > 0 {
 		return false
 	}
 	own := showWordsOf(folder)
-	if _, year, _ := searchQuery(folder, 0); year != 0 || len(own) == 0 {
+	if _, year, _ := SearchQuery(folder, 0); year != 0 || len(own) == 0 {
 		return false
 	}
 	for _, name := range names {
-		s := plainStem(name)
+		s := PlainStem(name)
 		// The show's own film kept with it, "Moss Mouse Movie (2019)", says nothing of its episodes.
-		if words := strings.Fields(normName(s)); len(words) > len(own) && slices.Equal(words[:len(own)], own) && showFilm.MatchString(s) {
+		if words := strings.Fields(NormName(s)); len(words) > len(own) && slices.Equal(words[:len(own)], own) && showFilm.MatchString(s) {
 			continue
 		}
-		if _, year, _ := searchQuery(s, 0); year != 0 || bracketYear.MatchString(s) {
+		if _, year, _ := SearchQuery(s, 0); year != 0 || BracketYear.MatchString(s) {
 			return false
 		}
-		if words := strings.Fields(normName(s)); len(words) >= len(own) && slices.Equal(words[:len(own)], own) {
+		if words := strings.Fields(NormName(s)); len(words) >= len(own) && slices.Equal(words[:len(own)], own) {
 			return false
 		}
 	}
@@ -400,24 +400,24 @@ func titledEpisodes(rel string, names []string) bool {
 // genre's does ("TV/Sitcoms/"); one name it misspells ("TV/Hartwell/Hartwel S02E11.mkv") is still
 // the show's.
 func dumpFolder(folder string, names []string, showsOwn bool) bool {
-	own, _, _ := searchQuery(showFolderName(folder), 0)
+	own, _, _ := SearchQuery(ShowFolderName(folder), 0)
 	shows, longer := map[string]bool{}, map[string]bool{}
 	for _, name := range names {
-		show := looseSeries(name)
+		show := LooseSeries(name)
 		if show == "" {
 			continue
 		}
-		title, _, _ := searchQuery(show, 0)
-		if relatedName(title, own) {
+		title, _, _ := SearchQuery(show, 0)
+		if RelatedName(title, own) {
 			// The folder's name with more after it, "Kettle Bay" in "Kettle/", is its show's when
 			// it is the only one; two, "Kettle Bay" and "Kettle Run", are a franchise's shows.
-			if t, o := normName(title), normName(own); t != o && strings.HasPrefix(t+" ", o+" ") {
+			if t, o := NormName(title), NormName(own); t != o && strings.HasPrefix(t+" ", o+" ") {
 				longer[t] = true
 				continue
 			}
 			return false
 		}
-		shows[normName(title)] = true
+		shows[NormName(title)] = true
 	}
 	if len(longer) == 1 {
 		return false
@@ -431,17 +431,17 @@ func dumpFolder(folder string, names []string, showsOwn bool) bool {
 	return len(shows) > 0
 }
 
-// relatedName says whether a show's name is a folder's: the same words, one's words starting the
+// RelatedName says whether a show's name is a folder's: the same words, one's words starting the
 // other's ("Kettle Bay" in "Kettle Bay US"), or the folder's initials ("KB"), with or without a
 // leading article ("The Kettle Bay").
-func relatedName(show, folder string) bool {
+func RelatedName(show, folder string) bool {
 	unArticled := func(s string) string {
 		for _, a := range []string{"the ", "a ", "an "} {
 			s = strings.TrimPrefix(s, a)
 		}
 		return s
 	}
-	a, b := unArticled(normName(show)), unArticled(normName(folder))
+	a, b := unArticled(NormName(show)), unArticled(NormName(folder))
 	if a == "" || b == "" {
 		return false
 	}
@@ -450,16 +450,16 @@ func relatedName(show, folder string) bool {
 }
 
 // notesOf reads a folder's notes from the names of its videos.
-func notesOf(names []string) folderNotes {
+func notesOf(names []string) FolderNotes {
 	prefixes := map[string]int{}
 	for _, name := range names {
-		if m := numberedName.FindStringSubmatch(plainStem(name)); m != nil && !yearToken.MatchString(m[2]) {
+		if m := numberedName.FindStringSubmatch(PlainStem(name)); m != nil && !yearToken.MatchString(m[2]) {
 			prefixes[strings.ToLower(strings.Join(strings.Fields(m[1]), " "))]++
 		}
 	}
 	spelled := map[string]int{}
 	for _, name := range names {
-		s, prefix := plainStem(name), ""
+		s, prefix := PlainStem(name), ""
 		if m := spelledEpisode.FindStringSubmatch(s); m != nil {
 			prefix = m[1]
 		} else if m := chapterEpisode.FindStringSubmatch(s); m != nil && !yearAnywhere.MatchString(s) {
@@ -470,31 +470,31 @@ func notesOf(names []string) folderNotes {
 		} else {
 			continue
 		}
-		spelled[normName(untagged(prefix))]++
+		spelled[NormName(untagged(prefix))]++
 	}
-	var notes folderNotes
+	var notes FolderNotes
 	for _, n := range prefixes {
 		notes.Numbered = notes.Numbered || n >= 2
 	}
 	for prefix, n := range spelled {
 		notes.Spelled = notes.Spelled || n >= 2 && prefix != ""
 	}
-	notes.Composite = compositeNumbers(names)
+	notes.Composite = CompositeNumbers(names)
 	// Every name that starts with a number of three digits starts with one in the same hundred:
 	// "101", "102", beside a "07" written plainly. A whole hundred, "100" after "99", says the
 	// numbers run on past it.
 	for _, name := range names {
-		m := leadingNumber.FindStringSubmatch(plainStem(name))
+		m := leadingNumber.FindStringSubmatch(PlainStem(name))
 		if m == nil {
 			continue
 		}
-		n := atoi(m[1])
+		n := Atoi(m[1])
 		if n < 100 && n != 99 {
 			continue
 		}
 		switch hundreds := n / 100; {
 		case n < 100 || n%100 == 0 || (notes.Hundreds != 0 && notes.Hundreds != hundreds):
-			return folderNotes{Numbered: notes.Numbered, Spelled: notes.Spelled, Composite: notes.Composite}
+			return FolderNotes{Numbered: notes.Numbered, Spelled: notes.Spelled, Composite: notes.Composite}
 		default:
 			notes.Hundreds = hundreds
 		}
@@ -506,17 +506,17 @@ func notesOf(names []string) folderNotes {
 // together in three or four digits: "101 Pilot", "1210 - Late Year".
 var leadingComposite = regexp.MustCompile(`^(\d{3,4})(?:[ ._-]|$)`)
 
-// compositeNumbers says whether a folder's videos number themselves by season and episode run
+// CompositeNumbers says whether a folder's videos number themselves by season and episode run
 // together: every video that starts with a number starts with three or four digits, none a
 // year's, each an episode from 1 to 49 of its hundred's season, and the hundreds are two or more.
 // A show numbered through its whole
 // run counts on past a hundred, "99", "100", "101", so a folder with a number under a hundred, a
 // whole hundred or a high one in its hundred ("150") is none; one hundred alone, "101"-"112",
 // reads either way and is left to the season's folder (Hundreds).
-func compositeNumbers(names []string) bool {
+func CompositeNumbers(names []string) bool {
 	seasons := map[int]bool{}
 	for _, name := range names {
-		s := plainStem(name)
+		s := PlainStem(name)
 		// A video with no number first, "Pilot", "Bonus", says nothing of how the rest are numbered.
 		if s == "" || s[0] < '0' || s[0] > '9' {
 			continue
@@ -525,7 +525,7 @@ func compositeNumbers(names []string) bool {
 		if m == nil || yearToken.MatchString(m[1]) {
 			return false
 		}
-		n := atoi(m[1])
+		n := Atoi(m[1])
 		if n%100 < 1 || n%100 > 49 {
 			return false
 		}
@@ -542,9 +542,9 @@ var numberedName = regexp.MustCompile(`^(.*[^0-9 ._-])[ ._-]+(\d{3,4}|0[1-9])(?:
 // numberedShow is the name a file numbers itself after (numberedName), as a show's name: "Fizzy
 // Fox 01" is "Fizzy Fox"; "" for none.
 func numberedShow(name string) string {
-	m := numberedName.FindStringSubmatch(plainStem(name))
+	m := numberedName.FindStringSubmatch(PlainStem(name))
 	if m == nil || yearToken.MatchString(m[2]) {
 		return ""
 	}
-	return showSpelling(strings.Trim(leadingTags.ReplaceAllString(m[1], ""), " ._-"))
+	return showSpelling(strings.Trim(LeadingTags.ReplaceAllString(m[1], ""), " ._-"))
 }

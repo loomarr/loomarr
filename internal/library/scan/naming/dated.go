@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"path"
@@ -18,9 +18,9 @@ import (
 // never was, such as "2024-02-30" or a number that only looks like one, is none.
 func airDateIn(name string) string { return airDateOrdered(name, false) }
 
-// otherReading is the day a file's name says read the other way round, month first rather than
+// OtherReading is the day a file's name says read the other way round, month first rather than
 // day first or the reverse, when its day reads both ways ("11-05-2019"); "" when it reads one way.
-func otherReading(file File, day string) string {
+func OtherReading(file File, day string) string {
 	other := airDateOrdered(path.Base(regrouped(file).Rel), !file.Notes.MonthFirst)
 	if other == day {
 		return ""
@@ -28,8 +28,8 @@ func otherReading(file File, day string) string {
 	return other
 }
 
-// withDay is in with the day its name says (the embedded record's) changed to day.
-func withDay(in precedence.Input, day string) precedence.Input {
+// WithDay is in with the day its name says (the embedded record's) changed to day.
+func WithDay(in precedence.Input, day string) precedence.Input {
 	out := in
 	out.Records = make([]mp.Record, 0, len(in.Records))
 	for _, r := range in.Records {
@@ -61,7 +61,7 @@ func airDateOrdered(name string, monthFirst bool) string {
 			day, same = m[10]+"-"+m[8]+"-"+m[6], m[7] == m[9]
 			// Day first as Plex writes it; a month that can't be one is America's month first,
 			// "03-14-2024".
-			if atoi(m[8]) > 12 || monthFirst && atoi(m[6]) <= 12 {
+			if Atoi(m[8]) > 12 || monthFirst && Atoi(m[6]) <= 12 {
 				day = m[10] + "-" + m[6] + "-" + m[8]
 			}
 		}
@@ -73,10 +73,10 @@ func airDateOrdered(name string, monthFirst bool) string {
 	// name after its show's words. Its year is this century's, never after next year.
 	// Read without its container's extension and its release's notes: "… 24.03.19 [1080p].mkv".
 	short := name
-	if ext := path.Ext(short); videoExtensions[strings.ToLower(ext)] {
+	if ext := path.Ext(short); VideoExtensions[strings.ToLower(ext)] {
 		short = strings.TrimSuffix(short, ext)
 	}
-	if m := shortDay.FindStringSubmatch(trimReleaseNotes(short)); m != nil && m[2] == m[4] {
+	if m := shortDay.FindStringSubmatch(TrimReleaseNotes(short)); m != nil && m[2] == m[4] {
 		day := "20" + m[1] + "-" + m[3] + "-" + m[5]
 		if t, err := time.Parse(time.DateOnly, day); err == nil && t.Year() <= time.Now().Year()+1 {
 			return day
@@ -128,7 +128,7 @@ func spelledDayIn(name string) (string, int) {
 			continue
 		}
 		// A day the month never had, "February 30th", is none: time.Date would roll it on.
-		if d := time.Date(atoi(part(5)), t, atoi(day), 0, 0, 0, 0, time.UTC); d.Day() == atoi(day) && d.Month() == t {
+		if d := time.Date(Atoi(part(5)), t, Atoi(day), 0, 0, 0, 0, time.UTC); d.Day() == Atoi(day) && d.Month() == t {
 			return d.Format(time.DateOnly), m[0]
 		}
 	}
@@ -144,12 +144,12 @@ var shortDay = regexp.MustCompile(`\pL[ ._-]+(\d{2})([ ._-])(\d{2})([ ._-])(\d{2
 func monthFirstDays(names []string) bool {
 	american, european := false, false
 	for _, name := range names {
-		for _, m := range airDateMark.FindAllStringSubmatch(stem(name), -1) {
+		for _, m := range airDateMark.FindAllStringSubmatch(Stem(name), -1) {
 			if m[1] != "" {
 				continue
 			}
-			american = american || atoi(m[8]) > 12
-			european = european || atoi(m[6]) > 12
+			american = american || Atoi(m[8]) > 12
+			european = european || Atoi(m[6]) > 12
 		}
 	}
 	return american && !european
@@ -163,20 +163,20 @@ func datedEpisode(file File) bool {
 	if seasonDirOf(path.Dir(file.Rel)) != "" {
 		return true
 	}
-	name, dir := plainStem(path.Base(file.Rel)), path.Dir(file.Rel)
+	name, dir := PlainStem(path.Base(file.Rel)), path.Dir(file.Rel)
 	// A video site's archive, as yt-dlp names it, its day first and its video's id last, "Woodturner
 	// Pete/20230105 - Bowl From A Log [abcDEF12345]", is its channel's folder's episode of that day.
-	if dir != "." && !shelfAt(dir) && dateFirst(name) && videoID.MatchString(stem(path.Base(file.Rel))) {
+	if dir != "." && !ShelfAt(dir) && dateFirst(name) && videoID.MatchString(Stem(path.Base(file.Rel))) {
 		return true
 	}
-	before, _, _ := searchQuery(datedShow(name), 0)
+	before, _, _ := SearchQuery(datedShow(name), 0)
 	// A name that is its day alone, "Nightly Ledger/2024-03-14.mkv", is the episode of the show
 	// whose folder it is in; a catch-all's, "Home Videos/2019-06-01.mp4", is a day's video.
 	if before == "" && dir != "." && airDateMark.ReplaceAllString(name, "") == "" &&
-		(underShows(shelved(file, dir)) || file.Notes.Episodes) && !shelfAt(dir) {
+		(underShows(Shelved(file, dir)) || file.Notes.Episodes) && !ShelfAt(dir) {
 		return true
 	}
-	if dateFirst(name) && !underShows(shelved(file, file.Rel)) {
+	if dateFirst(name) && !underShows(Shelved(file, file.Rel)) {
 		return false
 	}
 	if before == "" || cameraPrefixes[strings.ToLower(before)] {
@@ -185,7 +185,7 @@ func datedEpisode(file File) bool {
 	if recording.MatchString(name) || recordedAt.MatchString(name) {
 		// A recorded film is named as a guide lists one, with its year in brackets: "Iron Spire
 		// (2011)_Film4_2022_05_01_21_00_00".
-		return !bracketYear.MatchString(datedShow(name))
+		return !BracketYear.MatchString(datedShow(name))
 	}
 	// So is one recorded loose, "Recorded TV/Grey Harbour (1958) 2022-01-01.ts": in a show's own
 	// folder, "Ledger (2019) - 2024-03-18" is Sonarr's daily episode of the 2019 show.
@@ -195,11 +195,11 @@ func datedEpisode(file File) bool {
 	// Loose at the top or in a catch-all ("Downloads/"), a release's name is its own show's:
 	// "Evening.Ledger.2024.03.18.720p.WEB"; in a shows' catch-all ("Recordings/", "TV/") any dated
 	// name is: "Harbour Watch 2022-01-05 21-00".
-	if dir == "." || shelfAt(dir) {
-		return showsFolderNames[folderKey(path.Base(dir))] || datedRelease(name)
+	if dir == "." || ShelfAt(dir) {
+		return ShowsFolderNames[FolderKey(path.Base(dir))] || datedRelease(name)
 	}
-	show, _, _ := searchQuery(showFolderName(path.Base(seriesFolderOf(file))), 0)
-	return relatedName(before, show)
+	show, _, _ := SearchQuery(ShowFolderName(path.Base(SeriesFolderOf(file))), 0)
+	return RelatedName(before, show)
 }
 
 // recordedFilm says whether a dated name loose at the top or in a catch-all is a film's recording:
@@ -207,7 +207,7 @@ func datedEpisode(file File) bool {
 // One titled after its day, "Puzzle Lark (2019) - 2024-02-01 - The Long Clue", is Sonarr's daily
 // episode of the 2019 show: a guide titles no film's recording so.
 func recordedFilm(name, dir string) bool {
-	return (dir == "." || shelfAt(dir)) && recordedTitle(name) != "" && !titledDaily.MatchString(name)
+	return (dir == "." || ShelfAt(dir)) && recordedTitle(name) != "" && !titledDaily.MatchString(name)
 }
 
 // channelName matches a name that is a channel's alone: "Channel 9", "Ch 5", "Channel5". A number
@@ -285,7 +285,7 @@ func datedShow(name string) string {
 		}
 		// "Late Lamp - March 14th 2023", its day spelled (spelledDay).
 		if day, at := spelledDayIn(name); day != "" {
-			show := strings.Join(strings.Fields(strings.NewReplacer(".", " ", "_", " ").Replace(leadingTags.ReplaceAllString(name[:at], ""))), " ")
+			show := strings.Join(strings.Fields(strings.NewReplacer(".", " ", "_", " ").Replace(LeadingTags.ReplaceAllString(name[:at], ""))), " ")
 			return strings.Trim(show, " -([")
 		}
 		return ""
@@ -294,7 +294,7 @@ func datedShow(name string) string {
 	if start < 0 {
 		start = m[12]
 	}
-	show := strings.NewReplacer(".", " ", "_", " ").Replace(leadingTags.ReplaceAllString(name[:start], ""))
+	show := strings.NewReplacer(".", " ", "_", " ").Replace(LeadingTags.ReplaceAllString(name[:start], ""))
 	// A day in brackets, "Kite Hill (2023-01-30)", leaves its bracket behind.
 	if show = strings.Trim(strings.Join(strings.Fields(show), " "), " -(["); show != "" {
 		// A recorder names the guest or the episode's title between the show and the day: "The Late
@@ -328,5 +328,5 @@ var afterDayNotes = regexp.MustCompile(`(?i)^(?:\d{2}[-:.]?\d{2}(?:[-:.]?\d{2})?
 // is a show's episode; elsewhere it is a day's video ("Home Videos/2019-06-01 Beach Day.mp4").
 func dateFirst(name string) bool {
 	at := airDateMark.FindStringIndex(name)
-	return at != nil && strings.Trim(leadingTags.ReplaceAllString(name[:at[0]], ""), " ._-") == ""
+	return at != nil && strings.Trim(LeadingTags.ReplaceAllString(name[:at[0]], ""), " ._-") == ""
 }

@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"context"
@@ -34,16 +34,16 @@ const (
 	ProblemEmptyFile = "empty_file"
 )
 
-// walkProblem says whether a problem is one the walk finds, a path it never reads, rather than
+// WalkProblem says whether a problem is one the walk finds, a path it never reads, rather than
 // one a file read was refused with.
-func walkProblem(problem string) bool {
+func WalkProblem(problem string) bool {
 	return problem == ProblemDiscImage || problem == ProblemBrokenLink || problem == ProblemLinkOutside ||
 		problem == ProblemEmptyFile
 }
 
-// videoExtensions are the containers the scanner imports: every one ffmpeg reads that a library
+// VideoExtensions are the containers the scanner imports: every one ffmpeg reads that a library
 // keeps films and episodes in, old rips' among them (DivX, Flash, OGM, RealMedia, a lone VOB).
-var videoExtensions = map[string]bool{
+var VideoExtensions = map[string]bool{
 	".mkv": true, ".mp4": true, ".m4v": true, ".avi": true, ".ts": true, ".m2ts": true, ".mts": true,
 	".mov": true, ".wmv": true, ".mpg": true, ".mpeg": true, ".webm": true,
 	".divx": true, ".flv": true, ".f4v": true, ".ogm": true, ".ogv": true, ".rmvb": true, ".rm": true,
@@ -54,8 +54,8 @@ var videoExtensions = map[string]bool{
 	".m2t": true, ".trp": true, ".tp": true,
 }
 
-// relTo is path relative to root with forward slashes, "." for the root itself.
-func relTo(root, p string) string {
+// RelTo is path relative to root with forward slashes, "." for the root itself.
+func RelTo(root, p string) string {
 	rel, err := filepath.Rel(root, p)
 	if err != nil {
 		return filepath.ToSlash(p)
@@ -85,7 +85,7 @@ type File struct {
 	Sole bool
 	// Notes are what its folder's videos say of it together: whether they number themselves after
 	// a name they share.
-	Notes folderNotes
+	Notes FolderNotes
 	// Part is which part of a movie it is, from 1, when its folder holds the movie in parts
 	// ("cd1", "cd2"), or holds one part of it in a folder of its own ("CD1/"); 0 for a whole file.
 	// PartSet names the set it is a part of, the same for every part of one movie.
@@ -109,13 +109,13 @@ type Walk struct {
 	Skipped []string
 }
 
-// walkRoot lists the media under root. It skips media-server by-products and folders holding an
+// WalkRoot lists the media under root. It skips media-server by-products and folders holding an
 // .ignore file, lists disc images as problems, and follows a symlink only when its target is
 // inside the root.
 // steps, when not nil, counts each folder listed and file read, so a caller can tell a walk that
 // is slow from one that is stuck. report, when not nil, hears each folder listed and each
 // top-level entry finished.
-func walkRoot(ctx context.Context, root string, steps *atomic.Int64, report *walkReport) (Walk, error) {
+func WalkRoot(ctx context.Context, root string, steps *atomic.Int64, report *WalkReport) (Walk, error) {
 	w := newWalker(root, steps)
 	w.report = report
 	real, err := filepath.EvalSymlinks(w.root)
@@ -130,9 +130,9 @@ func walkRoot(ctx context.Context, root string, steps *atomic.Int64, report *wal
 	return w.out, nil
 }
 
-// walkFolders lists the media under some folders of root, by the same rules as a walk of the whole
+// WalkFolders lists the media under some folders of root, by the same rules as a walk of the whole
 // root. A folder inside a skipped or extras folder is walked as that folder would be.
-func walkFolders(ctx context.Context, root string, dirs []string, steps *atomic.Int64) (Walk, error) {
+func WalkFolders(ctx context.Context, root string, dirs []string, steps *atomic.Int64) (Walk, error) {
 	w := newWalker(root, steps)
 	real, err := filepath.EvalSymlinks(w.root)
 	if err != nil {
@@ -149,6 +149,26 @@ func walkFolders(ctx context.Context, root string, dirs []string, steps *atomic.
 	}
 	w.out.Skipped = w.skipped
 	return w.out, nil
+}
+
+// SkippedDir reports whether a walk of root skips dir: it lies in a by-product, a disc structure,
+// an extras folder below the top of the root, or a folder holding an .ignore file above it.
+func SkippedDir(root, dir string) bool {
+	w := walker{root: root}
+	return w.within(dir)
+}
+
+// WalkedDirs is the folders among dir's entries that a walk of root enters, by name.
+func WalkedDirs(root, dir string, entries []os.DirEntry) []string {
+	rel := RelTo(root, dir)
+	titled := holdsTitle(rel, entries)
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() && !skippedDir(rel, e.Name(), titled) && !discDirs[strings.ToLower(e.Name())] {
+			out = append(out, e.Name())
+		}
+	}
+	return out
 }
 
 // within reports whether dir lies in a folder a walk skips: a by-product, a disc structure, an extras
@@ -191,7 +211,7 @@ type walker struct {
 	// steps counts folders listed and files read.
 	steps *atomic.Int64
 	// report hears a whole root's walk go, for the import's progress; nil hears nothing.
-	report *walkReport
+	report *WalkReport
 	// top is step 1's unit being walked: a top-level entry, or an entry of one (units).
 	top int
 	// firstUnit is each top-level folder counted by its own entries, by path: its first unit.
@@ -273,10 +293,10 @@ func (w *walker) dir(ctx context.Context, dir string) error {
 	w.visited[real] = true
 	// The folder is listed, and its files recorded, under its one canonical path, not the alias
 	// that happened to reach it first.
-	if canonical, ok := canonicalPath(w.root, w.realRoot, real); ok {
+	if canonical, ok := CanonicalPath(w.root, w.realRoot, real); ok {
 		dir = canonical
 	}
-	w.report.listing(w.rel(dir))
+	w.report.Listing(w.rel(dir))
 	entries, err := w.listed[dir], error(nil)
 	if entries == nil {
 		entries, err = os.ReadDir(dir)
@@ -296,11 +316,11 @@ func (w *walker) dir(ctx context.Context, dir string) error {
 		if e.IsDir() {
 			continue
 		}
-		if lower := strings.ToLower(e.Name()); videoExtensions[filepath.Ext(lower)] && !extraIn(e.Name(), filepath.Base(dir)) {
+		if lower := strings.ToLower(e.Name()); VideoExtensions[filepath.Ext(lower)] && !extraIn(e.Name(), filepath.Base(dir)) {
 			videoNames = append(videoNames, e.Name())
 		}
 		switch {
-		case isNFO(e.Name()) || localart.IsImage(e.Name()):
+		case IsNFO(e.Name()) || localart.IsImage(e.Name()):
 			if st, ok := w.stat(filepath.Join(dir, e.Name()), e); ok {
 				nfos[filepath.Join(dir, e.Name())] = st
 			}
@@ -356,7 +376,7 @@ func (w *walker) dir(ctx context.Context, dir string) error {
 				w.problem(path, Stat{}, ProblemBrokenLink)
 				continue
 			}
-			if _, ok := canonicalPath(w.root, w.realRoot, target); !ok {
+			if _, ok := CanonicalPath(w.root, w.realRoot, target); !ok {
 				w.problem(path, Stat{}, ProblemLinkOutside)
 				continue
 			}
@@ -368,7 +388,7 @@ func (w *walker) dir(ctx context.Context, dir string) error {
 			isDir = info.IsDir()
 			// A file link to a file the walk records itself would record it twice; the target is
 			// the one. A target in a folder the walk skips is reached only through the link.
-			if canonical, ok := canonicalPath(w.root, w.realRoot, target); !isDir && ok && !w.within(filepath.Dir(canonical)) {
+			if canonical, ok := CanonicalPath(w.root, w.realRoot, target); !isDir && ok && !w.within(filepath.Dir(canonical)) {
 				continue
 			}
 		}
@@ -384,7 +404,7 @@ func (w *walker) dir(ctx context.Context, dir string) error {
 		case filepath.Ext(lower) == ".iso" || filepath.Ext(lower) == ".img":
 			st, _ := w.stat(path, e)
 			w.problem(path, st, ProblemDiscImage)
-		case videoExtensions[filepath.Ext(lower)] && !extraIn(e.Name(), filepath.Base(dir)) && !extras[e.Name()]:
+		case VideoExtensions[filepath.Ext(lower)] && !extraIn(e.Name(), filepath.Base(dir)) && !extras[e.Name()]:
 			st, ok := w.stat(path, e)
 			if !ok {
 				w.unread(path)
@@ -411,11 +431,11 @@ func (w *walker) dir(ctx context.Context, dir string) error {
 	return nil
 }
 
-// canonicalPath is real, a resolved path, as the root names it: the root joined with real's place
+// CanonicalPath is real, a resolved path, as the root names it: the root joined with real's place
 // under the root's own real path. Whatever path reached a folder or file, through a symlink or
 // not, it is recorded under this one, so a full walk and a folder pass agree (#3227). ok is false
 // when real lies outside the root.
-func canonicalPath(root, realRoot, real string) (string, bool) {
+func CanonicalPath(root, realRoot, real string) (string, bool) {
 	rel, err := filepath.Rel(realRoot, real)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", false
@@ -439,7 +459,7 @@ func (w *walker) problem(path string, st Stat, problem string) {
 	w.out.Files = append(w.out.Files, File{Path: path, Rel: w.rel(path), Stat: st, Problem: problem, Top: w.top})
 }
 
-func (w *walker) rel(path string) string { return relTo(w.root, path) }
+func (w *walker) rel(path string) string { return RelTo(w.root, path) }
 
 // sidecars is the files that describe the media file named name in dir: its own <stem>.nfo and a
 // movie folder's movie.nfo; its own "<stem>-poster.jpg" and kin; and, when it is the folder's only
@@ -451,7 +471,7 @@ func (w *walker) sidecars(dir, name string) map[string]Stat {
 	for path, st := range w.nfo[dir] {
 		base := strings.ToLower(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
 		switch {
-		case isNFO(path):
+		case IsNFO(path):
 			if base == stem || base == "movie" {
 				out[path] = st
 			}

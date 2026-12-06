@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"time"
 
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
+	"github.com/loomarr/loomarr/internal/library/scan/progress"
 )
 
 func touch(t *testing.T, root, rel string) {
@@ -67,7 +68,7 @@ func TestWalkRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	w, err := walkRoot(context.Background(), root, nil, nil)
+	w, err := WalkRoot(context.Background(), root, nil, nil)
 	if err != nil || !w.Complete {
 		t.Fatalf("walk: %v complete=%v", err, w.Complete)
 	}
@@ -124,14 +125,14 @@ func TestWalkUnreadableFolderIsIncomplete(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, "Papa"), 0o755) })
-	w, err := walkRoot(context.Background(), root, nil, nil)
+	w, err := WalkRoot(context.Background(), root, nil, nil)
 	if err != nil || w.Complete {
 		t.Fatalf("walk: %v complete=%v", err, w.Complete)
 	}
 }
 
 func TestIDsAndNumberingInNames(t *testing.T) {
-	ids := idsIn("Alpha (1999) {tmdb-90000603} [imdbid-tt90000603] {tvdb-0} [tmdbid-x1]")
+	ids := IDsIn("Alpha (1999) {tmdb-90000603} [imdbid-tt90000603] {tvdb-0} [tmdbid-x1]")
 	want := []mp.ExternalID{{Namespace: mp.NamespaceTMDB, Value: "90000603"}, {Namespace: mp.NamespaceIMDB, Value: "tt90000603"}}
 	if !slices.Equal(ids, want) {
 		t.Errorf("ids = %v", ids)
@@ -149,12 +150,12 @@ func TestIDsAndNumberingInNames(t *testing.T) {
 		"Show S00E01 Special.mkv":   {Season: 0, Episode: 1},
 	}
 	for name, want := range cases {
-		if got, ok := numberingIn(name); !ok || got != want {
+		if got, ok := NumberingIn(name); !ok || got != want {
 			t.Errorf("%s = %+v %v, want %+v", name, got, ok, want)
 		}
 	}
 	for _, name := range []string{"Movie (2001).mkv", "Movie 1080x720.mkv", "Pressed (2011).mkv"} {
-		if got, ok := numberingIn(name); ok {
+		if got, ok := NumberingIn(name); ok {
 			t.Errorf("%s parsed as %+v", name, got)
 		}
 	}
@@ -185,35 +186,6 @@ func TestSeriesFolder(t *testing.T) {
 	}
 }
 
-// A file named by the day it aired, in a folder, is an episode of that folder's show, placed by the
-// day. A season and number in the name stand over a day, and a day that is no real date leaves the
-// file what it was. A file loose at the top whose name ends with its whole day is its own show's
-// episode: no film's title ends with a month and a day.
-func TestAFileNamedByItsAirDateIsAnEpisode(t *testing.T) {
-	for _, tc := range []struct {
-		rel, day, seriesDir string
-		kind                mp.Kind
-	}{
-		{"Papa Hour/Papa Hour - 2013-02-15 - February 15, 2013.mkv", "2013-02-15", "Papa Hour", mp.KindEpisode},
-		{"Papa Hour {tmdb-90000802}/Papa.Hour.2014.03.07.mkv", "2014-03-07", "Papa Hour {tmdb-90000802}", mp.KindEpisode},
-		{"Papa Hour/Season 2014/Papa Hour 2014 03 21.mkv", "2014-03-21", "Papa Hour", mp.KindEpisode},
-		{"Papa Hour/Papa Hour S02E05 2013-02-15.mkv", "", "Papa Hour", mp.KindEpisode},
-		{"Papa Hour/Papa Hour - 2013-02-30.mkv", "", "", mp.KindMovie},
-		{"Papa Hour/Papa Hour - 2013-13-01.mkv", "", "", mp.KindMovie},
-		{"Papa Hour - 2013-02-15.mkv", "2013-02-15", "Papa Hour", mp.KindEpisode},
-		{"Papa Hour - 2013-02-15 - The Long Night.mkv", "", "", mp.KindMovie},
-		{"Quebec (2013)/Quebec (2013).mkv", "", "", mp.KindMovie},
-		{"Quebec (2013)/Quebec.2013.1080p.mkv", "", "", mp.KindMovie},
-	} {
-		rec, seriesDir := embeddedRecord(File{Rel: tc.rel})
-		id := identity{kind: rec.Kind, embedded: rec}
-		if rec.Kind != tc.kind || id.airDate() != tc.day || seriesDir != tc.seriesDir {
-			t.Errorf("%s = %v day %q in %q, want %v day %q in %q", tc.rel, rec.Kind, id.airDate(), seriesDir,
-				tc.kind, tc.day, tc.seriesDir)
-		}
-	}
-}
-
 // A root whose top-level count came back empty (its listing took longer than the count waits, as a
 // busy share's can) is counted when the walk lists it: step 1 shows its folders, rather than reading
 // full while the root's every file is still to come (a 533-folder TV root read "2,268 of 2,268"
@@ -223,15 +195,15 @@ func TestStep1CountsARootItsEarlyCountMissed(t *testing.T) {
 	for _, name := range []string{"Tango", "Uniform", "Victor", "Whiskey"} {
 		touch(t, root, name+"/"+name+" S01E01.mkv")
 	}
-	tr := NewTracker(nil, nil)
-	tr.Begin(StepWalking, 0)
-	other := &walkReport{tracker: tr, name: "Movies", entries: 6}
-	tr.Grow(StepWalking, other.entries)
+	tr := progress.NewTracker(nil, nil)
+	tr.Begin(progress.StepWalking, 0)
+	other := &WalkReport{tracker: tr, name: "Movies", entries: 6}
+	tr.Grow(progress.StepWalking, other.entries)
 	other.listed(6)
-	other.wrote(6)
+	other.Wrote(6)
 
-	late := &walkReport{tracker: tr, name: "TV"} // its count timed out: 0 entries
-	if _, err := walkRoot(context.Background(), root, nil, late); err != nil {
+	late := &WalkReport{tracker: tr, name: "TV"} // its count timed out: 0 entries
+	if _, err := WalkRoot(context.Background(), root, nil, late); err != nil {
 		t.Fatal(err)
 	}
 	got := tr.Snapshot(time.Now())
@@ -241,8 +213,8 @@ func TestStep1CountsARootItsEarlyCountMissed(t *testing.T) {
 	if got.Done >= got.Total {
 		t.Errorf("step 1 = %d of %d before the late root's files are written, want it short of full", got.Done, got.Total)
 	}
-	late.writing()
-	late.wrote(4)
+	late.Writing()
+	late.Wrote(4)
 	if got := tr.Snapshot(time.Now()); got.Done != 10 {
 		t.Errorf("step 1 done = %d once the late root is written, want 10", got.Done)
 	}
@@ -262,27 +234,22 @@ func TestStep1CountsAFewBigFoldersByWhatTheyHold(t *testing.T) {
 	touch(t, root, "readme.txt")
 	var mu sync.Mutex
 	seen := map[int]bool{}
-	var tr *Tracker
-	tr = NewTracker(nil, func(bool) {
-		s := tr.Snapshot(time.Now())
-		mu.Lock()
-		seen[s.Done] = true
-		mu.Unlock()
-	})
-	tr.Begin(StepWalking, 0)
-	report := &walkReport{tracker: tr, name: "media"}
-	walk, err := walkRoot(context.Background(), root, nil, report)
+	var tr *progress.Tracker
+	tr = progress.NewTracker(nil, func(bool) { s := tr.Snapshot(time.Now()); mu.Lock(); seen[s.Done] = true; mu.Unlock() })
+	tr.Begin(progress.StepWalking, 0)
+	report := &WalkReport{tracker: tr, name: "media"}
+	walk, err := WalkRoot(context.Background(), root, nil, report)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := tr.Snapshot(time.Now()); got.Total != 51 {
 		t.Fatalf("step 1 total = %d, want 51: 30 movies, 20 shows and the loose file", got.Total)
 	}
-	report.writing()
+	report.Writing()
 	for _, f := range walk.Files {
-		report.wrote(f.Top)
+		report.Wrote(f.Top)
 	}
-	report.close()
+	report.Close()
 	mu.Lock()
 	defer mu.Unlock()
 	if len(seen) < 25 {
@@ -305,7 +272,7 @@ func TestMovieIDsComeFromItsOwnFolder(t *testing.T) {
 		"Oscar {tvdb-90081192}/Oscar.mkv":                            nil,
 	}
 	for rel, want := range cases {
-		rec, _ := embeddedRecord(File{Rel: rel})
+		rec, _ := EmbeddedRecord(File{Rel: rel})
 		if rec.Kind != mp.KindMovie || !slices.Equal(rec.IDs, want) {
 			t.Errorf("%s = %v %v, want %v", rel, rec.Kind, rec.IDs, want)
 		}

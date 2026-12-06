@@ -16,6 +16,7 @@ import (
 
 	"github.com/loomarr/loomarr/internal/library/inventory"
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
+	"github.com/loomarr/loomarr/internal/library/scan/progress"
 	"github.com/loomarr/loomarr/internal/library/tmdb"
 	"github.com/loomarr/loomarr/internal/media/header"
 	"github.com/loomarr/loomarr/internal/platform/httpx"
@@ -1697,7 +1698,7 @@ func TestEnricherLooksUpNewTitlesWhenWoken(t *testing.T) {
 		"90000201": {Kind: mp.KindMovie}, "90000202": {Kind: mp.KindMovie},
 	}}
 	e := &Enricher{
-		Store: st, Provider: catalog, Rewrite: func(string, ...string) {}, Tracker: NewTracker(nil, nil),
+		Store: st, Provider: catalog, Rewrite: func(string, ...string) {}, Tracker: progress.NewTracker(nil, nil),
 		Interval: time.Hour, Now: func() time.Time { return base.Add(time.Duration(ahead.Load())) },
 		Sleep: func(context.Context, time.Duration) error { return nil },
 	}
@@ -1762,7 +1763,7 @@ func TestEnricherKeepsTheStepUntilItsRewritesHaveRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := h.im.Tracker.Snapshot(time.Now())
-	if got.Step != StepLookingUp || got.Done != 2 || got.Total != 2 || got.Current != "" {
+	if got.Step != progress.StepLookingUp || got.Done != 2 || got.Total != 2 || got.Current != "" {
 		t.Fatalf("with the rewrites still to run = %+v, want step 3 at 2 of 2 naming no title", got)
 	}
 
@@ -1770,7 +1771,7 @@ func TestEnricherKeepsTheStepUntilItsRewritesHaveRun(t *testing.T) {
 	if err := e.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if h.im.Tracker.Active(StepLookingUp) {
+	if h.im.Tracker.Active(progress.StepLookingUp) {
 		t.Fatal("step 3 still runs after the rewrites have")
 	}
 }

@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import "path"
 
@@ -13,7 +13,7 @@ var audienceNames = map[string]bool{"kids": true, "children": true, "family": tr
 // ("Media/Library/Bumbleton/"): nothing says what its videos are but themselves.
 func unshelved(rel string) bool {
 	for d := path.Dir(rel); d != "."; d = path.Dir(d) {
-		if key := folderKey(path.Base(d)); !catchAllNames[key] || audienceNames[key] || contentShelves[key] {
+		if key := FolderKey(path.Base(d)); !catchAllNames[key] || audienceNames[key] || contentShelves[key] {
 			return false
 		}
 	}
@@ -32,7 +32,7 @@ var contentShelves = map[string]bool{
 // first folder above it that is no mere catch-all ("Media", "Library") is an audience's.
 func onAudienceShelf(rel string) bool {
 	for d := path.Dir(rel); d != "."; d = path.Dir(d) {
-		key := folderKey(path.Base(d))
+		key := FolderKey(path.Base(d))
 		if audienceNames[key] {
 			return true
 		}

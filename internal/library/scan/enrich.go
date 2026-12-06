@@ -11,6 +11,7 @@ import (
 	"time"
 
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
+	"github.com/loomarr/loomarr/internal/library/scan/progress"
 	"github.com/loomarr/loomarr/internal/library/tmdb"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
@@ -76,7 +77,7 @@ type Enricher struct {
 	// Sleep waits between fetches, per the provider's rate hint; nil sleeps on the clock.
 	Sleep func(ctx context.Context, d time.Duration) error
 	// Tracker records the fetches of new titles, step 3 of an import; nil records none.
-	Tracker *Tracker
+	Tracker *progress.Tracker
 
 	// woken holds one ask to look up new titles ahead of the next tick; wakeOnce makes it.
 	woken    chan struct{}
@@ -195,7 +196,7 @@ func (e *Enricher) Tick(ctx context.Context) error { return e.tick(ctx, true) }
 // Interval, and every extra tick taking one would refresh the cache faster than Refresh says.
 func (e *Enricher) tick(ctx context.Context, refresh bool) error {
 	if e.Enabled != nil && !e.Enabled() {
-		e.Tracker.End(StepLookingUp)
+		e.Tracker.End(progress.StepLookingUp)
 		return nil
 	}
 	now := e.now()
@@ -233,7 +234,7 @@ func (e *Enricher) tick(ctx context.Context, refresh bool) error {
 		var name string
 		if isNew[key] {
 			name = e.title(ctx, key)
-			e.Tracker.Current(StepLookingUp, name)
+			e.Tracker.Current(progress.StepLookingUp, name)
 		}
 		outcome, err := e.fetch(ctx, key, now)
 		if err != nil {
@@ -242,11 +243,11 @@ func (e *Enricher) tick(ctx context.Context, refresh bool) error {
 		switch outcome {
 		case fetchUnconfigured:
 			// Nothing is looked up until the catalog has a key, so nothing is shown running.
-			e.Tracker.End(StepLookingUp)
+			e.Tracker.End(progress.StepLookingUp)
 			return nil
 		case fetchFailed:
 			// The catalog can't be reached: nothing is moving, so nothing is shown running.
-			e.Tracker.End(StepLookingUp)
+			e.Tracker.End(progress.StepLookingUp)
 			return nil
 		case fetchHeld:
 			// That title waits its retry; the catalog answers, so the next title goes on.
@@ -256,7 +257,7 @@ func (e *Enricher) tick(ctx context.Context, refresh bool) error {
 			if err := e.begin(ctx, name); err != nil {
 				return err
 			}
-			e.Tracker.Advance(StepLookingUp, 1)
+			e.Tracker.Advance(progress.StepLookingUp, 1)
 		}
 	}
 	return e.track(ctx, e.due(e.now()))
@@ -266,15 +267,15 @@ func (e *Enricher) tick(ctx context.Context, refresh bool) error {
 // due as new. The step starts only once a lookup succeeds, so a catalog without a key or out of
 // reach never shows it.
 func (e *Enricher) begin(ctx context.Context, first string) error {
-	if e.Tracker == nil || e.Tracker.Active(StepLookingUp) {
+	if e.Tracker == nil || e.Tracker.Active(progress.StepLookingUp) {
 		return nil
 	}
 	left, err := e.Store.CountDueLibraryCatalog(ctx, e.due(e.now()))
 	if err != nil {
 		return err
 	}
-	e.Tracker.Begin(StepLookingUp, left+1)
-	e.Tracker.Current(StepLookingUp, first)
+	e.Tracker.Begin(progress.StepLookingUp, left+1)
+	e.Tracker.Current(progress.StepLookingUp, first)
 	return nil
 }
 
@@ -301,12 +302,12 @@ func (e *Enricher) track(ctx context.Context, due librarystore.LibraryCatalogDue
 		// by a folder pass. Until that has run the step stays, done, rather than the import
 		// reading as finished over titles still showing their file names.
 		if e.Settled == nil || e.Settled() {
-			e.Tracker.End(StepLookingUp)
+			e.Tracker.End(progress.StepLookingUp)
 		} else {
-			e.Tracker.Current(StepLookingUp, "")
+			e.Tracker.Current(progress.StepLookingUp, "")
 		}
-	case e.Tracker.Active(StepLookingUp):
-		e.Tracker.Due(StepLookingUp, left)
+	case e.Tracker.Active(progress.StepLookingUp):
+		e.Tracker.Due(progress.StepLookingUp, left)
 	}
 	return nil
 }

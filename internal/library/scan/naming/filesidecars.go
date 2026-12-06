@@ -1,4 +1,4 @@
-package scan
+package naming
 
 import (
 	"path/filepath"
@@ -8,8 +8,8 @@ import (
 	"github.com/loomarr/loomarr/internal/library/metadataprovider/localart"
 )
 
-// isNFO reports whether name is an NFO, Kodi's metadata sidecar.
-func isNFO(name string) bool { return strings.EqualFold(filepath.Ext(name), ".nfo") }
+// IsNFO reports whether name is an NFO, Kodi's metadata sidecar.
+func IsNFO(name string) bool { return strings.EqualFold(filepath.Ext(name), ".nfo") }
 
 // isTrickplay reports whether name is a trickplay file: a Roku BIF of seek thumbnails, which Emby
 // writes beside the video as "<name>.bif" (decision 61).
@@ -33,8 +33,8 @@ func externalTrackKind(name string) string {
 	return externalCodecs[strings.ToLower(filepath.Ext(name))][0]
 }
 
-// edl is the file's .edl, "" for none.
-func (f File) edl() string {
+// EDL is the file's .EDL, "" for none.
+func (f File) EDL() string {
 	for path := range f.Sidecars {
 		if isEDL(path) {
 			return path
@@ -43,8 +43,8 @@ func (f File) edl() string {
 	return ""
 }
 
-// trickplay is the file's trickplay files, by path, in order.
-func (f File) trickplay() []string {
+// Trickplay is the file's Trickplay files, by path, in order.
+func (f File) Trickplay() []string {
 	var out []string
 	for path := range f.Sidecars {
 		if isTrickplay(path) {
@@ -55,18 +55,18 @@ func (f File) trickplay() []string {
 	return out
 }
 
-// hasNFO reports whether the file has an NFO to read.
-func (f File) hasNFO() bool {
+// HasNFO reports whether the file has an NFO to read.
+func (f File) HasNFO() bool {
 	for path := range f.Sidecars {
-		if isNFO(path) {
+		if IsNFO(path) {
 			return true
 		}
 	}
 	return false
 }
 
-// art is the file's artwork sidecars, by name.
-func (f File) art() []string {
+// Art is the file's artwork sidecars, by name.
+func (f File) Art() []string {
 	var names []string
 	for path := range f.Sidecars {
 		if localart.IsImage(path) {

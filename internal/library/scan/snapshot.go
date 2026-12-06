@@ -6,17 +6,15 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"path"
-	"regexp"
+
 	"slices"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/loomarr/loomarr/internal/library/inventory"
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
 	"github.com/loomarr/loomarr/internal/library/metadataprovider/precedence"
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 	"github.com/loomarr/loomarr/internal/media/header"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
@@ -53,7 +51,7 @@ func seriesOrigin(root, dir string) inventory.OriginKey {
 }
 
 // revision is a file's inventory revision: its stat. A new size or mtime is new bytes.
-func revision(st Stat) string { return fmt.Sprintf("stat:%d:%d", st.Size, st.ModifiedNs) }
+func revision(st naming.Stat) string { return fmt.Sprintf("stat:%d:%d", st.Size, st.ModifiedNs) }
 
 // writeVersion changes when what a write produces from the same inputs changes, so every file is
 // written once more with the new shape; its header is kept, so none is opened again. What each
@@ -65,17 +63,17 @@ const writeVersion = 93
 // header.Version, so a writer or a reader that learns more reaches every file. seriesSidecars are
 // an episode's series folder's tvshow.nfo and folder art (#3226); omitted when empty, so a movie's
 // digest is unchanged by them.
-func identityDigest(file File, m managed, embedded mp.Record, version, reader int, seriesSidecars map[string]Stat) string {
+func identityDigest(file naming.File, m managed, embedded mp.Record, version, reader int, seriesSidecars map[string]naming.Stat) string {
 	payload, _ := json.Marshal(struct {
 		Version        int
 		Header         int
 		Records        []mp.Record
 		Series         *mp.Record
 		Embedded       mp.Record
-		Sidecars       map[string]Stat
-		SeriesSidecars map[string]Stat `json:",omitempty"`
+		Sidecars       map[string]naming.Stat
+		SeriesSidecars map[string]naming.Stat `json:",omitempty"`
 		// Notes can number a file differently when a file beside it comes or goes.
-		Notes folderNotes `json:",omitzero"`
+		Notes naming.FolderNotes `json:",omitzero"`
 		// Part changes when another part of its movie comes or goes.
 		Part int `json:",omitzero"`
 	}{version, reader, m.records, m.series, embedded, file.Sidecars, seriesSidecars, file.Notes, file.Part})
@@ -141,8 +139,8 @@ type fileNotes struct {
 	Trickplay []string `json:"trickplay,omitempty"`
 	// External are the subtitle and audio files beside it, as their names describe them; Markers
 	// the spans its .edl marks (decision 61).
-	External []externalTrack `json:"external,omitempty"`
-	Markers  []marker        `json:"markers,omitempty"`
+	External []naming.ExternalTrack `json:"external,omitempty"`
+	Markers  []naming.Marker        `json:"markers,omitempty"`
 }
 
 // listedExtension is what a title's library row needs that its facts do not say.
@@ -252,7 +250,7 @@ func ProjectLibraryItem(item inventory.Item) (librarystore.LibraryItem, bool) {
 	for _, id := range item.ExternalIDs {
 		// A movie in parts' own mark, and an episode's or a film's copies', only hold them
 		// together; no catalog knows them.
-		if id.Namespace != partsNamespace && id.Namespace != copiesNamespace && id.Namespace != filmCopiesNamespace {
+		if id.Namespace != naming.PartsNamespace && id.Namespace != copiesNamespace && id.Namespace != filmCopiesNamespace {
 			it.IDs = append(it.IDs, librarystore.LibraryID{Namespace: id.Namespace, Value: id.Value})
 		}
 	}
@@ -314,14 +312,14 @@ func librarySources(item inventory.Item) []librarystore.LibrarySource {
 	// place by the label as written (librarystore.LibraryItemCopies).
 	labels := map[string]string{}
 	for i := range files {
-		k := editionKey(files[i].src.Edition)
+		k := naming.EditionKey(files[i].src.Edition)
 		if label, ok := labels[k]; ok {
 			files[i].src.Edition = label
 		} else {
 			labels[k] = files[i].src.Edition
 		}
 	}
-	plays := playingCopies(len(files), func(i int) string { return files[i].src.Edition },
+	plays := naming.PlayingCopies(len(files), func(i int) string { return files[i].src.Edition },
 		func(i int) int { return files[i].src.Part },
 		func(i int) bool { return files[i].managed }, func(i int) int {
 			for _, st := range files[i].src.Streams {
@@ -351,24 +349,24 @@ func libraryStream(st inventory.Stream) librarystore.LibraryStream {
 		Width: st.Width, Height: st.Height, FrameRate: st.FrameRate, PixelFormat: st.PixelFormat,
 		ColorTransfer: st.ColorTransfer,
 	}
-	out.Language, out.LanguageName = languageLabel(st.Language)
+	out.Language, out.LanguageName = naming.LanguageLabel(st.Language)
 	switch st.Kind {
 	case inventory.StreamVideo:
-		out.Resolution, out.HDR = resolutionLabel(st.Width, st.Height), hdrLabel(st.ColorTransfer, st.HDR, st.DolbyVision)
+		out.Resolution, out.HDR = naming.ResolutionLabel(st.Width, st.Height), naming.HDRLabel(st.ColorTransfer, st.HDR, st.DolbyVision)
 	case inventory.StreamAudio:
-		out.AudioFormat = audioFormatLabel(st.Codec, st.Profile)
+		out.AudioFormat = naming.AudioFormatLabel(st.Codec, st.Profile)
 		out.ChannelLayout = cmp.Or(st.ChannelLayout, header.ChannelLayout(st.Codec, st.Channels))
 	}
 	return out
 }
 
 // externalStream is an external track as a row, at index, after the file's own tracks.
-func externalStream(t externalTrack, index int) librarystore.LibraryStream {
+func externalStream(t naming.ExternalTrack, index int) librarystore.LibraryStream {
 	out := librarystore.LibraryStream{Index: index, Kind: t.Kind, Codec: t.Codec, Default: t.Default, Forced: t.Forced,
 		HearingImpaired: t.HearingImpaired, Commentary: t.Commentary, ExternalRef: t.Ref}
-	out.Language, out.LanguageName = languageLabel(t.Language)
+	out.Language, out.LanguageName = naming.LanguageLabel(t.Language)
 	if t.Kind == string(inventory.StreamAudio) {
-		out.AudioFormat = audioFormatLabel(t.Codec, "")
+		out.AudioFormat = naming.AudioFormatLabel(t.Codec, "")
 	}
 	return out
 }
@@ -430,7 +428,7 @@ func itemFacts(r precedence.Resolved) (inventory.ItemFacts, map[string]inventory
 // sourceSnapshot is a file as the inventory stores a source: its stat, plus its header facts once
 // read. The observation's schema version is the header.Version that read them (1 before any was),
 // so lastHeader can tell facts an older reader left.
-func sourceSnapshot(file File, read *inventory.SourceFacts, version int, at time.Time) inventory.SourceSnapshot {
+func sourceSnapshot(file naming.File, read *inventory.SourceFacts, version int, at time.Time) inventory.SourceSnapshot {
 	facts := inventory.SourceFacts{Protocol: "file", SizeBytes: file.Stat.Size, ModifiedUnixNano: file.Stat.ModifiedNs}
 	coverage := map[string]inventory.Coverage{"sourceStat": inventory.CoveragePresent}
 	schema := 1
@@ -454,283 +452,4 @@ func sourceSnapshot(file File, read *inventory.SourceFacts, version int, at time
 			SchemaVersion: schema, ObservedAt: at, Coverage: coverage, Facts: facts,
 		},
 	}
-}
-
-var (
-	// makeMKVTitle matches MakeMKV's mark for a title it ripped, at a name's end: "title_t00",
-	// "GILDED_MOOR_t01", and its older versions' "title00".
-	makeMKVTitle = regexp.MustCompile(`(?i)(?:^title_?t?|_t)\d{2}$`)
-	// discLabel matches the disc's place, or its screen's shape, a disc's label ends in: "OSTREVIN
-	// D1", "OSTREVIN DISC 2", "GLOAM RISE WS", "GLOAM RISE FS".
-	discLabel = regexp.MustCompile(`(?i)[ ]+(?:d(?:isc)?[ ]?\d|ws|fs|widescreen|fullscreen)$`)
-)
-
-// genericStem matches a file's name that says what it is, never which: "movie", "film", "video",
-// "main", "feature", "main feature", "1", "01", and a DVD's title set copied out of its disc,
-// "VTS_01_1".
-var genericStem = regexp.MustCompile(`(?i)^(?:movie|film|video|main|feature|main[ ._-]?feature|the[ ._-]movie|\d{1,2}|vts[ ._]\d{2}[ ._]\d)$`)
-
-// runsOn says whether a title is another's with more words after it: "Brook 2" and "Heath Part 2"
-// run on from "Brook" and "Heath".
-// filmFolder is the folder that names the film a file in dir is: dir, or the film's folder above a
-// disc's or a version's own, which names no film ("Holm Fen (2004)/Disc 1/", "Ashlee Vane
-// (2015)/4K/").
-func filmFolder(dir string) string {
-	for dir != "." && path.Dir(dir) != "." {
-		words := strings.Fields(folderKey(path.Base(dir)))
-		if !partFolder.MatchString(path.Base(dir)) && (len(words) == 0 || slices.ContainsFunc(words, func(w string) bool { return !releaseToken(w) })) {
-			break
-		}
-		dir = path.Dir(dir)
-	}
-	return dir
-}
-
-// abbreviates says whether code, one word of two to five letters, shortens a name of two words or
-// more: its letters run through the name's in order, the first its first. "atc" shortens "Ashtree
-// Combe", "cwf" "Corwen Fields"; "Up" is no shortening of one word, "Upside".
-func abbreviates(code, name string) bool {
-	code = strings.ToLower(code)
-	if n := utf8.RuneCountInString(code); n < 2 || n > 5 || strings.ContainsFunc(code, func(r rune) bool { return !unicode.IsLetter(r) }) {
-		return false
-	}
-	words := strings.Fields(normName(name))
-	// A word of the name, or the start of its first, is a title of its own: "Brisk" in "Brisk
-	// Trilogy/" is one of its films.
-	if len(words) < 2 || slices.Contains(words, code) || strings.HasPrefix(words[0], code) {
-		return false
-	}
-	letters := []rune(strings.Join(words, ""))
-	want := []rune(code)
-	if letters[0] != want[0] {
-		return false
-	}
-	at := 0
-	for _, r := range letters {
-		if at < len(want) && r == want[at] {
-			at++
-		}
-	}
-	return at == len(want)
-}
-
-func runsOn(title, other string) bool {
-	words, own := strings.Fields(normName(title)), strings.Fields(normName(other))
-	return len(own) > 0 && len(words) > len(own) && slices.Equal(words[:len(own)], own)
-}
-
-// duplicateMark is the word a file manager adds to a duplicated file, after the film's year:
-// "Kilo (2016) copy", "Kilo (2016) copy 2", "Kilo (2016) - Copy (2)". Only after a year, so a
-// title that holds the word ("Certified Copy (2010)") keeps it. Every copy of one film is then
-// named alike, whichever file the item takes its name from (#4010).
-var duplicateMark = regexp.MustCompile(`(?i)(\(\d{4}\))\s*(?:-\s*)?copy(?:\s*\(?\d+\)?)?$`)
-
-// markSpan is where an episode's mark is in its file's name (markIn), with the further episodes of
-// a file holding several: "S01E04-E05", "1x04-1x05".
-func markSpan(name string) (start, end int, ok bool) {
-	m := markIn(name)
-	if m == nil {
-		return 0, 0, false
-	}
-	// From the "S" or "T" before the season to the episode's number, or a "1x02" whole.
-	more, start, end := moreEpisodesS, m[2]-1, m[5]
-	if m[2] < 0 {
-		more, start, end = moreEpisodesX, m[6], m[9]
-	}
-	for {
-		next := more.FindStringIndex(name[end:])
-		if next == nil {
-			next = moreBare.FindStringIndex(name[end:])
-		}
-		if next == nil || next[1] == 0 {
-			return start, end, true
-		}
-		end += next[1]
-	}
-}
-
-// episodeName is what an episode's file calls it until a catalog does: what follows its own mark,
-// its release's notes set aside. "Kettle Bay (2005) - S01E03 - The Long Tide [WEBDL-1080p]" is "The
-// Long Tide". A name whose mark has no title after it, "Golf Show (2005) S01E02 [HDTV-720p]", is
-// the show and its mark, "Golf Show S01E02". A name with no mark, "Kettle Bay - Holiday Special
-// [1080p]" in its Specials, is what follows its show's name: "Holiday Special".
-func episodeName(rel, name string) string {
-	if start, end, ok := markSpan(name); ok {
-		mark := strings.Trim(name[start:end], " ._-[]()")
-		if title, ok := titleIn(name[end:]); ok {
-			return title
-		}
-		if title, _, _ := searchQuery(name[:start], 0); title != "" {
-			return title + " " + mark
-		}
-		return mark
-	}
-	for d := path.Dir(rel); d != "."; d = path.Dir(d) {
-		if folder := showFolderName(path.Base(d)); folder != "" {
-			if m := showPrefix(folder).FindStringIndex(name); m != nil {
-				// A dated episode's title follows its day, "Kettle Bay - 2014-04-04 - Low Tide";
-				// the day is its premiere date, listed apart. The show's name may read the day's
-				// year as its own ("Kettle.Bay.2014.04.04.Low.Tide"), so the day may start before
-				// the name ends.
-				if d := nameDay.FindStringSubmatchIndex(name); d != nil && d[2] >= m[0] && d[2] <= m[1] && d[3] > m[1] {
-					if title, ok := titleIn(name[d[1]:]); ok {
-						return title
-					}
-				}
-				if title, ok := titleIn(name[m[1]:]); ok {
-					return title
-				}
-				break
-			}
-		}
-	}
-	if title, _, _ := searchQuery(name, 0); title != "" {
-		return title
-	}
-	return name
-}
-
-// titleIn is the title in what follows an episode's mark or its show's name, read as a search reads
-// it, when there is one and not only the release's notes. A year last in it, not bracketed, is the
-// title's: "Airport 2010", "March 8 1983". An episode's release year comes before its mark.
-func titleIn(rest string) (string, bool) {
-	rest = strings.Trim(rest, " ._-")
-	// A duplicate's mark is no part of the title, so the copy is named, and joins, as its original.
-	if duplicateAlone.MatchString(rest) {
-		return "", false
-	}
-	rest = trimReleaseNotes(duplicateAfter.ReplaceAllString(rest, ""))
-	if onlyReleaseNotes(rest) {
-		return "", false
-	}
-	title, _, whole := searchQuery(rest, 0)
-	return cmp.Or(whole, title), title != ""
-}
-
-// duplicateAfter is the mark a file manager adds to a duplicated episode after its title: Windows'
-// " - Copy", " - Copy (2)". macOS's bare " copy" is not, after a title, since a title may end in the
-// word ("Carbon Copy"); nor is a browser's " (1)", which a part's title ends in too ("Equinox (1)").
-var duplicateAfter = regexp.MustCompile(`(?i)\s+-\s*copy(?:\s*\(\d+\))?$`)
-
-// duplicateAlone is a duplicate's mark that is all that follows an episode's mark: "copy", "copy 2",
-// "Copy (2)".
-var duplicateAlone = regexp.MustCompile(`(?i)^copy(?:\s*\(?\d+\)?)?$`)
-
-// bracketedYear is a year written as a show's folder writes it: "(2005)", "[2005]".
-var bracketedYear = regexp.MustCompile(`^[(\[](?:19|20)\d{2}[)\]]$`)
-
-// nameDay is a day a dated episode's name gives (its first group), with the separators after it:
-// "2014-04-04 - ", "2014.04.04.".
-var nameDay = regexp.MustCompile(`(?:^|[ ._-])((?:19|20)\d{2}[-. ]\d{2}[-. ]\d{2})(?:[ ._]*-[ ._]*|[ ._]+|$)`)
-
-// onlyReleaseNotes says whether what follows an episode's mark starts with a word only a release
-// carries (releaseMark), so it holds the release's notes and no title: "[HDTV-720p]",
-// "720p.HDTV.x264-GRP". A word a title may carry too (releaseWord) doesn't say so.
-func onlyReleaseNotes(s string) bool {
-	words := strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune(" ._[](){}", r) })
-	if len(words) == 0 {
-		return true
-	}
-	first, _, _ := strings.Cut(words[0], "-")
-	return releaseMark.MatchString(words[0]) || releaseMark.MatchString(first)
-}
-
-// showPrefix matches a show's name at the start of one of its files' names, written with any of
-// the separators names use between its words, with the show's year after it if the name has one,
-// and the separators after that: "Kettle Bay (2005) - ", "Kettle.Bay.".
-func showPrefix(show string) *regexp.Regexp {
-	words := strings.FieldsFunc(show, func(r rune) bool { return strings.ContainsRune(" ._-", r) })
-	// The folder's year, "Kettle Bay (2005)", is the optional one after the name: a file may leave
-	// it out.
-	if n := len(words); n > 1 && bracketedYear.MatchString(words[n-1]) {
-		words = words[:n-1]
-	}
-	for i, w := range words {
-		words[i] = regexp.QuoteMeta(w)
-	}
-	return regexp.MustCompile(`(?i)^` + strings.Join(words, `[ ._-]+`) +
-		`(?:[ ._]*[(\[]?(?:19|20)\d{2}[)\]]?)?(?:[ ._]*-[ ._]*|[ ._]+)`)
-}
-
-// fallbackName is a title from a file name when no source names the item. A movie whose file name
-// has no year, in a folder whose name has one ("Ashgrove (2015)/asg-1080p.mkv"), is named by the
-// folder: a release or rip names its folder and leaves the file a code. A part of a movie in parts
-// (part > 0) is named without its part mark; one whose part has a folder of its own ("CD1/") is
-// named by the movie's folder, the one name all its parts share. An episode is named by its file's
-// title (episodeName).
-//
-// sole says the file is its folder's only video. Beside others, a name that is no film's own
-// (bonusBeside), "Gale Spit (2004)/Cast Q and A.mkv" or "…/Return to Gale Spit.mkv", keeps its own:
-// a bonus feature named by the folder would be a second copy of the film, and a film kept there
-// is its own title. Either is listed, never skipped.
-func fallbackName(rel string, kind mp.Kind, part int, sole bool) string {
-	clean := func(name string) string {
-		name = strings.Join(strings.Fields(editionTag.ReplaceAllString(embeddedID.ReplaceAllString(name, ""), "")), " ")
-		return duplicateMark.ReplaceAllString(name, "$1")
-	}
-	// The name keeps its release's notes, which the catalog's search sets aside; what the name is
-	// is read without them ("bc [1080p]" is the folder's initials).
-	name, plain := stem(path.Base(rel)), plainStem(path.Base(rel))
-	if part > 0 {
-		name, plain = withoutPart(name), withoutPart(plain)
-		if dir := path.Dir(rel); partFolder.MatchString(path.Base(dir)) && path.Dir(dir) != "." {
-			return clean(path.Base(path.Dir(dir)))
-		}
-	}
-	if kind == mp.KindEpisode {
-		return clean(episodeName(rel, name))
-	}
-	// A recorder names a film it recorded by the film, then its channel and when it began: "Iron
-	// Spire (2011)_Film4_2022_05_01_21_00_00" and "Grey Harbour (1958) 2022-01-01" are "Iron Spire
-	// (2011)" and "Grey Harbour (1958)".
-	if kind == mp.KindMovie && recordedFilm(plain, path.Dir(rel)) {
-		return clean(recordedTitle(plain))
-	}
-	if kind == mp.KindMovie && (recording.MatchString(plain) || recordedAt.MatchString(plain)) {
-		return clean(datedShow(plain))
-	}
-	// MakeMKV names a title it rips "title_t00", or its disc's label and "_t00": the label, or
-	// the folder it was ripped into, names the film ("GILDED_MOOR/title_t00.mkv").
-	if m := makeMKVTitle.FindStringSubmatchIndex(plain); m != nil && kind == mp.KindMovie {
-		label := strings.Trim(strings.ReplaceAll(plain[:m[0]], "_", " "), " ")
-		dir := filmFolder(path.Dir(rel))
-		// A label that is the film's own folder's title, "Ferrisdale (1996)/Ferrisdale_t00", takes
-		// the folder's name, year and all.
-		title, year, _ := searchQuery(path.Base(dir), 0)
-		if dir != "." && !shelfAt(dir) &&
-			(len(label) <= 3 || strings.EqualFold(label, "title") || year != 0 && sameWords(discLabel.ReplaceAllString(label, ""), title)) {
-			label = strings.ReplaceAll(path.Base(dir), "_", " ")
-		}
-		return clean(discLabel.ReplaceAllString(label, ""))
-	}
-	// A camera's clip is its own video, never the film its folder ("Holiday 2018/") seems to name.
-	if dir := filmFolder(path.Dir(rel)); kind == mp.KindMovie && dir != "." && !cameraClip.MatchString(plain) {
-		folder := clean(path.Base(dir))
-		// A file named by its folder's initials, "Brindle Cove/bc.mkv", is named by the folder.
-		// So is one named by what it is rather than what it is called: "Pikestaff/movie.mkv",
-		// "Pikefen/1.mkv", "main.mkv", "feature.mkv".
-		// So is one a release shortened past knowing, "Corwick Dene/CD.1080p.mkv", "Ashtree
-		// Combe/atc.mkv": a code whose letters run through the folder's name from its first.
-		code, _, _ := searchQuery(name, 0)
-		if !catchAllFolder(folder) && (len(plain) > 1 && strings.EqualFold(plain, initials(folder)) || genericStem.MatchString(plain) ||
-			abbreviates(code, folder)) {
-			return folder
-		}
-		// A sequel kept in the first film's folder, "Brook (2010)/Brook 2.mkv", says more than the
-		// folder's title: it is its own.
-		if fileTitle, fileYear, _ := searchQuery(name, 0); fileYear == 0 {
-			if title, year, _ := searchQuery(folder, 0); year != 0 && title != "" && !runsOn(fileTitle, title) &&
-				(sole || !bonusBeside(path.Base(dir), path.Base(rel))) {
-				return folder
-			}
-		} else if title, year, _ := searchQuery(folder, 0); year == fileYear &&
-			(runsOn(title, fileTitle) || sameWords(title, fileTitle) && !sameWords(name, path.Base(dir))) {
-			// A release's file named short, "Wren.Harbor.2003…-GRP/wren.2003.1080p.mkv", is the film
-			// its folder names in full, of the same year; so is one named as its folder, then its
-			// release's notes, "Gorse Hollow (1990) - X265 EAC3 5.1". One named just as its folder
-			// is, "ashgrove (2015)", keeps its own.
-			return folder
-		}
-	}
-	return clean(name)
 }

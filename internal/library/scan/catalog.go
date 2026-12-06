@@ -7,6 +7,7 @@ import (
 	"github.com/loomarr/loomarr/internal/library/inventory"
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
 	"github.com/loomarr/loomarr/internal/library/metadataprovider/precedence"
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
 
@@ -63,10 +64,10 @@ func nameHomeVideo(facts *inventory.ItemFacts) {
 
 // movieGroups are the ids a movie file shares with its title's other files before any catalog
 // names it: its set of parts, and its copies in the film's own folder.
-func movieGroups(root string, file File) []librarystore.LibraryID {
+func movieGroups(root string, file naming.File) []librarystore.LibraryID {
 	var out []librarystore.LibraryID
 	if file.Part > 0 && file.PartSet != "" {
-		out = append(out, librarystore.LibraryID{Namespace: partsNamespace, Value: partsID(file.PartSet)})
+		out = append(out, librarystore.LibraryID{Namespace: naming.PartsNamespace, Value: naming.PartsID(file.PartSet)})
 	}
 	if key := filmCopyID(root, file.Rel, "", 0); key != "" {
 		out = append(out, librarystore.LibraryID{Namespace: filmCopiesNamespace, Value: key})

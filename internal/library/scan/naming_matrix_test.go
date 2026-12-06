@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/loomarr/loomarr/internal/library/inventory"
+	"github.com/loomarr/loomarr/internal/library/scan/naming"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
 
@@ -2116,7 +2117,7 @@ func showNameOf(outcome string) string {
 // describeItem is a title's outcome, as a naming row reads it.
 func describeItem(showOf func(librarystore.LibraryOrigin) librarystore.LibraryItem, it librarystore.LibraryItem) string {
 	searched := func(it librarystore.LibraryItem) string {
-		title, year, _ := searchQuery(it.Name, it.Year)
+		title, year, _ := naming.SearchQuery(it.Name, it.Year)
 		if year == 0 {
 			return title + " -"
 		}

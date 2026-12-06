@@ -7,12 +7,13 @@ import (
 	"strings"
 
 	mp "github.com/loomarr/loomarr/internal/library/metadataprovider"
+	naming "github.com/loomarr/loomarr/internal/library/scan/naming"
 )
 
 // joinShows makes each show one show however many places its episodes are kept in: the loose
 // episodes a download left ("Downloads/Gull.Rock.S02E02.mkv"), a release's batch folder
 // ("Anime/[Grp] Usagi Hana S2 (13-24) [1080p]/") and a second shelf's copy ("TV 2/Haven Hill/")
-// join the show's own folder ("TV/Haven Hill/"). Each file is read alone (embeddedRecord); only
+// join the show's own folder ("TV/Haven Hill/"). Each file is read alone (naming.EmbeddedRecord); only
 // the whole pass sees that the folders name one show, so the pass joins them after reading every
 // file and before writing any.
 //
@@ -39,15 +40,15 @@ func (b *builder) joinShows(ids, others []identity) {
 			if name == "" {
 				continue
 			}
-			p = &showPlace{dir: id.seriesDir, year: year, real: b.dirs[id.seriesDir], tagged: leadingTags.MatchString(path.Base(id.seriesDir)),
+			p = &showPlace{dir: id.seriesDir, year: year, real: b.dirs[id.seriesDir], tagged: naming.LeadingTags.MatchString(path.Base(id.seriesDir)),
 				named: map[string]int{}, marks: map[[2]int]bool{}}
 			places[id.seriesDir] = p
 			byName[name] = append(byName[name], p)
 		}
 		p.episodes++
 		if id.named != "" {
-			title, _, _ := searchQuery(id.named, 0)
-			p.named[normName(title)]++
+			title, _, _ := naming.SearchQuery(id.named, 0)
+			p.named[naming.NormName(title)]++
 		}
 		if n := id.numbering(); n != nil && n.Episode > 0 {
 			p.marks[[2]int{n.Season, n.Episode}] = true
@@ -106,7 +107,7 @@ func (b *builder) joinShows(ids, others []identity) {
 				}
 			}
 			if !slices.ContainsFunc(yearless, func(p *showPlace) bool { return sharesMark(p, group, dated.year) }) &&
-				!seasonsApart(seasonsOf(yearless), seasonsOf(slices.DeleteFunc(slices.Clone(group), func(p *showPlace) bool { return p.year != dated.year }))) {
+				!naming.SeasonsApart(seasonsOf(yearless), seasonsOf(slices.DeleteFunc(slices.Clone(group), func(p *showPlace) bool { return p.year != dated.year }))) {
 				b.joinInto(dated.dir, append(yearless, dated), join)
 			}
 		}
@@ -128,7 +129,7 @@ func retypo(byName map[string][]*showPlace) {
 			continue
 		}
 		for spelled, n := range p.named {
-			if n == p.episodes && len(byName[spelled]) > 0 && oneSlip(name, spelled) {
+			if n == p.episodes && len(byName[spelled]) > 0 && naming.OneSlip(name, spelled) {
 				byName[spelled] = append(byName[spelled], p)
 				delete(byName, name)
 			}
@@ -240,19 +241,19 @@ func sameIDs(a, c []mp.ExternalID) bool {
 // showIdentity is the name and year a show's folder, or the key a loose show is kept by, gives it:
 // "[Grp] Usagi Hana S2 (13-24) [1080p]" is "usagi hana", "Haven Hill (2019)" "haven hill" 2019.
 func showIdentity(base string) (string, int) {
-	s := leadingTags.ReplaceAllString(base, "")
+	s := naming.LeadingTags.ReplaceAllString(base, "")
 	tagged := s != base
 	year := 0
-	if m := bracketYear.FindString(s); m != "" {
-		year = atoi(m[1 : len(m)-1])
+	if m := naming.BracketYear.FindString(s); m != "" {
+		year = naming.Atoi(m[1 : len(m)-1])
 	}
 	// A release's batch notes and its season: "(01-12)", "[1080p]", "(Season 2)", "S2". Any other
 	// bracket is the show's name: "Quiet Office (US)" and "Quiet Office (UK)" are two shows, as are
 	// "Tin Cup" and "Tin Cup (Animated)".
 	s = bracketGroup.ReplaceAllStringFunc(s, func(g string) string {
 		inner := strings.TrimSpace(g[1 : len(g)-1])
-		if bracketYear.MatchString(g) || episodeRange.MatchString(g) || releaseNotes.MatchString(g) || batchNote.MatchString(inner) ||
-			trailingSeason.MatchString(" "+inner) || digits(strings.ReplaceAll(inner, "-", "")) || releaseCRC.MatchString(inner) {
+		if naming.BracketYear.MatchString(g) || naming.EpisodeRange.MatchString(g) || naming.ReleaseNotes.MatchString(g) || batchNote.MatchString(inner) ||
+			trailingSeason.MatchString(" "+inner) || naming.Digits(strings.ReplaceAll(inner, "-", "")) || releaseCRC.MatchString(inner) {
 			return " "
 		}
 		return g
@@ -260,14 +261,14 @@ func showIdentity(base string) (string, int) {
 	s = trailingSeason.ReplaceAllString(strings.TrimSpace(s), "")
 	// A tagged release's folder holding one episode, "[Grp] Ame Furu - 07 [1080p] [ABCD1234]", is
 	// its show's: the number is the episode's.
-	if m := animeDashed.FindStringSubmatch(s); tagged && m != nil && strings.TrimSpace(m[1]) != "" {
+	if m := naming.AnimeDashed.FindStringSubmatch(s); tagged && m != nil && strings.TrimSpace(m[1]) != "" {
 		s = m[1]
 	}
-	title, y, _ := searchQuery(showFolderName(strings.TrimSpace(s)), 0)
+	title, y, _ := naming.SearchQuery(naming.ShowFolderName(strings.TrimSpace(s)), 0)
 	if year == 0 {
 		year = y
 	}
-	return normName(title), year
+	return naming.NormName(title), year
 }
 
 var (

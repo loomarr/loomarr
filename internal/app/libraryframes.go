@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/library/scan"
+	"github.com/loomarr/loomarr/internal/library/scan/progress"
 )
 
 // Library frame pacing (#2151). A scan advances many times a second and writes titles in bursts of
@@ -17,7 +18,7 @@ const (
 
 // libraryFrames publishes the Library's live frames (eventEmitter).
 type libraryFrames interface {
-	LibraryScanChanged(p scan.ProgressSnapshot)
+	LibraryScanChanged(p progress.Snapshot)
 	LibraryTitlesChanged()
 	LibraryRootsChanged()
 	LibraryFolderSummarized(s scan.FolderSummary)
@@ -25,8 +26,8 @@ type libraryFrames interface {
 
 // libraryFramesFor is the Tracker that paces library_scan frames from what it records, and the
 // TitlesChanged hook that paces library_titles frames. frames nil publishes nothing.
-func libraryFramesFor(frames libraryFrames) (*scan.Tracker, func()) {
-	tracker := scan.NewTracker(time.Now, nil)
+func libraryFramesFor(frames libraryFrames) (*progress.Tracker, func()) {
+	tracker := progress.NewTracker(time.Now, nil)
 	if frames == nil {
 		return tracker, nil
 	}
