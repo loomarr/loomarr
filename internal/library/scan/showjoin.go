@@ -13,7 +13,7 @@ import (
 // joinShows makes each show one show however many places its episodes are kept in: the loose
 // episodes a download left ("Downloads/Gull.Rock.S02E02.mkv"), a release's batch folder
 // ("Anime/[Grp] Usagi Hana S2 (13-24) [1080p]/") and a second shelf's copy ("TV 2/Haven Hill/")
-// join the show's own folder ("TV/Haven Hill/"). Each file is read alone (embeddedRecord); only
+// join the show's own folder ("TV/Haven Hill/"). Each file is read alone (naming.EmbeddedRecord); only
 // the whole pass sees that the folders name one show, so the pass joins them after reading every
 // file and before writing any.
 //

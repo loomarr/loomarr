@@ -20,7 +20,7 @@ type OSDisk struct {
 	MountInfo string
 }
 
-// Look opens the directory and lists one entry, within readableTimeout.
+// Look opens the directory and lists one entry, within naming.ReadableTimeout.
 func (d OSDisk) Look(ctx context.Context, path string) Folder {
 	ctx, cancel := context.WithTimeout(ctx, naming.ReadableTimeout)
 	defer cancel()
@@ -34,7 +34,7 @@ func (d OSDisk) Look(ctx context.Context, path string) Folder {
 	}
 }
 
-// File stats path within readableTimeout; a share that does not answer has no file.
+// File stats path within naming.ReadableTimeout; a share that does not answer has no file.
 func (d OSDisk) File(ctx context.Context, path string) bool {
 	ctx, cancel := context.WithTimeout(ctx, naming.ReadableTimeout)
 	defer cancel()

@@ -222,7 +222,7 @@ func inside(path, dir string) bool {
 }
 
 // listFolders is the names of the folders in path the scan would walk, in name order, within
-// readableTimeout. A folder reached by a link counts when it leads to a folder.
+// naming.ReadableTimeout. A folder reached by a link counts when it leads to a folder.
 func listFolders(ctx context.Context, path string) ([]string, error) {
 	entries, err := readDirWithin(ctx, path, naming.ReadableTimeout)
 	if err != nil {

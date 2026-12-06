@@ -60,7 +60,7 @@ func RelDir(rel string) string {
 }
 
 // counted is the root's top-level entries as the walk lists them. The count made before the walk
-// can come back empty (a listing late past readableTimeout) or be stale (an entry added or removed
+// can come back empty (a listing late past ReadableTimeout) or be stale (an entry added or removed
 // since), so step 1's total takes the walk's count: a root counted as nothing would otherwise read
 // full while every one of its files is still to come.
 func (r *WalkReport) counted(n int) {
@@ -141,7 +141,7 @@ func (r *WalkReport) Close() {
 // open far longer; past this the folder counts as unreadable and the check moves on.
 const ReadableTimeout = 5 * time.Second
 
-// TopEntries counts root's top-level entries within readableTimeout; 0 when it cannot be listed
+// TopEntries counts root's top-level entries within ReadableTimeout; 0 when it cannot be listed
 // in time. A mount whose server went away can block a listing for good, so one that is late is
 // left to end on its own.
 func TopEntries(ctx context.Context, root string) int {

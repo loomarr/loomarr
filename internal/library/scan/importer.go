@@ -144,7 +144,7 @@ type Importer struct {
 	listed func(root string)
 	// nfoRoots are the NFOs read for whether they say their file is an episode.
 	nfoRoots naming.NFORoots
-	// named are the records files' names gave (embeddedRecord), kept from one pass to the next
+	// named are the records files' names gave (naming.EmbeddedRecord), kept from one pass to the next
 	// under run: a folder pass identifies every other file of its root too, and its names have
 	// not changed. A full pass keeps only what it named.
 	named, namedNow map[namedKey]namedRecord

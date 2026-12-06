@@ -10,7 +10,7 @@ import (
 )
 
 // settleFolders lets a show's own folder settle what the folders inside it are. Each file is read
-// alone (embeddedRecord), and a folder a show keeps its episodes in by a name no rule knows ("Round
+// alone (naming.EmbeddedRecord), and a folder a show keeps its episodes in by a name no rule knows ("Round
 // 01 - Harbour/", "Reel B/") reads as a show of that name. Only the whole pass sees that the folder
 // above it is a show's home, with episodes of its own, so the pass settles it after reading every
 // file: a folder inside a show's home is the home's when nothing says it is a show of its own.

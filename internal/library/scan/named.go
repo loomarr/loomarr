@@ -7,7 +7,7 @@ import (
 	"github.com/loomarr/loomarr/internal/library/scan/naming"
 )
 
-// namedKey is all embeddedRecord reads of a file its folder's videos say nothing of together.
+// namedKey is all naming.EmbeddedRecord reads of a file its folder's videos say nothing of together.
 type namedKey struct {
 	rel  string
 	part int
@@ -19,7 +19,7 @@ type namedRecord struct {
 	seriesDir string
 }
 
-// namedOnce is embeddedRecord, answered once per file name for as long as the name stands. A file
+// namedOnce is naming.EmbeddedRecord, answered once per file name for as long as the name stands. A file
 // a pass knows only from its row, as a folder pass knows every other file of its root, comes with
 // no folder notes; one with notes is named afresh, as they may have changed.
 func (im *Importer) namedOnce(file naming.File) (mp.Record, string) {
