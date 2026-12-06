@@ -69,7 +69,7 @@ func libraryFacetsOf(in []librarystore.LibraryFacet) []libraryFacetDTO {
 }
 
 func (s *Handlers) listLibraryFacets(ctx context.Context, in *listLibraryFacetsInput) (*listLibraryFacetsOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.titles()
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +106,7 @@ type searchLibraryPeopleOutput struct {
 }
 
 func (s *Handlers) searchLibraryPeople(ctx context.Context, in *searchLibraryPeopleInput) (*searchLibraryPeopleOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.titles()
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +131,7 @@ type getLibraryPersonOutput struct {
 }
 
 func (s *Handlers) getLibraryPerson(ctx context.Context, in *getLibraryPersonInput) (*getLibraryPersonOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.titles()
 	if err != nil {
 		return nil, err
 	}

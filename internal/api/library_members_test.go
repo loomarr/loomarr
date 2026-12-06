@@ -528,7 +528,7 @@ func newLibrarySessionHarness(t *testing.T) *apiHarness {
 				Passwords: auth.NewPasswordService(defaults.Store, func() string { return "u-new" }, time.Now),
 				UserSync:  auth.NewUserSync(lib, defaults.Store, time.Now),
 			},
-			Library: api.LibraryOptions{Roots: newScanLibrary(t, defaults.Store)},
+			Library: api.LibraryOptions{Services: scanServices(newScanLibrary(t, defaults.Store))},
 		})
 	})
 }

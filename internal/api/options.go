@@ -244,7 +244,7 @@ type LibraryOptions struct {
 	Search           catalogapi.SearchService          // /v1/search; nil ⇒ search route 501
 	MovieCollections libraryapi.MovieCollectionService // /v1/movie-collections; nil ⇒ route 501
 	Collections      libraryapi.CollectionService      // /v1/library/collections (§2.2); nil ⇒ route 501
-	Roots            libraryapi.LibraryRootService     // /v1/library/roots*, path-map, status (#2151); nil ⇒ 409
+	Services         libraryapi.Services               // the scanner's roles behind /v1/library/*; a nil role ⇒ its routes 409
 	Hooks            libraryapi.LibraryHookService     // /v1/library/hooks/* (#2151); nil ⇒ 409
 	// Configured atomically reports whether the complete live media-server
 	// {flavor,url,token} connection is usable. The composition root supplies it; unit tests

@@ -49,8 +49,8 @@ func TestBuildLibrary_StartsTheScanner(t *testing.T) {
 			svc := buildLibrary(st, visionSet(t, tc.rows), libraryBuild{
 				log: slog.New(slog.NewTextHandler(io.Discard, nil)), owner: owner,
 			})
-			lib, ok := svc.roots.(*scan.Library)
-			if !ok || lib.Scanner == nil || svc.hooks == nil {
+			lib := svc.roots
+			if lib == nil || lib.Scanner == nil || svc.hooks == nil {
 				t.Fatalf("library = %+v, want a *scan.Library with a scanner, and the webhooks", svc)
 			}
 			// No arr is connected here, so registering finds nothing to do.

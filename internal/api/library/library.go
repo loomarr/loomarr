@@ -20,65 +20,6 @@ import (
 // map that names them for each authority, and the status strip. Admin-only: folder paths describe
 // the household's storage, which members never need.
 
-// LibraryRootService discovers, checks and records scan roots, and runs the scanner over them
-// (scan.Library).
-type LibraryRootService interface {
-	List(ctx context.Context) (librarystore.LibraryRoots, error)
-	Discover(ctx context.Context) (librarystore.LibraryRoots, []scan.SourceResult, error)
-	Add(ctx context.Context, path string) error
-	Replace(ctx context.Context, path string) error
-	Browse(ctx context.Context, path string) (scan.Browsed, error)
-	SetInUse(ctx context.Context, path string, inUse bool) error
-	SetMapping(ctx context.Context, authority, authorityPath, local string) error
-
-	Enabled() bool
-	Progress() scan.Progress
-	Importing() scan.ProgressSnapshot
-	Counts(ctx context.Context) (librarystore.LibraryFileCounts, error)
-	HeldTitles(ctx context.Context, root string) ([]string, int, error)
-	Skipped(ctx context.Context) ([]librarystore.LibrarySkipped, error)
-	Details(ctx context.Context) (scan.Details, error)
-	Rescan() error
-	RefreshEverything(ctx context.Context) error
-	ConfirmRemovals(ctx context.Context, root string) error
-
-	Items(ctx context.Context, q librarystore.LibraryItemQuery) (librarystore.LibraryItemPage, error)
-	Genres(ctx context.Context, kind string, member bool) ([]librarystore.LibraryGenre, error)
-	Facets(ctx context.Context, kind string, member bool) (librarystore.LibraryFacets, error)
-	People(ctx context.Context, term, kind string, member bool, limit int) ([]librarystore.LibraryPerson, error)
-	Person(ctx context.Context, id string, member bool) (librarystore.LibraryPerson, error)
-	// Item, Collections, Collection and Sets take member: true reads only what a household
-	// member reads (librarystore.MemberLibraryItem); Items takes it in the query.
-	Item(ctx context.Context, id string, member bool) (scan.ItemDetail, error)
-	UpdateDetails(ctx context.Context, id string) error
-	CheckFiles(ctx context.Context, id string) error
-	RemoveExtraCopy(ctx context.Context, id, path string) (undo string, err error)
-	RestoreExtraCopy(ctx context.Context, id, undo string) error
-
-	Needs(ctx context.Context) ([]scan.Need, error)
-	Ignored(ctx context.Context, limit, offset int) ([]scan.IgnoredTitle, int, error)
-	Problems(ctx context.Context) ([]librarystore.LibraryItemSummary, error)
-	NeedCount(ctx context.Context) (int, error)
-	Link(ctx context.Context, itemID string, id librarystore.LibraryID) error
-	Ignore(ctx context.Context, itemID string) error
-	Unanswer(ctx context.Context, itemID string) error
-	IgnoreAll(ctx context.Context, itemIDs []string) error
-	RestoreAll(ctx context.Context, itemIDs []string) error
-	Keep(ctx context.Context, itemID string) error
-	SearchTitles(ctx context.Context, term, kind string) ([]scan.SearchHit, error)
-	// Episode orders (#2151 decision 53).
-	OrderNeeds(ctx context.Context) ([]scan.OrderNeed, error)
-	ChooseOrder(ctx context.Context, seriesID string, choice librarystore.LibraryOrderChoice, orderID string) error
-	// Collections (#2151 step 12, decision 28).
-	Collections(ctx context.Context, member bool) ([]scan.Collection, error)
-	Collection(ctx context.Context, id string, member bool) (scan.Collection, error)
-	CreateCollection(ctx context.Context, name, description string, items []string) (string, error)
-	UpdateCollection(ctx context.Context, id, name, description string, items []string) error
-	DeleteCollection(ctx context.Context, id string) error
-	Sets(ctx context.Context, member bool) ([]scan.Set, error)
-	CopySet(ctx context.Context, id string) (string, error)
-}
-
 func (s *Handlers) registerLibrary(api huma.API) {
 	huma.Register(api, httpcore.WithRole(huma.Operation{
 		OperationID: "listLibraryRoots", Method: http.MethodGet, Path: "/v1/library/roots",
@@ -225,15 +166,8 @@ func libraryRootsView(all librarystore.LibraryRoots, results []scan.SourceResult
 	return out
 }
 
-func (s *Handlers) libraryRootsService() (LibraryRootService, error) {
-	if s.libraryRoots == nil {
-		return nil, httpcore.FeatureNotConfigured("Media folders unavailable", "The library scanner is not set up on this server.")
-	}
-	return s.libraryRoots, nil
-}
-
 func (s *Handlers) listLibraryRoots(ctx context.Context, _ *struct{}) (*libraryRootsOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.folders()
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +179,7 @@ func (s *Handlers) listLibraryRoots(ctx context.Context, _ *struct{}) (*libraryR
 }
 
 func (s *Handlers) discoverLibraryRoots(ctx context.Context, _ *struct{}) (*libraryRootsOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.folders()
 	if err != nil {
 		return nil, err
 	}
@@ -265,7 +199,7 @@ type addLibraryRootInput struct {
 }
 
 func (s *Handlers) addLibraryRoot(ctx context.Context, in *addLibraryRootInput) (*libraryRootsOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.folders()
 	if err != nil {
 		return nil, err
 	}
@@ -332,7 +266,7 @@ type browseLibraryFoldersOutput struct {
 }
 
 func (s *Handlers) browseLibraryFolders(ctx context.Context, in *browseLibraryFoldersInput) (*browseLibraryFoldersOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.folders()
 	if err != nil {
 		return nil, err
 	}
@@ -376,7 +310,7 @@ type setLibraryRootInUseInput struct {
 }
 
 func (s *Handlers) setLibraryRootInUse(ctx context.Context, in *setLibraryRootInUseInput) (*libraryRootsOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.folders()
 	if err != nil {
 		return nil, err
 	}
@@ -398,7 +332,7 @@ type setLibraryPathMappingInput struct {
 }
 
 func (s *Handlers) setLibraryPathMapping(ctx context.Context, in *setLibraryPathMappingInput) (*libraryRootsOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.folders()
 	if err != nil {
 		return nil, err
 	}
@@ -499,7 +433,7 @@ type libraryStatusOutput struct {
 }
 
 func (s *Handlers) libraryStatus(ctx context.Context, _ *struct{}) (*libraryStatusOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.status()
 	if err != nil {
 		return nil, err
 	}
@@ -585,7 +519,7 @@ func heldView(counts []librarystore.LibraryHeldCount) []libraryHeldDTO {
 }
 
 func (s *Handlers) rescanLibrary(ctx context.Context, _ *struct{}) (*libraryStatusOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.scans()
 	if err != nil {
 		return nil, err
 	}
@@ -598,7 +532,7 @@ func (s *Handlers) rescanLibrary(ctx context.Context, _ *struct{}) (*libraryStat
 }
 
 func (s *Handlers) refreshLibrary(ctx context.Context, _ *struct{}) (*libraryStatusOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.scans()
 	if err != nil {
 		return nil, err
 	}
@@ -617,7 +551,7 @@ type confirmLibraryRemovalInput struct {
 }
 
 func (s *Handlers) confirmLibraryRemoval(ctx context.Context, in *confirmLibraryRemovalInput) (*libraryStatusOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.scans()
 	if err != nil {
 		return nil, err
 	}

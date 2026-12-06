@@ -149,7 +149,7 @@ func Router(log *slog.Logger, opts Options) http.Handler {
 		Holidays: func() holidayvocab.Vocabulary { return srv.holidayCalendar().Vocab() },
 	}).Register(humaAPI)
 	libraryDeps := libraryapi.Deps{
-		Store: opts.Store, LiveSettings: opts.LiveSettings, LibraryRoots: opts.Library.Roots,
+		Store: opts.Store, LiveSettings: opts.LiveSettings, Services: opts.Library.Services,
 		LibraryHooks: opts.Library.Hooks, Collections: opts.Library.Collections, MovieCollections: opts.Library.MovieCollections,
 	}
 	if opts.Images != nil {

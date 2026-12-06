@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/api"
+	libraryapi "github.com/loomarr/loomarr/internal/api/library"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/library/inventory"
 	"github.com/loomarr/loomarr/internal/library/mediaserver"
@@ -63,11 +64,14 @@ func newScanHarness(t *testing.T, sonarrFolders ...string) (*apiHarness, *scan.L
 	h := startAPIHarness(t, func(defaults apiHarnessDefaults) http.Handler {
 		lib = newScanLibrary(t, defaults.Store, sonarrFolders...)
 		return api.Router(defaults.Log, api.Options{
-			Store: defaults.Store, Auth: defaults.Auth, Log: defaults.Log, Library: api.LibraryOptions{Roots: lib},
+			Store: defaults.Store, Auth: defaults.Auth, Log: defaults.Log, Library: api.LibraryOptions{Services: scanServices(lib)},
 		})
 	})
 	return h, lib
 }
+
+// scanServices is l behind every library role, as the composition root wires it.
+func scanServices(l *scan.Library) libraryapi.Services { return libraryapi.ServicesOf(l) }
 
 // newScanLibrary is the real scan.Library over st, with Sonarr naming sonarrFolders and Radarr
 // not set up.

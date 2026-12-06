@@ -103,7 +103,7 @@ type setDTO struct {
 }
 
 func (s *Handlers) listCollections(ctx context.Context, _ *struct{}) (*listCollectionsOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.collectionBook()
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +145,7 @@ func (s *Handlers) listCollections(ctx context.Context, _ *struct{}) (*listColle
 }
 
 func (s *Handlers) copySet(ctx context.Context, in *collectionIDInput) (*collectionOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.collectionBook()
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +164,7 @@ func (s *Handlers) getCollection(ctx context.Context, in *collectionIDInput) (*c
 }
 
 func (s *Handlers) createCollection(ctx context.Context, in *struct{ Body collectionBody }) (*collectionOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.collectionBook()
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +186,7 @@ func (s *Handlers) updateCollection(ctx context.Context, in *struct {
 	ID   string `path:"id"`
 	Body collectionBody
 }) (*collectionOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.collectionBook()
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +214,7 @@ func unknownCollectionTitle() error {
 }
 
 func (s *Handlers) deleteCollection(ctx context.Context, in *collectionIDInput) (*struct{}, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.collectionBook()
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +236,7 @@ func (s *Handlers) deleteCollection(ctx context.Context, in *collectionIDInput) 
 }
 
 func (s *Handlers) collectionResponse(ctx context.Context, id string) (*collectionOutput, error) {
-	svc, err := s.libraryRootsService()
+	svc, err := s.collectionBook()
 	if err != nil {
 		return nil, err
 	}

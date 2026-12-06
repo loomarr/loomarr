@@ -26,8 +26,8 @@ type Deps struct {
 	Store Store
 	// LiveSettings reads the TMDB key the movie-collection route needs.
 	LiveSettings settings.Reader
-	// The Library and Collections names match the api.Options fields they are copied from.
-	LibraryRoots     LibraryRootService
+	// The Services, LibraryHooks, Collections and MovieCollections fields are copied from api.Options.
+	Services         Services
 	LibraryHooks     LibraryHookService
 	Collections      CollectionService
 	MovieCollections MovieCollectionService
@@ -42,7 +42,7 @@ type Deps struct {
 type Handlers struct {
 	store             Store
 	liveSettings      settings.Reader
-	libraryRoots      LibraryRootService
+	services          Services
 	libraryHooks      LibraryHookService
 	collections       CollectionService
 	movieCollections  MovieCollectionService
@@ -61,7 +61,7 @@ func (s *Handlers) candidatePoster(ctx context.Context, itemID, url string) *htt
 // New returns the library handlers over d.
 func New(d Deps) *Handlers {
 	return &Handlers{
-		store: d.Store, liveSettings: d.LiveSettings, libraryRoots: d.LibraryRoots, libraryHooks: d.LibraryHooks,
+		store: d.Store, liveSettings: d.LiveSettings, services: d.Services, libraryHooks: d.LibraryHooks,
 		collections: d.Collections, movieCollections: d.MovieCollections,
 		libraryImagesFn: d.LibraryImages, candidatePosterFn: d.CandidatePoster,
 	}
