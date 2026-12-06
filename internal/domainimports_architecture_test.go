@@ -8,11 +8,11 @@ import (
 	"testing"
 )
 
-// The platform persistence layer must not depend on the domains it serves (#4706, #5097). A domain
-// type change recompiles and can break the store, and the store cannot be read without knowing
-// every domain. The aggregate store names a domain's records only through the store cluster that
-// implements the domain's role (identitystore, clipstore, proposalstore, ...), or through a
-// dependency-free leaf both sides import (secretstore).
+// The aggregate store package does not name the domains it serves directly (#4706, #5097): it reads
+// a domain's records only through the store cluster that implements the domain's role
+// (identitystore, clipstore, proposalstore, ...), or through a dependency-free leaf both sides
+// import (secretstore). The limit counts the root package's direct imports. The clusters still
+// import their domains, so the store tree as a whole still depends on them transitively.
 //
 // platformDomainImportLimits is the ratchet. Each key is a platform package; its value is how many
 // distinct non-platform internal packages it may import in a default build. The value may only

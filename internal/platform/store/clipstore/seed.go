@@ -32,9 +32,9 @@ func SeedCatalog(ctx context.Context, s *Store, at time.Time) error {
 	if err := ConvergeBroadcastStationSeed(ctx, s, station.SeedRevisions(), at); err != nil {
 		return err
 	}
-	// ⚠ Rebuild every taxonomy-derived projection on open, unlike the seed's empty-guard. This is the
-	// backstop for installs whose graph was edited by a release with non-atomic graph writes (V55 made
-	// them atomic), and it heals restored/manual data without an operator task. The work is set-based
+	// ⚠ Rebuild every taxonomy-derived projection on open, unlike the seed's empty-guard. A graph
+	// edited before graph writes were atomic (V55) may hold partial projections, and restored or
+	// hand-edited data may too; the rebuild heals both without an operator task. The work is set-based
 	// and commits under the same taxonomy lock as live edits, so another replica cannot observe or
 	// interleave half a generation.
 	taxa, err := s.ListTaxa(ctx)
