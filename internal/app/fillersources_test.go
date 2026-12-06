@@ -171,7 +171,7 @@ func TestDiscoveredStats_OmitsAnItemItLearnedNothingAbout(t *testing.T) {
 // every downloaded clip registered itself, and one fetch turned 5 source rows into 35. The
 // Sources tab became a second, worse clip list.
 //
-// The request's origin is what keeps them apart: `OriginManual` downloads, `OriginAsked` downloads
+// The request's origin is what keeps them apart: `OriginSource` downloads, `OriginAsked` downloads
 // and remembers. Only the caller knows which it holds.
 func TestIngest_AutoFetchDoesNotRegisterEveryClipAsASource(t *testing.T) {
 	t.Parallel()
@@ -190,7 +190,7 @@ func TestIngest_AutoFetchDoesNotRegisterEveryClipAsASource(t *testing.T) {
 	}
 	// ⚠ A nil fetcher makes this return ErrIngestUnavailable BEFORE downloading, which is what
 	// keeps the test hermetic — registration happens (or must not) regardless of the download.
-	_, _ = a.Ingest(context.Background(), manualIngest(items...))
+	_, _ = a.Ingest(context.Background(), sourceIngest(items...))
 
 	if len(rec.upserted) != 0 {
 		t.Errorf("auto-fetch registered %d sources (%v) — one row per downloaded clip is the bug",
@@ -234,7 +234,7 @@ func TestIngest_SuccessCataloguesTheDownloadedFilesImmediately(t *testing.T) {
 		},
 	}
 
-	if _, err := a.Ingest(t.Context(), manualIngest("https://archive.org/details/clip")); err != nil {
+	if _, err := a.Ingest(t.Context(), askedIngest("https://archive.org/details/clip")); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -334,7 +334,7 @@ func TestIngest_ProviderPauseBlocksDirectDownloaderExecution(t *testing.T) {
 			return nil
 		},
 	}
-	if _, err := a.Ingest(t.Context(), manualIngest("https://archive.org/details/one")); !errors.Is(err, acquisition.ErrProviderPaused) {
+	if _, err := a.Ingest(t.Context(), askedIngest("https://archive.org/details/one")); !errors.Is(err, acquisition.ErrProviderPaused) {
 		t.Fatalf("direct ingest while Archive.org paused = %v, want ErrProviderPaused", err)
 	}
 	select {
@@ -357,7 +357,7 @@ func TestIngest_StorageRefusalHappensBeforeDurableQueueMutation(t *testing.T) {
 			return nil
 		},
 	}
-	if _, err := a.Ingest(t.Context(), manualIngest("https://archive.org/details/one")); !errors.As(err, &refusal) {
+	if _, err := a.Ingest(t.Context(), askedIngest("https://archive.org/details/one")); !errors.As(err, &refusal) {
 		t.Fatalf("storage-refused ingest = %v, want typed capacity error", err)
 	}
 	select {
@@ -472,14 +472,17 @@ func (f *fakeArchiveCatalog) Enrich(ctx context.Context, items []fetch.Discovere
 	}
 }
 
+var errUnpersisted = errors.New("database unavailable")
+
 func TestIngest_RefusesAJobThatCannotBePersisted(t *testing.T) {
 	a := fillerServiceAdapter{
 		fetcher:      successfulClipIngestor{},
-		acquisitions: recordingAcquisitions{err: errors.New("database unavailable")},
+		acquisitions: recordingAcquisitions{err: errUnpersisted},
 		newID:        func() string { return "acq-17" },
+		start:        testInteractiveOperationLauncher,
 	}
-	if _, err := a.Ingest(t.Context(), manualIngest("https://archive.org/details/one")); err == nil {
-		t.Fatal("ingest started without durable run state")
+	if _, err := a.Ingest(t.Context(), askedIngest("https://archive.org/details/one")); !errors.Is(err, errUnpersisted) {
+		t.Fatalf("ingest without durable run state = %v, want the store's refusal", err)
 	}
 }
 
@@ -497,7 +500,7 @@ func TestIngest_IsOwnedByApplicationGenerationNotRequest(t *testing.T) {
 	}
 
 	requestCtx, disconnect := context.WithCancel(t.Context())
-	if _, err := a.Ingest(requestCtx, manualIngest("https://archive.org/details/one")); err != nil {
+	if _, err := a.Ingest(requestCtx, askedIngest("https://archive.org/details/one")); err != nil {
 		t.Fatalf("Ingest: %v", err)
 	}
 	if run := <-runs; run.Status != acquisition.RunQueued {
@@ -526,7 +529,7 @@ func TestIngest_IsOwnedByApplicationGenerationNotRequest(t *testing.T) {
 
 func TestIngest_RefusesAnEmptyAcquisition(t *testing.T) {
 	a := fillerServiceAdapter{fetcher: successfulClipIngestor{}, newID: func() string { return "acq-17" }, providers: testFillerProviders()}
-	if _, err := a.Ingest(t.Context(), manualIngest()); err == nil {
+	if _, err := a.Ingest(t.Context(), askedIngest()); err == nil {
 		t.Fatal("empty ingest created a successful-looking job")
 	}
 }

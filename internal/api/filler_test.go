@@ -236,9 +236,9 @@ func (f *fakeFiller) EnrichDiscovered(_ context.Context, ids []string) (map[stri
 	return out, nil
 }
 
-// ⚠ Records each origin SEPARATELY, so a test can prove which one a route used. OriginAsked and
-// OriginManual differ only in whether the target is registered as a source, and a double that
-// collapses them cannot catch a route that picks the wrong one.
+// ⚠ Records each origin SEPARATELY, so a test can prove which one a route used. OriginAsked
+// registers its target as a source and OriginSource does not, and a double that collapses them
+// cannot catch a route that picks the wrong one.
 func (f *fakeFiller) Ingest(ctx context.Context, req acquisition.IngestRequest) (string, error) {
 	if err := req.Validate(); err != nil {
 		return "", err

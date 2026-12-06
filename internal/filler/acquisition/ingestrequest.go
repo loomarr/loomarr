@@ -13,10 +13,7 @@ import (
 type Origin string
 
 const (
-	// OriginManual downloads the URLs and registers nothing.
-	OriginManual Origin = "manual"
-	// OriginAsked is OriginManual for the one path where an operator named the target, which is
-	// also remembered as a source.
+	// OriginAsked downloads URLs an operator named, and remembers each as a source.
 	//
 	// ⚠ Registration belongs to this origin alone: auto-fetch passes the URL of every ITEM inside
 	// an already-registered collection, so registering those turns one fetch of 30 clips into 30
@@ -36,7 +33,7 @@ const (
 type IngestRequest struct {
 	origin Origin
 
-	// urls are the targets of OriginManual and OriginAsked.
+	// urls are the targets of OriginAsked.
 	urls []string
 
 	// sourceID and sourceKind attribute an OriginSource download, and items are its targets.
@@ -49,11 +46,6 @@ type IngestRequest struct {
 	pullID  string
 	targets []AcquisitionTarget
 	commit  func(context.Context, AcquisitionRun) error
-}
-
-// NewManualIngest requests a download of urls that registers nothing.
-func NewManualIngest(urls []string) IngestRequest {
-	return IngestRequest{origin: OriginManual, urls: urls}
 }
 
 // NewAskedIngest requests a download of urls an operator named, which also registers each as a
@@ -77,7 +69,7 @@ func NewPullIngest(pullID string, targets []AcquisitionTarget, commit func(conte
 // Origin is the kind of caller that made the request.
 func (r IngestRequest) Origin() Origin { return r.origin }
 
-// URLs are the named targets of an OriginManual or OriginAsked request.
+// URLs are the named targets of an OriginAsked request.
 func (r IngestRequest) URLs() []string { return r.urls }
 
 // PullID is the pull an OriginPull request approves, or empty for any other origin.
@@ -91,7 +83,7 @@ func (r IngestRequest) Commit() func(context.Context, AcquisitionRun) error { re
 // refuses it once it knows downloading is available.
 func (r IngestRequest) Validate() error {
 	switch r.origin {
-	case OriginManual, OriginAsked, OriginSource:
+	case OriginAsked, OriginSource:
 		return nil
 	case OriginPull:
 		if r.commit == nil {
