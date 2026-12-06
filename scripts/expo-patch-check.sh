@@ -19,6 +19,7 @@ set -uo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 apps=(mobile tv)
 title='Expo SDK patches are available'
+label='expo-patch-available'
 mode=${1:-}
 
 collected=$(mktemp)
@@ -39,7 +40,7 @@ done
 # One row per package and expected range, listing the apps that are behind.
 rows=$(jq -r '
 	group_by([.packageName, .expectedVersionOrRange])
-	| map("| `\(.[0].packageName)` | \(.[0].actualVersion) | \(.[0].expectedVersionOrRange) | \(map(.app) | unique | join(", ")) |")
+	| map("| `\(.[0].packageName)` | \(map(.actualVersion) | unique | join(", ")) | \(.[0].expectedVersionOrRange) | \(map(.app) | unique | join(", ")) |")
 	| .[]' "$collected")
 
 if [ -z "$rows" ]; then
@@ -51,8 +52,12 @@ fi
 
 [ "$mode" = "--issue" ] || exit 0
 
-number=$(gh issue list --state open --limit 100 --json number,title \
-	--jq "map(select(.title == \"$title\")) | first | .number // empty")
+# The label is the lookup key: the server filters on it, so the report stays findable however many
+# other issues are open. A failed lookup must not read as "no issue", which would file a duplicate.
+number=$(gh issue list --state open --label "$label" --json number --jq '.[0].number // empty') || {
+	echo "expo-patch-check: could not list issues; leaving the report as it is" >&2
+	exit 0
+}
 
 if [ -z "$rows" ]; then
 	if [ -n "$number" ]; then
@@ -70,6 +75,10 @@ body=$(printf '%s\n\n%s\n\n%s\n%s\n' \
 if [ -n "$number" ]; then
 	gh issue edit "$number" --body "$body"
 else
-	gh issue create --title "$title" --body "$body"
+	gh label create "$label" --color 0E8A16 --description "Expo publishes a patch newer than our pins" --force >/dev/null || {
+		echo "expo-patch-check: could not ensure the $label label; leaving the report as it is" >&2
+		exit 0
+	}
+	gh issue create --title "$title" --label "$label" --body "$body"
 fi
 exit 0

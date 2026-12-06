@@ -1004,6 +1004,8 @@ the installed `expo/bundledNativeModules.json` with Expo's remote version map, a
 wins. Offline, `@expo/cli` skips the remote map and judges the pins against the installed `expo`
 package alone. The gate still fails when the pinned set disagrees with itself, which is the native
 ABI protection, and it cannot fail because Expo published a newer patch. All twenty checks still run.
+Offline, the doctor no longer checks the `expo` package itself or Expo's remote `relatedPackages`
+list (`typescript`, `@types/react` and similar); the weekly online report covers that drift.
 
 `expo-patches.yml` carries the upstream news instead. Every Monday, and on manual dispatch, it runs
 `scripts/expo-patch-check.sh --issue` (`make expo-patch-check` prints the same report locally). The
