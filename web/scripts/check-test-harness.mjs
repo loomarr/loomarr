@@ -2,7 +2,8 @@
 // @loomarr/test-support (or Testing Library's `render`), not with a React root it creates itself.
 // This counts the `createRoot(...)` calls in each test file, and, in a second section, its
 // `new QueryClient(...)` calls: a test builds its client with `createTestQueryClient` or takes the
-// one `renderUi` returns.
+// one `renderUi` returns. A third section counts `<QueryClientProvider>` elements: a test mounts
+// through `renderUi` or `renderHookUi`, which supply the provider.
 //
 // The committed ledger (test-harness.json) is a ratchet, like primitive-bypass.json: the check fails
 // when a file's count rises or a file is new to it, and `--write` only lowers counts and drops
@@ -16,7 +17,7 @@ const webRoot = fileURLToPath(new URL("../", import.meta.url));
 const ledgerPath = join(webRoot, "test-harness.json");
 
 const LEDGER_NOTE =
-  "createRoot calls (files) and `new QueryClient` calls (queryClients) left in tests, maintained by web/scripts/check-test-harness.mjs. Counts may only fall: mount with renderUi from @loomarr/test-support and run `pnpm test-harness:update`. Never raise one to pass the check. The packages/design-system files keep their own roots because a dependency on test-support is a package cycle; the packages/ui/tests/library-* files belong to the library redesign (#4641). packages/core/tests/events.test.ts keeps its QueryClients because core is a layer-1 package that the dependency-cruiser boundary forbids from depending on test-support.";
+  "createRoot calls (files), `new QueryClient` calls (queryClients) and <QueryClientProvider> elements (queryClientProviders) left in tests, maintained by web/scripts/check-test-harness.mjs. Counts may only fall: mount with renderUi or renderHookUi from @loomarr/test-support and run `pnpm test-harness:update`. Never raise one to pass the check. The packages/design-system files keep their own roots because a dependency on test-support is a package cycle; the packages/ui/tests/library-* files belong to the library redesign (#4641). packages/core/tests/events.test.ts keeps its QueryClients because core is a layer-1 package that the dependency-cruiser boundary forbids from depending on test-support.";
 
 // A test file, a file under a tests/ folder, or a shared helper under src/test/ (where wrappers that
 // many tests mount live).
@@ -98,6 +99,23 @@ const countQueryClients = (source, { jsx = true } = {}) => {
   });
 };
 
+// `<QueryClientProvider>` elements, under whatever name an import gives the component, and
+// `<RQ.QueryClientProvider>` through a namespace import. A test mounts through `renderUi` or
+// `renderHookUi`, which supply the provider.
+const countQueryClientProviders = (source, { jsx = true } = {}) => {
+  const ast = parseSource(source, jsx);
+  const names = importedNames(ast, "@tanstack/react-query", "QueryClientProvider");
+  const namespaces = namespaceNames(ast, ["@tanstack/react-query"]);
+  return countMatching(ast, (node) => {
+    if (node.type !== "JSXOpeningElement") return false;
+    const { name } = node;
+    if (name.type === "JSXMemberExpression") {
+      return namespaces.has(name.object.name) && name.property.name === "QueryClientProvider";
+    }
+    return names.has(name.name);
+  });
+};
+
 const compare = (ledger, current, what = "createRoot") =>
   Object.entries(current)
     .filter(([file, count]) => count > (ledger[file] ?? 0))
@@ -125,6 +143,10 @@ const scan = () => ({
   files: scanWith(countRoots),
   // test-support owns `createTestQueryClient`, the one place a test client is built.
   queryClients: scanWith(countQueryClients, { skip: (file) => file.startsWith("packages/test-support/") }),
+  // test-support's own tests exercise the provider the helpers mount.
+  queryClientProviders: scanWith(countQueryClientProviders, {
+    skip: (file) => file.startsWith("packages/test-support/"),
+  }),
 });
 
 const save = (ledger) =>
@@ -147,6 +169,9 @@ const main = () => {
   const failures = [
     ...(ledger.files ? compare(ledger.files, current.files) : []),
     ...(ledger.queryClients ? compare(ledger.queryClients, current.queryClients, "new QueryClient") : []),
+    ...(ledger.queryClientProviders
+      ? compare(ledger.queryClientProviders, current.queryClientProviders, "<QueryClientProvider>")
+      : []),
   ];
   if (failures.length > 0) {
     console.error(
@@ -161,10 +186,13 @@ const main = () => {
       queryClients: ledger.queryClients
         ? shrink(ledger.queryClients, current.queryClients)
         : current.queryClients,
+      queryClientProviders: ledger.queryClientProviders
+        ? shrink(ledger.queryClientProviders, current.queryClientProviders)
+        : current.queryClientProviders,
     });
   }
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
 
-export { compare, countQueryClients, countRoots, isTestFile, shrink };
+export { compare, countQueryClientProviders, countQueryClients, countRoots, isTestFile, shrink };

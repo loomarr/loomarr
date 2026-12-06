@@ -4,11 +4,9 @@ import {
   getPreviewChannelProgrammingMockHandler,
   getUpdateChannelMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, cleanup, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useChannelSave } from "@/channels/use-channel-save";
 import { eraDates } from "@/lib/era-dates";
@@ -16,13 +14,6 @@ import { PREVIEW_DEBOUNCE_MS } from "@/lib/preview-debounce";
 import { channel } from "@/test/fixtures/channels";
 import { server } from "@/test/msw/server";
 import { canonicalize, useChannelRulesDraft } from "./use-channel-rules-draft";
-
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
 
 const previewBody: PreviewProgrammingOutputBody = {
   at: "2026-07-30T12:00:00Z",
@@ -114,9 +105,7 @@ describe("canonicalize", () => {
 describe("useChannelRulesDraft", () => {
   it("previews the DRAFT through POST …/programming/preview, not the saved policy", async () => {
     const { previews } = stubDraft();
-    const { result } = renderHook(() => useChannelRulesDraft("ch-1", policy()), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelRulesDraft("ch-1", policy()));
 
     act(() => result.current.setDraft(policy({ ordering: "sequential" })));
     act(() => void vi.advanceTimersByTime(PREVIEW_DEBOUNCE_MS + 10));
@@ -139,9 +128,7 @@ describe("useChannelRulesDraft", () => {
   // must not reach Tunarr. Nothing may PATCH until apply is called.
   it("does NOT save while editing — only apply writes", async () => {
     const { previews, saves } = stubDraft();
-    const { result } = renderHook(() => useChannelRulesDraft("ch-1", policy()), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelRulesDraft("ch-1", policy()));
 
     act(() => result.current.setDraft(policy({ ordering: "sequential" })));
     act(() => void vi.advanceTimersByTime(PREVIEW_DEBOUNCE_MS + 10));
@@ -162,9 +149,7 @@ describe("useChannelRulesDraft", () => {
   it("is dirty only once the draft differs, and discard returns to saved", () => {
     stubDraft();
     const saved = policy();
-    const { result } = renderHook(() => useChannelRulesDraft("ch-1", saved), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelRulesDraft("ch-1", saved));
 
     expect(result.current.isDirty).toBe(false);
 
@@ -180,8 +165,7 @@ describe("useChannelRulesDraft", () => {
   // edit would show an Apply bar nobody asked for, on a page nobody touched.
   it("a re-render with an equal-but-new policy object is not dirty", () => {
     stubDraft();
-    const { result, rerender } = renderHook(({ p }) => useChannelRulesDraft("ch-1", p), {
-      wrapper: makeWrapper(),
+    const { result, rerender } = renderHookUi(({ p }) => useChannelRulesDraft("ch-1", p), {
       initialProps: { p: policy() },
     });
 
@@ -193,8 +177,7 @@ describe("useChannelRulesDraft", () => {
   // the draft would silently shadow what the server now holds.
   it("adopts a genuinely changed saved policy", () => {
     stubDraft();
-    const { result, rerender } = renderHook(({ p }) => useChannelRulesDraft("ch-1", p), {
-      wrapper: makeWrapper(),
+    const { result, rerender } = renderHookUi(({ p }) => useChannelRulesDraft("ch-1", p), {
       initialProps: { p: policy() },
     });
 
@@ -207,9 +190,7 @@ describe("useChannelRulesDraft", () => {
   // keep showing the previous moment.
   it("re-previews when the evaluation time changes", async () => {
     const { previews } = stubDraft();
-    const { result } = renderHook(() => useChannelRulesDraft("ch-1", policy()), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelRulesDraft("ch-1", policy()));
 
     act(() => void vi.advanceTimersByTime(PREVIEW_DEBOUNCE_MS + 10));
     await waitFor(() => expect(previews).toHaveLength(1));
@@ -233,13 +214,10 @@ describe("useChannelRulesDraft", () => {
       http.patch("*/v1/channels/:id", () => HttpResponse.json({ title: "Invalid channel" }, { status: 422 })),
     );
     const saved = policy();
-    const { result } = renderHook(
-      () => {
-        const { pending } = useChannelSave("ch-1");
-        return useChannelRulesDraft("ch-1", pending?.policy ?? saved);
-      },
-      { wrapper: makeWrapper() },
-    );
+    const { result } = renderHookUi(() => {
+      const { pending } = useChannelSave("ch-1");
+      return useChannelRulesDraft("ch-1", pending?.policy ?? saved);
+    });
 
     act(() => result.current.setDraft(policy({ ordering: "sequential" })));
     act(() => result.current.apply());

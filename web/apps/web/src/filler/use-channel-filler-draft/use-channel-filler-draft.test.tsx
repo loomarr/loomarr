@@ -4,24 +4,15 @@ import {
   getPreviewDraftChannelPodsMockHandler,
   getUpdateChannelMockHandler,
 } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, cleanup, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eraDates } from "@/lib/era-dates";
 import { channel } from "@/test/fixtures/channels";
 import { DEFAULT_ROLES } from "@/test/fixtures/filler";
 import { server } from "@/test/msw/server";
 import { canonicalize, PREVIEW_DEBOUNCE_MS, useChannelFillerDraft } from "./use-channel-filler-draft";
-
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
 
 // ⚠ The DRAFT preview carries its own coverage since V51f — one selection answers both the pod
 // and the meter, so the two describe the same thing during an edit.
@@ -126,18 +117,14 @@ describe("canonicalize", () => {
 describe("useChannelFillerDraft", () => {
   it("seeds the draft from policy.filler", () => {
     stubDraft();
-    const { result } = renderHook(() => useChannelFillerDraft("ch-1", policy({ audience: "kids" })), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelFillerDraft("ch-1", policy({ audience: "kids" })));
     expect(result.current.draft.audience).toBe("kids");
     expect(result.current.isDirty).toBe(false);
   });
 
   it("seeds the three-state break frequency and includes it in dirty/discard", () => {
     stubDraft();
-    const { result } = renderHook(() => useChannelFillerDraft("ch-1", policy(undefined, 3)), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelFillerDraft("ch-1", policy(undefined, 3)));
     expect(result.current.breaksPerHour).toBe(3);
     expect(result.current.isDirty).toBe(false);
 
@@ -150,9 +137,7 @@ describe("useChannelFillerDraft", () => {
 
   it("does not reassemble the clip preview when only break frequency changes", async () => {
     const { previews } = stubDraft();
-    const { result } = renderHook(() => useChannelFillerDraft("ch-1", policy()), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelFillerDraft("ch-1", policy()));
     await act(async () => vi.advanceTimersByTime(PREVIEW_DEBOUNCE_MS));
     await waitFor(() => expect(previews).toHaveLength(1));
 
@@ -163,9 +148,7 @@ describe("useChannelFillerDraft", () => {
 
   it("reassembles when break length changes and includes it in apply/discard", async () => {
     const { previews, saves } = stubDraft();
-    const { result } = renderHook(() => useChannelFillerDraft("ch-1", policy(undefined, 4, "5m")), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelFillerDraft("ch-1", policy(undefined, 4, "5m")));
     await act(async () => vi.advanceTimersByTime(PREVIEW_DEBOUNCE_MS));
     await waitFor(() => expect(previews).toHaveLength(1));
 
@@ -186,9 +169,7 @@ describe("useChannelFillerDraft", () => {
 
   it("fires a debounced preview POST with the canonical draft, and renders its result", async () => {
     const { previews } = stubDraft();
-    const { result } = renderHook(() => useChannelFillerDraft("ch-1", policy()), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelFillerDraft("ch-1", policy()));
 
     // Edit the draft; the POST must NOT fire until the debounce elapses.
     act(() => result.current.setDraft({ audience: "kids", categories: ["toys"] }));
@@ -204,9 +185,7 @@ describe("useChannelFillerDraft", () => {
 
   it("preserves explicit-any in preview and apply", async () => {
     const { previews, saves } = stubDraft();
-    const { result } = renderHook(() => useChannelFillerDraft("ch-1", policy()), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelFillerDraft("ch-1", policy()));
 
     act(() => result.current.setDraft({ era: {} }));
     expect(result.current.isDirty).toBe(true);
@@ -233,9 +212,7 @@ describe("useChannelFillerDraft", () => {
       ],
       geography: { country: "US", place: "5128581" },
     };
-    const { result } = renderHook(() => useChannelFillerDraft("ch-1", policy()), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelFillerDraft("ch-1", policy()));
 
     act(() => result.current.setDraft(draft));
     expect(result.current.isDirty).toBe(true);
@@ -248,9 +225,7 @@ describe("useChannelFillerDraft", () => {
 
   it("coalesces a burst of edits into a single preview POST", async () => {
     const { previews } = stubDraft();
-    const { result } = renderHook(() => useChannelFillerDraft("ch-1", policy()), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelFillerDraft("ch-1", policy()));
 
     act(() => result.current.setDraft({ audience: "kids" }));
     act(() => result.current.setDraft({ audience: "family" }));
@@ -267,9 +242,7 @@ describe("useChannelFillerDraft", () => {
 
   it("flips isDirty when the draft diverges and back when it matches saved", () => {
     stubDraft();
-    const { result } = renderHook(() => useChannelFillerDraft("ch-1", policy({ audience: "kids" })), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelFillerDraft("ch-1", policy({ audience: "kids" })));
     expect(result.current.isDirty).toBe(false);
     act(() => result.current.setDraft({ audience: "family" }));
     expect(result.current.isDirty).toBe(true);
@@ -279,9 +252,7 @@ describe("useChannelFillerDraft", () => {
 
   it("apply PATCHes the draft MERGED onto the rest of the saved policy", async () => {
     const { saves } = stubDraft();
-    const { result } = renderHook(() => useChannelFillerDraft("ch-1", policy({ audience: "kids" })), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelFillerDraft("ch-1", policy({ audience: "kids" })));
     act(() => result.current.setDraft({ audience: "family", pinned: ["p9"] }));
     act(() => result.current.apply());
 
@@ -297,9 +268,7 @@ describe("useChannelFillerDraft", () => {
 
   it("apply can disable breaks or clear an override back to inherited", async () => {
     const { saves } = stubDraft();
-    const { result } = renderHook(() => useChannelFillerDraft("ch-1", policy(undefined, 4)), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelFillerDraft("ch-1", policy(undefined, 4)));
 
     act(() => result.current.setBreaksPerHour(0));
     act(() => result.current.apply());
@@ -314,9 +283,7 @@ describe("useChannelFillerDraft", () => {
 
   it("discard resets the draft to saved", () => {
     stubDraft();
-    const { result } = renderHook(() => useChannelFillerDraft("ch-1", policy({ audience: "kids" })), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelFillerDraft("ch-1", policy({ audience: "kids" })));
     act(() => result.current.setDraft({ audience: "late_night" }));
     expect(result.current.isDirty).toBe(true);
     act(() => result.current.discard());
@@ -326,9 +293,7 @@ describe("useChannelFillerDraft", () => {
 
   it("surfaces a preview failure instead of an empty timeline", async () => {
     stubDraft({ previewStatus: 422 });
-    const { result } = renderHook(() => useChannelFillerDraft("ch-1", policy()), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelFillerDraft("ch-1", policy()));
     act(() => result.current.setDraft({ audience: "kids" }));
     await act(async () => {
       vi.advanceTimersByTime(PREVIEW_DEBOUNCE_MS);

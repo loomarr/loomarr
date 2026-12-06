@@ -1,6 +1,5 @@
 import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -258,9 +257,8 @@ describe("ApprovalQueueItem", () => {
   });
 
   it("explains complete and specific episode modes in the mounted edit surface", () => {
-    const client = createTestQueryClient();
     renderUi(
-      <QueryClientProvider client={client}>
+      <>
         <ApprovalQueueItem
           title="Episode collections"
           lineup={[
@@ -289,7 +287,7 @@ describe("ApprovalQueueItem", () => {
           ]}
           onEdit={vi.fn()}
         />
-      </QueryClientProvider>,
+      </>,
     );
 
     fireEvent.click(screen.getByRole("button", { name: /review & edit picks/i }));

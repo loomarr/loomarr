@@ -1,8 +1,6 @@
 import { getChannelTracksMockHandler } from "@loomarr/api/msw";
-import { LoomarrProvider } from "@loomarr/design-system";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { renderUi } from "@loomarr/test-support";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { channel } from "@/test/fixtures/channels";
@@ -10,14 +8,7 @@ import { server } from "@/test/msw/server";
 import { ChannelDefaultAudio } from "./channel-default-audio";
 
 const renderCard = (props: Parameters<typeof ChannelDefaultAudio>[0]) => {
-  const client = createTestQueryClient();
-  return render(
-    <QueryClientProvider client={client}>
-      <LoomarrProvider theme="dark">
-        <ChannelDefaultAudio {...props} />
-      </LoomarrProvider>
-    </QueryClientProvider>,
-  );
+  return renderUi(<ChannelDefaultAudio {...props} />);
 };
 
 // The wiring: the choices are the airing media's real tracks (GET …/tracks), and a choice is one save

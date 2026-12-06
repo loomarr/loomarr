@@ -1,7 +1,6 @@
 import { getSettingsListMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LoomarrEventsProvider } from "@/events/events-provider";
@@ -9,14 +8,9 @@ import { FakeEventSource } from "@/test/fake-event-source";
 import { server } from "@/test/msw/server";
 import { useAiReconnect } from "./use-ai-reconnect";
 
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>
-      <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
-    </QueryClientProvider>
-  );
-};
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
+);
 
 // The one signal under test: GET /v1/settings' computed `features.suggestions`. Each read is
 // counted so a test can prove a read did — or did not — happen.
@@ -43,7 +37,7 @@ describe("useAiReconnect", () => {
 
   it("turns true when a settings write turns AI on, then lets the read go", async () => {
     const features = stubFeatures(false);
-    const { result } = renderHook(() => useAiReconnect(true), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useAiReconnect(true), { wrapper });
     await waitFor(() => expect(features.reads).toBe(1));
     expect(result.current).toBe(false);
 
@@ -64,7 +58,7 @@ describe("useAiReconnect", () => {
 
   it("never announces a reconnect when AI was already on as the builder opened", async () => {
     const features = stubFeatures(true);
-    const { result } = renderHook(() => useAiReconnect(true), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useAiReconnect(true), { wrapper });
     await waitFor(() => expect(features.reads).toBe(1));
 
     settingsSaved();
@@ -75,7 +69,7 @@ describe("useAiReconnect", () => {
 
   it("reads nothing when disabled (a member, or 'Keep building manually')", async () => {
     const features = stubFeatures(false);
-    renderHook(() => useAiReconnect(false), { wrapper: makeWrapper() });
+    renderHookUi(() => useAiReconnect(false), { wrapper });
 
     settingsSaved();
     await settle();
@@ -84,7 +78,7 @@ describe("useAiReconnect", () => {
 
   it("reads nothing more once the builder unmounts", async () => {
     const features = stubFeatures(false);
-    const { unmount } = renderHook(() => useAiReconnect(true), { wrapper: makeWrapper() });
+    const { unmount } = renderHookUi(() => useAiReconnect(true), { wrapper });
     await waitFor(() => expect(features.reads).toBe(1));
 
     unmount();
@@ -95,7 +89,7 @@ describe("useAiReconnect", () => {
 
   it("does not poll between writes", async () => {
     const features = stubFeatures(false);
-    renderHook(() => useAiReconnect(true), { wrapper: makeWrapper() });
+    renderHookUi(() => useAiReconnect(true), { wrapper });
     await waitFor(() => expect(features.reads).toBe(1));
 
     await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));

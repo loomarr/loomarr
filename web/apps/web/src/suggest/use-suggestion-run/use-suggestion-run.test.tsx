@@ -5,9 +5,8 @@ import {
   getSubmitProposalMockHandler,
 } from "@loomarr/api/msw";
 import type { SuggestionEventPhase } from "@loomarr/core/events";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { LoomarrEventsProvider } from "@/events";
@@ -19,14 +18,9 @@ import { useSuggestionRun } from "./use-suggestion-run";
 const emit = (jobId: string, phase: SuggestionEventPhase) =>
   act(() => FakeEventSource.broadcast("suggestion", { jobId, phase, round: 0 }));
 
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>
-      <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
-    </QueryClientProvider>
-  );
-};
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
+);
 
 // The Guide keeps the Job in its URL and leaves it after a reset; here plain state stands in.
 const useRun = (initialJobId?: string) => {
@@ -59,7 +53,7 @@ describe("useSuggestionRun", () => {
 
   it("surfaces a terminal `failed` phase as run.failed (not a silent empty state)", async () => {
     const journey = stub();
-    const { result } = renderHook(() => useRun(), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useRun(), { wrapper });
 
     act(() => result.current.start({ description: "90s action movies" }));
     await waitFor(() => expect(result.current.isRunning).toBe(true));
@@ -93,7 +87,7 @@ describe("useSuggestionRun", () => {
       target: 8,
       startedAt: "2026-08-22T12:00:00Z",
     };
-    const { result } = renderHook(() => useRun(), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useRun(), { wrapper });
     act(() => result.current.start({ description: "90s action movies" }));
     await waitFor(() => expect(result.current.progress?.stage).toBe("reading"));
 
@@ -121,7 +115,7 @@ describe("useSuggestionRun", () => {
 
   it("is not `failed` when the run is still in flight", async () => {
     stub();
-    const { result } = renderHook(() => useRun(), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useRun(), { wrapper });
 
     act(() => result.current.start({ description: "90s action movies" }));
     await emit("job-1", "reasoning");
@@ -142,7 +136,7 @@ describe("useSuggestionRun", () => {
     };
     journey.actions = ["edit", "retry"];
 
-    const { result } = renderHook(() => useRun("job-1"), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useRun("job-1"), { wrapper });
 
     await waitFor(() => expect(result.current.failed).toBe(true));
     expect(result.current.failure?.code).toBe("no_grounded_titles");
@@ -151,7 +145,7 @@ describe("useSuggestionRun", () => {
 
   it("reports the Job a submit creates", async () => {
     stub();
-    const { result } = renderHook(() => useRun(), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useRun(), { wrapper });
 
     act(() => result.current.start({ description: "90s action movies" }));
 
@@ -176,7 +170,7 @@ describe("useSuggestionRun", () => {
     };
     journey.actions = ["edit"];
 
-    const { result } = renderHook(() => useRun("job-1"), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useRun("job-1"), { wrapper });
     await waitFor(() => expect(result.current.failed).toBe(true));
 
     act(() => {
@@ -263,7 +257,7 @@ describe("useSuggestionRun", () => {
         return { jobId: "job-1" };
       }),
     );
-    const { result } = renderHook(() => useRun("job-1"), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useRun("job-1"), { wrapper });
     await waitFor(() => expect(result.current.proposal?.id).toBe("proposal-1"));
 
     const revisedIntent = {

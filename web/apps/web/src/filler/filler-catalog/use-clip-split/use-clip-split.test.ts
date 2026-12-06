@@ -1,10 +1,8 @@
 import type { ClipDTO } from "@loomarr/api";
 import { getSplitFillerMockHandler } from "@loomarr/api/msw";
 import type { EventHandlers } from "@loomarr/core/events";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
-import { createElement, type ReactNode } from "react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
 import { useClipSplit } from "./use-clip-split";
@@ -20,16 +18,11 @@ vi.mock("@/events/events-provider", () => ({
   },
 }));
 
-const wrapperFor = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
-};
-
 const compilation = { hash: "reel-hash", name: "Saturday reel" } as ClipDTO;
 
 const startSplit = async () => {
   server.use(getSplitFillerMockHandler({ jobId: "job-1" }));
-  const hook = renderHook(() => useClipSplit(), { wrapper: wrapperFor() });
+  const hook = renderHookUi(() => useClipSplit());
   act(() => hook.result.current.start(compilation));
   await waitFor(() => expect(hook.result.current.job).toBeDefined());
   return hook;

@@ -1,6 +1,5 @@
 import { getLocationsSearchMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
@@ -24,11 +23,7 @@ it("chooses one server-resolved location from the typeahead", async () => {
     }),
   );
 
-  renderUi(<LocationPicker value={{ country: "" }} onChange={onChange} />, {
-    wrapper: ({ children }) => (
-      <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-    ),
-  });
+  renderUi(<LocationPicker value={{ country: "" }} onChange={onChange} />);
   await userEvent.type(screen.getByRole("combobox", { name: "Location" }), "North Greenbush");
   const option = await screen.findByRole("option", { name: /^North Greenbush/ });
   // The city leads, and the region and country tell same-named cities apart.

@@ -1,20 +1,11 @@
 import type { Proposal, ProposalJourneyDTO } from "@loomarr/api";
 import { getGetProposalJobMockHandler, getRefineChannelMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
 import { useChannelRefine } from "./use-channel-refine";
-
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
 
 const proposal: Proposal = {
   intent: { description: "90s action movies" },
@@ -79,7 +70,7 @@ afterEach(() => window.sessionStorage.clear());
 describe("useChannelRefine", () => {
   it("starts idle with no phase or proposal", () => {
     stubRefine();
-    const { result } = renderHook(() => useChannelRefine(), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useChannelRefine());
     expect(result.current.isRunning).toBe(false);
     expect(result.current.proposal).toBeUndefined();
     expect(result.current.phase).toBeUndefined();
@@ -87,7 +78,7 @@ describe("useChannelRefine", () => {
 
   it("starts a run on submit and flips isRunning until the proposal lands", async () => {
     const { landJourney } = stubRefine();
-    const { result } = renderHook(() => useChannelRefine(), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useChannelRefine());
 
     act(() => result.current.start("ch-1", "add more Juno Castellan"));
 
@@ -108,7 +99,7 @@ describe("useChannelRefine", () => {
 
   it("restores a started run from session storage after reload", async () => {
     const { landJourney } = stubRefine();
-    const { result } = renderHook(() => useChannelRefine(), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useChannelRefine());
 
     act(() => result.current.start("ch-1", "less horror, more action"));
     await waitFor(() => expect(result.current.isRunning).toBe(true));
@@ -119,14 +110,14 @@ describe("useChannelRefine", () => {
     );
     await waitFor(() => expect(result.current.proposal?.id).toBe("mine"));
 
-    const restored = renderHook(() => useChannelRefine(), { wrapper: makeWrapper() });
+    const restored = renderHookUi(() => useChannelRefine());
     await waitFor(() => expect(restored.result.current.proposal?.id).toBe("mine"));
     expect(restored.result.current.channelId).toBe("ch-1");
   });
 
   it("resets back to idle", async () => {
     const { landJourney } = stubRefine();
-    const { result } = renderHook(() => useChannelRefine(), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useChannelRefine());
 
     act(() => result.current.start("ch-1", "swap the finale"));
     act(() =>
@@ -144,7 +135,7 @@ describe("useChannelRefine", () => {
 
   it("surfaces the mutation error when the refine call fails", async () => {
     server.use(refineRejects());
-    const { result } = renderHook(() => useChannelRefine(), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useChannelRefine());
 
     act(() => result.current.start("ch-1", ""));
 

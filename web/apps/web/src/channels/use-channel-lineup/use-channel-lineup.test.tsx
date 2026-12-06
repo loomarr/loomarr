@@ -1,10 +1,8 @@
 import type { LineupEntryDTO } from "@loomarr/api";
 import { getGetChannelMockHandler, getUpdateChannelMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { delay, HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 import { channel } from "@/test/fixtures/channels";
@@ -12,13 +10,6 @@ import { server } from "@/test/msw/server";
 import { useChannelLineup } from "./use-channel-lineup";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
 
 // Captures every PATCH body sent to /v1/channels/{id} so a test can assert exactly what
 // the whole-list replace contained, in order — the contract this hook exists to uphold. The
@@ -46,17 +37,13 @@ const marigold: LineupEntryDTO = { key: "movie:tmdb:90000106", name: "Marigold P
 describe("useChannelLineup", () => {
   it("exposes the current lineup unchanged before any commit", () => {
     stubLineup();
-    const { result } = renderHook(() => useChannelLineup("ch-1", [velvet, choir]), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelLineup("ch-1", [velvet, choir]));
     expect(result.current.entries).toEqual([velvet, choir]);
   });
 
   it("add appends the new entry and commits the full list, in order", async () => {
     const { patches } = stubLineup();
-    const { result } = renderHook(() => useChannelLineup("ch-1", [velvet, choir]), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelLineup("ch-1", [velvet, choir]));
 
     act(() => {
       expect(result.current.add(marigold)).toBe(true);
@@ -72,7 +59,7 @@ describe("useChannelLineup", () => {
     // to know or gate on. Any well-formed entry commits the same way.
     const { patches } = stubLineup();
     const pending: LineupEntryDTO = { key: "series:tvdb:90081189", name: "Copperline Foundry", year: 2008 };
-    const { result } = renderHook(() => useChannelLineup("ch-1", [velvet]), { wrapper: makeWrapper() });
+    const { result } = renderHookUi(() => useChannelLineup("ch-1", [velvet]));
 
     act(() => {
       expect(result.current.add(pending)).toBe(true);
@@ -84,9 +71,7 @@ describe("useChannelLineup", () => {
 
   it("adding a duplicate key is prevented — no request is sent", () => {
     const { patches } = stubLineup();
-    const { result } = renderHook(() => useChannelLineup("ch-1", [velvet, choir]), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelLineup("ch-1", [velvet, choir]));
 
     act(() => {
       expect(
@@ -99,9 +84,7 @@ describe("useChannelLineup", () => {
 
   it("remove drops the key and commits the remaining entries, in order", async () => {
     const { patches } = stubLineup();
-    const { result } = renderHook(() => useChannelLineup("ch-1", [velvet, choir, marigold]), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelLineup("ch-1", [velvet, choir, marigold]));
 
     act(() => result.current.remove(choir.key));
 
@@ -111,9 +94,7 @@ describe("useChannelLineup", () => {
 
   it("reorder commits arrayMove's result — the exact shape an onDragEnd hands it", async () => {
     const { patches } = stubLineup();
-    const { result } = renderHook(() => useChannelLineup("ch-1", [velvet, choir, marigold]), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelLineup("ch-1", [velvet, choir, marigold]));
 
     // Drag the last row (index 2) to the front (index 0).
     act(() => result.current.reorder(2, 0));
@@ -137,9 +118,7 @@ describe("useChannelLineup", () => {
         return HttpResponse.json(channel({ revision, lineup: body.lineup }));
       }),
     );
-    const { result } = renderHook(() => useChannelLineup("ch-1", [velvet, choir, marigold]), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelLineup("ch-1", [velvet, choir, marigold]));
 
     act(() => result.current.remove(choir.key));
     // Shown at once, so the next remove starts from it rather than the stale read.
@@ -161,9 +140,7 @@ describe("useChannelLineup", () => {
         HttpResponse.json({ title: "Invalid lineup", detail: "That title can't be added." }, { status: 422 }),
       ),
     );
-    const { result } = renderHook(() => useChannelLineup("ch-1", [velvet, choir]), {
-      wrapper: makeWrapper(),
-    });
+    const { result } = renderHookUi(() => useChannelLineup("ch-1", [velvet, choir]));
 
     act(() => result.current.remove(choir.key));
     expect(result.current.entries).toEqual([velvet]);

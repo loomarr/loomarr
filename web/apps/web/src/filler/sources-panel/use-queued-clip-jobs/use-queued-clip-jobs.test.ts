@@ -1,8 +1,7 @@
 import type { FillerAcquisitionRunDTO } from "@loomarr/api/models/fillerAcquisitionRunDTO";
 import { getGetFillerAcquisitionMockHandler, getQueueFillerSourceItemMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { LoomarrEventsProvider } from "@/events/events-provider";
@@ -11,13 +10,8 @@ import { FakeEventSource } from "@/test/fake-event-source";
 import { server } from "@/test/msw/server";
 import { QUEUED_CLIP_JOBS_KEY, readQueuedClipJobs, useQueuedClipJobs } from "./use-queued-clip-jobs";
 
-// The client is built once per hook, outside the wrapper: a client created inside it would be rebuilt
-// on every render and drop the state under test.
-const wrapperFor = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) =>
-    createElement(QueryClientProvider, { client }, createElement(LoomarrEventsProvider, null, children));
-};
+const wrapper = ({ children }: { children: ReactNode }) =>
+  createElement(LoomarrEventsProvider, null, children);
 
 const run = (status: "queued" | "running" | "success" | "error"): FillerAcquisitionRunDTO => ({
   id: "acq-1",
@@ -82,7 +76,7 @@ describe("useQueuedClipJobs", () => {
       }),
       getGetFillerAcquisitionMockHandler(run("running")),
     );
-    const { result } = renderHook(() => useQueuedClipJobs("archive:classic"), { wrapper: wrapperFor() });
+    const { result } = renderHookUi(() => useQueuedClipJobs("archive:classic"), { wrapper });
     expect(result.current.queueStatus).toEqual({});
 
     act(() => result.current.queue({ id: "clip-a", url: "https://archive.org/details/clip-a" }));
@@ -112,7 +106,7 @@ describe("useQueuedClipJobs", () => {
         return current;
       }),
     );
-    const { result } = renderHook(() => useQueuedClipJobs("archive:classic"), { wrapper: wrapperFor() });
+    const { result } = renderHookUi(() => useQueuedClipJobs("archive:classic"), { wrapper });
     await waitFor(() => expect(result.current.queueStatus).toEqual({ "clip-a": "running" }));
 
     const frame = eventFrames.filler_ingest;
@@ -130,7 +124,7 @@ describe("useQueuedClipJobs", () => {
       QUEUED_CLIP_JOBS_KEY,
       JSON.stringify([{ sourceID: "archive:other", clipID: "clip-z", jobID: "acq-z" }]),
     );
-    const { result } = renderHook(() => useQueuedClipJobs("archive:classic"), { wrapper: wrapperFor() });
+    const { result } = renderHookUi(() => useQueuedClipJobs("archive:classic"), { wrapper });
     expect(result.current.queueStatus).toEqual({});
   });
 });

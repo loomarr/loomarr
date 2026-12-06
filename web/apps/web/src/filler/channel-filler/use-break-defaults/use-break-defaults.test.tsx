@@ -1,17 +1,11 @@
 import { SettingKey } from "@loomarr/api/models/settingKey";
 import { getSettingsListMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { renderHookUi } from "@loomarr/test-support";
+import { waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { setting } from "@/test/fixtures/settings";
 import { server } from "@/test/msw/server";
 import { useBreakDefaults } from "./use-break-defaults";
-
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-);
 
 describe("useBreakDefaults", () => {
   it("reads the install's break defaults, giving spacing its seconds unit", async () => {
@@ -25,7 +19,7 @@ describe("useBreakDefaults", () => {
         ],
       }),
     );
-    const { result } = renderHook(() => useBreakDefaults(), { wrapper });
+    const { result } = renderHookUi(() => useBreakDefaults());
     await waitFor(() => expect(result.current.breaksPerHour).toBe(2));
     expect(result.current.commercialSpacing).toBe("3600s");
     expect(result.current.homeCountry).toBe("US");

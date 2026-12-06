@@ -1,8 +1,5 @@
 import { getChannelGuideQueryOptions } from "@loomarr/api/endpoints/channels";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { renderHook } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { createTestQueryClient, renderHookUi } from "@loomarr/test-support";
 import { describe, expect, it, vi } from "vitest";
 import { guideWindow } from "../../guide-window";
 import { useNeighbourPrefetch } from "./use-neighbour-prefetch";
@@ -10,7 +7,7 @@ import { useNeighbourPrefetch } from "./use-neighbour-prefetch";
 const run = (enabled: boolean, dayOffset = 0) => {
   const client = createTestQueryClient();
   const prefetch = vi.spyOn(client, "prefetchQuery").mockResolvedValue(undefined);
-  renderHook(
+  renderHookUi(
     () =>
       useNeighbourPrefetch({
         enabled,
@@ -21,11 +18,7 @@ const run = (enabled: boolean, dayOffset = 0) => {
         startHour: null,
         timeZone: "UTC",
       }),
-    {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      ),
-    },
+    { queryClient: client },
   );
   return prefetch;
 };

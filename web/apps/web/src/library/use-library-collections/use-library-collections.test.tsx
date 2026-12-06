@@ -1,16 +1,10 @@
 import { getListCollectionsMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import type { PropsWithChildren } from "react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
 import { useLibraryCollections } from "./use-library-collections";
-
-const wrapper = ({ children }: PropsWithChildren) => (
-  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-);
 
 const title = (id: string, name: string) => ({
   id,
@@ -51,7 +45,7 @@ describe("useLibraryCollections", () => {
         ],
       }),
     );
-    const { result } = renderHook(() => useLibraryCollections(), { wrapper });
+    const { result } = renderHookUi(() => useLibraryCollections());
 
     await waitFor(() => expect(result.current.loaded).toBe(true));
     expect(result.current.collections).toEqual([
@@ -90,7 +84,7 @@ describe("useLibraryCollections", () => {
             ),
       ),
     );
-    const { result } = renderHook(() => useLibraryCollections(), { wrapper });
+    const { result } = renderHookUi(() => useLibraryCollections());
     await waitFor(() => expect(result.current.loaded).toBe(true));
 
     await expect(result.current.onCopy("90000611")).rejects.toThrow();

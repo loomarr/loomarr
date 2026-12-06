@@ -1,8 +1,5 @@
 import { fillerApi } from "@loomarr/api";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook } from "@testing-library/react";
-import { createElement, type ReactNode } from "react";
+import { createTestQueryClient, renderHookUi } from "@loomarr/test-support";
 import { describe, expect, it, vi } from "vitest";
 import { useFillerInvalidate } from "./use-filler-invalidate";
 
@@ -15,16 +12,10 @@ import { useFillerInvalidate } from "./use-filler-invalidate";
 // call site that invalidates two of the three, so "was invalidateQueries called" would pass
 // against exactly the defect.
 
-const wrapper = (client: QueryClient) => {
-  const Wrapper = ({ children }: { children: ReactNode }) =>
-    createElement(QueryClientProvider, { client }, children);
-  return Wrapper;
-};
-
 const setup = () => {
   const client = createTestQueryClient();
   const spy = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
-  const { result } = renderHook(() => useFillerInvalidate(), { wrapper: wrapper(client) });
+  const { result } = renderHookUi(() => useFillerInvalidate(), { queryClient: client });
   // Compared as JSON: the keys are nested arrays, so identity never matches and a bare
   // `toContain` would pass on a near-miss.
   const invalidated = () => spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey));

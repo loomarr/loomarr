@@ -1,9 +1,8 @@
 import type { Intent, ProposalItem, ProposalJourneyDTO, Scores } from "@loomarr/api";
 import { getGetProposalJobMockHandler, getReviseProposalJobMockHandler } from "@loomarr/api/msw";
 import { provisionKey } from "@loomarr/core/provision";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { isSuggestionExpansion } from "@/components/loomarr/ai/suggestion-expansion";
@@ -16,14 +15,9 @@ import { useAiResume } from "./use-ai-resume";
 
 // The Journey poll moves this test; the terminal phase arrives down the real events provider's
 // stream, which the shared fake feeds.
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>
-      <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
-    </QueryClientProvider>
-  );
-};
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
+);
 
 const movie = (name: string, year: number, tmdbId: number, inLibrary = true): ProposalItem => ({
   name,
@@ -104,7 +98,7 @@ describe("useAiResume", () => {
         return { jobId: "job-manual" };
       }),
     );
-    const hook = renderHook(useResumeHarness, { wrapper: makeWrapper() });
+    const hook = renderHookUi(useResumeHarness, { wrapper });
 
     act(() =>
       hook.result.current.resumeWithAi("job-manual", "Moody mysteries for a rainy evening", channelName),

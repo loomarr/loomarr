@@ -1,15 +1,9 @@
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import type { PropsWithChildren } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
 import { useArrsFromRequester } from "./use-arrs-from-requester";
-
-const wrapper = ({ children }: PropsWithChildren) => (
-  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-);
 
 // The wiring: Seerr is asked once while an arr is missing, never when both are set, and a fill
 // tells the step so it can look for the folders the arr names.
@@ -25,9 +19,7 @@ describe("useArrsFromRequester", () => {
       }),
     );
     const onFilled = vi.fn();
-    const { result, rerender } = renderHook(() => useArrsFromRequester({ missing: true, onFilled }), {
-      wrapper,
-    });
+    const { result, rerender } = renderHookUi(() => useArrsFromRequester({ missing: true, onFilled }));
 
     await waitFor(() => expect(result.current.filled).toHaveLength(1));
     rerender();
@@ -45,7 +37,7 @@ describe("useArrsFromRequester", () => {
     );
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      renderHook(() => useArrsFromRequester({ missing: false }), { wrapper });
+      renderHookUi(() => useArrsFromRequester({ missing: false }));
       await act(() => vi.advanceTimersByTimeAsync(1_000));
       expect(asks).toBe(0);
     } finally {

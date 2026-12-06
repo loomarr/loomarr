@@ -1,21 +1,13 @@
 import type { ChannelPolicy } from "@loomarr/api";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { eraDates } from "@/lib/era-dates";
 import { ChannelSeriesScope } from "./channel-series-scope";
 
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
-
-const render = (ui: ReactElement) => renderUi(ui, { wrapper: makeWrapper() });
+const render = (ui: ReactElement) => renderUi(ui);
 
 const jsonResponse = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });

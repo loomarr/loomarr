@@ -1,23 +1,17 @@
 import type { GuideAiring } from "@loomarr/api/models/guideAiring";
 import { getChannelTimelineMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { renderHookUi } from "@loomarr/test-support";
+import { waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
 import { useWatchTimeline } from "./use-watch-timeline";
-
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-);
 
 describe("useWatchTimeline", () => {
   it("projects the server's clock forward from the read", async () => {
     server.use(getChannelTimelineMockHandler({ airings: [], serverNowMs: 5_000_000 }));
     const clock = vi.spyOn(Date, "now").mockReturnValue(1_000);
 
-    const { result, rerender } = renderHook(() => useWatchTimeline("a", false), { wrapper });
+    const { result, rerender } = renderHookUi(() => useWatchTimeline("a", false));
     await waitFor(() => expect(result.current.serverNowMs).toBe(5_000_000));
 
     clock.mockReturnValue(3_000);
@@ -36,7 +30,7 @@ describe("useWatchTimeline", () => {
       }),
     );
 
-    renderHook(() => useWatchTimeline("a", false), { wrapper });
+    renderHookUi(() => useWatchTimeline("a", false));
 
     await waitFor(() => expect(reads).toBe(2));
   });
@@ -45,7 +39,7 @@ describe("useWatchTimeline", () => {
     const read = vi.fn(() => ({ airings: [], serverNowMs: 1 }));
     server.use(getChannelTimelineMockHandler(read));
 
-    const { result } = renderHook(() => useWatchTimeline("a", true), { wrapper });
+    const { result } = renderHookUi(() => useWatchTimeline("a", true));
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(read).not.toHaveBeenCalled();

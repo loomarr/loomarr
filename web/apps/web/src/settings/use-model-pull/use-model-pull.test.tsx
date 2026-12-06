@@ -2,9 +2,8 @@ import * as systemApi from "@loomarr/api/endpoints/system";
 import type { SystemLLMPullOperationDTO } from "@loomarr/api/models/systemLLMPullOperationDTO";
 import { getSystemLlmPullMockHandler, getSystemLlmPullOperationMockHandler } from "@loomarr/api/msw";
 import type { LLMPullEvent } from "@loomarr/core/events";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { delay, HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -58,13 +57,11 @@ const pullFrame = (over: Partial<LLMPullEvent>): LLMPullEvent => ({
 });
 
 const renderPull = () => {
-  const client = createTestQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>
-      <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
-    </QueryClientProvider>
+    <LoomarrEventsProvider>{children}</LoomarrEventsProvider>
   );
-  return { ...renderHook(() => useModelPull(), { wrapper }), client };
+  const { queryClient, ...hook } = renderHookUi(() => useModelPull(), { wrapper });
+  return { ...hook, client: queryClient };
 };
 
 describe("useModelPull", () => {

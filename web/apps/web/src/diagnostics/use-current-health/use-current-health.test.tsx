@@ -1,16 +1,10 @@
 import type { HealthReport } from "@loomarr/api/models/healthReport";
 import { getGetCurrentHealthMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/msw/server";
 import { useCurrentHealth } from "./use-current-health";
-
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-);
 
 // The health report, whose next refresh is `after` from now (0: none); each read is counted.
 const serve = (after: number) => {
@@ -34,7 +28,7 @@ describe("useCurrentHealth", () => {
 
   it("reads again once a check's result can have run out, and not before", async () => {
     const reads = serve(60_000);
-    renderHook(() => useCurrentHealth(), { wrapper });
+    renderHookUi(() => useCurrentHealth());
     await waitFor(() => expect(reads.count).toBe(1));
 
     await act(() => vi.advanceTimersByTimeAsync(55_000));
@@ -46,7 +40,7 @@ describe("useCurrentHealth", () => {
 
   it("never polls a report that nothing can make stale", async () => {
     const reads = serve(0);
-    renderHook(() => useCurrentHealth(), { wrapper });
+    renderHookUi(() => useCurrentHealth());
     await waitFor(() => expect(reads.count).toBe(1));
 
     await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
@@ -55,7 +49,7 @@ describe("useCurrentHealth", () => {
 
   it("reads nothing while disabled", async () => {
     const reads = serve(1_000);
-    renderHook(() => useCurrentHealth({ enabled: false }), { wrapper });
+    renderHookUi(() => useCurrentHealth({ enabled: false }));
 
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     expect(reads.count).toBe(0);

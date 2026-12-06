@@ -1,8 +1,6 @@
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { act, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { appHandlers } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
@@ -26,14 +24,10 @@ const stub = () => {
   return seen;
 };
 
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-);
-
 describe("usePendingApprovals", () => {
   it("counts pending pulls together with submitted proposals", async () => {
     stub();
-    const { result } = renderHook(() => usePendingApprovals(true), { wrapper });
+    const { result } = renderHookUi(() => usePendingApprovals(true));
 
     await waitFor(() => expect(result.current.count).toBe(3));
     expect(result.current.proposalCount).toBe(2);
@@ -44,7 +38,7 @@ describe("usePendingApprovals", () => {
     const seen = stub();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const { result } = renderHook(() => usePendingApprovals(false), { wrapper });
+      const { result } = renderHookUi(() => usePendingApprovals(false));
 
       // Nothing to wait for: advance past any request a query would start on mount.
       await act(() => vi.advanceTimersByTimeAsync(1_000));

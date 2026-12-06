@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { compare, countQueryClients, countRoots, isTestFile, shrink } from "./check-test-harness.mjs";
+import {
+  compare,
+  countQueryClientProviders,
+  countQueryClients,
+  countRoots,
+  isTestFile,
+  shrink,
+} from "./check-test-harness.mjs";
 
 test("counts createRoot calls, not mentions", () => {
   const source = `
@@ -48,6 +55,30 @@ test("counts new QueryClient through a namespace import and from query-core", ()
     const c = new Other.QueryClient();
   `;
   assert.equal(countQueryClients(source), 2);
+});
+
+test("counts <QueryClientProvider>, through an alias, not mentions or other components", () => {
+  const source = `
+    import { QueryClientProvider as Provider } from "@tanstack/react-query";
+    import { QueryClientProvider as Foreign } from "./elsewhere";
+    // <QueryClientProvider client={c} />
+    const a = <Provider client={c}>{x}</Provider>;
+    const b = () => <Provider client={c} />;
+    const c = <Foreign client={c} />;
+    const d = "<QueryClientProvider";
+  `;
+  assert.equal(countQueryClientProviders(source), 2);
+});
+
+test("counts <QueryClientProvider> through a namespace import", () => {
+  const source = `
+    import * as RQ from "@tanstack/react-query";
+    import * as Other from "./elsewhere";
+    const a = <RQ.QueryClientProvider client={c}>{x}</RQ.QueryClientProvider>;
+    const b = <Other.QueryClientProvider client={c} />;
+    const c = <RQ.Other />;
+  `;
+  assert.equal(countQueryClientProviders(source), 1);
 });
 
 test("a shared helper under src/test is a test file", () => {

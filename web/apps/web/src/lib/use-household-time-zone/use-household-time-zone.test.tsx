@@ -1,17 +1,11 @@
 import { getHouseholdMockHandler } from "@loomarr/api/msw";
 import { invalidateSettings } from "@loomarr/core/events";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
 import { useHouseholdTimeZone } from "./use-household-time-zone";
-
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-);
 
 describe("useHouseholdTimeZone", () => {
   it("is the zone the Guide tells times in, read without loading the Guide", async () => {
@@ -23,7 +17,7 @@ describe("useHouseholdTimeZone", () => {
         return HttpResponse.json({});
       }),
     );
-    const { result } = renderHook(() => useHouseholdTimeZone(), { wrapper });
+    const { result } = renderHookUi(() => useHouseholdTimeZone());
     await waitFor(() => expect(result.current).toBe("Pacific/Auckland"));
     expect(guideAsked).toBe(false);
   });
@@ -31,11 +25,7 @@ describe("useHouseholdTimeZone", () => {
   it("follows a timezone an admin changes, once settings are saved", async () => {
     let zone = "Pacific/Auckland";
     server.use(getHouseholdMockHandler(() => ({ timeZone: zone })));
-    const qc = createTestQueryClient();
-    const shared = ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
-    );
-    const { result } = renderHook(() => useHouseholdTimeZone(), { wrapper: shared });
+    const { result, queryClient: qc } = renderHookUi(() => useHouseholdTimeZone());
     await waitFor(() => expect(result.current).toBe("Pacific/Auckland"));
 
     zone = "America/Denver";
@@ -47,11 +37,7 @@ describe("useHouseholdTimeZone", () => {
   it("goes back to the device's zone when the admin clears the timezone", async () => {
     let zone = "Pacific/Auckland";
     server.use(getHouseholdMockHandler(() => ({ timeZone: zone })));
-    const qc = createTestQueryClient();
-    const shared = ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
-    );
-    const { result } = renderHook(() => useHouseholdTimeZone(), { wrapper: shared });
+    const { result, queryClient: qc } = renderHookUi(() => useHouseholdTimeZone());
     await waitFor(() => expect(result.current).toBe("Pacific/Auckland"));
 
     zone = "";
@@ -68,7 +54,7 @@ describe("useHouseholdTimeZone", () => {
         return { timeZone: "" };
       }),
     );
-    const { result } = renderHook(() => useHouseholdTimeZone(), { wrapper });
+    const { result } = renderHookUi(() => useHouseholdTimeZone());
     await waitFor(() => expect(asked).toBe(true));
     expect(result.current).toBeUndefined();
   });
@@ -81,7 +67,7 @@ describe("useHouseholdTimeZone", () => {
         return HttpResponse.json({ title: "Unavailable" }, { status: 503 });
       }),
     );
-    const { result } = renderHook(() => useHouseholdTimeZone(), { wrapper });
+    const { result } = renderHookUi(() => useHouseholdTimeZone());
     await waitFor(() => expect(asked).toBe(true));
     expect(result.current).toBeUndefined();
   });

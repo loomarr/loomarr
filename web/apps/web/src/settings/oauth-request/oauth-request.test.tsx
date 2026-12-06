@@ -1,15 +1,9 @@
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
 import { useOAuthRequest } from "./oauth-request";
-
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-);
 
 describe("useOAuthRequest", () => {
   it("reads the waiting sign-in named by the continue path", async () => {
@@ -20,9 +14,8 @@ describe("useOAuthRequest", () => {
         return HttpResponse.json({ app: "Claude", sendsTo: "claude.ai", loopback: false });
       }),
     );
-    const { result } = renderHook(
-      () => useOAuthRequest("/v1/oauth/continue?request=Zb3k_Q9-xY2mN4pL7vR1sT6uW8aC0dEf"),
-      { wrapper },
+    const { result } = renderHookUi(() =>
+      useOAuthRequest("/v1/oauth/continue?request=Zb3k_Q9-xY2mN4pL7vR1sT6uW8aC0dEf"),
     );
     await waitFor(() =>
       expect(result.current.data).toEqual({ app: "Claude", sendsTo: "claude.ai", loopback: false }),
@@ -38,7 +31,7 @@ describe("useOAuthRequest", () => {
         return HttpResponse.json({});
       }),
     );
-    const { result } = renderHook(() => useOAuthRequest(undefined), { wrapper });
+    const { result } = renderHookUi(() => useOAuthRequest(undefined));
     expect(result.current.fetchStatus).toBe("idle");
     expect(calls).toBe(0);
   });

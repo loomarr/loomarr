@@ -1,17 +1,11 @@
 import type { ImageDTO } from "@loomarr/api/models/imageDTO";
 import { getListLibraryNeedsMockHandler } from "@loomarr/api/msw";
-import { createTestQueryClient } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { renderHookUi } from "@loomarr/test-support";
+import { waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import type { PropsWithChildren } from "react";
 import { describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
 import { useLibraryNeeds } from "./use-library-needs";
-
-const wrapper = ({ children }: PropsWithChildren) => (
-  <QueryClientProvider client={createTestQueryClient()}>{children}</QueryClientProvider>
-);
 
 const candidate = (value: string, name: string, nameMatches: boolean) => ({
   externalId: { namespace: "tmdb", value },
@@ -73,7 +67,7 @@ describe("useLibraryNeeds", () => {
         problems: [],
       }),
     );
-    const { result } = renderHook(() => useLibraryNeeds(), { wrapper });
+    const { result } = renderHookUi(() => useLibraryNeeds());
 
     await waitFor(() => expect(result.current.loaded).toBe(true));
     const [named, unnamed] = result.current.needs;
@@ -106,7 +100,7 @@ describe("useLibraryNeeds", () => {
         ],
       }),
     );
-    const { result } = renderHook(() => useLibraryNeeds(), { wrapper });
+    const { result } = renderHookUi(() => useLibraryNeeds());
 
     await waitFor(() => expect(result.current.problems).toHaveLength(1));
     expect(result.current.problems[0]).toMatchObject({
@@ -139,7 +133,7 @@ describe("useLibraryNeeds", () => {
         ),
       ),
     );
-    const { result } = renderHook(() => useLibraryNeeds(), { wrapper });
+    const { result } = renderHookUi(() => useLibraryNeeds());
     await waitFor(() => expect(lists).toBe(1));
 
     await expect(result.current.answers.onIgnore("90000011")).rejects.toThrow();
@@ -174,7 +168,7 @@ describe("useLibraryNeeds", () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    const { result } = renderHook(() => useLibraryNeeds(), { wrapper });
+    const { result } = renderHookUi(() => useLibraryNeeds());
 
     await waitFor(() => expect(result.current.orders).toHaveLength(1));
     expect(result.current.orders[0]).toMatchObject({ id: "90000014", name: "Tidewater", disk: order.disk });

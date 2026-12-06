@@ -4,18 +4,11 @@ import {
   getHouseholdMockHandler,
 } from "@loomarr/api/msw";
 import { formatGuideTime } from "@loomarr/core/guide";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { server } from "@/test/msw/server";
 import { ChannelUpcoming } from "./channel-upcoming";
-
-const wrapper = ({ children }: { children: ReactNode }) => {
-  const queryClient = createTestQueryClient();
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-};
 
 describe("ChannelUpcoming", () => {
   // The rows also read the channel's timeline for episode names; most tests have none to give.
@@ -38,7 +31,7 @@ describe("ChannelUpcoming", () => {
       }),
     );
 
-    renderUi(<ChannelUpcoming channelId="ch-1" />, { wrapper });
+    renderUi(<ChannelUpcoming channelId="ch-1" />);
 
     const row = (await screen.findByText("Evening show")).closest("li");
     await waitFor(() => expect(row).toHaveTextContent(formatGuideTime(start, "Pacific/Auckland")));
@@ -50,7 +43,7 @@ describe("ChannelUpcoming", () => {
     async (live) => {
       server.use(getChannelUpcomingMockHandler({ upcoming: [] }));
 
-      renderUi(<ChannelUpcoming channelId="ch-1" live={live} />, { wrapper });
+      renderUi(<ChannelUpcoming channelId="ch-1" live={live} />);
 
       expect(await screen.findByText("Programme information isn't available.")).toBeInTheDocument();
       expect(screen.queryByText("Not on the air yet.")).not.toBeInTheDocument();
@@ -69,7 +62,7 @@ describe("ChannelUpcoming", () => {
       }),
     );
 
-    renderUi(<ChannelUpcoming channelId="ch-1" live />, { wrapper });
+    renderUi(<ChannelUpcoming channelId="ch-1" live />);
 
     const airing = (await screen.findByText("Airing show")).closest("li");
     expect(airing).toHaveTextContent(formatGuideTime(start));
@@ -110,7 +103,7 @@ describe("ChannelUpcoming", () => {
       }),
     );
 
-    renderUi(<ChannelUpcoming channelId="ch-1" live />, { wrapper });
+    renderUi(<ChannelUpcoming channelId="ch-1" live />);
 
     const show = (await screen.findByText("Cartoon Hour")).closest("li");
     expect(show).toHaveTextContent("S02E04 · The Sleepover");
@@ -126,7 +119,7 @@ describe("ChannelUpcoming", () => {
       }),
     );
 
-    renderUi(<ChannelUpcoming channelId="ch-1" live={false} />, { wrapper });
+    renderUi(<ChannelUpcoming channelId="ch-1" live={false} />);
 
     expect((await screen.findByText("Airing show")).closest("li")).not.toHaveTextContent("Now");
   });

@@ -8,11 +8,9 @@ import {
   getUpdateChannelMockHandler,
 } from "@loomarr/api/msw";
 import { unwrap } from "@loomarr/api/unwrap";
-import { createTestQueryClient, renderUi } from "@loomarr/test-support";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { renderUi } from "@loomarr/test-support";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { channel } from "@/test/fixtures/channels";
 import { server } from "@/test/msw/server";
@@ -21,13 +19,6 @@ import { ChannelLineupEditor } from "./channel-lineup-editor";
 // The remove button carries a tooltip, and Radix tooltips need a provider ancestor
 // (mounted once at the app root, __root.tsx / Storybook's preview.tsx) — wrap renders
 // so this isolated component test has one too (same fix as ProposalReview's test).
-const makeWrapper = () => {
-  const client = createTestQueryClient();
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-};
-
 const cartographer: LineupEntryDTO = {
   key: "movie:tmdb:90000949",
   name: "The Velvet Cartographer",
@@ -65,9 +56,7 @@ const stubEditor = (opts: { candidates?: SearchCandidate[] } = {}) => {
 describe("ChannelLineupEditor", () => {
   it("renders the current lineup with drag handles and remove buttons", () => {
     stubEditor();
-    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[cartographer, satelliteChoir]} />, {
-      wrapper: makeWrapper(),
-    });
+    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[cartographer, satelliteChoir]} />);
 
     expect(screen.getByText("The Velvet Cartographer")).toBeInTheDocument();
     expect(screen.getByText("The Seventh Satellite Choir")).toBeInTheDocument();
@@ -78,9 +67,7 @@ describe("ChannelLineupEditor", () => {
   // #2744: every row repeated the same footnote under its feedback buttons.
   it("says once, above the rows, that feedback affects future suggestions only", () => {
     stubEditor();
-    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[cartographer, satelliteChoir]} />, {
-      wrapper: makeWrapper(),
-    });
+    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[cartographer, satelliteChoir]} />);
 
     expect(screen.getAllByText(/future suggestions only/i)).toHaveLength(1);
   });
@@ -91,9 +78,7 @@ describe("ChannelLineupEditor", () => {
     stubEditor();
     const series: LineupEntryDTO = { key: "series:tvdb:90000021", name: "Bowling Alley Blues", year: 1974 };
     const user = userEvent.setup();
-    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[series]} />, {
-      wrapper: makeWrapper(),
-    });
+    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[series]} />);
     await waitFor(() => expect(screen.getByRole("button", { name: /^Keep — / })).toBeEnabled());
 
     screen.getByRole("button", { name: "Reorder Bowling Alley Blues" }).focus();
@@ -152,9 +137,7 @@ describe("ChannelLineupEditor", () => {
       }),
     );
 
-    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[cartographer]} />, {
-      wrapper: makeWrapper(),
-    });
+    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[cartographer]} />);
 
     expect(await screen.findByText(/Inherited household preference: Never/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
@@ -175,7 +158,7 @@ describe("ChannelLineupEditor", () => {
 
   it("shows an empty state when the lineup is empty", () => {
     stubEditor();
-    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[]} />, { wrapper: makeWrapper() });
+    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[]} />);
     expect(screen.getByText(/nothing in the lineup yet/i)).toBeInTheDocument();
   });
 
@@ -194,7 +177,6 @@ describe("ChannelLineupEditor", () => {
           { key: "movie:tmdb:90000011", name: "Comet Harbor", year: 1977, state: "unavailable" },
         ]}
       />,
-      { wrapper: makeWrapper() },
     );
 
     // available → no badge; the other three each show their state.
@@ -211,9 +193,7 @@ describe("ChannelLineupEditor", () => {
         { mediaType: "movie", tmdbId: 90000106, name: "Marigold Protocol", year: 1987, inLibrary: true },
       ],
     });
-    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[cartographer, satelliteChoir]} />, {
-      wrapper: makeWrapper(),
-    });
+    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[cartographer, satelliteChoir]} />);
 
     await userEvent.click(screen.getByRole("button", { name: /add a title/i }));
     await userEvent.type(screen.getByLabelText("Search"), "marigold");
@@ -255,7 +235,7 @@ describe("ChannelLineupEditor", () => {
       const ch = unwrap(channelsApi.useGetChannel("ch-1").data);
       return ch ? <ChannelLineupEditor channelId="ch-1" lineup={ch.lineup} /> : null;
     };
-    renderUi(<Page />, { wrapper: makeWrapper() });
+    renderUi(<Page />);
 
     await userEvent.click(await screen.findByRole("button", { name: /add a title/i }));
     await userEvent.type(screen.getByLabelText("Search"), "copperline");
@@ -278,9 +258,7 @@ describe("ChannelLineupEditor", () => {
 
   it("remove drops the key and commits the remaining entries, in order", async () => {
     const { patches } = stubEditor();
-    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[cartographer, satelliteChoir]} />, {
-      wrapper: makeWrapper(),
-    });
+    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[cartographer, satelliteChoir]} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Remove The Velvet Cartographer" }));
 
@@ -301,7 +279,7 @@ describe("ChannelLineupEditor", () => {
         { mediaType: "movie", tmdbId: 90000106, name: "Marigold Protocol", year: 1987, inLibrary: true },
       ],
     });
-    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[cartographer]} />, { wrapper: makeWrapper() });
+    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[cartographer]} />);
 
     await userEvent.click(screen.getByRole("button", { name: /add a title/i }));
     await userEvent.type(screen.getByLabelText("Search"), "ve");
@@ -326,7 +304,7 @@ describe("ChannelLineupEditor", () => {
         { mediaType: "movie", tmdbId: 90000106, name: "Marigold Protocol", year: 1987, inLibrary: true },
       ],
     });
-    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[]} />, { wrapper: makeWrapper() });
+    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[]} />);
 
     await userEvent.click(screen.getByRole("button", { name: /add a title/i }));
     await userEvent.type(screen.getByLabelText("Search"), "film");
@@ -340,7 +318,7 @@ describe("ChannelLineupEditor", () => {
 
   it("cancelling the add palette closes it without committing", async () => {
     const { patches } = stubEditor();
-    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[cartographer]} />, { wrapper: makeWrapper() });
+    renderUi(<ChannelLineupEditor channelId="ch-1" lineup={[cartographer]} />);
 
     await userEvent.click(screen.getByRole("button", { name: /add a title/i }));
     expect(screen.getByLabelText("Search")).toBeInTheDocument();
