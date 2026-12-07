@@ -7,32 +7,32 @@
       "assets": [
         {
           "architecture": "amd64",
-          "asset": "ffmpeg-n9.0.2-36-g6882969ce9-linux64-gpl-9.0.tar.xz",
-          "asset_url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-10-27/ffmpeg-n9.0.2-36-g6882969ce9-linux64-gpl-9.0.tar.xz",
-          "sha256": "79095572fe46ccc5eff689bc4a272ef331024a8264226e97856e3f155371af2b"
+          "asset": "ffmpeg-n9.1-7-gb19b76de55-linux64-gpl-9.1.tar.xz",
+          "asset_url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-12-07/ffmpeg-n9.1-7-gb19b76de55-linux64-gpl-9.1.tar.xz",
+          "sha256": "900dc7b96a32cc496324da075a03a99bb01fb59853a014e8d5ed7165cd064659"
         },
         {
           "architecture": "arm64",
-          "asset": "ffmpeg-n9.0.2-36-g6882969ce9-linuxarm64-gpl-9.0.tar.xz",
-          "asset_url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-10-27/ffmpeg-n9.0.2-36-g6882969ce9-linuxarm64-gpl-9.0.tar.xz",
-          "sha256": "f03f848bf52ec6e011c9349ffbf2f5afeeb6c12ddb0f69b203a7e99ef8f14a1f"
+          "asset": "ffmpeg-n9.1-7-gb19b76de55-linuxarm64-gpl-9.1.tar.xz",
+          "asset_url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-12-07/ffmpeg-n9.1-7-gb19b76de55-linuxarm64-gpl-9.1.tar.xz",
+          "sha256": "9c7c45ee535621465b4fe7ce13307ce00dae2bd899f2930a0cc7ee7fb6f1922a"
         }
       ],
       "upstream": {
-        "release_url": "https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-10-26-14-25",
-        "release_revision": "autobuild-2026-10-26-14-25",
-        "release_commit": "b4a2b1d7cc241786eb8e2b588a7ade40cad48bbd",
-        "source_url": "https://github.com/FFmpeg/FFmpeg/commit/6882969ce9fd2aa6aa1d0008b2bfe1c838aac11d",
-        "source_revision": "6882969ce9fd2aa6aa1d0008b2bfe1c838aac11d",
-        "build_url": "https://github.com/BtbN/FFmpeg-Builds/tree/937868360a21d711ec94a33f5591d345ad9b7754",
-        "build_revision": "937868360a21d711ec94a33f5591d345ad9b7754",
-        "build_id": "n9.0.2-36-g6882969ce9",
+        "release_url": "https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-12-02-15-56",
+        "release_revision": "autobuild-2026-12-02-15-56",
+        "release_commit": "451e14d68f79cb7aa7916ff7f50961fc306ffb1f",
+        "source_url": "https://github.com/FFmpeg/FFmpeg/commit/b19b76de5528db185d0887a931957afbb16d3194",
+        "source_revision": "b19b76de5528db185d0887a931957afbb16d3194",
+        "build_url": "https://github.com/BtbN/FFmpeg-Builds/tree/451e14d68f79cb7aa7916ff7f50961fc306ffb1f",
+        "build_revision": "451e14d68f79cb7aa7916ff7f50961fc306ffb1f",
+        "build_id": "n9.1-7-gb19b76de55",
         "retention_class": "mirrored",
-        "retention_policy_url": "https://github.com/loomarr/loomarr/releases/tag/third-party-sources-2026-10-27",
-        "retention_policy_revision": "third-party-sources-2026-10-27",
+        "retention_policy_url": "https://github.com/loomarr/loomarr/releases/tag/third-party-sources-2026-12-07",
+        "retention_policy_revision": "third-party-sources-2026-12-07",
         "license_urls": [
-          "https://github.com/BtbN/FFmpeg-Builds/blob/937868360a21d711ec94a33f5591d345ad9b7754/LICENSE",
-          "https://github.com/FFmpeg/FFmpeg/blob/6882969ce9fd2aa6aa1d0008b2bfe1c838aac11d/COPYING.GPLv3"
+          "https://github.com/BtbN/FFmpeg-Builds/blob/451e14d68f79cb7aa7916ff7f50961fc306ffb1f/LICENSE",
+          "https://github.com/FFmpeg/FFmpeg/blob/b19b76de5528db185d0887a931957afbb16d3194/COPYING.GPLv3"
         ]
       }
     },

@@ -168,11 +168,11 @@ in the public domain. The image satisfies the license's notice condition by reta
 
 <!-- ffmpeg-pin:begin -->
 The `ffmpeg` binary is a **GPL-3.0-or-later** BtbN build. The [`Dockerfile`](Dockerfile) pins BtbN
-autobuild `autobuild-2026-10-26-14-25`, build `n9.0.2-36-g6882969ce9`, by per-architecture SHA256, and downloads both archives from
-Loomarr's own source release [`third-party-sources-2026-10-27`](https://github.com/loomarr/loomarr/releases/tag/third-party-sources-2026-10-27). That release also carries the exact FFmpeg source
-(`6882969ce9fd2aa6aa1d0008b2bfe1c838aac11d`), BtbN's build recipe (`937868360a21d711ec94a33f5591d345ad9b7754`) and the build's original dependency download
-cache. [`source-distribution-2026-10-27.json`](project/evidence/source-distribution-2026-10-27.json) binds
-each asset's URL, size and SHA256, and the [pin record](project/evidence/ffmpeg-pin-2026-10-27.md) gives the
+autobuild `autobuild-2026-12-02-15-56`, build `n9.1-7-gb19b76de55`, by per-architecture SHA256, and downloads both archives from
+Loomarr's own source release [`third-party-sources-2026-12-07`](https://github.com/loomarr/loomarr/releases/tag/third-party-sources-2026-12-07). That release also carries the exact FFmpeg source
+(`b19b76de5528db185d0887a931957afbb16d3194`), BtbN's build recipe (`451e14d68f79cb7aa7916ff7f50961fc306ffb1f`) and the build's original dependency download
+cache. [`source-distribution-2026-12-07.json`](project/evidence/source-distribution-2026-12-07.json) binds
+each asset's URL, size and SHA256, and the [pin record](project/evidence/ffmpeg-pin-2026-12-07.md) gives the
 provenance.
 <!-- ffmpeg-pin:end -->
 
