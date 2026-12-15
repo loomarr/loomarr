@@ -174,11 +174,11 @@ ARG YTDLP_ARM64_SHA256=e87e9533e89fe5889abaa21f5114dfe7756d6aa6219b83551add04d48
 # Never edit these five values by hand: `scripts/ffmpeg-pin-refresh.sh` (and the weekly
 # `FFmpeg pin refresh` workflow) captures the build, publishes the source release, and rewrites the
 # pins, the redistribution manifest and the per-pin evidence together. See docs/contributing/releasing.md.
-ARG FFMPEG_RELEASE=autobuild-2026-10-26-14-25
-ARG FFMPEG_MIRROR_RELEASE=third-party-sources-2026-10-27
-ARG FFMPEG_BUILD_ID=n9.0.2-36-g6882969ce9
-ARG FFMPEG_AMD64_SHA256=79095572fe46ccc5eff689bc4a272ef331024a8264226e97856e3f155371af2b
-ARG FFMPEG_ARM64_SHA256=f03f848bf52ec6e011c9349ffbf2f5afeeb6c12ddb0f69b203a7e99ef8f14a1f
+ARG FFMPEG_RELEASE=autobuild-2026-12-10-15-30
+ARG FFMPEG_MIRROR_RELEASE=third-party-sources-2026-12-15
+ARG FFMPEG_BUILD_ID=n9.1-34-g0cad0744d7
+ARG FFMPEG_AMD64_SHA256=5f0ee55e020e5dcefe44215957bd1d05502f98e82a01bd82d0d7de04420ff238
+ARG FFMPEG_ARM64_SHA256=b3b9f203fa54d3f3ca6dbaf3457ea2c5fde90b296f84a7c5626d18d256ffe647
 # ⚠ Since v1.9.3 whisper.cpp's version releases carry NO binaries: the Ubuntu archives are attached
 # to the ggml-style build release cut from the SAME commit, which the version release links as its
 # "Nightly build". WHISPER_VERSION is the human version; WHISPER_BUILD is the release the archives
