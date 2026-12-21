@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "sourceRelease": "https://github.com/loomarr/loomarr/releases/tag/third-party-sources-2026-12-21",
+  "sourceTag": "third-party-sources-2026-12-21",
+  "releaseTarget": "52cfe3792a7b418414731c9b5c8f82677dcc3116",
+  "publishedAt": "2026-12-21T16:58:58Z",
+  "scope": "FFmpeg n9.1-55-g7b14643730: both binary archives (the image downloads them from here), exact source, BtbN recipe and the original dependency download cache",
+  "assets": [
+    {
+      "name": "README.txt",
+      "bytes": 1815,
+      "sha256": "fa5c00a04e222d9786e4562739ade3387cfba6fb915ad3ec090fde0b6125f81f",
+      "url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-12-21/README.txt"
+    },
+    {
+      "name": "SHA256SUMS",
+      "bytes": 841,
+      "sha256": "510c1d51908a5dc3436b693a53e178077c948001c332e7da3b54e6ba0dde4036",
+      "url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-12-21/SHA256SUMS"
+    },
+    {
+      "name": "ffmpeg-7b146437302f8fa39c94e26a088cc1b9ca0483fc.tar.gz",
+      "bytes": 18041113,
+      "sha256": "af45dfc68d3d1c63fdbe2822210ff13ddcd929072caf61d7cdfc14f0b8605a77",
+      "url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-12-21/ffmpeg-7b146437302f8fa39c94e26a088cc1b9ca0483fc.tar.gz"
+    },
+    {
+      "name": "ffmpeg-builds-ffcad35d.tar.gz",
+      "bytes": 128575,
+      "sha256": "2ce0c13f725354eac646664aad24fec389b70054fb354da8a0c93a7ec65cb810",
+      "url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-12-21/ffmpeg-builds-ffcad35d.tar.gz"
+    },
+    {
+      "name": "ffmpeg-n9.1-55-g7b14643730-linux64-gpl-9.1.tar.xz",
+      "bytes": 64525468,
+      "sha256": "5275b84d8a028681a927140c44e28d0d46fb9f2f15a9894bceb1daa074f1b211",
+      "url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-12-21/ffmpeg-n9.1-55-g7b14643730-linux64-gpl-9.1.tar.xz"
+    },
+    {
+      "name": "ffmpeg-n9.1-55-g7b14643730-linuxarm64-gpl-9.1.tar.xz",
+      "bytes": 54349952,
+      "sha256": "93b5b18e3aba8dd2e50c265d66ae923f3f57d597f2634d0a94f830d45129deda",
+      "url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-12-21/ffmpeg-n9.1-55-g7b14643730-linuxarm64-gpl-9.1.tar.xz"
+    },
+    {
+      "name": "ffmpeg-original-download-cache.zip.part00",
+      "bytes": 1900000000,
+      "sha256": "55315a0cc529b4cf4ec0f948f45f6ecdadca6f7041eadc4a6977629d8420f9c2",
+      "url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-12-21/ffmpeg-original-download-cache.zip.part00"
+    },
+    {
+      "name": "ffmpeg-original-download-cache.zip.part01",
+      "bytes": 357421581,
+      "sha256": "832158cbcad39f71afcc36e9dc6d866980dfa70039855862966ff733cdb74ae3",
+      "url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-12-21/ffmpeg-original-download-cache.zip.part01"
+    },
+    {
+      "name": "source-package-inventory.json",
+      "bytes": 580,
+      "sha256": "47eb56007f812cfd27da2a0bbe7a9f1e07c10fb9ae24064e2fc9c2cb075bf154",
+      "url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-12-21/source-package-inventory.json"
+    }
+  ]
+}
