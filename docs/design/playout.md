@@ -205,7 +205,8 @@ libplacebo-only curves run libplacebo and then the CPU with a declared Mobius su
   demotes only on errors and would air it; HDR is then dropped from the budget, so HDR channels show a
   card instead of black. A host too slow to time HDR inside the probe window still has its picture
   read, from the same tone-mapper: a good one is a warning that HDR is slow here, never a failed
-  tone-map. HDR too slow to time both at boot and once settled loses any price stored for it.
+  tone-map. A picture that isn't ready within two minutes fails the check as too slow, without demoting
+  the tone-mapper. HDR too slow to time both at boot and once settled loses any price stored for it.
 
 **The software ladder: never refuse for speed.** On a CPU-only host a heavy title degrades instead of
 being refused. Rung 0 is full quality. Rung 1 skips the loop filter (with a 720-line working size only

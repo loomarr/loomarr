@@ -5,6 +5,7 @@ package classprobe
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -201,6 +202,8 @@ type ClassProbeConfig struct {
 	// now times the progress samples; nil is time.Now (a test seam: a fixture's speed must not
 	// depend on how loaded the machine running the test is).
 	now func() time.Time
+	// tonemapBound shortens tonemapCheckBound in a test; zero is tonemapCheckBound.
+	tonemapBound time.Duration
 }
 
 func (cfg ClassProbeConfig) clock() func() time.Time {
@@ -472,7 +475,7 @@ func checkTonemapPicture(ctx context.Context, cfg ClassProbeConfig, path string,
 	encode = append(encode, "-an", "-frames:v", strconv.Itoa(tonemapCheckFrames), "-f", "mpegts", sample)
 	run := func(target string, args []string) (string, error) {
 		return yielding(ctx, cfg.Foreground, func(ctx context.Context) (string, error) {
-			ctx, cancel := context.WithTimeout(ctx, tonemapCheckBound)
+			ctx, cancel := context.WithTimeout(ctx, cmp.Or(cfg.tonemapBound, tonemapCheckBound))
 			defer cancel()
 			return runProbeCommand(ctx, cfg, "tonemap_check", target, args)
 		})

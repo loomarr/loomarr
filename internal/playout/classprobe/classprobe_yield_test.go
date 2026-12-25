@@ -405,6 +405,35 @@ func TestProbeClassCosts_ATimeoutDoesNotDemoteTheTonemapper(t *testing.T) {
 	}
 }
 
+// A picture check that runs out of time as well says nothing about the tone-mapper, so it fails as too
+// slow on the one that ran.
+func TestProbeClassCosts_AStalledPictureCheckDoesNotDemoteTheTonemapper(t *testing.T) {
+	dir := t.TempDir()
+	for _, c := range probeClips {
+		if err := os.WriteFile(filepath.Join(dir, c.fileName()), []byte("clip"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ffmpeg := filepath.Join(dir, "ffmpeg")
+	script := "#!/bin/sh\ncase \"$*\" in\n*opencl*) exec sleep 30 ;;\n" +
+		"*) exec " + fakeTonemapFFmpeg(t, t.TempDir(), 235, 118.4) + " \"$@\" ;;\nesac\n"
+	if err := os.WriteFile(ffmpeg, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	res := ProbeClassCosts(t.Context(), ClassProbeConfig{
+		FFmpeg: ffmpeg, ClipDir: dir, Encoder: encode.EncoderVAAPI, tonemapBound: 200 * time.Millisecond,
+		CPUTonemap: true, GPU: encode.GPUFilters{TonemapOpenCL: true},
+		Outputs: []playout.Profile{{Width: 1280, Height: 720, Framerate: 25, VideoBitrate: 3000, AudioBitrate: 128, Encoder: encode.EncoderVAAPI}},
+		Classes: []media.StreamClass{media.ClassHDR4K},
+	})
+	if check := res.Tonemap; check.OK || check.Stage != ffargs.TonemapperOpenCL || !strings.Contains(check.Detail, "too slow") {
+		t.Errorf("tone-map self-check = %+v, want OpenCL failed as too slow", check)
+	}
+	if len(res.Costs) != 0 {
+		t.Errorf("costs = %+v, want none: nothing was timed", res.Costs)
+	}
+}
+
 // A tone-mapper whose error arrives after the window (a missing runtime on a host still starting up)
 // is demoted like one that fails at once, as the live ladder would.
 func TestProbeClassCosts_ASlowErrorDemotesTheTonemapper(t *testing.T) {
