@@ -137,9 +137,14 @@ func (h *Host) measureCapacity(
 	}
 
 	// A tone-map that fails now must not be admitted on an older measurement: HDR shows the card.
-	tonemapFailed := res.Tonemap.Ran && !res.Tonemap.OK
+	// Nor on one this host cannot repeat: HDR too slow to time in either pass is slower than any price
+	// a stored table has for it. The boot pass alone does not say so, since start-up slows it too.
+	dropHDR := res.Tonemap.Ran && !res.Tonemap.OK
+	if boot != nil && res.Tonemap.Ran && !timedHDR(res.Costs) && !timedHDR(boot.measured) {
+		dropHDR = true
+	}
 	refused := func(k admission.CostKey, _ admission.ClassCost) bool {
-		return tonemapFailed && k.Class == media.ClassHDR4K
+		return dropHDR && k.Class == media.ClassHDR4K
 	}
 	pass = &capacityPass{measured: maps.Clone(res.Costs), complete: true}
 	if boot != nil {
@@ -192,6 +197,16 @@ func (h *Host) measureCapacity(
 			"failures", res.Failures, "took", time.Since(started).Round(time.Millisecond))
 	}
 	return pass, true
+}
+
+// timedHDR reports whether costs holds a reading of the HDR class.
+func timedHDR(costs map[admission.CostKey]admission.ClassCost) bool {
+	for k := range costs {
+		if k.Class == media.ClassHDR4K {
+			return true
+		}
+	}
+	return false
 }
 
 // CostsFor is the measured cost table for enc, nil until the probe has published one for it.

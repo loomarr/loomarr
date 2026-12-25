@@ -217,7 +217,8 @@ type Lister interface {
 }
 
 // ChangeFeed reports which items changed since a time. A cursor older than Window cannot be
-// answered from the feed; the caller relies on its periodic refresh of everything instead.
+// answered from the feed, nor can a span that names more items than one read takes (both are
+// ErrUnsupported); the caller relies on its periodic refresh of everything instead.
 type ChangeFeed interface {
 	Window() time.Duration
 	Changes(ctx context.Context, since time.Time) ([]Ref, error)

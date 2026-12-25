@@ -17,6 +17,7 @@ import (
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/playout"
 	"github.com/loomarr/loomarr/internal/playout/admission"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 	"github.com/loomarr/loomarr/internal/testkit"
 )
@@ -328,6 +329,135 @@ func TestProbeClassCosts_TonemapSelfCheckRejectsABlackPicture(t *testing.T) {
 				t.Errorf("a black picture's detail must say so: %q", check.Detail)
 			}
 		})
+	}
+}
+
+// fakeSlowTonemapFFmpeg is fakeTonemapFFmpeg on a host too slow to report progress inside
+// probeWindow: its measurement is killed with no sample, and its short picture check still finishes.
+func fakeSlowTonemapFFmpeg(t *testing.T, dir string, ymax int, yavg float64) string {
+	t.Helper()
+	quick := fakeTonemapFFmpeg(t, t.TempDir(), ymax, yavg)
+	path := filepath.Join(dir, "ffmpeg")
+	script := "#!/bin/sh\ncase \"$*\" in\n*-progress*) exec sleep 30 ;;\n*) exec " + quick + " \"$@\" ;;\nesac\n"
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// A host too slow to time HDR is not a host whose tone-map is broken: the picture decides that, so a
+// good one passes with a note that it is slow and a black one still fails. Neither leaves a cost, and
+// both name the unmeasured class.
+func TestProbeClassCosts_TonemapSelfCheckOnAHostTooSlowToTime(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		ymax       int
+		yavg       float64
+		wantOK     bool
+		wantDetail string
+	}{
+		{"a real picture", 235, 118.4, true, "too slow"},
+		{"a black picture", 16, 16.0, false, "black"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, c := range probeClips {
+				if err := os.WriteFile(filepath.Join(dir, c.fileName()), []byte("clip"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			res := ProbeClassCosts(t.Context(), ClassProbeConfig{
+				FFmpeg: fakeSlowTonemapFFmpeg(t, dir, tc.ymax, tc.yavg), ClipDir: dir, Encoder: encode.EncoderSoftware, CPUTonemap: true,
+				Outputs: []playout.Profile{{Width: 1280, Height: 720, Framerate: 25, VideoBitrate: 3000, AudioBitrate: 128, Encoder: encode.EncoderSoftware}},
+				Classes: []media.StreamClass{media.ClassHDR4K},
+			})
+			check := res.Tonemap
+			if !check.Ran || check.OK != tc.wantOK || check.Stage == "" || !strings.Contains(check.Detail, tc.wantDetail) {
+				t.Errorf("tone-map self-check = %+v, want ran, OK=%v and a detail with %q", check, tc.wantOK, tc.wantDetail)
+			}
+			if len(res.Costs) != 0 {
+				t.Errorf("costs = %+v, want none: nothing was timed", res.Costs)
+			}
+			if !deadlineKilled(res.Failures, media.ClassHDR4K) {
+				t.Errorf("failures = %v, want the HDR class recorded with %q", res.Failures, probeDeadlineReason)
+			}
+		})
+	}
+}
+
+// The picture read on a timed-out GPU host is the one viewers get: the live ladder demotes a
+// tone-mapper on errors, not on slowness, so the check stays on the tone-mapper that ran out of time.
+func TestProbeClassCosts_ATimeoutDoesNotDemoteTheTonemapper(t *testing.T) {
+	dir := t.TempDir()
+	for _, c := range probeClips {
+		if err := os.WriteFile(filepath.Join(dir, c.fileName()), []byte("clip"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := ProbeClassCosts(t.Context(), ClassProbeConfig{
+		FFmpeg: fakeSlowTonemapFFmpeg(t, dir, 16, 16.0), ClipDir: dir, Encoder: encode.EncoderVAAPI,
+		CPUTonemap: true, GPU: encode.GPUFilters{TonemapOpenCL: true},
+		Outputs: []playout.Profile{{Width: 1280, Height: 720, Framerate: 25, VideoBitrate: 3000, AudioBitrate: 128, Encoder: encode.EncoderVAAPI}},
+		Classes: []media.StreamClass{media.ClassHDR4K},
+	})
+	if check := res.Tonemap; check.OK || check.Stage != ffargs.TonemapperOpenCL || !strings.Contains(check.Detail, "black") {
+		t.Errorf("tone-map self-check = %+v, want OpenCL's black picture failed", check)
+	}
+}
+
+// A picture check that runs out of time as well says nothing about the tone-mapper, so it fails as too
+// slow on the one that ran.
+func TestProbeClassCosts_AStalledPictureCheckDoesNotDemoteTheTonemapper(t *testing.T) {
+	dir := t.TempDir()
+	for _, c := range probeClips {
+		if err := os.WriteFile(filepath.Join(dir, c.fileName()), []byte("clip"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ffmpeg := filepath.Join(dir, "ffmpeg")
+	script := "#!/bin/sh\ncase \"$*\" in\n*opencl*) exec sleep 30 ;;\n" +
+		"*) exec " + fakeTonemapFFmpeg(t, t.TempDir(), 235, 118.4) + " \"$@\" ;;\nesac\n"
+	if err := os.WriteFile(ffmpeg, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	res := ProbeClassCosts(t.Context(), ClassProbeConfig{
+		FFmpeg: ffmpeg, ClipDir: dir, Encoder: encode.EncoderVAAPI, tonemapBound: 200 * time.Millisecond,
+		CPUTonemap: true, GPU: encode.GPUFilters{TonemapOpenCL: true},
+		Outputs: []playout.Profile{{Width: 1280, Height: 720, Framerate: 25, VideoBitrate: 3000, AudioBitrate: 128, Encoder: encode.EncoderVAAPI}},
+		Classes: []media.StreamClass{media.ClassHDR4K},
+	})
+	if check := res.Tonemap; check.OK || check.Stage != ffargs.TonemapperOpenCL || !strings.Contains(check.Detail, "too slow") {
+		t.Errorf("tone-map self-check = %+v, want OpenCL failed as too slow", check)
+	}
+	if len(res.Costs) != 0 {
+		t.Errorf("costs = %+v, want none: nothing was timed", res.Costs)
+	}
+}
+
+// A tone-mapper whose error arrives after the window (a missing runtime on a host still starting up)
+// is demoted like one that fails at once, as the live ladder would.
+func TestProbeClassCosts_ASlowErrorDemotesTheTonemapper(t *testing.T) {
+	dir, quick := t.TempDir(), t.TempDir()
+	for _, c := range probeClips {
+		if err := os.WriteFile(filepath.Join(dir, c.fileName()), []byte("clip"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ffmpeg := filepath.Join(dir, "ffmpeg")
+	script := "#!/bin/sh\ncase \"$*\" in\n*opencl*-progress*|*-progress*opencl*) exec sleep 30 ;;\n" +
+		"*opencl*) echo 'no OpenCL platform' >&2; exit 1 ;;\n" +
+		"*) exec " + fakeTonemapFFmpeg(t, quick, 235, 118.4) + " \"$@\" ;;\nesac\n"
+	if err := os.WriteFile(ffmpeg, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	res := ProbeClassCosts(t.Context(), ClassProbeConfig{
+		FFmpeg: ffmpeg, ClipDir: dir, Encoder: encode.EncoderVAAPI,
+		CPUTonemap: true, GPU: encode.GPUFilters{TonemapOpenCL: true},
+		Outputs: []playout.Profile{{Width: 1280, Height: 720, Framerate: 25, VideoBitrate: 3000, AudioBitrate: 128, Encoder: encode.EncoderVAAPI}},
+		Classes: []media.StreamClass{media.ClassHDR4K},
+	})
+	if check := res.Tonemap; !check.OK || check.Stage == ffargs.TonemapperOpenCL || len(res.Costs) != 1 {
+		t.Errorf("tone-map self-check = %+v with costs %+v, want the next tone-mapper timed and its picture passed", check, res.Costs)
 	}
 }
 

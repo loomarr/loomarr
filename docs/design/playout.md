@@ -203,7 +203,10 @@ libplacebo-only curves run libplacebo and then the CPU with a declared Mobius su
   `signalstats`. The darkest frame's maximum luma must exceed 64 and the mean must sit within 24–220 of
   the 16–235 scale. A black picture is a red Diagnostics failure and is not demoted, because the ladder
   demotes only on errors and would air it; HDR is then dropped from the budget, so HDR channels show a
-  card instead of black.
+  card instead of black. A host too slow to time HDR inside the probe window still has its picture
+  read, from the same tone-mapper: a good one is a warning that HDR is slow here, never a failed
+  tone-map. A picture that isn't ready within two minutes fails the check as too slow, without demoting
+  the tone-mapper. HDR too slow to time both at boot and once settled loses any price stored for it.
 
 **The software ladder: never refuse for speed.** On a CPU-only host a heavy title degrades instead of
 being refused. Rung 0 is full quality. Rung 1 skips the loop filter (with a 720-line working size only

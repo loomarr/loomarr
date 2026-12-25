@@ -5,6 +5,7 @@ package classprobe
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -62,6 +63,18 @@ const (
 // a GPU host clears every class well inside probeWindow. Callers (and tests) grep Failures for it
 // rather than treating any unmeasured class as a bug.
 const probeDeadlineReason = "probe window ended before a measurement"
+
+// errProbeDeadline is the measurement error that carries probeDeadlineReason: the host was too slow
+// to time, which says nothing about whether the graph works.
+var errProbeDeadline = errors.New(probeDeadlineReason)
+
+var (
+	// errProbeCommandTimeout is a short probe command stopped at its own time limit.
+	errProbeCommandTimeout = errors.New("ffmpeg did not finish in time")
+	// errTonemapEncode is ffmpeg refusing to encode the tone-map check: the failure the live ladder
+	// demotes a tone-mapper on.
+	errTonemapEncode = errors.New("could not encode the tone-map check")
+)
 
 // deadlineKilled reports whether failures records class as killed by its own probe deadline
 // (probeDeadlineReason) rather than silence or an unrelated ffmpeg error. Used by tests that accept
@@ -189,6 +202,8 @@ type ClassProbeConfig struct {
 	// now times the progress samples; nil is time.Now (a test seam: a fixture's speed must not
 	// depend on how loaded the machine running the test is).
 	now func() time.Time
+	// tonemapBound shortens tonemapCheckBound in a test; zero is tonemapCheckBound.
+	tonemapBound time.Duration
 }
 
 func (cfg ClassProbeConfig) clock() func() time.Time {
@@ -255,17 +270,26 @@ func ProbeClassCosts(ctx context.Context, cfg ClassProbeConfig) ClassProbeResult
 			cost, pipe, err := measureClassEnvelope(ctx, cfg, clip, path, out, &gpu)
 			if hdr && !res.Tonemap.Ran && ctx.Err() == nil {
 				stage := pipe.Tonemapper
-				if err == nil {
+				tooSlow := errors.Is(err, errProbeDeadline)
+				checkErr := err
+				if err == nil || tooSlow {
 					// A clean, fast exit is not proof (#1516): the picture must not be black. A dark
-					// result is not demoted like an error: the live ladder would still air it.
+					// result is not demoted like an error: the live ladder would still air it. A host too
+					// slow to time is not proof of a broken tone-map either, so its picture is read too.
 					var luma pictureLuma
-					luma, err = checkTonemapPicture(ctx, cfg, path, pipe)
+					luma, checkErr = checkTonemapPicture(ctx, cfg, path, pipe)
 					res.Tonemap.MinYMax, res.Tonemap.AvgY = luma.minYMax, luma.avgY
 				}
-				res.Tonemap.Ran, res.Tonemap.OK, res.Tonemap.Stage = true, err == nil, stage
-				if err != nil {
-					res.Tonemap.Detail = err.Error()
-				} else if cost.Speed < admission.MinStreamSpeed {
+				res.Tonemap.Ran, res.Tonemap.OK, res.Tonemap.Stage = true, checkErr == nil, stage
+				switch {
+				case checkErr != nil:
+					res.Tonemap.Detail = checkErr.Error()
+					if err == nil {
+						err = checkErr
+					}
+				case tooSlow:
+					res.Tonemap.Detail = fmt.Sprintf("tone-mapping works but is too slow here to time, and a live channel needs %.1fx", admission.MinStreamSpeed)
+				case cost.Speed < admission.MinStreamSpeed:
 					res.Tonemap.Detail = fmt.Sprintf("tone-mapping works but runs at %.2fx, below the %.1fx a live channel needs", cost.Speed, admission.MinStreamSpeed)
 				}
 			}
@@ -391,7 +415,9 @@ func wantClass(classes []media.StreamClass, c media.StreamClass) bool {
 }
 
 // measureWithDemotion measures one cell, walking the live ladder's tone-map order on failure
-// (GPUFilters.demote) so the self-check reports what a real HDR programme would get.
+// (GPUFilters.demote) so the self-check reports what a real HDR programme would get. Running out of
+// time is not a failure the live ladder demotes on, so it keeps the tone-mapper it ran on, unless
+// that one turns out to error too slowly for the window to see (a missing runtime on a busy host).
 func measureWithDemotion(
 	ctx context.Context, cfg ClassProbeConfig, clip probeClip, path string, out playout.Profile, gpu *encode.GPUFilters,
 ) (admission.ClassCost, ffargs.Pipeline, error) {
@@ -410,9 +436,16 @@ func measureWithDemotion(
 		cost, err := yielding(ctx, cfg.Foreground, func(ctx context.Context) (admission.ClassCost, error) {
 			return measureCost(ctx, cfg, clip.class, path, pipe, out.Height)
 		})
-		if err == nil || ctx.Err() != nil || !src.HDR() || !playout.DemoteTonemapper(gpu, pipe.Tonemapper) {
+		next := *gpu
+		if err == nil || ctx.Err() != nil || !src.HDR() || !playout.DemoteTonemapper(&next, pipe.Tonemapper) {
 			return cost, pipe, err
 		}
+		if errors.Is(err, errProbeDeadline) {
+			if _, checkErr := checkTonemapPicture(ctx, cfg, path, pipe); !errors.Is(checkErr, errTonemapEncode) {
+				return cost, pipe, err
+			}
+		}
+		*gpu = next
 	}
 }
 
@@ -424,6 +457,10 @@ const (
 	minTonemapYMAX     = 64
 	minTonemapYAVG     = 24
 	maxTonemapYAVG     = 220
+	// tonemapCheckBound limits each of the check's two ffmpeg runs, so a stalled ffmpeg does not hold
+	// the probe. The frames are half a second of media: a host that needs longer converts HDR at
+	// under 0.005x, which no channel can air.
+	tonemapCheckBound = 2 * time.Minute
 )
 
 // checkTonemapPicture encodes a few frames of the HDR clip through pipe, exactly as a live channel
@@ -436,16 +473,21 @@ func checkTonemapPicture(ctx context.Context, cfg ClassProbeConfig, path string,
 	encode = append(encode, "-i", path, "-map", "0:v:0", "-vf", pipe.VideoFilter)
 	encode = append(encode, pipe.VideoEncode...)
 	encode = append(encode, "-an", "-frames:v", strconv.Itoa(tonemapCheckFrames), "-f", "mpegts", sample)
-	if _, err := yielding(ctx, cfg.Foreground, func(ctx context.Context) (string, error) {
-		return runProbeCommand(ctx, cfg, "tonemap_check", "encode", encode)
-	}); err != nil {
-		return pictureLuma{}, fmt.Errorf("could not encode the tone-map check: %w", err)
+	run := func(target string, args []string) (string, error) {
+		return yielding(ctx, cfg.Foreground, func(ctx context.Context) (string, error) {
+			ctx, cancel := context.WithTimeout(ctx, cmp.Or(cfg.tonemapBound, tonemapCheckBound))
+			defer cancel()
+			return runProbeCommand(ctx, cfg, "tonemap_check", target, args)
+		})
+	}
+	if _, err := run("encode", encode); errors.Is(err, errProbeCommandTimeout) {
+		return pictureLuma{}, fmt.Errorf("the tone-map check was too slow: %w", err)
+	} else if err != nil {
+		return pictureLuma{}, fmt.Errorf("%w: %w", errTonemapEncode, err)
 	}
 	stats := []string{"-hide_banner", "-nostdin", "-loglevel", "error", "-i", sample,
 		"-vf", "signalstats,metadata=print:file=-", "-f", "null", "-"}
-	out, err := yielding(ctx, cfg.Foreground, func(ctx context.Context) (string, error) {
-		return runProbeCommand(ctx, cfg, "tonemap_check", "signalstats", stats)
-	})
+	out, err := run("signalstats", stats)
 	if err != nil {
 		return pictureLuma{}, fmt.Errorf("could not read the tone-mapped picture: %w", err)
 	}
@@ -509,6 +551,9 @@ func runProbeCommand(ctx context.Context, cfg ClassProbeConfig, purpose, target 
 		run.Finish(diagnostics.ProcessResult{Err: err, Cancelled: ctx.Err() != nil})
 	}
 	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return "", errProbeCommandTimeout
+		}
 		if line := playout.FirstLine(strings.TrimSpace(stderr.String())); line != "" {
 			return "", errors.New(line)
 		}
@@ -594,7 +639,7 @@ func measureCost(ctx context.Context, cfg ClassProbeConfig, class media.StreamCl
 	cost, ok := costFromSamples(samples, cmd.ProcessState)
 	if !ok {
 		if windowEnded {
-			return admission.ClassCost{}, fmt.Errorf("%s: no two samples in the %s window on %s", probeDeadlineReason, probeWindow, cfg.Encoder)
+			return admission.ClassCost{}, fmt.Errorf("%w: no two samples in the %s window on %s", errProbeDeadline, probeWindow, cfg.Encoder)
 		}
 		msg := playout.FirstLine(strings.TrimSpace(stderr.String()))
 		if msg == "" && waitErr != nil {

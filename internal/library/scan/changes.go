@@ -84,11 +84,11 @@ func (c *ChangeFollower) Tick(ctx context.Context) error {
 	switch {
 	case err == nil:
 	case errors.Is(err, mp.ErrUnsupported):
-		// The feed no longer reaches back to the last read (Loomarr was off for longer than its
-		// window), so what changed in between is unknown. The refresh, which fetches every record
+		// The feed cannot say what changed since the last read: Loomarr was off for longer than its
+		// window, or it names more than one read takes. The refresh, which fetches every record
 		// within its period spread over its ticks, catches it; the feed is followed from now.
-		c.log().Info("library changes: the feed no longer reaches the last read; the refresh catches up",
-			"catalog", c.Catalog, "last_read", last)
+		c.log().Info("library changes: the feed cannot answer since the last read; the refresh catches up",
+			"catalog", c.Catalog, "last_read", last, "reason", err)
 		return c.Store.SaveLibraryCatalogFeedRead(ctx, c.Catalog, now)
 	case errors.Is(err, mp.ErrNotConfigured), errors.Is(err, tmdb.ErrAPIKeyRequired):
 		return nil
