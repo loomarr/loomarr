@@ -1,11 +1,6 @@
 package schedule
 
-import (
-	"slices"
-	"sort"
-
-	"github.com/loomarr/loomarr/internal/library/provision"
-)
+import "github.com/loomarr/loomarr/internal/library/provision"
 
 // This file holds the separation-aware slot placement (programming-design §3, §5):
 // the syndication "deck deal", the block/gap constraint engine, and the cycle-seam
@@ -32,7 +27,7 @@ func syndicationDeck(programs []Slot, rp ResolvedPolicy, seed int64) []Slot {
 // constrained — a §7 relaxation-ladder case), it returns the greedy least-bad order.
 //
 // It is GREEDY-ORDERED BACKTRACKING: at each position it tries candidates in the
-// most-constrained-first / anti-clustering order (pickOrder) so the FIRST path is
+// most-constrained-first / anti-clustering order (placement.best) so the FIRST path is
 // usually the answer, but it BACKTRACKS when a placement dead-ends — a plain
 // single-pass greedy strands a series' last copy with no gap-satisfying slot left
 // (the defect the oracle-gated property test caught: blockMax>2 ∧ SeriesMinGap>0).
@@ -75,7 +70,7 @@ func separationRepair(programs []Slot, rp ResolvedPolicy) []Slot {
 // only other outcome on such a pool is its failure.
 //
 // The two conditions are necessary for any linear order, and the search accepts only linear
-// orders that pass separationOK at every position:
+// orders whose every programme fits where it is placed (placement.fits):
 //   - seriesMinGap g: the k airings of a series leave k-1 gaps, each of at least g of runtime
 //     and made only of OTHER series' programmes, and the gaps do not overlap. So (k-1)*g can
 //     not exceed the runtime of the other series.
@@ -125,57 +120,47 @@ const backtrackBudget = 50_000
 // Returns (arrangement, true) on success, (nil, false) if the budget is exhausted
 // or no valid arrangement exists.
 func backtrackArrange(programs []Slot, rp ResolvedPolicy) ([]Slot, bool) {
-	n := len(programs)
-	used := make([]bool, n)
-	out := make([]Slot, 0, n)
+	p := newPlacement(programs, rp)
 	budget := backtrackBudget
 	if rp.searchBudget > 0 {
 		budget = min(budget, rp.searchBudget)
 	}
 
 	var rec func() bool
-	rec = func() bool {
-		if len(out) == n {
-			// Full arrangement — accept iff the cycle (incl. the last→first seam) is clean.
-			return len(checkWrapSeparation(out, rp)) == 0
+	// try airs programme i next and arranges the rest after it, or takes it back off.
+	try := func(i int) bool {
+		budget--
+		p.place(i)
+		if rec() {
+			return true
 		}
-		order := newCandidateOrder(out, programs, used, rp)
-
-		// Try remaining candidates in greedy priority order (most-constrained-first,
-		// anti-clustering) so the first descent usually succeeds.
-		//
-		// LAZILY: `order` yields the best candidate from an O(n) scan and only pays for a
-		// full sort of the rest if this loop actually asks for a second one. Measured on
-		// every SOLVABLE deck, it never does — the first candidate wins at every position
-		// (tried == number of positions, zero backtracks), so the old code sorted n
-		// candidates at each of n positions to consume exactly one of them each time.
-		//
-		// The unsolvable path is deliberately UNCHANGED: it still ranks every candidate and
-		// still spends budget on the separation-violating ones, which is what makes a hard
-		// pool exhaust backtrackBudget and fall back to greedyArrange promptly. Removing
-		// that was the 17× regression recorded on pickOrder.
-		for idx, ok := order.next(); ok; idx, ok = order.next() {
+		p.unplace()
+		return false
+	}
+	rec = func() bool {
+		if p.total == 0 {
+			return p.loops()
+		}
+		if budget <= 0 {
+			return false // out of budget — abandon (caller falls back to greedy)
+		}
+		c := p.first(true)
+		for fits := c.tier < misfit; fits; c, fits = p.after(c) {
 			if budget <= 0 {
-				return false // out of budget — abandon (caller falls back to greedy)
+				return false
 			}
-			budget--
-			// Prune: only extend with a candidate that keeps the PARTIAL sequence
-			// interior-clean (blockMax run + gap since the last same-series slot).
-			if !separationOK(out, programs[idx], rp) {
-				continue
-			}
-			used[idx] = true
-			out = append(out, programs[idx])
-			if rec() {
+			if try(c.programme) {
 				return true
 			}
-			out = out[:len(out)-1]
-			used[idx] = false
 		}
+		// ⚠ A programme that breaks a rule here still costs an attempt. That is what makes a hard
+		// pool run out of budget and fall back to greedyArrange promptly: without it GET /v1/guide
+		// takes ~4.3s in place of ~250ms, with every order unchanged on the pools the search solves.
+		budget -= min(budget, p.misfits())
 		return false
 	}
 	if rec() {
-		return append([]Slot(nil), out...), true
+		return p.slots(), true
 	}
 	return nil, false
 }
@@ -184,240 +169,11 @@ func backtrackArrange(programs []Slot, rp ResolvedPolicy) ([]Slot, bool) {
 // fallback when backtracking can't satisfy the pool (a genuine ladder case). It
 // never drops a slot — the least-bad candidate is placed when none fully fits.
 func greedyArrange(programs []Slot, rp ResolvedPolicy) []Slot {
-	n := len(programs)
-	remaining := append([]Slot(nil), programs...)
-	out := make([]Slot, 0, n)
-	for len(remaining) > 0 {
-		idx := pickNext(out, remaining, rp)
-		out = append(out, remaining[idx])
-		remaining = append(remaining[:idx], remaining[idx+1:]...)
+	p := newPlacement(programs, rp)
+	for p.total > 0 {
+		p.place(p.first(false).programme)
 	}
-	return out
-}
-
-// cand is one placement candidate, ranked most-constrained-first with anti-clustering —
-// the same ranking pickNext applies, expressed as sortable fields.
-type cand struct {
-	idx      int
-	tier     int // 0 = OK+switch series, 1 = OK same series, 2 = not OK (fallback)
-	rem      int // remaining count of this candidate's series (most-first)
-	posOrder int // stable tiebreak
-}
-
-// candLess is THE ordering: lower tier first, then higher remaining count, then position.
-// One definition, used by both the lazy first pick and the full sort, so the two can never
-// disagree about which candidate is best.
-func candLess(a, b cand) bool {
-	if a.tier != b.tier {
-		return a.tier < b.tier
-	}
-	if a.rem != b.rem {
-		return a.rem > b.rem // most-remaining first
-	}
-	return a.posOrder < b.posOrder
-}
-
-// candidateOrder yields placement candidates in greedy priority order, LAZILY.
-//
-// Why lazily. Profiling put the old eager version at 55% of the guide's CPU, its sort alone
-// at 34%: it fully sorted every remaining candidate at every position. Instrumenting the
-// search showed why that is waste — on every SOLVABLE deck the first candidate wins at every
-// position (tried == positions, zero backtracks), so it sorted n candidates n times to consume
-// exactly one of them each time. The first `next()` is an O(n) scan for the minimum; the
-// sort happens only if the caller comes back, which the measurements say it does not on the
-// path that matters.
-//
-// ⚠ What must NOT change, and why (this is a re-entry point for a mistake already made once).
-// Tier-2 candidates — the ones that FAIL separation — are still produced and still handed to
-// the caller, which skips them with `continue` but only AFTER spending budget. That budget
-// drain is what makes a hard pool exhaust backtrackBudget and fall back to greedyArrange
-// promptly. Filtering them out looks obviously correct and took GET /v1/guide from ~250ms to
-// ~4.3s (a 17× regression) with every existing test green, because it removed that accidental
-// circuit-breaker. Likewise the caller's own separationOK re-check is not redundant with the
-// tier assignment here.
-//
-// Verify any change to this against a RUNNING SERVER. The benchmarks in
-// compute_scale_bench_test.go do not reach this path — their decks solve on the first descent
-// — which is exactly how that regression looked fine until it was measured live.
-type candidateOrder struct {
-	cands  []cand
-	sorted bool
-	i      int
-}
-
-// newCandidateOrder builds the (unsorted) candidate set for the current partial arrangement.
-// The scan itself is unavoidable: every candidate's tier needs its separationOK, and `rem`
-// needs the per-series remaining counts.
-func newCandidateOrder(out, programs []Slot, used []bool, rp ResolvedPolicy) *candidateOrder {
-	counts := map[provision.Key]int{}
-	for i, s := range programs {
-		if !used[i] {
-			counts[seriesKeyOf(s)]++
-		}
-	}
-	var prevKey provision.Key
-	if len(out) > 0 {
-		prevKey = seriesKeyOf(out[len(out)-1])
-	}
-	total := 0
-	for _, n := range counts {
-		total += n
-	}
-
-	cands := make([]cand, 0, len(programs))
-	for i, s := range programs {
-		if used[i] {
-			continue
-		}
-		key := seriesKeyOf(s)
-		tier := 2
-		if separationOK(out, s, rp) {
-			if key != prevKey || crowded(counts[key], total, rp) {
-				tier = 0
-			} else {
-				tier = 1
-			}
-		}
-		cands = append(cands, cand{idx: i, tier: tier, rem: counts[key], posOrder: i})
-	}
-	return &candidateOrder{cands: cands}
-}
-
-// crowded reports whether a series with `rem` of the `total` remaining slots must continue its
-// run for the rest to fit: on a loop, runs of at most blockMax split by the others' slots hold at
-// most blockMax per other slot, so a series at that limit would otherwise end in one long run.
-// Alternating is the better choice everywhere else; here it spends the slots that split the
-// series' runs (twenty episodes among five others aired five alternations, then fifteen in a
-// row). At the limit rather than past it, so the last run leaves room for the first across the
-// loop seam.
-func crowded(rem, total int, rp ResolvedPolicy) bool {
-	return rp.Sep.BlockMax > 0 && rem >= rp.Sep.BlockMax*(total-rem)
-}
-
-// next returns the next-best candidate index, or ok=false when exhausted.
-//
-// The FIRST call selects the minimum in one O(n) pass and swaps it to the front — no sort.
-// A SECOND call means the first choice dead-ended, so the remainder is sorted once and served
-// from there. The result is identical to sorting up front, because both use candLess and the
-// comparator is a total order (posOrder is unique).
-func (c *candidateOrder) next() (int, bool) {
-	if c.i >= len(c.cands) {
-		return 0, false
-	}
-	switch {
-	case c.i == 0:
-		best := 0
-		for j := 1; j < len(c.cands); j++ {
-			if candLess(c.cands[j], c.cands[best]) {
-				best = j
-			}
-		}
-		c.cands[0], c.cands[best] = c.cands[best], c.cands[0]
-	case !c.sorted:
-		// The first pick failed. Sort what remains ONCE; every later call is a cursor read.
-		rest := c.cands[c.i:]
-		sort.Slice(rest, func(a, b int) bool { return candLess(rest[a], rest[b]) })
-		c.sorted = true
-	}
-	idx := c.cands[c.i].idx
-	c.i++
-	return idx, true
-}
-
-// remainingCounts tallies how many slots per series key are left to place.
-func remainingCounts(remaining []Slot) map[provision.Key]int {
-	c := make(map[provision.Key]int, len(remaining))
-	for _, s := range remaining {
-		c[seriesKeyOf(s)]++
-	}
-	return c
-}
-
-// pickNext chooses the index in `remaining` to place next, most-constrained-first
-// with anti-clustering. Preference order among candidates:
-//  1. honors separation (trailing run < blockMax, seriesMinGap satisfied) AND is a
-//     DIFFERENT series than the immediately-preceding slot — spreads the frequent
-//     series out (avoids "A A ..." when an A-then-other placement is available);
-//  2. honors separation (may continue the same series, up to blockMax);
-//  3. anything (pool exhausted for the constraint) — least-bad, never a drop.
-//
-// Within each tier the candidate whose series has the MOST remaining slots wins
-// (spend the scarce/frequent series down first), ties by incoming order → deterministic.
-func pickNext(out, remaining []Slot, rp ResolvedPolicy) int {
-	counts := remainingCounts(remaining)
-	var prevKey provision.Key
-	if len(out) > 0 {
-		prevKey = seriesKeyOf(out[len(out)-1])
-	}
-
-	bestSwitch, bestSwitchRem := -1, -1 // tier 1: OK + different series
-	bestOK, bestOKRem := -1, -1         // tier 2: OK (same series allowed)
-	bestAny, bestAnyRem := -1, -1       // tier 3: fallback
-
-	for i, cand := range remaining {
-		key := seriesKeyOf(cand)
-		rem := counts[key]
-		if rem > bestAnyRem {
-			bestAny, bestAnyRem = i, rem
-		}
-		if !separationOK(out, cand, rp) {
-			continue
-		}
-		if rem > bestOKRem {
-			bestOK, bestOKRem = i, rem
-		}
-		if key != prevKey && rem > bestSwitchRem {
-			bestSwitch, bestSwitchRem = i, rem
-		}
-	}
-	switch {
-	case bestSwitch >= 0:
-		return bestSwitch
-	case bestOK >= 0:
-		return bestOK
-	default:
-		return bestAny
-	}
-}
-
-// separationOK reports whether placing `cand` right after `out` honors blockMax and
-// seriesMinGap for cand's series (§3).
-func separationOK(out []Slot, cand Slot, rp ResolvedPolicy) bool {
-	key := seriesKeyOf(cand)
-
-	// blockMax: count the trailing run of the same series in `out`.
-	if rp.Sep.BlockMax > 0 {
-		run := 0
-		for _, slot := range slices.Backward(out) {
-			if seriesKeyOf(slot) == key {
-				run++
-			} else {
-				break
-			}
-		}
-		if run >= rp.Sep.BlockMax {
-			return false
-		}
-	}
-
-	// seriesMinGap: accumulated runtime since the last slot of this series must be
-	// at least the gap. Only meaningful on a mixed channel (single-series relaxes it
-	// to 0 in Resolved, so this check is skipped there).
-	if rp.Sep.SeriesMinGap > 0 {
-		var sinceMs int64 = -1 // -1 = series not seen in out
-		var accMs int64
-		for _, slot := range slices.Backward(out) {
-			if seriesKeyOf(slot) == key {
-				sinceMs = accMs
-				break
-			}
-			accMs += slot.DurationMs
-		}
-		if sinceMs >= 0 && sinceMs < rp.Sep.SeriesMinGap.Milliseconds() {
-			return false
-		}
-	}
-	return true
+	return p.slots()
 }
 
 // healSeam fixes the cycle-seam (§3): because Tunarr loops the list, the last

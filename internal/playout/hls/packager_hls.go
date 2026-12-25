@@ -82,7 +82,8 @@ type PackagerSource interface {
 	ItemAt(ctx context.Context, channelID string, at time.Time) (PackagerItem, error)
 	Output(ctx context.Context, channelID string, class ffargs.FormatClass, rung int) (encode.HostProfile, ffargs.OutputProfile)
 	// Premium is the premium format the channel airs on this host (its lineup's, after
-	// ChannelFormats.OnHost); empty when none.
+	// ChannelFormats.OnHost); empty when none. Every tune asks, so it answers from memory: only a
+	// channel's first ask may take as long as reading its lineup does.
 	Premium(ctx context.Context, channelID string) ffargs.FormatClass
 }
 
@@ -249,10 +250,10 @@ func (m *PackagerHLS) acquirePlaylist(channelID string, speculative bool, viewer
 		await:   c.p.AwaitPlaylist,
 		snapshot: func(ctx context.Context) ([]byte, error) {
 			vs := []hlsVariant{c.variant(ffargs.FormatBaseline)}
-			// ⚠ The deadline is the master's own, not only the lookup's context. The lookup walks the
-			// channel's whole cycle, and a step that outruns its context held every master behind it:
-			// one channel's took ~30 s, its players gave up at ~10 s, and the channel would not play.
-			// Past the deadline the master lists the baseline alone, as a failed lookup does.
+			// ⚠ The deadline is the master's own, not only the lookup's context. A channel's first
+			// lookup walks its whole cycle, and a step that outruns its context would hold every master
+			// behind it: at ~30 s, players give up at ~10 s and the channel does not play. Past the
+			// deadline the master lists the baseline alone, as a failed lookup does.
 			wait := time.NewTimer(time.Until(deadline))
 			defer wait.Stop()
 			select {

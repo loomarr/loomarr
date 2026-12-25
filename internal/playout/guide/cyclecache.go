@@ -12,10 +12,8 @@ import (
 // The arranged-cycle cache — the guide's read path only (V13b follow-up).
 //
 // GET /v1/guide resolves EVERY channel's timeline, and each one re-runs the whole
-// schedule.ComputeDesiredAt for that channel. Profiled on the maintainer's dev install:
-// backtrackArrange was 53% of the request's CPU (newCandidateOrder 29%, the candidate sort 20%)
-// with GC a further 21% from the allocation churn that arrangement produces. The store was
-// 0.66% — this path is CPU, not I/O.
+// schedule.ComputeDesiredAt for that channel. This path is CPU, not I/O: the store is under 1% of
+// a profiled request, and the arrangement most of the rest.
 //
 // The channels already resolve CONCURRENTLY (see api.channelGuide), which turns a sum into a max
 // (~490ms to ~100ms). That is the floor concurrency can reach: you cannot parallelize below the

@@ -133,6 +133,8 @@ type Resolver struct {
 	// only the current channel default rather than blocking.
 	probeTracks playout.TrackProber
 	log         *slog.Logger
+	// formats is what ChannelFormats answers a tune from.
+	formats channelFormatMemory
 	// channels reads the accepted cycle (guide.AcceptedCycle) and each channel's audio, subtitle
 	// and codec policy.
 	channels guide.ChannelReader

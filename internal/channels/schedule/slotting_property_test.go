@@ -285,7 +285,7 @@ func hasValidCyclicArrangement(pool []Slot, rp ResolvedPolicy) bool {
 // once the gap constraint is switched on.
 //
 // !!! KNOWN-FAILING — reveals a real placer defect, NOT a test bug. !!!
-// The greedy separationRepair/pickNext plus the bounded healSeam do NOT always find a
+// The greedy separationRepair/greedyArrange plus the bounded healSeam do NOT always find a
 // valid arrangement even when one exists once blockMax and SeriesMinGap are BOTH
 // active: the greedy can strand a series' last copy with no gap-satisfying slot left,
 // producing an interior "X X" adjacency (gap 0 < SeriesMinGap) that healSeam — which

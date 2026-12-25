@@ -15,6 +15,21 @@ func TestContainsPhraseMatchesWordsAcrossPunctuationWithoutSubstringLeakage(t *t
 	}
 }
 
+// Plain ASCII text takes a shorter path than the rest. Every ASCII character must mean the same on
+// both: here each one stands between two words, once in ASCII text and once in text that a trailing
+// non-ASCII word sends the long way.
+func TestContainsPhraseReadsASCIITheSameBesideOtherText(t *testing.T) {
+	for c := range rune(128) {
+		text := "Santa" + string(c) + "CLAUS 1987"
+		for _, phrase := range []string{"santa claus", "santa", "claus 1987", "santa" + string(c) + "claus", string(c)} {
+			alone, beside := textmatch.ContainsPhrase(text, phrase), textmatch.ContainsPhrase(text+" é", phrase)
+			if alone != beside {
+				t.Errorf("%q in %q = %v, but %v beside a non-ASCII word", phrase, text, alone, beside)
+			}
+		}
+	}
+}
+
 func TestContainsPhraseMatchesCanonicalUnicodeEquivalents(t *testing.T) {
 	if !textmatch.ContainsPhrase("Café Noël", "Café Noël") {
 		t.Fatal("canonically equivalent composed and decomposed phrases did not match")
