@@ -382,8 +382,7 @@ func readStreamGoroutines() int {
 // encoder keeps producing must not leave the stream's reader parked on a full fragment channel: the
 // item's end releases it.
 func TestBadFragmentEndsTheItemWithoutLeakingItsReader(t *testing.T) {
-	// A moof whose trun is shorter than its fields: patchFragment rejects it.
-	badFragment := append(box("moof", box("traf", box("trun", []byte{0, 0, 0, 0}))), box("mdat", []byte("payload"))...)
+	badFragment := unstampableFragment()
 	var asked atomic.Int32
 	itemOver := make(chan struct{}) // the packager cancelled the item's context: it is done with it
 	sched := func(ctx context.Context, _ time.Time) (Item, error) {
@@ -426,6 +425,69 @@ func TestBadFragmentEndsTheItemWithoutLeakingItsReader(t *testing.T) {
 	waitfor.Eventually(t, 5*time.Second, "the stream readers of the ended item to exit", func() bool {
 		return readStreamGoroutines() == 0
 	})
+}
+
+// unstampableFragment is a moof whose trun is shorter than its fields, which patchFragment rejects.
+func unstampableFragment() []byte {
+	return append(box("moof", box("traf", box("trun", []byte{0, 0, 0, 0}))), box("mdat", []byte("payload"))...)
+}
+
+// runningEncoder writes out, then runs until its context ends. Like a real encoder it takes a moment
+// to stop: Close returns only after its output has ended.
+type runningEncoder struct {
+	ctx   context.Context
+	out   *bytes.Reader
+	ended chan struct{}
+}
+
+func (e *runningEncoder) Read(b []byte) (int, error) {
+	if e.out.Len() > 0 {
+		return e.out.Read(b)
+	}
+	<-e.ctx.Done()
+	close(e.ended)
+	return 0, e.ctx.Err()
+}
+
+func (e *runningEncoder) Close() error {
+	<-e.ended
+	return nil
+}
+
+// A bad fragment ends the item while its reader still waits on the encoder, so the reader records its
+// error after the item is over. The packager moves on without looking at that error: the race detector
+// fails this test when it does.
+func TestBadFragmentEndsTheItemWhileItsEncoderRuns(t *testing.T) {
+	var asked atomic.Int32
+	movedOn := make(chan struct{})
+	sched := func(ctx context.Context, _ time.Time) (Item, error) {
+		if n := asked.Add(1); n > 1 {
+			if n == 2 {
+				close(movedOn)
+			}
+			<-ctx.Done()
+			return Item{}, ctx.Err()
+		}
+		return Item{Label: "bad", Duration: time.Second,
+			Open: func(ictx context.Context, _ Slot) (io.ReadCloser, error) {
+				out := append(encodeInit(t, testSPS), unstampableFragment()...)
+				return &runningEncoder{ctx: ictx, out: bytes.NewReader(out), ended: make(chan struct{})}, nil
+			}}, nil
+	}
+	p, err := New(Config{FPS: testFPS, Dir: t.TempDir(), RunAhead: time.Hour}, sched, readySlate(testSlate(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); _ = p.Run(ctx) }()
+	defer func() { stop(); <-done }()
+
+	select {
+	case <-movedOn:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the channel never moved on from the bad item")
+	}
 }
 
 type track struct {
