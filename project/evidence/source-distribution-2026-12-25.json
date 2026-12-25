@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "sourceRelease": "https://github.com/loomarr/loomarr/releases/tag/third-party-sources-2026-12-25",
+  "sourceTag": "third-party-sources-2026-12-25",
+  "releaseTarget": "3d8d1960a168bdc09dca3ab71c579765355b1059",
+  "publishedAt": "2026-12-25T18:56:13Z",
+  "scope": "yt-dlp 2026.10.26: exact source, the Python packages its build names, and the Python, OpenSSL, SQLite, curl-impersonate and GNU Readline sources",
+  "assets": [
+    {
+      "name": "README.txt",
+      "bytes": 1644,
+      "sha256": "0e98162a0991efe3a235cd570e8c24a810cc10784b054ea308df39bad98594ed",
+      "url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-12-25/README.txt"
+    },
+    {
+      "name": "SHA256SUMS",
+      "bytes": 270,
+      "sha256": "fdb4fa73e2f4b2411dd33b2f93844b47042a62f8fa4e9ca5545452aa5c028d25",
+      "url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-12-25/SHA256SUMS"
+    },
+    {
+      "name": "source-package-inventory.json",
+      "bytes": 8510,
+      "sha256": "207ca4979863758239623f44d1d5b197a0665e28b956a5410c5324b50feebfed",
+      "url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-12-25/source-package-inventory.json"
+    },
+    {
+      "name": "yt-dlp-source-materials.tar.gz",
+      "bytes": 202238615,
+      "sha256": "a3d96aaad8731f637f9338048cfb158df41d83599b5978d14cd7d8ebda2cacce",
+      "url": "https://github.com/loomarr/loomarr/releases/download/third-party-sources-2026-12-25/yt-dlp-source-materials.tar.gz"
+    }
+  ]
+}
