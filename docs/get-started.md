@@ -29,13 +29,15 @@ you choose pinned.
 VERSION=0.2.0-beta.8
 git clone --branch "v${VERSION}" --depth 1 https://github.com/loomarr/loomarr
 cd loomarr
-cp .env.example .env
 ```
 
-Open `.env` and set one value: the address your media server will use to reach Loomarr.
+Create a file named `.env` in the `docker` folder with two values: the address your media server
+will use to reach Loomarr, and the full path of the folder on this computer that holds your movies
+and shows. Loomarr plays channels from those files and only ever reads them.
 
 ```bash
 SERVER_PUBLIC_URL=http://192.168.1.10:8080
+MEDIA_DIR=/mnt/media
 ```
 
 Use your computer's LAN address, not `localhost`. Inside Docker, `localhost` means the
@@ -57,15 +59,17 @@ Want Postgres instead of SQLite, or a different port? See [Install with Docker](
 
 ## 2. Run the setup wizard
 
-Open the address you set in `SERVER_PUBLIC_URL`. The wizard walks you through six steps:
+Open the address you set in `SERVER_PUBLIC_URL`. The wizard walks you through seven steps:
 
 1. **Admin:** create your admin account.
 2. **Playout:** choose who streams your channels. Keep **Loomarr**, the default.
 3. **Location:** pick the country where you watch. Loomarr uses it for channels and
    commercials.
 4. **Connections:** enter your media server, TMDB and LLM. Each one is tested as you go.
-5. **Users** (optional): choose who else can sign in.
-6. **First channel:** go on to the next step of this guide.
+5. **Library:** choose the folders your movies and shows are in, under `/media`. Loomarr starts
+   reading them at once. You can skip this, but nothing plays until a folder is in use.
+6. **Users** (optional): choose who else can sign in.
+7. **First channel:** go on to the next step of this guide.
 
 > [!TIP]
 > If a connection turns red, the message links to the fix. You can leave the wizard and

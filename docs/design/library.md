@@ -1046,7 +1046,10 @@ step 5). Nothing reads the scanner's origins until the cutover.
   channel engine's rating heal ask the Library first (`LibraryTitles`, `LibraryTitleByProviderID`:
   movies and series with a present file, by their TMDB and TVDB ids), so a title that confirms or
   is found owned records its library item id. Since step 16, all three ask the Library alone. The
-  ids already stored are the rewrite's.
+  ids already stored are the rewrite's. A database that skipped the release that ran it (beta.8,
+  straight to beta.9) comes out with available titles that name no item, so every availability scan
+  gives each of those the item the Library holds for its TMDB or TVDB id, without announcing an
+  arrival. Lineups name titles, not items, so the channels play again once their files are read.
 - **Collection scopes read the household's collections** (step 15e, household-only since step
   16). The scope.collections picker and the reconcile's membership index list the household's
   collections alone, so an imported collection is known only by the household's id the rewrite

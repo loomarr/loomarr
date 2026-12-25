@@ -98,6 +98,51 @@ func TestLibraryScan_ConfirmsRequestedMovie(t *testing.T) {
 	}
 }
 
+// A title migrated from before Loomarr read its own folders is available and names no library item,
+// so its channel can't play it. The scan links it to the Library's file however long ago that was
+// added, without announcing an arrival, and leaves alone a linked title and one the Library lacks.
+func TestLibraryScan_RelinksAvailableTitles(t *testing.T) {
+	ctx := context.Background()
+	ls, st, lib, emit := setupScan(t)
+	lib.items = []mediaserver.SearchResult{
+		{LibraryItemID: "lib-old", Name: "An older copy", MediaType: mediaserver.Movie, TMDBID: 90000609},
+		{LibraryItemID: "lib-1", Name: "Marigold Protocol", MediaType: mediaserver.Movie, TMDBID: 90000603},
+		{LibraryItemID: "lib-2", Name: "Harbour Lights", MediaType: mediaserver.Series, TMDBID: 90000701, TVDBID: 90001701},
+		{LibraryItemID: "lib-3", Name: "Linked already", MediaType: mediaserver.Movie, TMDBID: 90000604},
+	}
+	if _, err := lib.AllItems(ctx); err != nil { // store the items, so a title can name one
+		t.Fatal(err)
+	}
+	arrived := now.Add(-90 * 24 * time.Hour)
+	for key, libraryID := range map[provision.Key]string{
+		"movie:tmdb:90000603": "", "series:tmdb:90000701": "", "movie:tmdb:90000605": "", "movie:tmdb:90000604": "lib-old",
+	} {
+		rec := provision.Record{Key: key, Title: provision.Title{Name: string(key)}, State: provision.Available,
+			LibraryID: libraryID, AvailableAt: arrived}
+		if err := st.UpsertTitle(ctx, rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if n, err := ls.Incremental(ctx); err != nil || n != 0 {
+		t.Fatalf("Incremental = %d, %v; want nothing confirmed: these titles arrived long ago", n, err)
+	}
+	for key, want := range map[provision.Key]string{
+		"movie:tmdb:90000603": "lib-1", "series:tmdb:90000701": "lib-2", "movie:tmdb:90000605": "", "movie:tmdb:90000604": "lib-old",
+	} {
+		rec, err := st.GetTitle(ctx, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rec.LibraryID != want || rec.State != provision.Available || !rec.AvailableAt.Equal(arrived) {
+			t.Errorf("%s = %q, %s, arrived %v; want %q, still available since %v", key, rec.LibraryID, rec.State, rec.AvailableAt, want, arrived)
+		}
+	}
+	if len(emit.events) != 0 {
+		t.Errorf("events = %+v, want none", emit.events)
+	}
+}
+
 // One source of titles down never holds back what another confirmed: the items that rode with the
 // error confirm, and the error still reaches the job.
 func TestLibraryScan_ConfirmsAPartialAnswer(t *testing.T) {

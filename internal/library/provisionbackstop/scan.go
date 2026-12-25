@@ -63,15 +63,58 @@ func (s *LibraryScan) WithQualityRecorder(recorder AcquisitionQuality) *LibraryS
 // Incremental confirms availability for in-flight titles added to the library within the
 // lookback window — the frequent (5-minute) job. Returns the number of titles confirmed.
 func (s *LibraryScan) Incremental(ctx context.Context) (int, error) {
+	rerr := s.relink(ctx)
 	inflight, err := s.inflightByKey(ctx)
 	if err != nil || len(inflight) == 0 {
-		return 0, err
+		return 0, errors.Join(rerr, err)
 	}
 	since := s.now().Add(-s.lookback)
 	items, err := s.scanner.RecentlyAdded(ctx, since)
 	// A partial answer rides with its error (one source of titles down): confirm what arrived.
 	confirmed, cerr := s.confirm(ctx, items, inflight)
-	return confirmed, errors.Join(err, cerr)
+	return confirmed, errors.Join(rerr, err, cerr)
+}
+
+// relink gives each available title that names no library item the item the Library holds for it. A
+// title loses its item when a database from before Loomarr read its own folders is migrated: the id
+// it carried was the media server's. Its state doesn't change and nothing is announced, since it
+// didn't just arrive; the next channel reconcile airs it. It reads the whole Library, because the
+// file may have been added at any time, and only while there is such a title.
+func (s *LibraryScan) relink(ctx context.Context) error {
+	available, err := s.store.ListTitlesByState(ctx, provision.Available)
+	if err != nil {
+		return err
+	}
+	unlinked := make(map[provision.Key]provision.Record)
+	for _, r := range available {
+		if r.LibraryID == "" {
+			unlinked[r.Key] = r
+		}
+	}
+	if len(unlinked) == 0 {
+		return nil
+	}
+	items, err := s.scanner.AllItems(ctx)
+	linked := 0
+	for _, it := range items {
+		for _, key := range ScanItemKeys(it) {
+			rec, ok := unlinked[key]
+			if !ok {
+				continue
+			}
+			delete(unlinked, key)
+			rec.LibraryID, rec.UpdatedAt = it.LibraryItemID, s.now()
+			if uerr := s.store.UpsertTitle(ctx, rec); uerr != nil {
+				err = errors.Join(err, uerr)
+				continue
+			}
+			linked++
+		}
+	}
+	if linked > 0 {
+		s.log.Info("library-scan: available titles found in the Library again", "titles", linked, "still_missing", len(unlinked))
+	}
+	return err
 }
 
 // Full confirms availability against the ENTIRE library — the periodic safety net (daily) for
