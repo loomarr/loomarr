@@ -46,6 +46,31 @@ if "$ROOT/scripts/check-release-tag.sh" --image-tag latest >/dev/null 2>&1; then
 fi
 "$ROOT/scripts/check-release-tag.sh" --image-tag "$VERSION"
 
+# media_mount prints "<type> <source> <read_only>" for what Loomarr mounts at /media.
+media_mount() {
+	LOOMARR_VERSION="$VERSION" SERVER_PUBLIC_URL="$PUBLIC_URL" MEDIA_DIR="$1" docker compose \
+		-f "$ROOT/docker/compose.yaml" --profile sqlite config --format json 2>/dev/null |
+		jq -r '.services.loomarr.volumes[] | select(.target == "/media") | "\(.type) \(.source) \(.read_only)"'
+}
+if [ "$(media_mount /srv/household-media)" != 'bind /srv/household-media true' ]; then
+	echo 'compose-verify: MEDIA_DIR is not mounted read-only at /media, so Loomarr has no files to play' >&2
+	exit 1
+fi
+if [ "$(media_mount '')" != 'volume loomarr-no-media true' ]; then
+	echo 'compose-verify: the stack needs MEDIA_DIR to start; unset, an empty volume stands in' >&2
+	exit 1
+fi
+
+# .env.example is what an operator copies lines from, so MEDIA_DIR's own line has to parse as unset.
+example="$(mktemp)"
+trap 'rm -f "$example"' EXIT
+grep '^MEDIA_DIR=' "$ROOT/.env.example" >"$example"
+if ! LOOMARR_VERSION="$VERSION" SERVER_PUBLIC_URL="$PUBLIC_URL" docker compose --env-file "$example" \
+	-f "$ROOT/docker/compose.yaml" --profile sqlite config >/dev/null 2>&1; then
+	echo "compose-verify: .env.example's MEDIA_DIR line stops the stack" >&2
+	exit 1
+fi
+
 loomarr="$(printf '%s\n' "$sqlite" | sed -n '/^  loomarr:$/,/^  [a-zA-Z0-9_-][a-zA-Z0-9_-]*:$/p')"
 loomarr_port_targets="$(printf '%s\n' "$loomarr" | awk '
 	/^    ports:$/ { ports = 1; next }

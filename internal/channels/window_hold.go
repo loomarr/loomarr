@@ -42,6 +42,10 @@ func dealtFrom(in scheduleInputs, deal []schedule.Slot) string {
 // only what aired. A window that never turns has no next window to wait for, so a library change
 // there re-deals after the programme on air as an edit does.
 //
+// A cycle dealt before any of the channel's files were read (dealtUnread) is not kept once the
+// library can fill the channel: the new deal airs from now. It has no times to keep, and keeping it
+// would leave the channel on its card until the window turns.
+//
 // An edit that leaves a kept programme ineligible (a tightened ceiling, a title taken out, a
 // channel filtered to nothing) is not kept: the new deal airs from the anchor at once, as it did
 // before the hold.
@@ -51,6 +55,12 @@ func (e *Engine) windowDeal(plan windowInputs) ([]schedule.Slot, time.Time) {
 	bounded := !plan.windowEnds.IsZero()
 	unchanged := plan.acceptedFrom == "" || wasEdited == edited && (bounded || wasDealt == dealt)
 	if unchanged {
+		if dealtUnread(plan.accepted) {
+			if hasProgramme(plan.next) {
+				return plan.next, plan.now.UTC().Truncate(time.Second)
+			}
+			return plan.accepted, plan.anchor // healing a slot without a runtime airs nothing
+		}
 		return healAccepted(plan.accepted, plan.anchor, plan.now, plan.avail), plan.anchor
 	}
 	until := plan.now.Add(timeline.OnAirLookahead)
@@ -111,6 +121,18 @@ type windowInputs struct {
 	dealtFrom    string    // dealtFrom as the channel stands
 	eligible     map[provision.Key]bool
 	avail        schedule.Availability
+}
+
+// dealtUnread reports a cycle dealt while none of its titles had a readable file: only placeholders,
+// none with a runtime. A programme that vanished after its deal leaves a placeholder at its own
+// runtime, so a mount that drops out never reads as this.
+func dealtUnread(slots []schedule.Slot) bool {
+	for _, s := range slots {
+		if s.Kind == schedule.SlotProgram || s.Key != "" && s.DurationMs > 0 {
+			return false
+		}
+	}
+	return len(slots) > 0
 }
 
 // healAccepted is the accepted cycle with each programme that has not finished airing and whose

@@ -60,7 +60,10 @@ change per channel.
     finished airing and whose file vanished: a re-identified file (the same film, or the same
     season and episode) takes the new item, and anything else becomes a placeholder that airs
     filler. A placeholder whose title resolves again becomes the programme again the same way, so
-    a mount that drops out for one sweep costs that sweep only. On the install, a series rewritten through the day re-dealt the window at every
+    a mount that drops out for one sweep costs that sweep only. A window dealt
+    before any of the channel's files could be read is the exception: it holds one placeholder per
+    title, without a runtime, so it has no times to keep. Once the library can fill the channel, a
+    new deal airs from that reconcile. On the install, a series rewritten through the day re-dealt the window at every
     reconcile; the programme on air changed under the viewer and the scheduled ledger, walking
     each new cycle from the anchor, recorded programmes that never aired.
   - **An edit applies at once, after the programme on air** (`Engine.windowDeal`). The programme on

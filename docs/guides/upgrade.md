@@ -32,7 +32,7 @@ your signed-in session — no token needed. To script it instead, use the endpoi
 
 `/v1/backup` is admin-only. The `API_TOKEN` it needs is **not** the internal one Loomarr
 auto-generates; reveal a usable value under **Settings → Secrets** (eye toggle + copy), or set your
-own `API_TOKEN=<something-long>` in `.env` and restart. Export it as `$API_TOKEN` before the curl —
+own `API_TOKEN=<something-long>` in `docker/.env` and restart. Export it as `$API_TOKEN` before the curl —
 without it the request is `401`.
 
 SQLite — this streams a consistent snapshot while the app runs:
@@ -96,6 +96,26 @@ curl -fsS http://localhost:8080/v1/readyz && echo ready
 
 The app does not listen until migrations finish. A failed migration appears in the container log;
 once the listener is up, `/v1/readyz` reports runtime readiness.
+
+## Coming from beta.8 or earlier
+
+Those releases played programmes through your media server. Loomarr now reads the files itself, so
+channels show a card instead of their programmes until it can see your media:
+
+1. **Mount your media.** Set `MEDIA_DIR` in `docker/.env` and use this release's Compose file, or add the
+   mount to your own. See [Your media](install-docker.md#your-media).
+2. **Choose the folders** in **Settings → Library**. Loomarr reads them once, which can take a while
+   for a large library, and shows its progress there.
+3. **Wait for your channels.** They keep their lineups, and the schedule they had when you upgraded.
+   Each programme in it plays again once Loomarr has read its file, so a channel can show its card
+   for a while. Everything that has been read joins when the schedule is next planned, usually the
+   next day.
+
+Two things don't come across:
+
+- A channel limited to a media-server collection loses the limit, so it can air everything in its
+  lineup. Make the collection again in **Library → Collections** and pick it on the channel.
+- What aired before the upgrade is cleared, so a channel may repeat something it showed recently.
 
 ## Rolling back
 

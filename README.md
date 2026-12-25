@@ -29,7 +29,11 @@ example below uses one published beta; keep the version pinned when you upgrade.
 ```bash
 VERSION=0.2.0-beta.8
 git clone --branch "v${VERSION}" --depth 1 https://github.com/loomarr/loomarr && cd loomarr
-cp .env.example .env                     # set SERVER_PUBLIC_URL to this host's reachable URL
+cat > docker/.env <<'EOF'
+SERVER_PUBLIC_URL=http://192.168.1.10:8080
+MEDIA_DIR=/mnt/media
+EOF
+# Edit docker/.env: this host's address, and the folder that holds your movies and shows.
 LOOMARR_VERSION="$VERSION" docker compose -f docker/compose.yaml --profile sqlite up -d
 ```
 

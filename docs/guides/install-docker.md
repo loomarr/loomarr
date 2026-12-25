@@ -15,10 +15,18 @@ example uses `0.2.0-beta.8`; keep the version pinned for reproducible installs a
 ```bash
 VERSION=0.2.0-beta.8
 git clone --branch "v${VERSION}" --depth 1 https://github.com/loomarr/loomarr && cd loomarr
-cp .env.example .env
-# Edit .env: SERVER_PUBLIC_URL must be a URL this host and your media server can reach.
+cat > docker/.env <<'EOF'
+SERVER_PUBLIC_URL=http://192.168.1.10:8080
+MEDIA_DIR=/mnt/media
+EOF
+# Edit docker/.env: SERVER_PUBLIC_URL must be a URL this host and your media server can reach, and
+# MEDIA_DIR the full path of the folder on this host that holds your movies and shows.
 LOOMARR_VERSION="$VERSION" docker compose -f docker/compose.yaml --profile sqlite up -d
 ```
+
+Compose reads `docker/.env`, beside the Compose file, not a `.env` in the folder above.
+`.env.example` lists everything you can set there. Copy only the lines you need: a value set there
+wins over the app and locks its field.
 
 This pulls the pinned `ghcr.io/loomarr/loomarr:0.2.0-beta.8` image. Linux hosts use the native
 amd64 or arm64 manifest. Docker Desktop does the same on Intel or Apple Silicon Macs.
@@ -39,7 +47,7 @@ authority for database selection.
 
 Open `SERVER_PUBLIC_URL` and follow the wizard — see [Get started](../get-started.md). The
 supported Compose topology publishes Traefik on host port 8080; Loomarr's port 8080 is private.
-Set `LOOMARR_HTTP_PORT` in `.env` if the host must publish a different port, and include that port
+Set `LOOMARR_HTTP_PORT` in `docker/.env` if the host must publish a different port, and include that port
 in `SERVER_PUBLIC_URL`.
 
 The Compose stack also publishes UDP port `51029` so Android TV clients can find Loomarr across
@@ -86,6 +94,23 @@ Two things that cause most first-run problems:
 
 Full list: [settings reference](https://mantonx.github.io/loomarr/reference/settings/).
 
+## Your media
+
+Loomarr plays programmes from the files themselves, not through your media server, so its container
+has to see them. `MEDIA_DIR` in `docker/.env` is the folder's full path on the host; Compose mounts
+it at `/media`, read-only. Then choose the folders under it in the wizard's Library step, or later
+in **Settings → Library**.
+
+- **More than one place.** If your movies and shows have no folder in common, leave `MEDIA_DIR` out
+  and mount each one in a Compose override file, for example `/mnt/films:/movies:ro` and
+  `/mnt/shows:/shows:ro`. Don't mount them under `/media`: Docker can't add a folder inside a
+  read-only one.
+- **Permissions.** Loomarr runs as uid 65532 and needs to read the files and open the folders.
+- **Read-only is enough to play.** Only **Remove extra copy** on a title's page changes a media
+  folder. It needs a mount without `:ro` that uid 65532 can write to.
+- **Your media server uses other paths.** That's fine. Loomarr matches its folders to yours, and
+  Settings → Library lets you correct a match.
+
 ## Data and backups
 
 Runtime state defaults under `/data`, but an application backup is a **database snapshot**, not a
@@ -110,7 +135,7 @@ container's writable layer and is lost on the next `up --force-recreate` or imag
 The easiest backup is the admin UI: **Settings → System → Backup** downloads a snapshot with your
 signed-in session, no token required. To script it, use `/v1/backup` (admin-only). Reveal a usable
 `API_TOKEN` under **Settings → Secrets** (eye toggle + copy), or set your own
-(`API_TOKEN=<something-long>` in `.env`, then restart); export it as `$API_TOKEN` before the curl,
+(`API_TOKEN=<something-long>` in `docker/.env`, then restart); export it as `$API_TOKEN` before the curl,
 or the request is `401`.
 
 Back up SQLite:
