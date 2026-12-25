@@ -478,7 +478,7 @@ func (p *Packager) airItem(ctx context.Context, item Item, slot Slot, deadline t
 
 	var nv, na int64
 	first := true
-	drained := false // the stream closed on its own: its reader is done, so its end can be asked
+	drained := false // the stream closed on its own: its reader is done, so its end and stream.err can be read
 	for ; frag != nil; first = false {
 		keep := map[uint32]int64{videoTrack: slot.Frames - nv, audioTrack: slot.AudioFrames - na}
 		c, err := p.forward(ctx, frag, first, keep)
@@ -513,7 +513,7 @@ func (p *Packager) airItem(ctx context.Context, item Item, slot Slot, deadline t
 		ranOut = end.SourceEnded()
 	}
 	cancel()
-	if nv < slot.Frames && stream.err != nil && ctx.Err() == nil {
+	if drained && nv < slot.Frames && stream.err != nil && ctx.Err() == nil {
 		p.cfg.Log.Warn("packager: item ended early", "item", item.Label, "frames", nv, "want", slot.Frames, "err", stream.err)
 	}
 	if ranOut {
