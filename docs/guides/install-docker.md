@@ -8,12 +8,12 @@ an admin API key. TMDB and an LLM are also required to create a channel from a s
 and filler can be added later from Settings.
 
 Choose an exact version from [GitHub Releases](https://github.com/loomarr/loomarr/releases). This
-example uses `0.2.0-beta.8`; keep the version pinned for reproducible installs and rollbacks.
+example uses `0.2.0-beta.9`; keep the version pinned for reproducible installs and rollbacks.
 
 ## Start it
 
 ```bash
-VERSION=0.2.0-beta.8
+VERSION=0.2.0-beta.9
 git clone --branch "v${VERSION}" --depth 1 https://github.com/loomarr/loomarr && cd loomarr
 cat > docker/.env <<'EOF'
 SERVER_PUBLIC_URL=http://192.168.1.10:8080
@@ -28,7 +28,7 @@ Compose reads `docker/.env`, beside the Compose file, not a `.env` in the folder
 `.env.example` lists everything you can set there. Copy only the lines you need: a value set there
 wins over the app and locks its field.
 
-This pulls the pinned `ghcr.io/loomarr/loomarr:0.2.0-beta.8` image. Linux hosts use the native
+This pulls the pinned `ghcr.io/loomarr/loomarr:0.2.0-beta.9` image. Linux hosts use the native
 amd64 or arm64 manifest. Docker Desktop does the same on Intel or Apple Silicon Macs.
 
 Profiles combine:

@@ -189,7 +189,7 @@ secretless `plan` job decides, using the classifier CI uses for the Apple mobile
 (`scripts/ci-impact.sh`, `apple_mobile` and `apple_tv`), so a push that changes neither app uploads
 nothing, and a push that changes both uploads both. As in CI, a push whose diff cannot be established
 counts as a change to both. The pushed build's version is the newest `v*` tag reachable from the
-commit (`0.2.0-beta.8` until `v0.2.0-beta.9` is tagged); TestFlight shows only its `x.y.z`.
+commit (`0.2.0-beta.9` until `v0.2.0-beta.10` is tagged); TestFlight shows only its `x.y.z`.
 
 The `release` job runs once per planned app, from a matrix over the plan's list. One app's failure
 does not cancel the other's upload. Release runs of one app queue one at a time. A newer pending one

@@ -27,7 +27,7 @@ Choose an exact version from [GitHub Releases](https://github.com/loomarr/loomar
 example below uses one published beta; keep the version pinned when you upgrade.
 
 ```bash
-VERSION=0.2.0-beta.8
+VERSION=0.2.0-beta.9
 git clone --branch "v${VERSION}" --depth 1 https://github.com/loomarr/loomarr && cd loomarr
 cat > docker/.env <<'EOF'
 SERVER_PUBLIC_URL=http://192.168.1.10:8080
