@@ -1,5 +1,5 @@
 import { renderUi } from "@loomarr/test-support";
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -15,9 +15,14 @@ const show = (say: () => void) => {
 };
 
 describe("extra copy toasts", () => {
-  afterEach(() => {
-    toast.dismiss();
+  // A dismissed toast unmounts on a timer. Waiting for it keeps that timer from firing after jsdom
+  // is gone, which fails the whole run.
+  afterEach(async () => {
     vi.useRealTimers();
+    act(() => {
+      toast.dismiss();
+    });
+    await waitFor(() => expect(document.querySelector("[data-sonner-toast]")).toBeNull());
   });
 
   it("offers Undo on a removal, and runs it once", async () => {
