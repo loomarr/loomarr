@@ -83,18 +83,16 @@ func (s PackagerSource) ItemAt(ctx context.Context, channelID string, at time.Ti
 }
 
 // Premium is the premium format the channel's lineup warrants, as this host airs it (#1512 G10):
-// GET /v1/channels/{id}/formats' derivation, on the host the packager encodes with. A lineup that
-// cannot be read airs none.
+// GET /v1/channels/{id}/formats' derivation, on the host the packager encodes with. The lineup's half
+// is Resolver.ChannelFormats' remembered answer; the host's half is read now, so a changed encoder
+// applies at once. A lineup that has never been read airs none.
 func (s PackagerSource) Premium(ctx context.Context, channelID string) ffargs.FormatClass {
-	lineup, err := s.Res.LineupFormats(ctx, channelID)
+	formats, err := s.Res.ChannelFormats(ctx, channelID)
 	if err != nil {
-		if s.Log != nil {
-			s.Log.Warn("packager: lineup formats unavailable; offering the baseline only", "channel", channelID, "err", err)
-		}
-		return ""
+		return "" // logged by the derivation, or by the master that stopped waiting for it
 	}
 	host, _ := s.Output(ctx, channelID, ffargs.FormatBaseline, 0)
-	aired, _ := ffargs.DeriveChannelFormats(lineup).OnHost(host)
+	aired, _ := formats.OnHost(host)
 	return aired.Premium
 }
 

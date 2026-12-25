@@ -133,6 +133,10 @@ type Resolver struct {
 	// only the current channel default rather than blocking.
 	probeTracks playout.TrackProber
 	log         *slog.Logger
+	// formats is what ChannelFormats answers a tune from.
+	formats channelFormatMemory
+	// background starts work that outlives the request asking for it (Config.Go).
+	background func(run func(context.Context)) bool
 	// channels reads the accepted cycle (guide.AcceptedCycle) and each channel's audio, subtitle
 	// and codec policy.
 	channels guide.ChannelReader
@@ -202,6 +206,10 @@ type Config struct {
 	ProbeFormat media.FormatProber
 	// Log is the structured logger; nil logs nothing.
 	Log *slog.Logger
+	// Go starts work that outlives the request asking for it (ChannelFormats), as work its owner
+	// joins at shutdown, on a context the owner cancels then; it reports false, and starts nothing,
+	// once the owner is closing. Nil runs it unowned on a background context.
+	Go func(run func(context.Context)) bool
 
 	// Analyses is where the source measurer writes, and what the resolver reads back for keyframes,
 	// scene fades and the active picture. Nil measures and stores nothing; with it set the resolver
@@ -241,6 +249,12 @@ func New(cfg Config) *Resolver {
 		probeTracks:   cfg.ProbeTracks,
 		probeFormat:   cfg.ProbeFormat,
 		log:           cfg.Log,
+	}
+	if r.background = cfg.Go; r.background == nil {
+		r.background = func(run func(context.Context)) bool {
+			go run(context.Background())
+			return true
+		}
 	}
 	if cfg.Analyses != nil {
 		r.analyses = cfg.Analyses
@@ -448,7 +462,7 @@ func (r *Resolver) indexedKeyframe(ctx context.Context, input string, offset tim
 // scanner read its header (never ffprobe). Unknown is false: an untone-mapped still is dim, not
 // broken.
 func (r *Resolver) inventoryHDR(ctx context.Context, libraryItemID string) bool {
-	format, ok := r.libraryFormat(ctx, libraryItemID)
+	format, ok, _ := r.libraryFormat(ctx, libraryItemID)
 	return ok && format.HDR()
 }
 

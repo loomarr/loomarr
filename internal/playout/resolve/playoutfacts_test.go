@@ -51,7 +51,7 @@ func TestPlayoutResolver_LibraryItemFormatFromTheTables(t *testing.T) {
 		"lib-hlg": {Kind: "video", Codec: "hevc", Width: 3840, Height: 2160, ColorTransfer: "arib-std-b67"},
 		"lib-sdr": {Kind: "video", Codec: "h264", Width: 1920, Height: 1080, ColorTransfer: "bt709"},
 	}}
-	if got, ok := r.libraryFormat(t.Context(), "lib-hdr"); !ok || got.VideoCodec != "hevc" || got.Height != 2160 || !got.HDR() {
+	if got, ok, _ := r.libraryFormat(t.Context(), "lib-hdr"); !ok || got.VideoCodec != "hevc" || got.Height != 2160 || !got.HDR() {
 		t.Errorf("lib-hdr format = %+v, %v; want hevc 2160 HDR", got, ok)
 	}
 	for id, want := range map[string]bool{"lib-hdr": true, "lib-hlg": true, "lib-sdr": false, "90000001": false} {
@@ -59,7 +59,7 @@ func TestPlayoutResolver_LibraryItemFormatFromTheTables(t *testing.T) {
 			t.Errorf("%s HDR = %v, want %v", id, got, want)
 		}
 	}
-	if got, ok := r.libraryFormat(t.Context(), "90000001"); ok || got != (media.MediaFormat{}) {
+	if got, ok, _ := r.libraryFormat(t.Context(), "90000001"); ok || got != (media.MediaFormat{}) {
 		t.Errorf("a media-server id = %+v, %v; want unknown", got, ok)
 	}
 }

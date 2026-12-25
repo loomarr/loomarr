@@ -278,6 +278,7 @@ func buildPlayout(deps playoutDeps) (playoutBuild, error) {
 		ProbeTracks:   playout.FFprobeTracksNextTo(settings.PlayoutFFmpegPath.Get(set), deps.processDiagnostics),
 		ProbeFormat:   playout.FFprobeFormatNextTo(settings.PlayoutFFmpegPath.Get(set), deps.processDiagnostics),
 		Log:           log,
+		Go:            owner.goOnDemand,
 	})
 	// Each committed reconcile of an internal-playout channel stores its next two days from the
 	// guide's own walk, so a title's next airing is one indexed read (#4476).

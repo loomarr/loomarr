@@ -8,7 +8,7 @@ One area of the [package map](../package-map.md#start-here).
 
 ## Imports from other areas
 
-- **platform** · 18 imports — the diagnostics process manager that runs every encoder, the store behind a backend transition, start-up configuration, Tunarr's HTTP client and metrics, the address check that keeps LAN discovery answering only the household's network, and the language codes an audio track is chosen by
+- **platform** · 19 imports — the diagnostics process manager that runs every encoder, the store behind a backend transition, start-up configuration, Tunarr's HTTP client and metrics, the address check that keeps LAN discovery answering only the household's network, and the language codes an audio track is chosen by
 - **media** · 13 imports — the encoder choice, loudness, media facts and process-tree control the stream is built from
 - **library** · 7 imports — the media server's Live TV API that channels are published to, and `library/provision` keys naming what a slot plays
 - **channels** · 7 imports — the `channels/schedule` programming a backend plays
@@ -44,7 +44,7 @@ One area of the [package map](../package-map.md#start-here).
   Vocabulary of what a source is and what it costs to air: the probed MediaFormat, its stream class, the picture rectangle and the HDR tone curve.
 - **`playout/packager`** · 4 importers
   Channel packager (#1512 phase 2): one long-lived, in-process stitcher per (channel, output format) that turns a sequence of per-item fMP4 encodes into one gapless channel timeline.
-- **`playout/resolve`** · 1 importer · → `channels/schedule`, `filler/asset`, `filler/cliplibrary`, `filler/pod`, `library/inventory`, `library/provision`, `library/tmdb`, `media/encode`, `media/images`, `media/measure`, `platform/langcode`, `platform/metrics`, `platform/store/channelstore`, `platform/store/librarystore`, `playout`, `playout/ffargs`, `playout/guide`, `playout/hls`, `playout/media`, `playout/subtitles`, `playout/timeline`
+- **`playout/resolve`** · 1 importer · → `channels/schedule`, `filler/asset`, `filler/cliplibrary`, `filler/pod`, `library/inventory`, `library/provision`, `library/tmdb`, `media/encode`, `media/images`, `media/measure`, `platform/langcode`, `platform/metrics`, `platform/store`, `platform/store/channelstore`, `platform/store/librarystore`, `playout`, `playout/ffargs`, `playout/guide`, `playout/hls`, `playout/media`, `playout/subtitles`, `playout/timeline`
   Adapter that makes internal playout work (§9.1): where three separately-verified pieces finally compose.
 - **`playout/subtitles`** · 4 importers · → `media/bgexec`, `platform/langcode`
   Serves a channel's soft subtitles beside its stream (#2088 decision 5): the text subtitle tracks the programme on air carries, and the chosen track's cues on the channel's wall clock.
