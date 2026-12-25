@@ -119,12 +119,17 @@ source-retention, distribution, or legal clearance.
 
 The shipped FFmpeg's binaries and corresponding source are available without authentication or charge
 in the Loomarr source release named under [GPL source distribution (ffmpeg)](#gpl-source-distribution-ffmpeg)
-below. Earlier releases stay published for the earlier pins: the
+below. The shipped yt-dlp `2026.10.26` has its own
+[source release](https://github.com/loomarr/loomarr/releases/tag/third-party-sources-2026-12-25): its
+exact source, the Python packages its build names, and the Python, OpenSSL, SQLite, curl-impersonate
+and GNU Readline sources, bound to the pin by its
+[distribution record](project/evidence/source-distribution-2026-12-25.json).
+Earlier releases stay published for the earlier pins: the
 [n9.0.1 source release](https://github.com/loomarr/loomarr/releases/tag/third-party-sources-2026-09-27)
 carries the `n9.0.1-11-ge47273f4d9` build's exact source, BtbN build recipe and original dependency
 download cache.
 The [August source release](https://github.com/loomarr/loomarr/releases/tag/third-party-sources-2026-08-31)
-carries yt-dlp, the retained dependency and runtime sources and license texts: download
+carries yt-dlp `2026.08.19`, the retained dependency and runtime sources and license texts: download
 `source-materials.tar.gz` and `ffmpeg-original-download-cache.zip`. Verify every download against its
 release's `SHA256SUMS`. Each `README.txt` explains the contents; the August
 `source-package-inventory.json` records all 490 source/license file hashes. The distribution records
