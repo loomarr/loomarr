@@ -948,6 +948,36 @@ func TestPackagerHLSPremiumPlaylistStartsThePremiumPackager(t *testing.T) {
 	}
 }
 
+// A player takes up the premium its master named, even when the lineup has lost its 4K in between:
+// the master came from the channel's last known formats, and the player holds it. A premium no master
+// named stays refused.
+func TestPackagerHLSPremiumPlaylistHonoursTheMasterThatNamedIt(t *testing.T) {
+	source := &premiumSource{premium: ffargs.Format4KHDR}
+	m, err := NewPackagerHLS(source, sleepingFFmpeg(t), t.TempDir(), time.Hour, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Stop)
+	lease, err := m.acquirePlaylist("ch", false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.release()
+	master, err := lease.snapshot(t.Context())
+	if err != nil || !strings.Contains(string(master), "4k-hevc-hdr.m3u8") {
+		t.Fatalf("master = %q, %v; want the premium named", master, err)
+	}
+
+	source.premium = ""
+	if _, ok, err := m.MediaPlaylist(t.Context(), "ch", "4k-hevc-sdr.m3u8", false); ok || err != nil {
+		t.Fatalf("a premium no master named = %v, %v; want not found", ok, err)
+	}
+	if _, ok, err := m.MediaPlaylist(t.Context(), "other", "4k-hevc-hdr.m3u8", false); ok || err != nil {
+		t.Fatalf("another channel's premium = %v, %v; want not found", ok, err)
+	}
+	takePremium(t, m, "", "ch")
+}
+
 // Premium is admitted only on its own measurement (#1520): a measured host that has not measured
 // premium drops it from the master and refuses a premium play (503) before any encoder runs; so does
 // a host with no room left for it.

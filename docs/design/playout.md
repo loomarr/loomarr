@@ -128,12 +128,15 @@ hosts through the packager's own item builder, taking the costlier of its item p
 item converted to HDR10). A measured host without that cell, or without room, leaves the premium out of
 the master and refuses a premium play with 503.
 
-**A tune never waits for the lineup.** Knowing whether a lineup warrants a premium means arranging the
-channel's whole cycle, so Loomarr remembers each channel's last answer, serves the master from it, and
-derives a new one behind the tune. A lineup that gains or loses its 4K therefore changes the master one
-tune later. The host's half (encoder, GPU graph, measured room) is read on every tune. Only a channel's
-first tune since the process started waits, for at most five seconds, and then lists the baseline alone;
-the derivation finishes regardless, so the next tune has it.
+**A tune is answered from the lineup's last known formats.** Knowing whether a lineup warrants a premium
+means arranging the channel's whole cycle, so Loomarr remembers each channel's last answer, serves the
+master from it, and derives a new one behind the tune. A lineup that gains or loses its 4K therefore
+changes a later tune's master, not this one's, and a client may take up the premium its master named for
+a minute even if the lineup has changed since. A derivation that fails leaves the last answer standing.
+The host's half (encoder, GPU graph, measured room) is read on every tune. The memory lasts as long as
+the playout build that holds it. Until a channel's first derivation succeeds, a tune waits for one, for at
+most five seconds, and then lists the baseline alone; the derivation carries on for up to a minute, so a
+later tune has its answer.
 
 An HDR10 packager inserts the channel's static SEI before the first slice of every IDR and writes
 `mdcv`/`clli` (and `colr` when missing) into the served init; decoder comparisons keep reading the

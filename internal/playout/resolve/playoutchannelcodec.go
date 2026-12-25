@@ -94,7 +94,8 @@ func (r *Resolver) ChannelCodec(ctx context.Context, channelID string) string {
 // LineupFormats returns the stream facts of each distinct programme in the channel's cycle, the
 // input to ffargs.DeriveChannelFormats (#1512 G10). The facts are the scanner's read of each
 // item's playing file, never probed. An item the Library has not read is the zero MediaFormat,
-// which the derivation ignores.
+// which the derivation ignores; a read that fails is an error, because the item may be the one that
+// warrants 4K.
 func (r *Resolver) LineupFormats(ctx context.Context, channelID string) ([]media.MediaFormat, error) {
 	_, slots, _, _, err := r.engine.CyclePreview(ctx, channelID, r.now())
 	if err != nil {
@@ -108,7 +109,10 @@ func (r *Resolver) LineupFormats(ctx context.Context, channelID string) ([]media
 			continue
 		}
 		seen[sl.LibraryItemID] = true
-		format, _ := r.libraryFormat(ctx, sl.LibraryItemID)
+		format, _, err := r.libraryFormat(ctx, sl.LibraryItemID)
+		if err != nil {
+			return nil, err
+		}
 		formats = append(formats, format)
 	}
 	return formats, nil

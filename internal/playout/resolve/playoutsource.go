@@ -113,22 +113,22 @@ type LibraryVideoReader interface {
 
 // libraryFormat is a library item's video format as the scanner read its playing file's header
 // (#2151 step 15): what a channel's format and a still's tone mapping need. ok is false for any
-// other id, which the inventory answers.
-func (r *Resolver) libraryFormat(ctx context.Context, itemID string) (media.MediaFormat, bool) {
+// other id, which the inventory answers, and for a read that failed, whose error is logged here.
+func (r *Resolver) libraryFormat(ctx context.Context, itemID string) (format media.MediaFormat, ok bool, err error) {
 	if r.libraryVideo == nil {
-		return media.MediaFormat{}, false
+		return media.MediaFormat{}, false, nil
 	}
 	v, ok, err := r.libraryVideo.LibraryPlayingVideo(ctx, itemID)
 	if err != nil || !ok {
 		if err != nil && r.log != nil {
 			r.log.Debug("playout: library video unavailable", "item", itemID, "err", err)
 		}
-		return media.MediaFormat{}, false
+		return media.MediaFormat{}, false, err
 	}
 	return playoutFormatOf(inventory.SourceFacts{Streams: []inventory.Stream{{
 		Index: v.Index, Kind: inventory.StreamVideo, Codec: v.Codec, Width: v.Width, Height: v.Height,
 		FrameRate: v.FrameRate, PixelFormat: v.PixelFormat, ColorTransfer: v.ColorTransfer,
-	}}}), true
+	}}}), true, nil
 }
 
 // LibraryAudioReader is the store's one Library read audio selection makes.
@@ -388,7 +388,7 @@ func (r *Resolver) FormatOf(ctx context.Context, libraryItemID, input string) me
 	if libraryItemID == "" {
 		return format
 	}
-	if header, ok := r.libraryFormat(ctx, libraryItemID); ok && header.ColorTransfer != "" && header.ColorTransfer != "unknown" {
+	if header, ok, _ := r.libraryFormat(ctx, libraryItemID); ok && header.ColorTransfer != "" && header.ColorTransfer != "unknown" {
 		format.ColorTransfer = header.ColorTransfer
 	}
 	return format

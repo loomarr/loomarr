@@ -82,8 +82,9 @@ type PackagerSource interface {
 	ItemAt(ctx context.Context, channelID string, at time.Time) (PackagerItem, error)
 	Output(ctx context.Context, channelID string, class ffargs.FormatClass, rung int) (encode.HostProfile, ffargs.OutputProfile)
 	// Premium is the premium format the channel airs on this host (its lineup's, after
-	// ChannelFormats.OnHost); empty when none. Every tune asks, so it answers from memory: only a
-	// channel's first ask may take as long as reading its lineup does.
+	// ChannelFormats.OnHost); empty when none. Every tune asks, so it answers from memory: it may
+	// take as long as reading the lineup does only until that has succeeded once. Two asks can
+	// differ, when a lineup changes between them.
 	Premium(ctx context.Context, channelID string) ffargs.FormatClass
 }
 
@@ -132,6 +133,8 @@ type PackagerHLS struct {
 	channels map[packagedKey]*packagedChannel
 	// premiumTakers is when each viewer (WithViewer) last requested a premium playlist (#1037).
 	premiumTakers map[string]time.Time
+	// premiumOffers is the premium each channel's master last named (offered).
+	premiumOffers map[string]premiumOffer
 
 	// speeds holds each running packager's latest item-encoder speed (a *atomic.Uint64 of float64
 	// bits, keyed by packagedKey), for SessionStat.Speed; removeLocked drops a stopped packager's.
@@ -221,19 +224,18 @@ func WithOnChange(fn func()) Option {
 // viewer whose client takes the premium it warms the channel's premium too, once the baseline is
 // admitted, so the premium never takes the baseline's room (#1037).
 func (m *PackagerHLS) acquirePlaylist(channelID string, speculative bool, viewer string) (hlsPlaylistLease, error) {
+	// The lookup's answer, read once found closes.
+	var class ffargs.FormatClass
 	premium, found := new(*hlsVariant), make(chan struct{})
 	warmPremium := speculative && m.takesPremium(viewer)
 	admitted := make(chan bool, 1) // the baseline's admission, read only by a premium warm
-	lookup := m.premiumLookup
-	if lookup <= 0 {
-		lookup = premiumLookupTimeout
-	}
+	lookup := m.premiumLookupBound()
 	deadline := time.Now().Add(lookup)
 	go func() {
 		defer close(found)
 		ctx, cancel := context.WithDeadline(m.life, deadline)
 		defer cancel()
-		class := m.source.Premium(ctx, channelID)
+		class = m.source.Premium(ctx, channelID)
 		if warmPremium && class != "" && <-admitted {
 			m.warmPremium(channelID, class)
 		}
@@ -260,6 +262,7 @@ func (m *PackagerHLS) acquirePlaylist(channelID string, speculative bool, viewer
 			case <-found:
 				if *premium != nil {
 					vs = append(vs, **premium)
+					m.offerPremium(channelID, class)
 				}
 			case <-wait.C:
 				m.log.Warn("packager hls: premium lookup overran; offering the baseline only",
@@ -272,9 +275,51 @@ func (m *PackagerHLS) acquirePlaylist(channelID string, speculative bool, viewer
 	}, nil
 }
 
-// premiumLookupTimeout bounds the master's premium lookup (the lineup's formats); a lookup that
-// fails or times out lists the baseline alone.
+// premiumLookupTimeout bounds a request's premium lookup (the lineup's formats). A master whose
+// lookup fails or times out lists the baseline alone; a premium play is not found.
 const premiumLookupTimeout = 5 * time.Second
+
+func (m *PackagerHLS) premiumLookupBound() time.Duration {
+	if m.premiumLookup > 0 {
+		return m.premiumLookup
+	}
+	return premiumLookupTimeout
+}
+
+// premiumOffer is a premium a master named, and when.
+type premiumOffer struct {
+	class ffargs.FormatClass
+	at    time.Time
+}
+
+// premiumOfferLife is how long a client may take up the premium its master named. A player asks for
+// the media playlist as soon as it has read the master.
+const premiumOfferLife = time.Minute
+
+// offerPremium records that a master names class as the channel's premium.
+func (m *PackagerHLS) offerPremium(channelID string, class ffargs.FormatClass) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.premiumOffers == nil {
+		m.premiumOffers = map[string]premiumOffer{}
+	}
+	m.premiumOffers[channelID] = premiumOffer{class: class, at: time.Now()}
+}
+
+// airsPremium reports whether a client may start the channel's premium class: a master named it
+// within premiumOfferLife, or it is the channel's premium now. The offer stands even when the lineup
+// has changed since, because the player holds a master that says so.
+func (m *PackagerHLS) airsPremium(ctx context.Context, channelID string, class ffargs.FormatClass) bool {
+	m.mu.Lock()
+	offer := m.premiumOffers[channelID]
+	m.mu.Unlock()
+	if offer.class == class && time.Since(offer.at) < premiumOfferLife {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(ctx, m.premiumLookupBound())
+	defer cancel()
+	return m.source.Premium(ctx, channelID) == class
+}
 
 // firstItemLookupTimeout bounds start's admission-pricing lookup of the item airing now.
 const firstItemLookupTimeout = 5 * time.Second
@@ -361,7 +406,7 @@ var premiumAdmission = admission.AdmitRequest{Class: media.ClassPremium4K, NoRun
 // MediaPlaylist serves a format's live media playlist (`<format>.m3u8`, named by the master). A
 // player polls it, not the master, so each poll counts as a viewer and keeps the packager past its
 // grace. A premium playlist is the client's opt-in (#1512 G10): it starts the channel's premium
-// packager, and only for the premium the channel airs on this host.
+// packager, and only for the premium the channel airs on this host (airsPremium).
 func (m *PackagerHLS) MediaPlaylist(ctx context.Context, channelID string, rel string, speculative bool) ([]byte, bool, error) {
 	lease, ok, err := m.acquireMediaPlaylist(ctx, channelID, rel, speculative)
 	if err != nil || !ok {
@@ -392,7 +437,7 @@ func (m *PackagerHLS) acquireMediaPlaylist(ctx context.Context, channelID string
 		m.mu.Lock()
 		running := m.channels[packagedKey{channel: channelID, format: class}] != nil
 		m.mu.Unlock()
-		if !running && m.source.Premium(ctx, channelID) != class {
+		if !running && !m.airsPremium(ctx, channelID, class) {
 			return hlsPlaylistLease{}, false, nil
 		}
 		m.notePremiumTaker(ViewerFrom(ctx))

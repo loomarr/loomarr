@@ -27,7 +27,7 @@ func syndicationDeck(programs []Slot, rp ResolvedPolicy, seed int64) []Slot {
 // constrained — a §7 relaxation-ladder case), it returns the greedy least-bad order.
 //
 // It is GREEDY-ORDERED BACKTRACKING: at each position it tries candidates in the
-// most-constrained-first / anti-clustering order (placement.best) so the FIRST path is
+// most-constrained-first / anti-clustering order (placement.first) so the FIRST path is
 // usually the answer, but it BACKTRACKS when a placement dead-ends — a plain
 // single-pass greedy strands a series' last copy with no gap-satisfying slot left
 // (the defect the oracle-gated property test caught: blockMax>2 ∧ SeriesMinGap>0).
