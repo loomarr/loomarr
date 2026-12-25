@@ -473,8 +473,11 @@ tone-mapping. A new stream **drops a rung before it is refused**, and a live ses
 - **The boot reading is provisional.** Loomarr usually starts with its host, beside every other
   service on it, and a reading taken then can be ten times too slow. The boot pass prices the first
   tunes and is never stored. The probe measures again 15 minutes later, keeps the faster reading per
-  class and rung (competing work only ever slows one down) and stores that. A tone-mapper that fails
-  the second pass drops HDR whatever it measured at boot.
+  class and rung (competing work only ever slows one down) and stores that. A second pass that could
+  not measure something the first did is not stored either, so the next start measures again. A
+  tone-mapper that fails the second pass drops HDR whatever it measured at boot. The second pass
+  yields to viewers like the first, so on a host that is watched without a break the boot reading
+  prices admission until playback goes idle.
 - **The probe is background work.** It runs at nice 19 and yields the moment a live transcode is
   admitted (`BackgroundContext` is cancelled inside `Reserve`), so a tune never waits on it. An
   interrupted measurement is discarded and rerun once playback is idle, never taken for a failed

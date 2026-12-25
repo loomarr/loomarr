@@ -2,6 +2,7 @@ package capability
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -19,8 +20,8 @@ var (
 
 // probePass is what one scripted class-probe pass measures.
 type probePass struct {
-	sdr, hdr      float64 // realtime speed at 1080p
-	sessions      int
+	sdr, hdr      float64 // realtime speed at 1080p; 0 = could not be measured
+	sessions      int     // 0 = the session probe opened nothing
 	tonemapBroken bool
 }
 
@@ -37,7 +38,7 @@ func probeHost(root string, boot, settled probePass, beforeSettled func(*Host)) 
 		fingerprint: func(context.Context, string, string) (string, error) { return "fp", nil },
 		costs: func(_ context.Context, cfg classprobe.ClassProbeConfig) classprobe.ClassProbeResult {
 			res := classprobe.ClassProbeResult{Costs: map[admission.CostKey]admission.ClassCost{}}
-			if len(cfg.Classes) == 0 {
+			if len(cfg.Classes) == 0 && pass.sdr > 0 {
 				res.Costs[sdr1080] = admission.ClassCost{Speed: pass.sdr, CPUCores: 0.08}
 			}
 			res.Tonemap = classprobe.TonemapCheck{Ran: true, OK: !pass.tonemapBroken}
@@ -46,7 +47,12 @@ func probeHost(root string, boot, settled probePass, beforeSettled func(*Host)) 
 			}
 			return res
 		},
-		sessions: func(context.Context, classprobe.SessionProbeConfig) (int, error) { return pass.sessions, nil },
+		sessions: func(context.Context, classprobe.SessionProbeConfig) (int, error) {
+			if pass.sessions == 0 {
+				return 0, errors.New("no session opened")
+			}
+			return pass.sessions, nil
+		},
 		settle: func(ctx context.Context) error {
 			if beforeSettled != nil {
 				beforeSettled(h)
@@ -110,8 +116,51 @@ func TestProbeCapacity_ShutdownBeforeTheHostSettlesStoresNothing(t *testing.T) {
 	}
 }
 
+// A settled pass that cannot measure something leaves the boot reading as the only price for it.
+// That still admits viewers now, but it is not kept for the week.
+func TestProbeCapacity_IncompleteSettledPassIsNotStored(t *testing.T) {
+	boot := probePass{sdr: 1.94, hdr: 0.08, sessions: 2}
+	for name, settled := range map[string]probePass{
+		"nothing measured":  {tonemapBroken: true},
+		"one class failed":  {hdr: 8.1, sessions: 14},
+		"no session opened": {sdr: 16.77, hdr: 8.1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			h := probeHost(root, boot, settled, nil)
+			h.ProbeCapacity(t.Context(), nil)
+			if got, ok := storedCosts(root); ok {
+				t.Errorf("stored a table that carries a boot reading: %+v", got)
+			}
+			if got := h.CostsFor(encode.EncoderVAAPI); got == nil || got.Costs[sdr1080].Speed == 0 {
+				t.Errorf("SDR has no price left: %+v", got)
+			}
+		})
+	}
+}
+
+// The host's identity check is time-bounded, so a busy boot can fail it. The settled reading is
+// stored all the same.
+func TestProbeCapacity_IdentifiesTheHostAgainOnceSettled(t *testing.T) {
+	root := t.TempDir()
+	reading := probePass{sdr: 16.77, hdr: 8.1, sessions: 14}
+	h := probeHost(root, reading, reading, nil)
+	calls := 0
+	h.probe.fingerprint = func(context.Context, string, string) (string, error) {
+		if calls++; calls == 1 {
+			return "", errors.New("signal: killed")
+		}
+		return "fp", nil
+	}
+	h.ProbeCapacity(t.Context(), nil)
+	if got, ok := storedCosts(root); !ok || got.Costs[sdr1080].Speed != 16.77 {
+		t.Fatalf("stored = %+v, %v", got, ok)
+	}
+}
+
 // A restart that reuses the stored table re-measures HDR only, and by the same rule: the boot
-// reading never reaches the stored table, and the table keeps its age.
+// reading neither reaches the stored table nor replaces its faster price, and the table keeps its
+// age.
 func TestProbeCapacity_ReusedTableTakesTheSettledHDRReading(t *testing.T) {
 	root := t.TempDir()
 	observed := time.Now().Add(-48 * time.Hour).UTC().Truncate(time.Second)
@@ -121,9 +170,12 @@ func TestProbeCapacity_ReusedTableTakesTheSettledHDRReading(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	probeHost(root, probePass{hdr: 0.08}, probePass{hdr: 7.5}, func(*Host) {
+	probeHost(root, probePass{hdr: 0.08}, probePass{hdr: 7.5}, func(h *Host) {
 		if got, _ := storedCosts(root); got.Costs[hdr1080].Speed != 8.1 {
 			t.Errorf("boot HDR reading reached the stored table: %+v", got)
+		}
+		if got := h.CostsFor(encode.EncoderVAAPI); got.Costs[hdr1080].Speed != 8.1 {
+			t.Errorf("boot HDR reading replaced the faster stored price: %+v", got)
 		}
 	}).ProbeCapacity(t.Context(), nil)
 

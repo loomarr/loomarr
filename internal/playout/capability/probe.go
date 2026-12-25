@@ -76,7 +76,7 @@ func (h *Host) ProbeCapacity(ctx context.Context, foreground classprobe.Foregrou
 		return
 	}
 	settled, ok := h.measureCapacity(ctx, enc, foreground, stored, boot)
-	if !ok || len(settled.Costs) == 0 {
+	if !ok || !settled.complete || len(settled.table.Costs) == 0 {
 		return
 	}
 	if fpErr != nil { // the identity check is time-bounded, so a busy boot can fail it
@@ -84,18 +84,30 @@ func (h *Host) ProbeCapacity(ctx context.Context, foreground classprobe.Foregrou
 			return
 		}
 	}
-	if err := classprobe.StoreClassCosts(root, fingerprint, *settled); err != nil && h.log != nil {
+	if err := classprobe.StoreClassCosts(root, fingerprint, *settled.table); err != nil && h.log != nil {
 		h.log.Warn("playout: could not store the measured stream costs", "err", err)
 	}
 }
 
+// capacityPass is one run of the class probe.
+type capacityPass struct {
+	// table is what the pass published.
+	table *classprobe.MeasuredCosts
+	// measured holds the readings this process took itself, without the stored table's.
+	measured map[admission.CostKey]admission.ClassCost
+	// complete is false when the pass could not measure something the boot pass did. Its table then
+	// still prices that with the boot reading, so it must not be stored.
+	complete bool
+}
+
 // measureCapacity runs one pass of the class probe and publishes its table. A stored table limits
 // the pass to the HDR class and supplies the rest. boot is the earlier pass of the same process, nil
-// on the first: competing work only ever slows a reading down, so the faster one stands. ok is false
-// when ctx ended first, and then nothing is published.
+// on the first: competing work only ever slows a reading down, so the faster one stands. For the
+// same reason the boot pass keeps a stored HDR reading that beats its own. ok is false when ctx
+// ended first, and then nothing is published.
 func (h *Host) measureCapacity(
-	ctx context.Context, enc encode.Encoder, foreground classprobe.Foreground, stored, boot *classprobe.MeasuredCosts,
-) (m *classprobe.MeasuredCosts, ok bool) {
+	ctx context.Context, enc encode.Encoder, foreground classprobe.Foreground, stored *classprobe.MeasuredCosts, boot *capacityPass,
+) (pass *capacityPass, ok bool) {
 	bin, _, root := h.capabilityInputs()
 	started := time.Now()
 	reused := stored != nil
@@ -124,27 +136,34 @@ func (h *Host) measureCapacity(
 		h.onTonemap(res.Tonemap)
 	}
 
-	m = &classprobe.MeasuredCosts{Encoder: enc, Costs: map[admission.CostKey]admission.ClassCost{}, ObservedAt: started}
+	// A tone-map that fails now must not be admitted on an older measurement: HDR shows the card.
+	tonemapFailed := res.Tonemap.Ran && !res.Tonemap.OK
+	refused := func(k admission.CostKey, _ admission.ClassCost) bool {
+		return tonemapFailed && k.Class == media.ClassHDR4K
+	}
+	pass = &capacityPass{measured: maps.Clone(res.Costs), complete: true}
+	if boot != nil {
+		for k, c := range boot.measured {
+			settled, measured := res.Costs[k]
+			pass.complete = pass.complete && (measured || refused(k, c))
+			if settled.Speed < c.Speed {
+				pass.measured[k] = c
+			}
+		}
+	}
+	m := &classprobe.MeasuredCosts{Encoder: enc, Costs: map[admission.CostKey]admission.ClassCost{}, ObservedAt: started}
+	pass.table = m
 	if reused {
 		m.SessionLimit, m.ObservedAt = stored.SessionLimit, stored.ObservedAt // the full table re-measures weekly
 		maps.Copy(m.Costs, stored.Costs)
 	}
-	maps.Copy(m.Costs, res.Costs)
-	if boot != nil {
-		for k, c := range boot.Costs {
-			if m.Costs[k].Speed < c.Speed {
-				m.Costs[k] = c
-			}
+	for k, c := range pass.measured {
+		if boot == nil && m.Costs[k].Speed > c.Speed {
+			continue
 		}
+		m.Costs[k] = c
 	}
-	if res.Tonemap.Ran && !res.Tonemap.OK {
-		// A tone-map that fails now must not be admitted on an older measurement: HDR shows the card.
-		for k := range m.Costs {
-			if k.Class == media.ClassHDR4K {
-				delete(m.Costs, k)
-			}
-		}
-	}
+	maps.DeleteFunc(m.Costs, refused)
 	if !reused {
 		bound := classprobe.SessionProbeBound
 		if sdr, ok := m.Costs[admission.CostKey{Class: media.ClassSDR, Height: cfg.Outputs[0].Height}]; ok {
@@ -154,12 +173,13 @@ func (h *Host) measureCapacity(
 			FFmpeg: bin, Encoder: enc, Bound: bound, Manager: h.processDiagnostics,
 			InUse: classprobe.EncoderSessionsInUse(enc), Foreground: foreground,
 		})
-		if err != nil && h.log != nil {
-			h.log.Warn("playout: encoder session probe opened nothing; no session limit applied", "encoder", enc, "err", err)
-		}
 		m.SessionLimit = limit
 		if boot != nil {
-			m.SessionLimit = max(limit, boot.SessionLimit)
+			m.SessionLimit = max(limit, boot.table.SessionLimit)
+			pass.complete = pass.complete && (err == nil || boot.table.SessionLimit == 0)
+		}
+		if err != nil && h.log != nil {
+			h.log.Warn("playout: encoder session probe opened nothing", "encoder", enc, "session_limit", m.SessionLimit, "err", err)
 		}
 	}
 	if ctx.Err() != nil {
@@ -171,7 +191,7 @@ func (h *Host) measureCapacity(
 			"costs", costsForLog(m.Costs), "session_limit", m.SessionLimit, "tonemap", res.Tonemap,
 			"failures", res.Failures, "took", time.Since(started).Round(time.Millisecond))
 	}
-	return m, true
+	return pass, true
 }
 
 // CostsFor is the measured cost table for enc, nil until the probe has published one for it.
