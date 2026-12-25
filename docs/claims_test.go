@@ -95,6 +95,7 @@ var envVarsOutsideTheRegistry = map[string]string{
 	"PLAYOUT_RENDER_DEVICE":                "compose-only — it drives the `devices:` mapping; the app never reads it",
 	"FILLER_DROP_DIR":                      "development-only — dev-env selects the host folder mounted into Tunarr",
 	"MEDIA_SERVER_IP":                      "compose-only — dev Tunarr's extra_hosts entry",
+	"MEDIA_DIR":                            "compose-only — the host folder docker/compose.yaml mounts read-only at /media; the app is told its folders under Settings → Library",
 	"LOOMARR_VERSION":                      "compose-only — selects the pinned GHCR image tag",
 	"LOOMARR_HTTP_BIND":                    "compose-only — selects the address where Traefik publishes HTTP",
 	"LOOMARR_HTTP_PORT":                    "compose-only — selects Traefik's published host port",
