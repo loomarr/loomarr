@@ -22,6 +22,10 @@ import (
 // walks don't find it, until a walk 30 days on empties that day.
 func TestRemoveExtraCopyMovesItToTheTrash(t *testing.T) {
 	h := newHarness(t)
+	// The walks empty the trash too, so they share the removal's clock.
+	day := time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return day }
+	h.im.Now = clock
 	h.im.Header = func(_ context.Context, path string) (header.Header, error) {
 		w, ht := 1920, 1080
 		if strings.Contains(path, "DVD") {
@@ -36,8 +40,7 @@ func TestRemoveExtraCopyMovesItToTheTrash(t *testing.T) {
 	h.run()
 	id := string(h.item(fileOrigin(h.root, "Foxtrot (2001) {tmdb-90000631}/Foxtrot.mkv")).ID)
 
-	day := time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)
-	lib := &Library{ItemStore: h.st, Inventory: h.inv, Now: func() time.Time { return day }}
+	lib := &Library{ItemStore: h.st, Inventory: h.inv, Now: clock}
 	ctx := context.Background()
 	d, err := lib.Item(ctx, id, false)
 	if err != nil || len(d.Files) != 2 {

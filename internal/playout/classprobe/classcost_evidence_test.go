@@ -12,22 +12,29 @@ import (
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
-func TestClassCosts_ProgressiveOnlyEvidenceIsRemeasured(t *testing.T) {
-	root := t.TempDir()
-	now := time.Now().UTC()
-	evidence := classCostEvidence{
-		Version: 1, Fingerprint: "fp", Encoder: encode.EncoderVideoToolbox, ObservedAt: now,
-		Costs: []classCostCell{{Class: media.ClassSDR, Height: 1080, Speed: 20, CPUCores: 0.02}},
-	}
-	raw, err := json.Marshal(evidence)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, classCostEvidenceName), raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := LoadClassCosts(root, "fp", encode.EncoderVideoToolbox, now); ok {
-		t.Fatal("progressive-only costs were reused for the CPU-deinterlace graph")
+func TestClassCosts_OlderEvidenceIsRemeasured(t *testing.T) {
+	for name, version := range map[string]int{
+		"progressive only, before the CPU-deinterlace graph": 1,
+		"possibly read while the host was booting":           2,
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			now := time.Now().UTC()
+			evidence := classCostEvidence{
+				Version: version, Fingerprint: "fp", Encoder: encode.EncoderVideoToolbox, ObservedAt: now,
+				Costs: []classCostCell{{Class: media.ClassSDR, Height: 1080, Speed: 20, CPUCores: 0.02}},
+			}
+			raw, err := json.Marshal(evidence)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, classCostEvidenceName), raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := LoadClassCosts(root, "fp", encode.EncoderVideoToolbox, now); ok {
+				t.Fatalf("version %d costs were reused", version)
+			}
+		})
 	}
 }
 

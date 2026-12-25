@@ -54,9 +54,9 @@ type Overrides struct {
 	// reason: run() sets it from LOOMARR_PPROF, and a test can build a handler either way
 	// through the real composition root.
 	Pprof bool
-	// CapacityProbe runs the boot-time playout capacity probe and tone-map self-check (#1512): it
-	// generates test clips and runs ffmpeg for about half a minute. run() sets it; composition tests
-	// leave it off so building an app never starts encoders.
+	// CapacityProbe runs the playout capacity probe and tone-map self-check (#1512): it generates
+	// test clips and runs ffmpeg for about half a minute at boot, and again once the host has
+	// settled. run() sets it; composition tests leave it off so building an app never starts encoders.
 	CapacityProbe bool
 	// PlayoutMaxChannels and PlayoutMeasuredCosts give playout a capacity before any encoder trial
 	// or class probe. Composition tests set them; run() leaves them zero.

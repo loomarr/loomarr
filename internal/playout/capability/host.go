@@ -92,6 +92,8 @@ type Host struct {
 	loadCapabilityEvidence func(context.Context) (playout.Capacity, bool)
 	// measuredCosts is the class probe's published cost table (ProbeCapacity).
 	measuredCosts atomic.Pointer[classprobe.MeasuredCosts]
+	// probe is what ProbeCapacity measures with; New sets the real one.
+	probe capacityProbes
 }
 
 // New returns a Host wired from cfg. It starts no probe.
@@ -107,6 +109,7 @@ func New(cfg Config) *Host {
 		processDiagnostics: cfg.ProcessDiagnostics,
 		log:                cfg.Log,
 		onTonemap:          cfg.OnTonemap,
+		probe:              hostProbes(),
 	}
 	h.maxChannels.Store(int64(cfg.InitialMaxChannels))
 	h.measuredCosts.Store(cfg.InitialMeasuredCosts)

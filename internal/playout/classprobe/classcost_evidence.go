@@ -25,9 +25,10 @@ type MeasuredCosts struct {
 
 const (
 	classCostEvidenceName = ".host-costs-v1.json"
-	// Version 2 measures VideoToolbox's CPU deinterlace fallback as part of every class.
-	// Progressive-only measurements must be replaced before pricing the repaired graph.
-	classCostEvidenceVersion = 2
+	// Version 3 is measured after the host settled. A version 2 table may hold a reading taken while
+	// the host was booting, many times too slow; a version 1 table also lacks VideoToolbox's CPU
+	// deinterlace fallback. Both are measured again.
+	classCostEvidenceVersion = 3
 )
 
 type classCostEvidence struct {
