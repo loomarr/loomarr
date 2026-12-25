@@ -106,8 +106,10 @@ channels show a card instead of their programmes until it can see your media:
    mount to your own. See [Your media](install-docker.md#your-media).
 2. **Choose the folders** in **Settings → Library**. Loomarr reads them once, which can take a while
    for a large library, and shows its progress there.
-3. **Wait for the next refresh.** Your channels keep their lineups. Within about half an hour of a
-   title being read, its channel plays it again.
+3. **Wait for your channels.** They keep their lineups, and the schedule they had when you upgraded.
+   Each programme in it plays again once Loomarr has read its file, so a channel can show its card
+   for a while. Everything that has been read joins when the schedule is next planned, usually the
+   next day.
 
 Two things don't come across:
 

@@ -78,7 +78,7 @@ func (s *LibraryScan) Incremental(ctx context.Context) (int, error) {
 // relink gives each available title that names no library item the item the Library holds for it. A
 // title loses its item when a database from before Loomarr read its own folders is migrated: the id
 // it carried was the media server's. Its state doesn't change and nothing is announced, since it
-// didn't just arrive; the next channel reconcile airs it. It reads the whole Library, because the
+// didn't just arrive; a channel airs it from its next deal. It reads the whole Library, because the
 // file may have been added at any time, and only while there is such a title.
 func (s *LibraryScan) relink(ctx context.Context) error {
 	available, err := s.store.ListTitlesByState(ctx, provision.Available)

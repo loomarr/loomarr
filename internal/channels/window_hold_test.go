@@ -3,6 +3,8 @@ package channels_test
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -208,6 +210,159 @@ func TestReconcile_AVanishedProgrammeIsHealedInPlace(t *testing.T) {
 		if was := before.Desired[i]; was.LibraryItemID == gone && s != was {
 			t.Errorf("a film that came back airs as %+v, want its slot back: %+v", s, was)
 		}
+	}
+}
+
+// A window dealt while none of the channel's titles had a readable file (an upgrade from before Loomarr
+// read its own folders, a mount down as the window turned) has nothing in it to keep: the channel
+// airs from the reconcile that finds the files, not from the next window.
+func TestReconcile_AWindowDealtUnreadIsNotKept(t *testing.T) {
+	// A lineup entry carries no runtime, as an approval binds it.
+	filmEntries, filmAvail := films(20, 2*time.Hour)
+	for i := range filmEntries {
+		filmEntries[i].DurationMs = 0
+	}
+	showEntries, showAvail := twoRotatingShows("series:tvdb:90000601")
+	for _, tc := range []struct {
+		name    string
+		entries []schedule.LineupEntry
+		files   runtimeAvail
+	}{
+		{"shows", showEntries, showAvail},
+		{"films", filmEntries, filmAvail},
+		{"shows and a film", append(slices.Clone(showEntries), filmEntries[0]),
+			runtimeAvail{series: showAvail.series, movies: filmAvail.movies}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			avail := runtimeAvail{movies: maps.Clone(tc.files.movies), series: maps.Clone(tc.files.series)}
+			st := newStore(t)
+			now := time.Unix(1_800_000_000, 0).UTC()
+			e := recencyEngine(t, st, avail, &now)
+			seedShuffleChannel(t, st, "nt", tc.entries)
+			reconcileDesired(t, e, st, "nt")
+
+			clear(avail.movies)
+			clear(avail.series)
+			now = now.Add(24 * time.Hour) // the window turns with nothing readable
+			dark := reconcileDesired(t, e, st, "nt")
+			if len(programIDs(dark.Desired)) != 0 {
+				t.Fatalf("fixture: programmes %v, want none", programIDs(dark.Desired))
+			}
+
+			maps.Copy(avail.movies, tc.files.movies)
+			maps.Copy(avail.series, tc.files.series)
+			now = now.Add(time.Hour) // the same window
+			back := reconcileDesired(t, e, st, "nt")
+			aired := programmes(back.Desired, back.PlayoutAnchor, now.Add(6*time.Hour))
+			if back.Status != schedule.StatusLive || !back.PlayoutAnchor.Equal(now) || len(aired) < 3 {
+				t.Fatalf("%s from %v airing %v, want live from %v", back.Status, back.PlayoutAnchor, aired, now)
+			}
+
+			// The window it opened is kept like any other, and nothing is recorded for the dark hour.
+			now = now.Add(time.Hour)
+			later := reconcileDesired(t, e, st, "nt")
+			if fmt.Sprint(later.Desired) != fmt.Sprint(back.Desired) || !later.PlayoutAnchor.Equal(back.PlayoutAnchor) {
+				t.Errorf("the window that came back moved: %d slots from %v, was %d from %v",
+					len(later.Desired), later.PlayoutAnchor, len(back.Desired), back.PlayoutAnchor)
+			}
+			ledger, err := st.LastScheduledByChannel(context.Background(), "nt", now.Add(time.Second))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for id, at := range ledger {
+				if at.After(dark.PlayoutAnchor) && at.Before(back.PlayoutAnchor) {
+					t.Errorf("the ledger has %s airing at %v, while the channel had nothing to air", id, at)
+				}
+			}
+		})
+	}
+}
+
+// Files that can be read but that the channel may not air yet leave such a window as it was, so the
+// channel still airs from the reconcile that finds one it may.
+func TestReconcile_AWindowDealtUnreadWaitsForATitleItMayAir(t *testing.T) {
+	const show = provision.Key("series:tvdb:90000601")
+	entries, files := films(20, 2*time.Hour)
+	for i := range entries {
+		entries[i].DurationMs, entries[i].Genres = 0, []string{"Comedy"}
+	}
+	shows, episodes := twoRotatingShows(show)
+	shows[0].Genres = []string{"Drama"}
+	entries = append(entries, shows[0])
+	avail := runtimeAvail{movies: maps.Clone(files.movies), series: map[provision.Key][]schedule.ResolvedProgram{show: episodes.series[show]}}
+
+	st := newStore(t)
+	now := time.Unix(1_800_000_000, 0).UTC() // 08:00 UTC
+	e := recencyEngine(t, st, avail, &now)
+	seedShuffleChannel(t, st, "wt", entries)
+	ch, err := st.GetChannel(context.Background(), "wt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch.Policy.Rules = []schedule.SchedulingRule{{
+		ID: "drama", When: schedule.WhenPredicate{HourFrom: 9, HourTo: 12}, // after the window is dealt
+		What: &schedule.ScopePolicy{Genres: schedule.GenreFilter{Include: []string{"Drama"}}},
+	}}
+	if _, err := st.SaveChannel(context.Background(), ch); err != nil {
+		t.Fatal(err)
+	}
+	reconcileDesired(t, e, st, "wt")
+	clear(avail.movies)
+	clear(avail.series)
+	now = now.Add(24 * time.Hour) // the window turns with nothing readable
+	reconcileDesired(t, e, st, "wt")
+
+	maps.Copy(avail.movies, files.movies)
+	now = now.Add(time.Hour)
+	if waiting := reconcileDesired(t, e, st, "wt"); len(programIDs(waiting.Desired)) != 0 {
+		t.Errorf("films outside the rule on air healed into %v", programIDs(waiting.Desired))
+	}
+	avail.series[show] = episodes.series[show]
+	now = now.Add(time.Hour)
+	back := reconcileDesired(t, e, st, "wt")
+	if aired := programmes(back.Desired, back.PlayoutAnchor, now.Add(3*time.Hour)); len(aired) < 3 || !back.PlayoutAnchor.Equal(now) {
+		t.Errorf("airing %v from %v, want the show from %v", aired, back.PlayoutAnchor, now)
+	}
+}
+
+// A mount that drops out for a while keeps the window it interrupted, even when every programme in it
+// has vanished and the first files to come back are not in it.
+func TestReconcile_AMountThatComesBackPiecemealKeepsTheWindow(t *testing.T) {
+	const show, other = provision.Key("series:tvdb:90000601"), provision.Key("series:tvdb:90000602")
+	entries, avail := twoRotatingShows(show)
+	st := newStore(t)
+	now := time.Unix(1_800_000_000, 0).UTC()
+	e := recencyEngine(t, st, avail, &now)
+	seedShuffleChannel(t, st, "mt", entries)
+	before := reconcileDesired(t, e, st, "mt")
+
+	files := maps.Clone(avail.series)
+	inWindow := map[string]bool{}
+	for _, id := range programIDs(before.Desired) {
+		inWindow[id] = true
+	}
+	clear(avail.series)
+	now = now.Add(time.Minute)
+	if gone := reconcileDesired(t, e, st, "mt"); len(programIDs(gone.Desired)) != 0 {
+		t.Fatalf("fixture: programmes %v, want every one vanished", programIDs(gone.Desired))
+	}
+	for _, p := range files[show] {
+		if !inWindow[p.LibraryItemID] {
+			avail.series[show] = append(avail.series[show], p)
+		}
+	}
+	if len(avail.series[show]) == 0 {
+		t.Fatal("fixture: every episode is in the window")
+	}
+	now = now.Add(time.Minute)
+	reconcileDesired(t, e, st, "mt")
+
+	avail.series[show], avail.series[other] = files[show], files[other]
+	now = now.Add(time.Minute)
+	after := reconcileDesired(t, e, st, "mt")
+	if fmt.Sprint(after.Desired) != fmt.Sprint(before.Desired) || !after.PlayoutAnchor.Equal(before.PlayoutAnchor) {
+		t.Errorf("the window was re-dealt: %d slots from %v, was %d from %v",
+			len(after.Desired), after.PlayoutAnchor, len(before.Desired), before.PlayoutAnchor)
 	}
 }
 
