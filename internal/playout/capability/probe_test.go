@@ -1,12 +1,155 @@
 package capability
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/platform/diagnostics"
+	"github.com/loomarr/loomarr/internal/playout/admission"
 	"github.com/loomarr/loomarr/internal/playout/classprobe"
+	"github.com/loomarr/loomarr/internal/playout/media"
 )
+
+var (
+	sdr1080 = admission.CostKey{Class: media.ClassSDR, Height: 1080}
+	hdr1080 = admission.HDRKey(media.ClassHDR4K, 1080, media.DefaultToneCurve)
+)
+
+// probePass is what one scripted class-probe pass measures.
+type probePass struct {
+	sdr, hdr      float64 // realtime speed at 1080p
+	sessions      int
+	tonemapBroken bool
+}
+
+// probeHost is a VAAPI host whose class probe measures boot, then settled. beforeSettled runs
+// between the two passes; cancelling the probe's context there ends it, as a shutdown does.
+func probeHost(root string, boot, settled probePass, beforeSettled func(*Host)) *Host {
+	h := New(Config{
+		Encoder:        func() string { return string(encode.EncoderVAAPI) },
+		FFmpegPath:     func() string { return "/nonexistent/ffmpeg" },
+		CapabilityRoot: func() string { return root },
+	})
+	pass := boot
+	h.probe = capacityProbes{
+		fingerprint: func(context.Context, string, string) (string, error) { return "fp", nil },
+		costs: func(_ context.Context, cfg classprobe.ClassProbeConfig) classprobe.ClassProbeResult {
+			res := classprobe.ClassProbeResult{Costs: map[admission.CostKey]admission.ClassCost{}}
+			if len(cfg.Classes) == 0 {
+				res.Costs[sdr1080] = admission.ClassCost{Speed: pass.sdr, CPUCores: 0.08}
+			}
+			res.Tonemap = classprobe.TonemapCheck{Ran: true, OK: !pass.tonemapBroken}
+			if !pass.tonemapBroken {
+				res.Costs[hdr1080] = admission.ClassCost{Speed: pass.hdr, CPUCores: 0.1}
+			}
+			return res
+		},
+		sessions: func(context.Context, classprobe.SessionProbeConfig) (int, error) { return pass.sessions, nil },
+		settle: func(ctx context.Context) error {
+			if beforeSettled != nil {
+				beforeSettled(h)
+			}
+			pass = settled
+			return ctx.Err()
+		},
+	}
+	return h
+}
+
+func storedCosts(root string) (classprobe.MeasuredCosts, bool) {
+	return classprobe.LoadClassCosts(root, "fp", encode.EncoderVAAPI, time.Now())
+}
+
+// A host that is still starting its other services reads many times too slow. That reading prices
+// the first tunes, but only the settled one is kept for the week.
+func TestProbeCapacity_BootReadingIsProvisional(t *testing.T) {
+	root := t.TempDir()
+	h := probeHost(root, probePass{sdr: 1.94, hdr: 0.08, sessions: 2}, probePass{sdr: 16.77, hdr: 8.1, sessions: 14},
+		func(h *Host) {
+			if got := h.CostsFor(encode.EncoderVAAPI); got == nil || got.Costs[sdr1080].Speed != 1.94 {
+				t.Errorf("boot reading not published: %+v", got)
+			}
+			if got, ok := storedCosts(root); ok {
+				t.Errorf("boot reading was stored: %+v", got)
+			}
+		})
+	h.ProbeCapacity(t.Context(), nil)
+
+	stored, ok := storedCosts(root)
+	if !ok {
+		t.Fatal("settled reading was not stored")
+	}
+	for name, got := range map[string]classprobe.MeasuredCosts{"published": *h.CostsFor(encode.EncoderVAAPI), "stored": stored} {
+		if got.Costs[sdr1080].Speed != 16.77 || got.Costs[hdr1080].Speed != 8.1 || got.SessionLimit != 14 {
+			t.Errorf("%s = %+v, want the settled reading", name, got)
+		}
+	}
+}
+
+// Competing work only ever slows a reading down, so a busy moment at the settled pass does not
+// replace a faster boot reading.
+func TestProbeCapacity_KeepsTheFasterReading(t *testing.T) {
+	root := t.TempDir()
+	probeHost(root, probePass{sdr: 16.77, hdr: 8.1, sessions: 14}, probePass{sdr: 3, hdr: 1, sessions: 3}, nil).
+		ProbeCapacity(t.Context(), nil)
+	got, ok := storedCosts(root)
+	if !ok || got.Costs[sdr1080].Speed != 16.77 || got.Costs[hdr1080].Speed != 8.1 || got.SessionLimit != 14 {
+		t.Fatalf("stored = %+v, %v; want the boot reading", got, ok)
+	}
+}
+
+func TestProbeCapacity_ShutdownBeforeTheHostSettlesStoresNothing(t *testing.T) {
+	root := t.TempDir()
+	ctx, cancel := context.WithCancel(t.Context())
+	probeHost(root, probePass{sdr: 1.94, hdr: 0.08, sessions: 2}, probePass{sdr: 16.77, hdr: 8.1, sessions: 14},
+		func(*Host) { cancel() }).ProbeCapacity(ctx, nil)
+	if got, ok := storedCosts(root); ok {
+		t.Fatalf("stored %+v from a probe that never reached its settled pass", got)
+	}
+}
+
+// A restart that reuses the stored table re-measures HDR only, and by the same rule: the boot
+// reading never reaches the stored table, and the table keeps its age.
+func TestProbeCapacity_ReusedTableTakesTheSettledHDRReading(t *testing.T) {
+	root := t.TempDir()
+	observed := time.Now().Add(-48 * time.Hour).UTC().Truncate(time.Second)
+	if err := classprobe.StoreClassCosts(root, "fp", classprobe.MeasuredCosts{
+		Encoder: encode.EncoderVAAPI, SessionLimit: 14, ObservedAt: observed,
+		Costs: map[admission.CostKey]admission.ClassCost{sdr1080: {Speed: 16.77}, hdr1080: {Speed: 8.1}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	probeHost(root, probePass{hdr: 0.08}, probePass{hdr: 7.5}, func(*Host) {
+		if got, _ := storedCosts(root); got.Costs[hdr1080].Speed != 8.1 {
+			t.Errorf("boot HDR reading reached the stored table: %+v", got)
+		}
+	}).ProbeCapacity(t.Context(), nil)
+
+	got, ok := storedCosts(root)
+	if !ok || got.Costs[sdr1080].Speed != 16.77 || got.Costs[hdr1080].Speed != 7.5 || got.SessionLimit != 14 {
+		t.Fatalf("stored = %+v, %v", got, ok)
+	}
+	if !got.ObservedAt.Equal(observed) {
+		t.Errorf("table age reset to %s, want %s", got.ObservedAt, observed)
+	}
+}
+
+// A tone-mapper that fails once the host has settled is broken, whatever it measured at boot.
+func TestProbeCapacity_SettledTonemapFailureDropsHDR(t *testing.T) {
+	root := t.TempDir()
+	h := probeHost(root, probePass{sdr: 16.77, hdr: 8.1, sessions: 14},
+		probePass{sdr: 16.77, sessions: 14, tonemapBroken: true}, nil)
+	h.ProbeCapacity(t.Context(), nil)
+	got, ok := storedCosts(root)
+	if _, hdr := got.Costs[hdr1080]; !ok || hdr {
+		t.Fatalf("stored = %+v, %v; want no HDR cost", got, ok)
+	}
+	if _, hdr := h.CostsFor(encode.EncoderVAAPI).Costs[hdr1080]; hdr {
+		t.Fatal("HDR is still admitted on the boot reading")
+	}
+}
 
 // G11: a tone-map that fails is a red, immediate Current Health error, never silent; one that works
 // too slowly for a live channel warns; a working one passes and names its stage.
