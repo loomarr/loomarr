@@ -3,6 +3,7 @@ package tmdb_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -695,6 +696,39 @@ func TestChanges(t *testing.T) {
 			t.Errorf("start_date = %s, want 2026-10-20", q.Get("start_date"))
 		}
 	})
+}
+
+// A bulk edit at TMDB names far more than a normal day: 1,700 pages of movies on 2026-12-20. It is
+// read to its last page, and a feed too long to read is one the caller cannot be answered from, not
+// a failure it would ask for again every hour.
+func TestChanges_ABulkEditIsReadThrough(t *testing.T) {
+	now := time.Date(2026, 12, 21, 4, 0, 0, 0, time.UTC)
+	read := func(t *testing.T, moviePages int) ([]mp.Ref, int, error) {
+		t.Helper()
+		requests := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests++
+			page, pages := r.URL.Query().Get("page"), 1
+			if r.URL.Path == "/movie/changes" {
+				pages = moviePages
+			}
+			_, _ = fmt.Fprintf(w, `{"results":[{"id":%s}],"page":%s,"total_pages":%d}`, page, page, pages)
+		}))
+		defer srv.Close()
+		p := provider.New(tmdbclient.NewWithBase(srv.URL, apiKey), nil)
+		provider.SetClock(p, func() time.Time { return now })
+		refs, err := p.Changes(context.Background(), now.Add(-24*time.Hour))
+		return refs, requests, err
+	}
+
+	refs, _, err := read(t, 1740)
+	if err != nil || len(refs) != 1741 {
+		t.Errorf("a 1,740-page day read %d refs, err %v; want every page's movie and the one series", len(refs), err)
+	}
+	refs, requests, err := read(t, 50_000)
+	if !errors.Is(err, mp.ErrUnsupported) || len(refs) != 0 || requests != 1 {
+		t.Errorf("a 50,000-page feed: %d refs in %d requests, err %v; want ErrUnsupported from its first page", len(refs), requests, err)
+	}
 }
 
 // TestResolved_TMDBTextWinsForMoviesAndFeedsTheNewFields runs the provider's records through the

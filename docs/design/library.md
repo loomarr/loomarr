@@ -636,7 +636,9 @@ step 5). Nothing reads the scanner's origins until the cutover.
   rating arrives within a day instead of at the refresh; saving a record clears the mark. Its first
   read only starts the cursor. A cursor older than the feed's 14-day window moves on to now without
   marking anything, and the 90-day refresh catches up; a failed read keeps it, and the next hour
-  asks again (#3225). Changed records are not new titles, so they are no part of step 3. Every write that changes the titles also wakes it (`Enricher.Wake`), so step 3 follows the
+  asks again (#3225). A normal day is about 60 pages of movies, but a bulk edit at TMDB can name
+  170,000 in a day, so a read follows up to 5,000 pages; a longer feed is treated like a cursor
+  past the window, so the same span is never asked for forever. Changed records are not new titles, so they are no part of step 3. Every write that changes the titles also wakes it (`Enricher.Wake`), so step 3 follows the
   write at once instead of up to a minute later, with the status reading caught up in between. A
   woken lookup fetches only the titles never fetched: the share of the oldest is sized for one
   tick a minute, so it stays with the tick. Wakes made while a lookup runs fold into one. The

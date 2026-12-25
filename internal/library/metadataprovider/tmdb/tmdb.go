@@ -48,8 +48,10 @@ const (
 	maxKeywords = 40
 	// maxCast bounds the actors kept per title, in billing order (#2151 decision 46: main cast).
 	maxCast = 20
-	// maxChangePages is TMDB's own page ceiling for a list endpoint.
-	maxChangePages = 500
+	// maxChangePages bounds one change feed's read, 100 titles a page. A normal day is about 60 pages
+	// of movies, but a bulk edit on TMDB's side can name 170,000 movies in one day (1,700 pages), and
+	// the feed has no 500-page ceiling like TMDB's lists.
+	maxChangePages = 5000
 	// usCountry is the one certification country with a ladder.
 	usCountry = "US"
 )
@@ -408,7 +410,8 @@ type wireChanges struct {
 
 // Changes lists the movies and series TMDB changed since a time, as refs. It reports every change
 // on TMDB, not only the ones an installation owns; the caller filters. A time older than Window
-// cannot be answered, and is ErrUnsupported so the caller refetches instead.
+// cannot be answered, and is ErrUnsupported so the caller refetches instead; so is a feed longer
+// than maxChangePages, which asking again would not shorten.
 func (p *Provider) Changes(ctx context.Context, since time.Time) ([]mp.Ref, error) {
 	now := p.now().UTC()
 	if since.Before(now.Add(-Window)) {
@@ -435,7 +438,7 @@ func (p *Provider) Changes(ctx context.Context, since time.Time) ([]mp.Ref, erro
 func (p *Provider) changePages(ctx context.Context, kind mp.Kind, path string, from, to time.Time) ([]mp.Ref, error) {
 	var out []mp.Ref
 	seen := map[int]bool{}
-	for page := 1; page <= maxChangePages; page++ {
+	for page := 1; ; page++ {
 		q := url.Values{}
 		q.Set("start_date", from.Format(time.DateOnly))
 		q.Set("end_date", to.Format(time.DateOnly))
@@ -443,6 +446,10 @@ func (p *Provider) changePages(ctx context.Context, kind mp.Kind, path string, f
 		var body wireChanges
 		if err := p.get(ctx, path+"?"+q.Encode(), &body); err != nil {
 			return nil, err
+		}
+		if body.TotalPages > maxChangePages {
+			return nil, fmt.Errorf("tmdb %s: %d pages of changes, more than the %d read at once: %w",
+				path, body.TotalPages, maxChangePages, mp.ErrUnsupported)
 		}
 		for _, r := range body.Results {
 			if r.ID <= 0 || seen[r.ID] {
@@ -455,7 +462,6 @@ func (p *Provider) changePages(ctx context.Context, kind mp.Kind, path string, f
 			return out, nil
 		}
 	}
-	return nil, fmt.Errorf("tmdb %s: more than %d pages of changes", path, maxChangePages)
 }
 
 // ---- field helpers ----

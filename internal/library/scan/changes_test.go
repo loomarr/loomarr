@@ -97,4 +97,12 @@ func TestChangeFollowerRefetchesWhatTheCatalogChanged(t *testing.T) {
 	if read, _, err := h.st.LibraryCatalogFeedRead(ctx, "tmdb"); err != nil || !read.Equal(now) {
 		t.Errorf("cursor = %v, %v; want it moved on to now", read, err)
 	}
+
+	// A feed that names more than one read takes is one asking again would not shorten.
+	now = now.Add(ChangeEvery)
+	feed.err = mp.ErrUnsupported
+	tick()
+	if read, _, err := h.st.LibraryCatalogFeedRead(ctx, "tmdb"); err != nil || !read.Equal(now) || len(feed.asked) != 3 {
+		t.Errorf("cursor = %v, %v after %d reads; want it moved on past a feed too long to read", read, err, len(feed.asked))
+	}
 }

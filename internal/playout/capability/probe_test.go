@@ -23,6 +23,7 @@ type probePass struct {
 	sdr, hdr      float64 // realtime speed at 1080p; 0 = could not be measured
 	sessions      int     // 0 = the session probe opened nothing
 	tonemapBroken bool
+	hdrUntimed    bool // the tone-map works, too slowly to time
 }
 
 // probeHost is a VAAPI host whose class probe measures boot, then settled. beforeSettled runs
@@ -42,7 +43,7 @@ func probeHost(root string, boot, settled probePass, beforeSettled func(*Host)) 
 				res.Costs[sdr1080] = admission.ClassCost{Speed: pass.sdr, CPUCores: 0.08}
 			}
 			res.Tonemap = classprobe.TonemapCheck{Ran: true, OK: !pass.tonemapBroken}
-			if !pass.tonemapBroken {
+			if !pass.tonemapBroken && !pass.hdrUntimed {
 				res.Costs[hdr1080] = admission.ClassCost{Speed: pass.hdr, CPUCores: 0.1}
 			}
 			return res
@@ -185,6 +186,43 @@ func TestProbeCapacity_ReusedTableTakesTheSettledHDRReading(t *testing.T) {
 	}
 	if !got.ObservedAt.Equal(observed) {
 		t.Errorf("table age reset to %s, want %s", got.ObservedAt, observed)
+	}
+}
+
+// HDR too slow to time in both passes is slower than the price a stored table has for it, so that
+// price goes. One pass that timed it keeps HDR priced: the other was a busy moment.
+func TestProbeCapacity_HDRTooSlowToTimeDropsTheStoredPrice(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		boot, settled probePass
+		wantHDR       float64 // published once settled; 0 = no price
+	}{
+		{"in both passes", probePass{hdrUntimed: true}, probePass{hdrUntimed: true}, 0},
+		{"only at boot", probePass{hdrUntimed: true}, probePass{hdr: 7.5}, 7.5},
+		{"only once settled", probePass{hdr: 7.5}, probePass{hdrUntimed: true}, 7.5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := classprobe.StoreClassCosts(root, "fp", classprobe.MeasuredCosts{
+				Encoder: encode.EncoderVAAPI, SessionLimit: 14, ObservedAt: time.Now(),
+				Costs: map[admission.CostKey]admission.ClassCost{sdr1080: {Speed: 16.77}, hdr1080: {Speed: 8.1}},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			h := probeHost(root, tc.boot, tc.settled, func(h *Host) {
+				if got := h.CostsFor(encode.EncoderVAAPI).Costs[hdr1080].Speed; got != 8.1 {
+					t.Errorf("HDR price after the boot pass = %v, want the stored 8.1", got)
+				}
+			})
+			h.ProbeCapacity(t.Context(), nil)
+			got := h.CostsFor(encode.EncoderVAAPI).Costs
+			if got[hdr1080].Speed != tc.wantHDR || got[sdr1080].Speed != 16.77 {
+				t.Errorf("published = %+v, want HDR at %v and SDR untouched", got, tc.wantHDR)
+			}
+			if stored, ok := storedCosts(root); tc.wantHDR == 0 && (!ok || stored.Costs[hdr1080].Speed != 0) {
+				t.Errorf("stored = %+v, %v; want the table kept without its HDR price", stored, ok)
+			}
+		})
 	}
 }
 
