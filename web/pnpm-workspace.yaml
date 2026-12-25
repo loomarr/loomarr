@@ -95,29 +95,50 @@ overrides:
   # (CVE-2026-59870), a newer DoS than the merge-key one and NOT backported to 4.2.x —
   # affects >=4.0.0 <4.3.1, patched in 4.3.1. Bumped from the prior `^4.2.0` pin.
   js-yaml: "^4.3.1"
-  # GHSA-jqff-g426-hqxp, GHSA-f65p-4m7j-42xc, GHSA-fph4-wmhf-6fwf, and
-  # GHSA-5jgf-p345-68v8 (high): four fast-uri parser advisories, patched in 3.1.6.
+  # fast-uri's parser advisories (high): the last of them is patched in 3.1.9.
   # Arrives transitively through ajv@8
   # (JSON-schema validation in the codegen/OpenAPI chain). Range-scoped so it only
   # rewrites the vulnerable versions, not a future fast-uri major ajv might ask for.
-  "fast-uri@>=3.0.0 <3.1.6": "3.1.6"
-  # GHSA-4mjr-xmp4-gh2g and GHSA-x5fp-wj9c-mxmx (medium): qs 6.15.3 is used
-  # only by union ← http-server in development tooling. union's ^6.4.0 accepts
-  # this same-major patch.
-  "qs@6.15.3": "6.16.0"
+  "fast-uri@>=3.0.0 <3.1.9": "3.1.9"
+  # qs (medium) is used only by union ← http-server in development tooling. union's
+  # ^6.4.0 accepts this same-major patch.
+  "qs@>=6.0.0 <6.16.1": "6.16.3"
+  # The rest of this group are build and development tools: none is in the shipped SPA. Each
+  # stays within the major its dependents ask for, and each selector covers only the versions
+  # the advisories name, so it lapses once the dependents ask for a patched one.
+  # cross-spawn (critical) ← @expo/spawn-async and other tool launchers.
+  "cross-spawn@>=7.0.0 <7.1.1": "7.1.2"
+  # shell-quote (critical) ← react-devtools-core, React Native's debugger launcher.
+  "shell-quote@>=1.0.0 <1.11.0": "1.12.0"
+  # node-forge (high) ← @expo/cli's development certificates.
+  "node-forge@>=1.0.0 <1.4.4": "1.4.4"
+  # compression (high) ← @expo/cli's development server.
+  "compression@>=1.0.0 <1.8.2": "1.8.2"
+  # follow-redirects (high) ← http-proxy ← http-server.
+  "follow-redirects@>=1.0.0 <1.16.2": "1.16.3"
+  # markdown-it (high) ← typedoc ← orval.
+  "markdown-it@>=14.0.0 <14.3.3": "14.3.4"
+  # es-toolkit (high) ← React Native Storybook.
+  "es-toolkit@>=1.0.0 <1.53.1": "1.53.2"
+  # parse5 (high) ← jsdom, the unit tests' browser.
+  "parse5@>=8.0.0 <8.1.1": "8.1.1"
+  # terser (medium) ← the Metro and Vite bundlers.
+  "terser@>=5.0.0 <5.51.3": "5.51.4"
+  # glob (medium) ← Expo's config plugins.
+  "glob@>=13.0.0 <13.0.7": "13.0.7"
   # GHSA-w5hq-g745-h8pq (medium): xcode 3.0.1 is CommonJS and calls uuid.v4().
   # uuid 11.1.1 exposes a Node `require` entry and preserves that API; keep the
   # override exact to xcode's currently resolved vulnerable dependency.
   "uuid@7.0.3": "11.1.1"
   # GHSA-rgw5-rvv9-x895 (high): unbounded intermediate arrays in brace-expansion — a DoS
   # that BYPASSES the earlier CVE-2026-14257 mitigation, so 5.0.8 is no longer enough;
-  # affects >=4.0.0 <5.0.9, patched in 5.0.9 (was 5.0.8). Arrives via minimatch from
+  # patched in 5.0.9, and a later medium one in 5.0.12. Arrives via minimatch from
   # BOTH build-time chains — orval's codegen (@ibm-cloud/openapi-ruleset) and
   # @storybook/react-vite's glob — so like the three above it is absent from the shipped
   # SPA; verified by grepping internal/platform/web/dist/assets for it. Scoped to the 5.x line
   # because that is what minimatch@10 asks for (`^5.0.5`).
   #
-  "brace-expansion@>=5.0.0 <5.0.9": "5.0.9"
+  "brace-expansion@>=5.0.0 <5.0.12": "5.0.13"
   # ⚠ **The 1.x copy DOES have a fix on its own major, and this comment used to say it did
   # not.** The old text read "1.1.16 … has no fix on its own major — 1.1.12 is the patch for
   # the OTHER advisory", and concluded the only options were leaving it vulnerable or
