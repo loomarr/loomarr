@@ -30,7 +30,8 @@ type channelFormatMemory struct {
 // at once with the last derivation and starts a new one behind it, so a lineup change reaches a
 // later ask. With no derivation to answer from it waits for one, up to ctx; the derivation outlives
 // ctx, so an answer that is too late for this caller is there for the next. A failed derivation
-// leaves the last answer standing.
+// leaves the last answer standing. ⚠ CyclePreview reports no error for a title it could not read, so
+// a derivation behind such a read succeeds without that title until the next one.
 func (r *Resolver) ChannelFormats(ctx context.Context, channelID string) (ffargs.ChannelFormats, error) {
 	last, known := r.formats.known.Load(channelID)
 	derived := r.formats.flight.DoChan(channelID, func() (any, error) {

@@ -133,8 +133,8 @@ type PackagerHLS struct {
 	channels map[packagedKey]*packagedChannel
 	// premiumTakers is when each viewer (WithViewer) last requested a premium playlist (#1037).
 	premiumTakers map[string]time.Time
-	// premiumOffers is the premium each channel's master last named (offered).
-	premiumOffers map[string]premiumOffer
+	// premiumOffers is when a master last named each channel's premium (offerPremium).
+	premiumOffers map[packagedKey]time.Time
 
 	// speeds holds each running packager's latest item-encoder speed (a *atomic.Uint64 of float64
 	// bits, keyed by packagedKey), for SessionStat.Speed; removeLocked drops a stopped packager's.
@@ -286,12 +286,6 @@ func (m *PackagerHLS) premiumLookupBound() time.Duration {
 	return premiumLookupTimeout
 }
 
-// premiumOffer is a premium a master named, and when.
-type premiumOffer struct {
-	class ffargs.FormatClass
-	at    time.Time
-}
-
 // premiumOfferLife is how long a client may take up the premium its master named. A player asks for
 // the media playlist as soon as it has read the master.
 const premiumOfferLife = time.Minute
@@ -301,9 +295,9 @@ func (m *PackagerHLS) offerPremium(channelID string, class ffargs.FormatClass) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.premiumOffers == nil {
-		m.premiumOffers = map[string]premiumOffer{}
+		m.premiumOffers = map[packagedKey]time.Time{}
 	}
-	m.premiumOffers[channelID] = premiumOffer{class: class, at: time.Now()}
+	m.premiumOffers[packagedKey{channel: channelID, format: class}] = time.Now()
 }
 
 // airsPremium reports whether a client may start the channel's premium class: a master named it
@@ -311,9 +305,9 @@ func (m *PackagerHLS) offerPremium(channelID string, class ffargs.FormatClass) {
 // has changed since, because the player holds a master that says so.
 func (m *PackagerHLS) airsPremium(ctx context.Context, channelID string, class ffargs.FormatClass) bool {
 	m.mu.Lock()
-	offer := m.premiumOffers[channelID]
+	offered, ok := m.premiumOffers[packagedKey{channel: channelID, format: class}]
 	m.mu.Unlock()
-	if offer.class == class && time.Since(offer.at) < premiumOfferLife {
+	if ok && time.Since(offered) < premiumOfferLife {
 		return true
 	}
 	ctx, cancel := context.WithTimeout(ctx, m.premiumLookupBound())

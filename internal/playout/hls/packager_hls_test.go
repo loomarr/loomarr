@@ -975,7 +975,40 @@ func TestPackagerHLSPremiumPlaylistHonoursTheMasterThatNamedIt(t *testing.T) {
 	if _, ok, err := m.MediaPlaylist(t.Context(), "other", "4k-hevc-hdr.m3u8", false); ok || err != nil {
 		t.Fatalf("another channel's premium = %v, %v; want not found", ok, err)
 	}
+	// Another viewer's master naming the channel's new premium leaves this one's offer standing.
+	m.offerPremium("ch", ffargs.Format4KSDR)
 	takePremium(t, m, "", "ch")
+
+	m.offerPremium("later", ffargs.Format4KHDR)
+	m.mu.Lock()
+	m.premiumOffers[packagedKey{channel: "later", format: ffargs.Format4KHDR}] = time.Now().Add(-premiumOfferLife)
+	m.mu.Unlock()
+	if _, ok, err := m.MediaPlaylist(t.Context(), "later", "4k-hevc-hdr.m3u8", false); ok || err != nil {
+		t.Fatalf("a premium offered too long ago = %v, %v; want not found", ok, err)
+	}
+}
+
+// ctxPremiumSource is a lineup lookup that runs until its context ends.
+type ctxPremiumSource struct{ premiumSource }
+
+func (*ctxPremiumSource) Premium(ctx context.Context, _ string) ffargs.FormatClass {
+	<-ctx.Done()
+	return ""
+}
+
+// A premium play no master named waits for the lineup no longer than a master does.
+func TestPackagerHLSPremiumPlaylistBoundsItsLookup(t *testing.T) {
+	m, err := NewPackagerHLS(&ctxPremiumSource{}, sleepingFFmpeg(t), t.TempDir(), time.Hour, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Stop)
+	m.premiumLookup = 20 * time.Millisecond
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if _, ok, err := m.MediaPlaylist(ctx, "ch", "4k-hevc-hdr.m3u8", false); ok || err != nil || ctx.Err() != nil {
+		t.Fatalf("premium play = %v, %v (request: %v); want not found within the lookup's bound", ok, err, ctx.Err())
+	}
 }
 
 // Premium is admitted only on its own measurement (#1520): a measured host that has not measured
