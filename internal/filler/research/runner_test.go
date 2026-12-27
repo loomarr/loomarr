@@ -3,9 +3,12 @@ package research
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/loomarr/loomarr/internal/platform/llm"
 )
 
 type runnerRepository struct {
@@ -56,7 +59,28 @@ func TestRunnerSelectsCandidatesWithTheConfiguredRetrieverIdentity(t *testing.T)
 // is asked for: what the store does.
 type listRepository struct {
 	runnerRepository
-	clips []Candidate
+	clips   []Candidate
+	saveErr error
+}
+
+func (r *listRepository) SaveReport(ctx context.Context, report Report) error {
+	if r.saveErr != nil {
+		return r.saveErr
+	}
+	return r.runnerRepository.SaveReport(ctx, report)
+}
+
+// modelProvider answers unless it is down.
+type modelProvider struct {
+	fixtureProvider
+	down bool
+}
+
+func (p *modelProvider) Chat(ctx context.Context, messages []llm.Message, options llm.ChatOptions) (llm.Response, error) {
+	if p.down {
+		return llm.Response{}, errors.New("connection refused")
+	}
+	return p.fixtureProvider.Chat(ctx, messages, options)
 }
 
 func (r *listRepository) ListCandidates(_ context.Context, _, _, _, _ string, limit int) ([]Candidate, error) {
@@ -94,7 +118,7 @@ func retryRunner(clips []Candidate, limit int, known ...string) (*Runner, *listR
 	for _, hash := range known {
 		retriever.known[hash] = true
 	}
-	provider := &fixtureProvider{content: `{"decade":1970,"countryCode":"US","country":"United States","confidence":70,"explanation":"Likely campaign context.","citationIds":[1]}`}
+	provider := &modelProvider{fixtureProvider: fixtureProvider{content: `{"decade":1970,"countryCode":"US","country":"United States","confidence":70,"explanation":"Likely campaign context.","citationIds":[1]}`}}
 	runner := NewRunner(repository, New(retriever, provider, "fixture", "model", func() time.Time { return now }),
 		func(_ context.Context, candidate Candidate) (Input, error) {
 			return Input{Title: candidate.Name, SourceKind: "archive"}, nil
@@ -130,20 +154,74 @@ func TestRunnerSpacesOutTheLookupsOfAClipNoSourceKnows(t *testing.T) {
 	}
 }
 
-// Clips that keep missing are the oldest in the list. They must not fill every run.
+// Clips that keep missing are the oldest in the list. They must not fill the runs, neither while they
+// wait nor once their wait is over.
 func TestRunnerReachesTheClipsBehindOnesThatKeepMissing(t *testing.T) {
-	runner, repository, _, now := retryRunner(
-		[]Candidate{clip("miss-1"), clip("miss-2"), clip("found")}, 2, "found")
-	if result, err := runner.Run(t.Context()); err == nil || result.Failed != 2 || result.Considered != 2 {
-		t.Fatalf("first run = %+v, %v; want both misses", result, err)
+	for _, tc := range []struct {
+		name       string
+		later      time.Duration
+		considered int
+	}{
+		{"while they wait", 8 * time.Minute, 1},
+		{"when they are due again", 20 * time.Minute, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runner, repository, _, now := retryRunner(
+				[]Candidate{clip("miss-1"), clip("miss-2"), clip("found")}, 2, "found")
+			if result, err := runner.Run(t.Context()); err == nil || result.Failed != 2 || result.Considered != 2 {
+				t.Fatalf("first run = %+v, %v; want both misses", result, err)
+			}
+			*now = now.Add(tc.later)
+			result, _ := runner.Run(t.Context())
+			if result.Considered != tc.considered || result.Updated != 1 {
+				t.Fatalf("second run = %+v; want %d considered and the clip behind them updated", result, tc.considered)
+			}
+			if len(repository.reports) != 1 || repository.reports[0].ClipHash != "found" {
+				t.Fatalf("reports = %+v", repository.reports)
+			}
+		})
 	}
-	*now = now.Add(8 * time.Minute)
-	result, err := runner.Run(t.Context())
-	if err != nil || result.Considered != 1 || result.Updated != 1 {
-		t.Fatalf("second run = %+v, %v; want only the clip behind them", result, err)
+}
+
+// A report that can't be saved costs the same lookups as one that can't be written.
+func TestRunnerSpacesOutTheLookupsOfAClipWhoseReportIsNotSaved(t *testing.T) {
+	runner, repository, retriever, now := retryRunner([]Candidate{clip("clip")}, 3, "clip")
+	repository.saveErr = errors.New("database is locked")
+	for range 180 { // a day of runs
+		_, _ = runner.Run(t.Context())
+		*now = now.Add(8 * time.Minute)
 	}
-	if len(repository.reports) != 1 || repository.reports[0].ClipHash != "found" {
-		t.Fatalf("reports = %+v", repository.reports)
+	if n := len(retriever.lookups); n < 4 || n > 8 {
+		t.Fatalf("lookups in a day = %d, want a few", n)
+	}
+}
+
+// While the model is down every clip fails after spending its lookups, so a run tries one clip and the
+// next runs pause. Research picks up soon after the model answers again.
+func TestRunnerPausesWhileTheModelIsDown(t *testing.T) {
+	var clips []Candidate
+	var known []string
+	for i := range 60 {
+		clips, known = append(clips, clip(fmt.Sprint("clip-", i))), append(known, fmt.Sprint("clip-", i))
+	}
+	runner, repository, retriever, now := retryRunner(clips, 10, known...)
+	model := runner.researcher.provider.(*modelProvider)
+	model.down = true
+	for range 180 {
+		_, _ = runner.Run(t.Context())
+		*now = now.Add(8 * time.Minute)
+	}
+	if n := len(retriever.lookups); n < 10 || n > 30 {
+		t.Errorf("lookups in a day without the model = %d, want about one an hour", n)
+	}
+	model.down = false
+	back := *now
+	for len(repository.reports) < 20 {
+		if now.Sub(back) > 2*time.Hour {
+			t.Fatalf("%d reports two hours after the model came back, want 20", len(repository.reports))
+		}
+		_, _ = runner.Run(t.Context())
+		*now = now.Add(8 * time.Minute)
 	}
 }
 
