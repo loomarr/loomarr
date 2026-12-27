@@ -192,7 +192,7 @@ JSON keys: year, decade, countryCode, country, scope, callSign, confidence, expl
 	response, err := r.provider.Chat(llm.WithCallSite(ctx, "filler.research"), []llm.Message{{Role: llm.System, Content: system}, {Role: llm.User, Content: user}},
 		llm.StructuredChatOptions(researchMaxTokens))
 	if err != nil {
-		return Report{}, fmt.Errorf("interpret filler context evidence: %w", err)
+		return Report{}, fmt.Errorf("interpret filler context evidence: %w: %w", errModel, err)
 	}
 	var suggestion Suggestion
 	if err := json.Unmarshal([]byte(llm.ExtractJSONObject(response.Content)), &suggestion); err != nil {
