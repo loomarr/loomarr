@@ -229,7 +229,9 @@ first and yields before optional enrichment starts.
   capability identity is never paid for twice.
 - **Context research** may fill a missing era or country for publicly acquired clips from fixed-host
   structured sources (Wikidata, Wikipedia, Archive.org, Library of Congress), each switchable, with a
-  model interpreting only the retrieved packet. It saves a cited report. Only a cited ISO country with
+  model interpreting only the retrieved packet. It saves a cited report. A clip that gets none is
+  looked up again after 15 minutes, then after twice as long each time, up to once a day, and doesn't
+  hold up the clips behind it. Only a cited ISO country with
   confidence ≥ 60 may populate an empty geography, as an inference any stronger answer outranks.
   The model may also name a call sign and say whether the clip is that station's own material;
   Loomarr resolves the call sign against the station directory in the clip's year or decade, which

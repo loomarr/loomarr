@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
+	"time"
 )
 
 type Candidate struct {
@@ -31,18 +33,81 @@ type RunResult struct {
 	Failed     int
 }
 
+// A clip whose research produced no report waits before it is looked up again: firstRetry after the
+// first miss, twice as long after each further one, at most lastRetry. The sources are free public
+// services, the runner is asked every few minutes, and a clip nobody has written about misses every
+// time.
+const (
+	firstRetry = 15 * time.Minute
+	lastRetry  = 24 * time.Hour
+)
+
+// attempt names one lookup. A changed clip, model or set of sources is a different lookup, so it
+// doesn't wait for the old one's misses.
+type attempt struct {
+	clipHash        string
+	inputRevision   int64
+	producerVersion string
+	adapterVersion  string
+}
+
+type miss struct {
+	wait  time.Duration
+	until time.Time
+}
+
 type Runner struct {
 	repository Repository
 	researcher *Researcher
 	load       SignalLoader
 	limit      func() int
+
+	mu     sync.Mutex
+	misses map[attempt]miss // in memory: a restart costs each waiting clip one early lookup
 }
 
 func NewRunner(repository Repository, researcher *Researcher, load SignalLoader, limit func() int) *Runner {
 	if limit == nil {
 		limit = func() int { return 3 }
 	}
-	return &Runner{repository: repository, researcher: researcher, load: load, limit: limit}
+	return &Runner{repository: repository, researcher: researcher, load: load, limit: limit,
+		misses: map[attempt]miss{}}
+}
+
+// waiting counts the lookups that must not run yet, and forgets those whose clip has not come back
+// for a day after it could have.
+func (r *Runner) waiting(now time.Time) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for key, m := range r.misses {
+		switch {
+		case now.Before(m.until):
+			n++
+		case now.Sub(m.until) > lastRetry:
+			delete(r.misses, key)
+		}
+	}
+	return n
+}
+
+func (r *Runner) mustWait(key attempt, now time.Time) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return now.Before(r.misses[key].until)
+}
+
+func (r *Runner) missed(key attempt, now time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	wait := min(max(r.misses[key].wait*2, firstRetry), lastRetry)
+	r.misses[key] = miss{wait: wait, until: now.Add(wait)}
+}
+
+func (r *Runner) settled(key attempt) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.misses, key)
 }
 
 func (r *Runner) Run(ctx context.Context) (RunResult, error) {
@@ -61,17 +126,27 @@ func (r *Runner) Run(ctx context.Context) (RunResult, error) {
 		return result, nil
 	}
 	adapter, adapterVersion := r.researcher.Identity()
+	// The list still holds the waiting clips, oldest first, so it is asked for that many more: clips
+	// that keep missing never take the place of one that has not been tried.
 	candidates, err := r.repository.ListCandidates(ctx, r.researcher.producer, r.researcher.version,
-		adapter, adapterVersion, limit)
+		adapter, adapterVersion, limit+r.waiting(r.researcher.now()))
 	if err != nil {
 		return result, fmt.Errorf("list filler context candidates: %w", err)
 	}
-	result.Considered = len(candidates)
 	var failures []error
 	for _, candidate := range candidates {
 		if err := ctx.Err(); err != nil {
 			return result, err
 		}
+		if result.Considered == limit {
+			break
+		}
+		key := attempt{clipHash: candidate.ClipHash, inputRevision: candidate.InputRevision,
+			producerVersion: r.researcher.version, adapterVersion: adapterVersion}
+		if r.mustWait(key, r.researcher.now()) {
+			continue
+		}
+		result.Considered++
 		input, err := r.load(ctx, candidate)
 		if err != nil {
 			return result, fmt.Errorf("load filler context signals for %s: %w", candidate.ClipHash, err)
@@ -89,6 +164,9 @@ func (r *Runner) Run(ctx context.Context) (RunResult, error) {
 		}
 		report, err := r.researcher.Research(ctx, input)
 		if err != nil {
+			if ctx.Err() == nil { // a run cut short says nothing about the clip
+				r.missed(key, r.researcher.now())
+			}
 			result.Failed++
 			failures = append(failures, fmt.Errorf("research filler context for %s: %w", candidate.ClipHash, err))
 			continue
@@ -98,6 +176,7 @@ func (r *Runner) Run(ctx context.Context) (RunResult, error) {
 			failures = append(failures, fmt.Errorf("save filler context for %s: %w", candidate.ClipHash, err))
 			continue
 		}
+		r.settled(key)
 		result.Updated++
 	}
 	return result, errors.Join(failures...)
