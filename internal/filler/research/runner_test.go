@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,15 +71,19 @@ func (r *listRepository) SaveReport(ctx context.Context, report Report) error {
 	return r.runnerRepository.SaveReport(ctx, report)
 }
 
-// modelProvider answers unless it is down.
+// modelProvider answers unless it is down or the prompt is about a clip it refuses.
 type modelProvider struct {
 	fixtureProvider
-	down bool
+	down    bool
+	refuses string
 }
 
 func (p *modelProvider) Chat(ctx context.Context, messages []llm.Message, options llm.ChatOptions) (llm.Response, error) {
 	if p.down {
 		return llm.Response{}, errors.New("connection refused")
+	}
+	if p.refuses != "" && strings.Contains(messages[len(messages)-1].Content, p.refuses) {
+		return llm.Response{}, errors.New("content refused")
 	}
 	return p.fixtureProvider.Chat(ctx, messages, options)
 }
@@ -223,6 +228,41 @@ func TestRunnerPausesWhileTheModelIsDown(t *testing.T) {
 		_, _ = runner.Run(t.Context())
 		*now = now.Add(8 * time.Minute)
 	}
+}
+
+// A refused clip fails its model call every time, which ends the run and pauses the next ones. The
+// clips around the refused ones still get their turn: those never tried, and one that missed before.
+func TestRunnerGetsPastClipsTheModelRefuses(t *testing.T) {
+	var clips []Candidate
+	var known []string
+	add := func(prefix string, n int) {
+		for i := range n {
+			hash := fmt.Sprint(prefix, i)
+			clips, known = append(clips, clip(hash)), append(known, hash)
+		}
+	}
+	add("refused-", 25)
+	add("good-", 100)
+	clips = append(clips, clip("late"))
+	runner, repository, retriever, now := retryRunner(clips, 25, known...)
+	runner.researcher.provider.(*modelProvider).refuses = "refused-"
+	start := *now
+	runUntil := func(reports int, limit time.Duration) {
+		t.Helper()
+		for from := *now; len(repository.reports) < reports; *now = now.Add(8 * time.Minute) {
+			if now.Sub(from) > limit {
+				t.Fatalf("%d reports after %s, want %d", len(repository.reports), now.Sub(start), reports)
+			}
+			_, _ = runner.Run(t.Context())
+		}
+	}
+	runUntil(100, 3*24*time.Hour)
+	for range 180 { // "late" has missed by now, among refused clips that are older than it
+		_, _ = runner.Run(t.Context())
+		*now = now.Add(8 * time.Minute)
+	}
+	retriever.known["late"] = true
+	runUntil(101, 4*24*time.Hour)
 }
 
 // New evidence about a clip changes its revision, which is a new question.

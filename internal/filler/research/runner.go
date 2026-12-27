@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -87,21 +88,16 @@ func NewRunner(repository Repository, researcher *Researcher, load SignalLoader,
 		misses: map[attempt]miss{}}
 }
 
-// missCount is how many lookups have missed. It forgets those whose clip has not come back for a day
-// after it could have.
-func (r *Runner) missCount(now time.Time) int {
+// missCount is how many lookups have missed. A miss is kept until its clip gets a report: a clip whose
+// miss is forgotten counts as untried and goes ahead of the ones that are.
+func (r *Runner) missCount() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for key, m := range r.misses {
-		if now.Sub(m.until) > lastRetry {
-			delete(r.misses, key)
-		}
-	}
 	return len(r.misses)
 }
 
 // due picks up to limit candidates: the ones that have never missed, then the ones whose wait is
-// over.
+// over, longest due first. Every clip gets its turn, even when each run ends at its first one.
 func (r *Runner) due(candidates []Candidate, key func(Candidate) attempt, now time.Time, limit int) []Candidate {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -113,6 +109,9 @@ func (r *Runner) due(candidates []Candidate, key func(Candidate) attempt, now ti
 			retries = append(retries, candidate)
 		}
 	}
+	slices.SortStableFunc(retries, func(a, b Candidate) int {
+		return r.misses[key(a)].until.Compare(r.misses[key(b)].until)
+	})
 	picked := append(untried, retries...)
 	return picked[:min(limit, len(picked))]
 }
@@ -163,7 +162,7 @@ func (r *Runner) Run(ctx context.Context) (RunResult, error) {
 	// The list is oldest first and still holds every clip that has missed, so it is asked for that
 	// many more: they never hide a clip that has not been tried.
 	candidates, err := r.repository.ListCandidates(ctx, r.researcher.producer, r.researcher.version,
-		adapter, adapterVersion, limit+r.missCount(now))
+		adapter, adapterVersion, limit+r.missCount())
 	if err != nil {
 		return result, fmt.Errorf("list filler context candidates: %w", err)
 	}
