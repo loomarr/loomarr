@@ -263,7 +263,9 @@ coded (limited-range) luma and neutral in chroma, that the SPS and PPS are byte-
 the overlay adds at most 10 ms per frame to the bug-off encode (the household Arc's `overlay_vaapi`
 drew a correct bug at 1.25x realtime, #1595). If it fails, including on a VAAPI host without an
 OpenCL runtime, the watermark is off on that host and a `watermark.disabled` Diagnostics event says
-so.
+so. A check that fails on speed alone runs again after 30 seconds, then 2, 10 and 30 minutes, before
+that verdict stands: a GPU busy starting several channels measures like one too weak for the overlay.
+Those later checks never take away a logo that has passed.
 
 **On-screen logo designs (#1659).** The household-facing name is "On-screen logo" (the two
 Settings → Playback labels say so). The approved design (`project/prototypes/watermark.html`,

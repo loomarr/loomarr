@@ -34,12 +34,16 @@ import (
 // The self-check runs once per encoder, in the background, on the first programme that encoder
 // airs: the encoder itself is only known once capability detection has run, which is lazy. Until
 // the check passes, programmes air WITHOUT the bug (the safe direction: a bug never costs the
-// picture). A failed check disables the watermark on the host and says so in Diagnostics.
+// picture). A failed check disables the watermark on the host and says so in Diagnostics. A check
+// that failed on speed alone runs again first (slowRetries): the first programme is often one of
+// several channels starting at once, and their encodes slow the measurement.
 type Service struct {
 	ffmpeg  func() string
 	tonemap func() bool
 	gpu     func() encode.GPUFilters
 	dir     string
+	// measure runs the self-check; nil is playout.WatermarkCheck.
+	measure func(ctx context.Context, ffmpeg string, host encode.HostProfile, dir string) playout.WatermarkCheckResult
 	// install is the live install-wide opacity and look, read on every For.
 	install func() schedule.WatermarkInstall
 	// calendar is the channels' holiday calendar (the engine's too), so a holiday version flips at
@@ -498,17 +502,51 @@ func (c *Service) gate(enc encode.Encoder) *watermarkGate {
 	return g
 }
 
+// slowRetries are the waits before a check that failed on speed alone runs again. The first is long
+// enough for a burst of channel starts to pass, the last outlasts a busy spell, and the list ends
+// because each run costs the GPU a few seconds a slow host cannot spare for ever.
+var slowRetries = []time.Duration{30 * time.Second, 2 * time.Minute, 10 * time.Minute, 30 * time.Minute}
+
+// check runs the self-check until it has a verdict to keep, then logs and records it.
 func (c *Service) check(ctx context.Context, enc encode.Encoder, g *watermarkGate) {
+	measure := c.measure
+	if measure == nil {
+		measure = playout.WatermarkCheck
+	}
 	host := encode.HostFor(enc, c.tonemap(), c.gpu())
 	dir := filepath.Join(c.dir, "check-"+string(enc))
-	r := playout.WatermarkCheck(ctx, c.ffmpeg(), host, dir)
-	_ = os.RemoveAll(dir)
-	if ctx.Err() != nil {
-		// Shutdown cut the check short: there is no verdict to keep, log or record.
-		return
+	var r playout.WatermarkCheckResult // the verdict kept so far
+	for attempt := 0; ; attempt++ {
+		run := measure(ctx, c.ffmpeg(), host, dir)
+		_ = os.RemoveAll(dir)
+		if ctx.Err() != nil {
+			// Shutdown cut the check short: there is no verdict to keep, log or record.
+			return
+		}
+		// A white logo that passed airs while its colour is measured again, and a later run that a
+		// busy GPU fails does not take it away.
+		if run.Works || !r.Works {
+			r = run
+		}
+		g.colour.Store(r.Colour)
+		g.works.Store(r.Works)
+		// A run that was not slow settles it, except a failure on a retry: a busy GPU can refuse an
+		// encode as well as slow it, and the logo stays off while the checks go on.
+		if settled := !run.Slow && (run.Works || attempt == 0); settled || attempt == len(slowRetries) {
+			break
+		}
+		wait, reason := slowRetries[attempt], run.Detail
+		if run.Works {
+			reason = run.ColourDetail
+		}
+		c.log.Info("watermark: the GPU may have been busy during the overlay check, checking again",
+			"encoder", enc, "retry_in", wait, "reason", reason)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
 	}
-	g.colour.Store(r.Colour)
-	g.works.Store(r.Works)
 	level, name, msg := diagnostics.LevelInfo, "watermark.overlay_verified", "Channel watermark GPU overlay verified on "+string(enc)
 	switch {
 	case r.Works && !r.Colour:

@@ -44,7 +44,7 @@ import (
 //
 // Any failure disables the watermark on the host (HostProfile.Overlay false), including a VAAPI host
 // whose GPU has no OpenCL runtime: the kernel graph fails at the device derivation. It is never
-// moved to the CPU.
+// moved to the CPU. A failure on speed alone is measured again first (WatermarkCheckResult.Slow).
 
 // WatermarkCheckResult is the self-check's verdict and what it measured.
 type WatermarkCheckResult struct {
@@ -56,7 +56,14 @@ type WatermarkCheckResult struct {
 	Detail string
 	// ColourDetail is why the coloured check failed.
 	ColourDetail string
+	// Slow is whether Works or Colour is false only because the overlay missed its speed budget. The
+	// picture was right, and a GPU busy with viewers reads the same as one too weak for the overlay,
+	// so the caller measures again before it keeps the verdict.
+	Slow bool
 }
+
+// errOverlaySlow marks a check that failed on speed alone (WatermarkCheckResult.Slow).
+var errOverlaySlow = errors.New("the overlay is too slow to air")
 
 const (
 	checkWidth, checkHeight, checkFPS = 1920, 1080, 25
@@ -88,8 +95,8 @@ const (
 // graph's encode of the same frames.
 func overlaySpeed(off, on time.Duration, frames int) error {
 	if added := (on - off) / time.Duration(frames); added > overlayFrameBudget {
-		return fmt.Errorf("the overlay is too slow to air: +%.1f ms per frame over the bug-off graph (budget %v; %d frames in %v with the bug, %v without)",
-			float64(added.Microseconds())/1000, overlayFrameBudget, frames, on.Round(time.Millisecond), off.Round(time.Millisecond))
+		return fmt.Errorf("%w: +%.1f ms per frame over the bug-off graph (budget %v; %d frames in %v with the bug, %v without)",
+			errOverlaySlow, float64(added.Microseconds())/1000, overlayFrameBudget, frames, on.Round(time.Millisecond), off.Round(time.Millisecond))
 	}
 	return nil
 }
@@ -109,7 +116,7 @@ func WatermarkCheck(ctx context.Context, ffmpeg string, host encode.HostProfile,
 	}
 	host.Overlay = true
 	var details, colourDetails []string
-	colour := true
+	colour, slow := true, false
 	for _, class := range checkClasses(host) {
 		src, err := class.make(ctx, ffmpeg, dir)
 		if err != nil {
@@ -130,17 +137,19 @@ func WatermarkCheck(ctx context.Context, ffmpeg string, host encode.HostProfile,
 			d, err := checkClass(ctx, ffmpeg, host, class.facts, src, wm, target, filepath.Join(dir, class.name+"-"+target.name))
 			switch {
 			case err != nil && target == checkWhite:
-				return fail("%s: %v", class.name, err)
+				r := fail("%s: %v", class.name, err)
+				r.Slow = errors.Is(err, errOverlaySlow)
+				return r
 			case err != nil:
 				// A coloured miss keeps the bug, in white (#1659 Q2): the programme still carries a logo.
-				colour = false
+				colour, slow = false, errors.Is(err, errOverlaySlow)
 				colourDetails = append(colourDetails, class.name+": "+err.Error())
 			case target == checkWhite:
 				details = append(details, class.name+": "+d)
 			}
 		}
 	}
-	r := WatermarkCheckResult{Works: true, Colour: colour, Detail: strings.Join(details, "; ")}
+	r := WatermarkCheckResult{Works: true, Colour: colour, Slow: slow, Detail: strings.Join(details, "; ")}
 	if !colour {
 		r.ColourDetail = strings.Join(colourDetails, "; ")
 	}

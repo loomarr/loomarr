@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/media/encode"
+	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
@@ -189,6 +190,56 @@ func TestWatermarkCheck_MakesItsScratchDir(t *testing.T) {
 	}
 	if !strings.Contains(r.Detail, "stub encoder") {
 		t.Fatalf("the source clip never reached ffmpeg: %s", r.Detail)
+	}
+}
+
+// Slow is what lets the caller tell a busy GPU from a broken overlay, so it is set only when the
+// picture was right and the speed was not. The stub ffmpeg writes correct streams and frames, and
+// takes over the budget for the bug-on encode it is told to be slow for.
+func TestWatermarkCheck_MarksASpeedOnlyFailure(t *testing.T) {
+	facts := media.MediaFormat{Width: checkWidth, Height: checkHeight, FrameRate: checkFPS}
+	wm := &ffargs.Watermark{Width: checkBug, Height: checkBug, Corner: ffargs.CornerTopRight, MarginX: 96, MarginY: 54}
+	x, y := wm.Position(facts, ffargs.Budget(checkWidth, checkHeight, checkFPS, 128))
+	bug := media.Rect{X: x, Y: y, W: checkBug, H: checkBug}
+	bg := [3]byte{120, 128, 128}
+	drawn := func(c checkTarget) []byte {
+		blend := func(b byte, v float64) byte { return byte(math.Round(checkAlpha*v + (1-checkAlpha)*float64(b))) }
+		return yuvFrame(bg, [3]byte{blend(bg[0], c.y), blend(bg[1], c.u), blend(bg[2], c.v)}, bug)
+	}
+	fixtures := t.TempDir()
+	for name, b := range map[string][]byte{
+		"off.yuv": yuvFrame(bg, bg, media.Rect{}), "white.yuv": drawn(checkWhite), "green.yuv": drawn(checkColour),
+		"stream.h264": {0, 0, 0, 1, 0x67, 0x64, 0x00, 0x28, 0, 0, 0, 1, 0x68, 0xeb, 0xe3, 0, 0, 1, 0x65, 0x88, 0x84},
+	} {
+		if err := os.WriteFile(filepath.Join(fixtures, name), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name, slow, white   string // the bug-on encode that is slow, and the frame a white bug decodes to
+		works, colour, want bool
+	}{
+		{"fast", "none", "white.yuv", true, true, false},
+		{"white slow", "white", "white.yuv", false, false, true},
+		{"colour slow", "green", "white.yuv", true, false, true},
+		{"white missing and slow", "white", "off.yuv", false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
+			script := "#!/bin/sh\nfor a; do out=$a; done\ncd '" + fixtures + "' || exit 1\n" +
+				"case \"$out\" in\n" +
+				"*-" + tc.slow + "-on.h264) sleep 2.5; cp stream.h264 \"$out\" ;;\n" +
+				"pipe:1) case \"$*\" in *-white-on.h264*) cat " + tc.white + " ;; *-green-on.h264*) cat green.yuv ;; *) cat off.yuv ;; esac ;;\n" +
+				"*) cp stream.h264 \"$out\" ;;\nesac\n"
+			if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			r := WatermarkCheck(t.Context(), ffmpeg, encode.HostProfile{Family: encode.FamilyNVENC}, filepath.Join(t.TempDir(), "check"))
+			if r.Works != tc.works || r.Colour != tc.colour || r.Slow != tc.want {
+				t.Errorf("works %v, colour %v, slow %v, want %v, %v, %v: %s %s",
+					r.Works, r.Colour, r.Slow, tc.works, tc.colour, tc.want, r.Detail, r.ColourDetail)
+			}
+		})
 	}
 }
 
