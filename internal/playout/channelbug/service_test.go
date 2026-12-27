@@ -15,12 +15,14 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/media/encode"
 	"github.com/loomarr/loomarr/internal/platform/diagnostics"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
+	"github.com/loomarr/loomarr/internal/playout"
 	"github.com/loomarr/loomarr/internal/playout/ffargs"
 	"github.com/loomarr/loomarr/internal/playout/watermark"
 )
@@ -239,6 +241,150 @@ func TestChannelWatermarks_CancelledCheckRecordsNoVerdict(t *testing.T) {
 	if len(events.got) != 0 {
 		t.Fatalf("a cancelled check recorded %d Diagnostics events: %+v", len(events.got), events.got)
 	}
+}
+
+// checkedService is a service whose self-check answers from results in turn, the last one repeating.
+// It returns the count of checks run.
+func checkedService(t *testing.T, events *recordedEvents, results ...playout.WatermarkCheckResult) (*Service, *int) {
+	t.Helper()
+	runs := 0
+	return &Service{dir: t.TempDir(), log: slog.New(slog.DiscardHandler), events: events,
+		ffmpeg: func() string { return "ffmpeg-not-run" }, tonemap: func() bool { return false },
+		gpu: func() encode.GPUFilters { return encode.GPUFilters{} },
+		measure: func(context.Context, string, encode.HostProfile, string) playout.WatermarkCheckResult {
+			r := results[min(runs, len(results)-1)]
+			runs++
+			return r
+		}}, &runs
+}
+
+var (
+	checkPassed      = playout.WatermarkCheckResult{Works: true, Colour: true, Detail: "ok"}
+	checkSlow        = playout.WatermarkCheckResult{Slow: true, Detail: "sdr: too slow"}
+	checkSlowColour  = playout.WatermarkCheckResult{Works: true, Slow: true, Detail: "ok", ColourDetail: "sdr: too slow"}
+	checkLostPicture = playout.WatermarkCheckResult{Detail: "sdr: the overlay lost the programme picture"}
+)
+
+// A GPU busy with several channel starts measures as too slow. The logo comes back when a later
+// check passes, without a restart, and Diagnostics never says the host cannot draw it.
+func TestChannelWatermarks_SlowCheckIsMeasuredAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		events := &recordedEvents{}
+		c, runs := checkedService(t, events, checkSlow, checkSlow, checkPassed)
+		g, done := &watermarkGate{}, make(chan struct{})
+		go func() { defer close(done); c.check(t.Context(), encode.EncoderVAAPI, g) }()
+
+		synctest.Wait()
+		if g.works.Load() {
+			t.Fatal("the logo is on after a slow check")
+		}
+		<-done
+		if *runs != 3 || !g.works.Load() || !g.colour.Load() {
+			t.Fatalf("%d checks, works %v, colour %v, want 3 checks and the logo on", *runs, g.works.Load(), g.colour.Load())
+		}
+		if len(events.got) != 1 || events.got[0].Name != "watermark.overlay_verified" {
+			t.Errorf("events %+v, want one verified event", events.got)
+		}
+	})
+}
+
+// A coloured check that failed on speed alone airs the white logo while it is measured again.
+func TestChannelWatermarks_SlowColourAirsWhiteUntilItPasses(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, _ := checkedService(t, &recordedEvents{}, checkSlowColour, checkPassed)
+		g, done := &watermarkGate{}, make(chan struct{})
+		go func() { defer close(done); c.check(t.Context(), encode.EncoderVAAPI, g) }()
+
+		synctest.Wait()
+		if !g.works.Load() || g.colour.Load() {
+			t.Fatalf("works %v, colour %v, want the white logo", g.works.Load(), g.colour.Load())
+		}
+		<-done
+		if !g.colour.Load() {
+			t.Error("the coloured logo stayed off after its check passed")
+		}
+	})
+}
+
+// A white logo that passed once is never taken away by a later check of its colour, whether the busy
+// GPU makes that check slow or refuses its encode: the host ends with white logos and says so.
+func TestChannelWatermarks_ARetryNeverTakesAwayAPassedLogo(t *testing.T) {
+	refused := playout.WatermarkCheckResult{Detail: "sdr: bug on: encode: exit status 1"}
+	for name, later := range map[string]playout.WatermarkCheckResult{"slow": checkSlow, "encode refused": refused} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				events := &recordedEvents{}
+				c, runs := checkedService(t, events, checkSlowColour, later)
+				g := &watermarkGate{}
+				c.check(t.Context(), encode.EncoderVAAPI, g)
+				if !g.works.Load() || g.colour.Load() || *runs != 1+len(slowRetries) {
+					t.Errorf("works %v, colour %v after %d checks, want the white logo after %d", g.works.Load(), g.colour.Load(), *runs, 1+len(slowRetries))
+				}
+				if len(events.got) != 1 || events.got[0].Name != "watermark.colour_disabled" {
+					t.Errorf("events %+v, want one colour warning", events.got)
+				}
+			})
+		})
+	}
+}
+
+// An encode the busy GPU refuses after a slow check does not end the checks: the logo still comes
+// back when one passes.
+func TestChannelWatermarks_ARefusedRetryIsMeasuredAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, runs := checkedService(t, &recordedEvents{}, checkSlow, playout.WatermarkCheckResult{Detail: "sdr: bug on: encode: exit status 1"}, checkPassed)
+		g := &watermarkGate{}
+		c.check(t.Context(), encode.EncoderVAAPI, g)
+		if !g.works.Load() || *runs != 3 {
+			t.Errorf("works %v after %d checks, want the logo on after 3", g.works.Load(), *runs)
+		}
+	})
+}
+
+// A host that is slow every time ends with the logo off and one warning, and stops spending its GPU
+// on checks. A first check that finds a wrong picture is final: a busy GPU does not lose the programme.
+func TestChannelWatermarks_FailedVerdictStands(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		result playout.WatermarkCheckResult
+		runs   int
+	}{
+		{"always slow", checkSlow, 1 + len(slowRetries)},
+		{"wrong picture", checkLostPicture, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				events := &recordedEvents{}
+				c, runs := checkedService(t, events, tc.result)
+				g := &watermarkGate{}
+				c.check(t.Context(), encode.EncoderVAAPI, g)
+				if *runs != tc.runs || g.works.Load() {
+					t.Errorf("%d checks, works %v, want %d and the logo off", *runs, g.works.Load(), tc.runs)
+				}
+				if len(events.got) != 1 || events.got[0].Name != "watermark.disabled" {
+					t.Errorf("events %+v, want one disabled warning", events.got)
+				}
+			})
+		})
+	}
+}
+
+// Shutdown ends the wait for another check at once, and records no verdict.
+func TestChannelWatermarks_ShutdownEndsTheRetryWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		events := &recordedEvents{}
+		c, runs := checkedService(t, events, checkSlow)
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); c.check(ctx, encode.EncoderVAAPI, &watermarkGate{}) }()
+		synctest.Wait()
+		start := time.Now()
+		cancel()
+		<-done
+		if waited := time.Since(start); waited != 0 || *runs != 1 || len(events.got) != 0 {
+			t.Errorf("shutdown waited %v, ran %d checks and recorded %+v", waited, *runs, events.got)
+		}
+	})
 }
 
 // offSeason is an airing start with no calendar holiday on.
