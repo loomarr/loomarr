@@ -158,6 +158,7 @@ type IdentityStore interface {
 	clipLister
 	identityRows
 	defectRecordLister
+	ListClipPipelines(ctx context.Context, f pipelinestate.PipelineFilter) ([]pipelinestate.ClipPipeline, error)
 	ListWantedCopies(ctx context.Context) ([]clipstore.WantedCopy, error)
 	MergeInferiorCopy(ctx context.Context, c clipstore.InferiorCopy) error
 }

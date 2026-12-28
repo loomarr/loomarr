@@ -50,10 +50,10 @@ func (s *rowStore) ListClips(_ contextT, f clipstore.ClipFilter) ([]clipstore.Cl
 	return []clipstore.Clip{a, b}, nil
 }
 func (s *rowStore) ListClipPipelines(_ contextT, f pipelinestate.PipelineFilter) ([]pipelinestate.ClipPipeline, error) {
-	if !slices.Equal(f.Dispositions, []pipelinestate.Disposition{pipelinestate.DispositionRunning}) {
+	if len(f.Dispositions) > 0 && !slices.Contains(f.Dispositions, pipelinestate.DispositionRunning) {
 		return nil, nil
 	}
-	return []pipelinestate.ClipPipeline{{ClipHash: "a", Stage: pipelinestate.StageDefects}}, nil
+	return []pipelinestate.ClipPipeline{{ClipHash: "a", AcquisitionID: "run", Stage: pipelinestate.StageDefects}}, nil
 }
 func (s *rowStore) ListClipVariants(contextT) (map[string][]string, error) {
 	return map[string][]string{"a": {"vhs"}}, nil
@@ -237,6 +237,9 @@ func TestIdentityTranslatesCopies(t *testing.T) {
 	clips, err := a.ListIdentityClips(ctx)
 	if err != nil || len(clips) != 2 || clips[0].Defects == nil || clips[1].Defects != nil {
 		t.Errorf("identity clips = %+v, %v", clips, err)
+	}
+	if clips[0].AcquisitionID != "run" || clips[1].AcquisitionID != "" {
+		t.Errorf("fetched by %q and %q, want only the first clip fetched", clips[0].AcquisitionID, clips[1].AcquisitionID)
 	}
 }
 

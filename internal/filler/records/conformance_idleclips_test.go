@@ -148,63 +148,45 @@ func testClipPipelineIdle(t *testing.T, newStore NewStoreFunc) {
 	counts()
 }
 
-// testCreativeIdentityMergeIdle pins what a merge does to the 7-day rule (#5135): the losing copy's
-// file goes for the survivor's, so the survivor must be as safe as the loser was. Its week starts
-// over, and it is a person's if either copy was.
+// testCreativeIdentityMergeIdle pins what a merge does to the 7-day rule (#5135): a channel may have
+// been airing the copy that went, so the survivor's week starts over.
 func testCreativeIdentityMergeIdle(t *testing.T, newStore NewStoreFunc) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Unix(1_900_000_000, 0).UTC()
-	for name, tc := range map[string]struct {
-		loserRun  string
-		wantRetir bool // whether the survivor may be let go afterwards
-	}{
-		"the losing copy was fetched too":       {loserRun: "run-2", wantRetir: true},
-		"the losing copy was added by a person": {loserRun: "", wantRetir: false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			s := newStore(t)
-			saveAcquisitionRun(t, s, "run-1")
-			saveAcquisitionRun(t, s, "run-2")
-			add := func(name, run string) string {
-				t.Helper()
-				c := clipAt("merge-idle/"+name+".mp4", name, clips.Commercial, 30_000)
-				if err := s.UpsertClip(ctx, Clip{Clip: c, UpdatedAt: now}); err != nil {
-					t.Fatal(err)
-				}
-				if err := s.UpsertClipPipeline(ctx, pipelinestate.ClipPipeline{
-					ClipHash: c.Hash, AcquisitionID: run, Stage: pipelinestate.StageFinish,
-					Status: pipelinestate.StatusDone, Disposition: pipelinestate.DispositionReady,
-					EnrolledAt: now, UpdatedAt: now,
-				}); err != nil {
-					t.Fatal(err)
-				}
-				return c.Hash
-			}
-			survivor, loser := add("survivor", "run-1"), add("loser", tc.loserRun)
-			why := map[string]string{survivor: "facts"}
-			if _, err := s.MarkIdleClips(ctx, why, now, time.Hour); err != nil {
-				t.Fatal(err)
-			}
-			if err := s.MergeInferiorCopy(ctx, InferiorCopy{
-				ClipHash: loser, SourceHash: loser, SurvivorHash: survivor, DecidedAt: now,
-			}); err != nil {
-				t.Fatal(err)
-			}
-			if counts, err := s.CountIdleClips(ctx); err != nil || len(counts) != 0 {
-				t.Fatalf("idle counts after the merge = %+v, %v; want the week started over", counts, err)
-			}
-			later := now.Add(time.Minute)
-			marked, err := s.MarkIdleClips(ctx, why, later, time.Hour)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if tc.wantRetir != (len(marked) == 1 && marked[0].Since.Equal(later)) || (!tc.wantRetir && len(marked) != 0) {
-				t.Fatalf("marked after the merge = %+v, want marked afresh = %v", marked, tc.wantRetir)
-			}
-			if retired, err := s.RetireReadyClip(ctx, survivor, later); err != nil || retired != tc.wantRetir {
-				t.Fatalf("RetireReadyClip(survivor) = %v, %v; want %v", retired, err, tc.wantRetir)
-			}
-		})
+	s := newStore(t)
+	saveAcquisitionRun(t, s, "run-1")
+	add := func(name string) string {
+		t.Helper()
+		c := clipAt("merge-idle/"+name+".mp4", name, clips.Commercial, 30_000)
+		if err := s.UpsertClip(ctx, Clip{Clip: c, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.UpsertClipPipeline(ctx, pipelinestate.ClipPipeline{
+			ClipHash: c.Hash, AcquisitionID: "run-1", Stage: pipelinestate.StageFinish,
+			Status: pipelinestate.StatusDone, Disposition: pipelinestate.DispositionReady,
+			EnrolledAt: now, UpdatedAt: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return c.Hash
+	}
+	survivor, loser := add("survivor"), add("loser")
+	why := map[string]string{survivor: "facts"}
+	if _, err := s.MarkIdleClips(ctx, why, now, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MergeInferiorCopy(ctx, InferiorCopy{
+		ClipHash: loser, SourceHash: loser, SurvivorHash: survivor, DecidedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if counts, err := s.CountIdleClips(ctx); err != nil || len(counts) != 0 {
+		t.Fatalf("idle counts after the merge = %+v, %v; want the week started over", counts, err)
+	}
+	later := now.Add(time.Minute)
+	marked, err := s.MarkIdleClips(ctx, why, later, time.Hour)
+	if err != nil || len(marked) != 1 || !marked[0].Since.Equal(later) {
+		t.Fatalf("marked after the merge = %+v, %v; want the survivor marked afresh", marked, err)
 	}
 }

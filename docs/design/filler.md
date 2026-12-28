@@ -117,8 +117,11 @@ audio, which a gain change does not move.
   it has not measured and caches each fingerprint by algorithm. It also groups the copies of each
   ad and keeps the best copy: higher resolution first, then the copy needing less air-time loudness
   correction (within 1 dB is a tie), then the longer edit, then the earlier arrival. #2034 adds
-  measured defects ahead of these. A copy merges only into a survivor it matches directly. Same
-  tolerates a few seconds of difference, so a chain of matches is not one ad.
+  measured defects ahead of these. Ahead of them all, a copy added by hand beats a fetched one (#5135),
+  since the losing copy is deleted and a clip added by hand never is for one Loomarr found (decision
+  15 of #3838). A piece cut from a fetched reel counts as fetched, and a hand-added copy that fails the
+  [defect floor](#the-defect-floor-2034) loses that lead. A copy merges only into a survivor it matches
+  directly. Same tolerates a few seconds of difference, so a chain of matches is not one ad.
 - **A transform that files new bytes** (transcode, conditioning) carries the ad's airings, variant
   links and the copies that lost to it onto the new hash, in the same transaction as the re-key.
 - **Merging an inferior copy is one transaction.** The survivor gains its play count, later
@@ -580,9 +583,9 @@ The hourly `filler-upkeep` job (#3855) has fixed numbers and no setting (decisio
   - A failed read lets nothing go. When the channels cannot be read the marks stay as they were too.
     The channels are asked again right before anything goes, so a change made during the pass counts.
   - The week is one somebody watched. `idle_seen` is the last pass that found the clip idle; more than
-    a day since then, or a clock that went backwards, starts the week over.
-  - Merging copies keeps this honest: the surviving copy starts its week over, since a channel may have
-    been airing the other one, and it counts as added by hand if the copy that went was.
+    two days since then, or a clock that went backwards, starts the week over.
+  - Merging copies starts the surviving copy's week over, since a channel may have been airing the
+    other one.
   - The Filler overview says how many clips are waiting out their week, and why (decision 20). This is
     also the one-time clean-out of an existing library: its clips get the same week.
 - **Its files go after the commit:** the playback file, the master and evidence copy only it names,
@@ -1035,9 +1038,9 @@ inputs. Its verdicts are enforced at admission and on every re-check (see
   the list in the creative-identity pass. A copy that is the same ad as a wanted one takes its
   place through the ordinary merge: the wanted row's airings, plays and pins move to it, so the
   ad returns to rotation where it left, and leaves the list.
-- **The best copy is the cleanest.** Creative identity ranks copies of one ad by their defect
-  findings first: fewer checks near or past their bar wins, then resolution and the rest of the
-  ladder. A cleaner copy of an ad already on air replaces it the same way, keeping its history.
+- **The best copy is the cleanest.** After a copy added by hand, creative identity ranks copies of one
+  ad by their defect findings: fewer checks near or past their bar wins, then resolution and the rest
+  of the ladder. A cleaner copy of an ad already on air replaces it the same way, keeping its history.
 - **An admitted clip keeps its playback copy, and its source master until upkeep releases it.** The
   floor's next pass drops its evidence copy: the sidecar stops naming it first, then the file goes
   once no sidecar names it. Screening and split read evidence before admission, and every later

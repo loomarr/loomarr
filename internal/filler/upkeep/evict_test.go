@@ -228,6 +228,24 @@ func TestNothingProtectedIsEvictedWhateverTheShortfall(t *testing.T) {
 	}
 }
 
+// Somebody who changes a channel while a pass assembles the coming breaks, so that a channel needs a
+// clip that fitted none, keeps the clip however short the room.
+func TestAChannelChangedWhileRoomIsMadeKeepsItsClip(t *testing.T) {
+	r := newRoomFixture(t)
+	job := r.job(1<<40, func() time.Time { return t0 })
+	inBreak := job.room.InBreak
+	job.room.InBreak = func(ctx context.Context) (map[string]bool, error) {
+		r.idle = []string{hashOf("idle, less aired")}
+		return inBreak(ctx)
+	}
+	if _, err := job.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if gone := r.gone(); gone["idle, most aired"] || !gone["idle, less aired"] {
+		t.Fatalf("%v went, want the clip a channel needs again kept", gone)
+	}
+}
+
 // A reel no split could be made of costs nothing but its bytes, so a library with room keeps it.
 func TestAnUncutReelStaysUntilRoomIsAskedFor(t *testing.T) {
 	f := newFixture(t)

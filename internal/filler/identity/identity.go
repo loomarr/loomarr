@@ -57,6 +57,9 @@ type IdentityClip struct {
 	clipstore.Clip
 	// Defects is the clip's current defect assessment; nil until the floor has measured it.
 	Defects *defects.Assessment
+	// AcquisitionID is the download the clip's pipeline row names. It is empty for a clip added by
+	// hand, and for a piece cut from a reel whoever brought the reel in.
+	AcquisitionID string
 }
 
 // WantedCopy is an ad whose only copy failed the defect floor and was retired. Its row keeps the
@@ -274,11 +277,20 @@ func identityCandidate(c clips.Clip) bool {
 	return !c.IsComposite && !c.Held && c.RemovedAt.IsZero() && c.Placement != clips.PlacementNotPlayable
 }
 
-// compareCopies orders two copies of one ad best first: the cleaner copy, with fewer checks near
-// or past their bar (#2036), then the higher resolution, then the copy needing less air-time
-// loudness correction (within 1 dB is a tie), then the more complete edit, then the earlier
-// admission. An unmeasured copy ranks after every measured one on the first rung.
+// compareCopies orders two copies of one ad best first: a copy a person added, then the cleaner copy,
+// with fewer checks near or past their bar (#2036), then the higher resolution, then the copy needing
+// less air-time loudness correction (within 1 dB is a tie), then the more complete edit, then the
+// earlier admission. An unmeasured copy ranks after every measured one on the second rung.
+//
+// The copy that loses is deleted, and a clip added by hand is never deleted for a fetched one
+// (decision 15 of #3838). One that fails the defect floor gets no such lead: the floor retires it.
 func (ci *Job) compareCopies(a, b IdentityClip) int {
+	if ka, kb := ci.keptForAPerson(a), ci.keptForAPerson(b); ka != kb {
+		if ka {
+			return -1
+		}
+		return 1
+	}
 	if d := cmp.Compare(defectsFound(a), defectsFound(b)); d != 0 {
 		return d
 	}
@@ -289,6 +301,23 @@ func (ci *Job) compareCopies(a, b IdentityClip) int {
 		return cmp.Compare(ga, gb)
 	}
 	return cmp.Or(cmp.Compare(b.DurationMs, a.DurationMs), a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.Hash, b.Hash))
+}
+
+// keptForAPerson reports whether a copy was added by hand and is fit to air. A piece cut from a reel
+// follows the reel: its sidecar names the download that brought the reel in, if one did.
+func (ci *Job) keptForAPerson(c IdentityClip) bool {
+	if c.AcquisitionID != "" || (c.Defects != nil && c.Defects.Outcome == defects.Fail) {
+		return false
+	}
+	if !c.IsSegment() {
+		return true
+	}
+	full, err := cliplibrary.ClipPath(ci.clipDir, c.Path, filepath.Ext(c.Path))
+	if err != nil {
+		return true
+	}
+	tags, _ := asset.ReadSidecarTags(full)
+	return tags.AcquisitionID == ""
 }
 
 // defectsFound counts a copy's findings short of a clean pass, a failing one counting for more

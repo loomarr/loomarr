@@ -137,6 +137,69 @@ func TestCreativeIdentity_MergesOnlyCopiesThatMatchTheSurvivorDirectly(t *testin
 	}
 }
 
+// A copy a person added outlives a better fetched one (#5135): the copy that loses is deleted, and a
+// hand-added clip is never deleted for one Loomarr found. A piece cut from a fetched reel is Loomarr's,
+// a hand-added copy that fails the defect floor is going anyway, and two of a kind go by quality.
+func TestCreativeIdentity_KeepsTheCopyAPersonAdded(t *testing.T) {
+	ctx := context.Background()
+	t0 := time.Unix(1_800_000_000, 0).UTC()
+	type copyOf struct {
+		quality, run string
+		reel         bool   // cut from a reel
+		reelRun      string // the download the piece's sidecar names
+		fails        bool
+	}
+	for name, tc := range map[string]struct {
+		soft, sharp copyOf
+		wantSoft    bool // whether the softer copy survives
+	}{
+		"added by hand against a sharper download": {soft: copyOf{}, sharp: copyOf{run: "run"}, wantSoft: true},
+		"both downloaded":                          {soft: copyOf{run: "run"}, sharp: copyOf{run: "run"}},
+		"both added by hand":                       {},
+		"downloaded against a sharper one by hand": {soft: copyOf{run: "run"}},
+		"added by hand but failing the floor":      {soft: copyOf{fails: true}, sharp: copyOf{run: "run"}},
+		"cut from a downloaded reel":               {soft: copyOf{reel: true, reelRun: "run"}, sharp: copyOf{run: "run"}},
+		"cut from a reel added by hand":            {soft: copyOf{reel: true}, sharp: copyOf{run: "run"}, wantSoft: true},
+		"added by hand against a sharper cut":      {soft: copyOf{}, sharp: copyOf{reel: true, reelRun: "run"}, wantSoft: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			clip := func(body, quality string, c copyOf) IdentityClip {
+				t.Helper()
+				hash := writeContentAddressedClip(t, dir, []byte(body), ".mp4")
+				ic := IdentityClip{CreatedAt: t0, AcquisitionID: c.run}
+				ic.Hash, ic.Path, ic.Quality, ic.DurationMs, ic.Role = hash, cliplibrary.ClipRelPath(hash, ".mp4"), quality, 30_000, clips.Commercial
+				ic.Placement = clips.PlacementBreakBody
+				outcome := defects.Pass
+				if c.fails {
+					outcome = defects.Fail
+				}
+				ic.Defects = &defects.Assessment{Outcome: outcome, Findings: []defects.Finding{{Check: defects.CheckBlur, Outcome: outcome}}}
+				if c.reel {
+					ic.ParentHash = "reel"
+					if err := asset.WriteSidecarTags(filepath.Join(dir, ic.Path), asset.SidecarTags{AcquisitionID: c.reelRun}, c.reelRun != ""); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return ic
+			}
+			soft, sharp := clip("soft", "240p", tc.soft), clip("sharp", "480p", tc.sharp)
+			st := &identityMemStore{clips: []IdentityClip{soft, sharp}, fingerprints: map[string]creative.Fingerprint{}, variants: map[string][]string{}}
+			tools := &identityTools{byHash: map[string]creative.Fingerprint{soft.Hash: identitySpot(1), sharp.Hash: identitySpot(1)}}
+			if _, err := NewJob(st, tools, dir, nil, func() time.Time { return t0 }, nil).Run(ctx); err != nil {
+				t.Fatal(err)
+			}
+			want, lost := sharp.Hash, soft.Hash
+			if tc.wantSoft {
+				want, lost = lost, want
+			}
+			if len(st.merges) != 1 || st.merges[0].SurvivorHash != want || st.merges[0].ClipHash != lost {
+				t.Fatalf("merges = %+v, want %s to survive", st.merges, want)
+			}
+		})
+	}
+}
+
 // One pass over a catalog holding an ad twice and a cut-down of it: the sharper copy survives even
 // though the other arrived first, the other is merged with its source identity and its own files
 // (media, sidecar, source master) deleted, and the cut-down is linked to the survivor.

@@ -147,7 +147,7 @@ func TestAPinnedClipAndOneInABreakOutstayTheirWeek(t *testing.T) {
 }
 
 // Somebody who changes a channel while a pass is under way, so that it can air a clip whose week is
-// up, keeps the clip.
+// up, keeps the clip, and its week starts over if the change is undone.
 func TestAChannelChangedDuringThePassKeepsItsClip(t *testing.T) {
 	f := newIdleFixture(t)
 	f.runFrom(t, 0, 7*day-time.Hour)
@@ -155,6 +155,12 @@ func TestAChannelChangedDuringThePassKeepsItsClip(t *testing.T) {
 	f.runAt(t, 7*day)
 	if gone := f.onAirGone(); !slices.Equal(gone, []string{"idle, less aired"}) {
 		t.Fatalf("%v went, want only the clip that still fits no channel", gone)
+	}
+	f.duringBreaks = func() {}
+	f.idle = []string{hashOf("idle, most aired")}
+	f.runAt(t, 7*day+time.Hour)
+	if gone := f.onAirGone(); len(gone) != 1 {
+		t.Fatalf("%v went an hour after a channel could air one of them, want its week to start over", gone)
 	}
 }
 

@@ -5,11 +5,12 @@ import (
 	"errors"
 
 	"github.com/loomarr/loomarr/internal/filler/identity"
+	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
-// Identity bridges the store → identity.Store (#2033). It translates the
-// catalog listing, which carries admission time, and the merge record; the rest passes through.
+// Identity bridges the store → identity.Store (#2033). It translates the catalog listing, which
+// carries admission time and what fetched each clip, and the merge record; the rest passes through.
 type Identity struct {
 	identityRows
 	st IdentityStore
@@ -28,9 +29,17 @@ func (a Identity) ListIdentityClips(ctx context.Context) ([]identity.IdentityCli
 	if err != nil && !errors.Is(err, clipstore.ErrCorruptClipDefects) {
 		return nil, err
 	}
+	rows, err := a.st.ListClipPipelines(ctx, pipelinestate.PipelineFilter{})
+	if err != nil {
+		return nil, err
+	}
+	fetchedBy := make(map[string]string, len(rows))
+	for _, row := range rows {
+		fetchedBy[row.ClipHash] = row.AcquisitionID
+	}
 	out := make([]identity.IdentityClip, len(clips))
 	for i, c := range clips {
-		out[i] = identity.IdentityClip{Clip: c}
+		out[i] = identity.IdentityClip{Clip: c, AcquisitionID: fetchedBy[c.Hash]}
 		if r, ok := records[c.Hash]; ok {
 			out[i].Defects = &r.Assessment
 		}

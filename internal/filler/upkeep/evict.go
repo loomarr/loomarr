@@ -176,12 +176,17 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		return nil
 	}
 
-	// The breaks first: assembling them is the slow read, and a channel changed meanwhile then still
-	// counts.
+	// The breaks and the sidecars first: they are the slow reads, and a channel changed meanwhile then
+	// still counts.
 	inBreak, err := j.room.InBreak(ctx)
 	if err != nil {
 		j.warn("upkeep: the clips in coming breaks could not be read, so no clip on air is evicted; the next pass tries again", "err", err)
 		return err
+	}
+	if referenced == nil {
+		if referenced, err = j.referencedAssets(ctx); err != nil {
+			return err
+		}
 	}
 	standing, err := j.room.Standing(ctx)
 	if err != nil {
