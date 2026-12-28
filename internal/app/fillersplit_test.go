@@ -291,6 +291,62 @@ func TestConfirmSplit_FilesParentAfterOperatorAcceptsTheProposal(t *testing.T) {
 	}
 }
 
+// A reel the pipeline is still working on, or has finished with, is refused before any cutting: the
+// store would refuse the commit, after the whole reel had been cut.
+func TestConfirmSplit_RefusesAReelThatIsNotWaitingBeforeCuttingIt(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name        string
+		disposition pipelinestate.Disposition
+		filed       bool
+		want        error
+	}{
+		{name: "still running", disposition: pipelinestate.DispositionRunning, want: splitjob.ErrSplitParentNotWaiting},
+		{name: "given up on", disposition: pipelinestate.DispositionComplete, want: splitjob.ErrSplitParentNotWaiting},
+		{name: "already filed", disposition: pipelinestate.DispositionComplete, filed: true, want: splitjob.ErrSplitParentNotHeld},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			a, st := newSplitAdapter(t, events.NewBus(), false)
+			drop := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(drop, filepath.Dir(compPath)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(drop, compPath), []byte("compilation"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			cutter := &gatedSplitTools{splitFakeTools: splitFakeTools{chapters: []tools.Chapter{
+				{StartMs: 0, EndMs: 30_000}, {StartMs: 30_000, EndMs: 61_000},
+			}}}
+			a.splitter = splitjob.NewSplitter(storeadapter.NewSplit(st, nil).Ports(), cutter, nil, drop,
+				func() time.Duration { return 10 * time.Second }, func() string { return "sp_1" }, time.Now, nil)
+			if !tc.filed {
+				if _, err := st.HoldClips(ctx, []string{compPath}, time.Now().UTC()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			proposal, err := a.splitter.Propose(ctx, compHash)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := st.UpsertClipPipeline(ctx, pipelinestate.ClipPipeline{
+				ClipHash: compHash, Stage: pipelinestate.StageSplit, Status: pipelinestate.StatusQueued,
+				Disposition: tc.disposition, EnrolledAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := a.ConfirmSplit(ctx, proposal.ID, proposal.Segments); !errors.Is(err, tc.want) {
+				t.Fatalf("ConfirmSplit = %v, want %v", err, tc.want)
+			}
+			if cuts := cutter.calls.Load(); cuts != 0 {
+				t.Errorf("a refused confirm made %d cuts, want none", cuts)
+			}
+		})
+	}
+}
+
 func TestConfirmSplit_CannotFailAfterTheReviewedGenerationCommits(t *testing.T) {
 	ctx := context.Background()
 	a, st := newSplitAdapter(t, events.NewBus(), true)

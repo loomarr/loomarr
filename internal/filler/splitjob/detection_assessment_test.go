@@ -15,11 +15,7 @@ import (
 // and nest, and reach the recording's edges, as they do in real recordings.
 func TestEveryDetectionAssesses(t *testing.T) {
 	const durationMs = 180_000
-	source := split.SourceAsset{
-		Role: split.SourceLegacyPlayback, SHA256: strings.Repeat("a", 64), Bytes: 1024,
-		ClipHash: strings.Repeat("b", 64), Path: "aa/bb/source.mp4", DurationMs: durationMs,
-	}
-	at := time.Date(2026, time.December, 27, 12, 0, 0, 0, time.UTC)
+	source := assessedSource(durationMs)
 
 	for seed := range uint64(3_000) {
 		rng := rand.New(rand.NewPCG(seed, 5126))
@@ -40,18 +36,68 @@ func TestEveryDetectionAssesses(t *testing.T) {
 		}
 		assessment, err := split.AssessDetection(source, split.DetectionProgress{
 			ScannedThroughMs: durationMs, Black: black, Silence: silence, Discarded: dropped.Spans,
-		}, segments, at)
+		}, segments, assessedAt)
 		if err != nil {
 			t.Fatalf("seed %d: %v\nblack %v\nsilence %v\ndiscarded %v", seed, err, black, silence, dropped.Spans)
 		}
-		var discardedMs int64
-		for _, part := range assessment.Plan {
-			if part.Disposition == split.DispositionDiscard {
-				discardedMs += part.EndMs - part.StartMs
-			}
-		}
-		if discardedMs != dropped.Ms {
-			t.Fatalf("seed %d: the plan discards %d ms, the detector dropped %d ms", seed, discardedMs, dropped.Ms)
+		if got := plannedDiscardMs(assessment); got != dropped.Ms {
+			t.Fatalf("seed %d: the plan discards %d ms, the detector dropped %d ms", seed, got, dropped.Ms)
 		}
 	}
+}
+
+// The same holds for the chapters a container declares, which need not agree with its probed
+// duration, and every cut drawn from them must be one a confirmation accepts.
+func TestEveryChapterListAssesses(t *testing.T) {
+	const durationMs = 180_000
+	floor := newSegmentFloor(10 * time.Second)
+	source := assessedSource(durationMs)
+
+	for seed := range uint64(3_000) {
+		rng := rand.New(rand.NewPCG(seed, 5126))
+		var chapters []tools.Chapter
+		for from := int64(0); from < durationMs+10_000; {
+			to := from + 1 + rng.Int64N(30_000)
+			chapters = append(chapters, tools.Chapter{StartMs: from, EndMs: to})
+			from = to
+			if rng.IntN(4) == 0 {
+				from += rng.Int64N(5_000)
+			}
+		}
+		segments, dropped := segmentsFromChapters(chapters, durationMs, floor)
+		if len(segments) == 0 {
+			continue
+		}
+		if err := validateConfirmedSegments(segments, durationMs, floor); err != nil {
+			t.Fatalf("seed %d: %v\nchapters %v", seed, err, chapters)
+		}
+		assessment, err := split.AssessDetection(source, split.DetectionProgress{
+			ScannedThroughMs: durationMs, Chapters: true, ChapterEdges: split.ChapterEdges(chapters), Discarded: dropped.Spans,
+		}, segments, assessedAt)
+		if err != nil {
+			t.Fatalf("seed %d: %v\nchapters %v\ndiscarded %v", seed, err, chapters, dropped.Spans)
+		}
+		if got := plannedDiscardMs(assessment); got != dropped.Ms {
+			t.Fatalf("seed %d: the plan discards %d ms, the detector dropped %d ms", seed, got, dropped.Ms)
+		}
+	}
+}
+
+var assessedAt = time.Date(2026, time.December, 27, 12, 0, 0, 0, time.UTC)
+
+func assessedSource(durationMs int64) split.SourceAsset {
+	return split.SourceAsset{
+		Role: split.SourceLegacyPlayback, SHA256: strings.Repeat("a", 64), Bytes: 1024,
+		ClipHash: strings.Repeat("b", 64), Path: "aa/bb/source.mp4", DurationMs: durationMs,
+	}
+}
+
+func plannedDiscardMs(assessment split.Assessment) int64 {
+	var total int64
+	for _, part := range assessment.Plan {
+		if part.Disposition == split.DispositionDiscard {
+			total += part.EndMs - part.StartMs
+		}
+	}
+	return total
 }

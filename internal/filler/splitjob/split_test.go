@@ -83,7 +83,7 @@ func TestSegmentsFromChapters_FreeSplitWithTitles(t *testing.T) {
 		{StartMs: 30000, EndMs: 30500, Title: "sliver"}, // dropped
 		{StartMs: 30500, EndMs: 61000, Title: "Brickle"},
 	}
-	segs, _ := segmentsFromChapters(chapters, newSegmentFloor(0))
+	segs, _ := segmentsFromChapters(chapters, 61_000, newSegmentFloor(0))
 	if len(segs) != 2 {
 		t.Fatalf("chapters = %+v, want 2 segments (sliver dropped)", segs)
 	}
@@ -125,7 +125,7 @@ func TestSegmentsFromChapters_DropsUnderTheCatalogFloor(t *testing.T) {
 		{StartMs: 30_000, EndMs: 35_000, Title: "station ID"}, // 5s — the band that sank reels
 		{StartMs: 35_000, EndMs: 66_000, Title: "Brickle"},
 	}
-	segs, dropped := segmentsFromChapters(chapters, newSegmentFloor(10*time.Second))
+	segs, dropped := segmentsFromChapters(chapters, 66_000, newSegmentFloor(10*time.Second))
 	if len(segs) != 2 || segs[0].Name != "Burger Barn" || segs[1].Name != "Brickle" {
 		t.Fatalf("chapters = %+v, want the 5s station ID dropped and titles kept", segs)
 	}

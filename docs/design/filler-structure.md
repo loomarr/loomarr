@@ -222,11 +222,13 @@ dropped. Switched off, a proposal waits for a person as before.
   the pipeline sends every reel waiting in review back to the rung, which decides it.
 - **The rung cuts the reel it is running; a person cuts a reel waiting in review.** Each commit names
   which it is, and the store refuses the other state, so a person cannot cut a reel out from under
-  the rung (#5126).
+  the rung (#5126). A person is refused before any cutting starts. The commit files the reel as
+  complete by itself, so a process that dies right after it has nothing left to redo.
 - **A reel the rung gave up on is tried again at the next start** (#5126). A split that fails three
   times is skipped, and the reel finishes with its proposal and its recording kept. An upgrade or a
   repaired tool is what changes that outcome, and a restart follows either, so each start sends
-  those reels back to the rung once. A reel whose recording was deleted is not retried.
+  those reels back to the rung once. A reel an operator removed, or whose recording was deleted, is
+  not retried.
 - **A cut piece is found if its reel was.** Its sidecar names the reel's acquisition, so a check that
   cannot decide drops it, as it would a downloaded ad (decision 18).
 - **A partial duplicate check is not a clean one.** A segment is marked `dedupUnchecked`, and held

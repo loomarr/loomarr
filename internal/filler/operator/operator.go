@@ -558,16 +558,32 @@ func (a *Operator) persistInteractiveOperation(ctx context.Context, operation op
 
 // ConfirmSplit commits the operator's reviewed cut list (§10, V34) — straight
 // through to the splitter, whose validation errors (splitjob.ErrSplitValidation),
-// filed parent (splitjob.ErrSplitParentNotHeld) and missing-proposal
-// (store.ErrNotFound) the API maps to 422/409/404.
+// filed parent (splitjob.ErrSplitParentNotHeld), parent that is not in review
+// (splitjob.ErrSplitParentNotWaiting) and missing-proposal (store.ErrNotFound)
+// the API maps to 422/409/409/404.
 func (a *Operator) ConfirmSplit(ctx context.Context, proposalID string, segments []split.Segment) error {
 	if a.c.Splitter == nil {
 		return ErrSplitUnavailable
 	}
+	// The commit makes both checks. Asking first spares cutting a whole reel only to refuse it.
+	proposal, err := a.c.SplitClips.GetSplitProposal(ctx, proposalID)
+	if err != nil {
+		return err
+	}
+	if clip, found, err := a.c.SplitClips.GetClip(ctx, proposal.ClipHash); err != nil {
+		return err
+	} else if found && !clip.Held {
+		return fmt.Errorf("confirm split %s: %w", proposalID, splitjob.ErrSplitParentNotHeld)
+	}
+	if row, found, err := a.c.SplitClips.GetClipPipeline(ctx, proposal.ClipHash); err != nil {
+		return err
+	} else if found && row.Disposition != pipelinestate.DispositionReview {
+		return fmt.Errorf("confirm split %s: the reel is %s: %w", proposalID, row.Disposition, splitjob.ErrSplitParentNotWaiting)
+	}
 	// Confirm owns the complete parent/child durable batch, including terminal parent pipeline
 	// completion. The adapter must not add a fallible write after the generation commits: reporting an
 	// error then would invite an operator retry of an operation that already succeeded.
-	_, err := a.c.Splitter.Confirm(ctx, proposalID, segments)
+	_, err = a.c.Splitter.Confirm(ctx, proposalID, segments)
 	return err
 }
 

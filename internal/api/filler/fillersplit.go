@@ -178,6 +178,9 @@ func (s *Handlers) confirmFillerSplit(ctx context.Context, in *confirmFillerSpli
 		case errors.Is(err, splitjob.ErrSplitParentNotHeld):
 			return nil, httpcore.Conflict("This clip is already filed",
 				"Only a recording held for split review can be cut. This clip is already in the catalog, so these cuts can't be confirmed — reject the proposal instead.")
+		case errors.Is(err, splitjob.ErrSplitParentNotWaiting):
+			return nil, httpcore.Conflict("This recording isn't waiting for review",
+				"Loomarr is still working on this recording, or has already finished with it, so these cuts can't be confirmed. Reload the page to see where it is.")
 		case errors.Is(err, splitjob.ErrSplitValidation):
 			return nil, httpcore.ProblemWithCause(http.StatusUnprocessableEntity, "Invalid cut list",
 				"The edited segments are outside the clip, overlap, or too short — fix the cuts and try again.", err)

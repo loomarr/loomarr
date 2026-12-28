@@ -430,10 +430,17 @@ func makeSegment(index int, start, end int64, floor segmentFloor, startSrc, endS
 // a pre-chaptered source splits for free). Chapters that abut produce no gaps;
 // slivers are dropped as usual. Chapters carry their own titles, which beat any
 // generated name.
-func segmentsFromChapters(chapters []tools.Chapter, floor segmentFloor) ([]split.Segment, dropTally) {
+//
+// A container can declare a chapter that ends past the probed duration. Everything downstream
+// measures a cut against that duration, so a chapter ends at the recording's end at the latest.
+func segmentsFromChapters(chapters []tools.Chapter, durationMs int64, floor segmentFloor) ([]split.Segment, dropTally) {
 	var out []split.Segment
 	var dropped dropTally
 	for _, ch := range chapters {
+		ch.EndMs = min(ch.EndMs, durationMs)
+		if ch.EndMs <= ch.StartMs {
+			continue
+		}
 		// ⚠ Stamped HERE rather than by the caller: a chapter's boundaries are DECLARED by the
 		// container, and that is a fact about where they came from, not a decision `triage` makes.
 		seg, ok := makeSegment(len(out), ch.StartMs, ch.EndMs, floor, split.SrcChapter, split.SrcChapter)

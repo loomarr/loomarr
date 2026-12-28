@@ -19,7 +19,17 @@ import (
 func (p *Pipeline) requeueResumableSplits(ctx context.Context) (int, error) {
 	return p.requeueSplits(ctx,
 		func(s SplitReviewStage) (map[string]struct{}, error) { return s.ResumableReviewHashes(ctx) },
-		func(row pipelinestate.ClipPipeline) bool { return waitsForSplitReview(row) || splitGaveUp(row) })
+		func(row pipelinestate.ClipPipeline) (bool, error) {
+			if waitsForSplitReview(row) {
+				return true, nil
+			}
+			if !splitGaveUp(row) {
+				return false, nil
+			}
+			// A cut releases the reel's hold and an operator can remove it, and either settles it.
+			clip, found, err := p.clips.GetClip(ctx, row.ClipHash)
+			return found && clip.Held && clip.RemovedAt.IsZero(), err
+		})
 }
 
 // requeueUncheckedSplitReviews offers the reviews held for an unchecked duplicate comparison to the
@@ -27,7 +37,7 @@ func (p *Pipeline) requeueResumableSplits(ctx context.Context) (int, error) {
 func (p *Pipeline) requeueUncheckedSplitReviews(ctx context.Context) (int, error) {
 	return p.requeueSplits(ctx,
 		func(s SplitReviewStage) (map[string]struct{}, error) { return s.UncheckedReviewHashes(ctx) },
-		waitsForSplitReview)
+		func(row pipelinestate.ClipPipeline) (bool, error) { return waitsForSplitReview(row), nil })
 }
 
 func waitsForSplitReview(row pipelinestate.ClipPipeline) bool {
@@ -60,7 +70,7 @@ type SplitReviewStage interface {
 const dedupRecheckEvery = 30 * time.Minute
 
 // requeueSplits puts back at the split stage every reel the stage picks whose row is eligible.
-func (p *Pipeline) requeueSplits(ctx context.Context, pick func(SplitReviewStage) (map[string]struct{}, error), eligible func(pipelinestate.ClipPipeline) bool) (int, error) {
+func (p *Pipeline) requeueSplits(ctx context.Context, pick func(SplitReviewStage) (map[string]struct{}, error), eligible func(pipelinestate.ClipPipeline) (bool, error)) (int, error) {
 	stage, ok := p.stages[pipelinestate.StageSplit].(SplitReviewStage)
 	if !ok {
 		return 0, nil
@@ -75,7 +85,12 @@ func (p *Pipeline) requeueSplits(ctx context.Context, pick func(SplitReviewStage
 	}
 	n := 0
 	for _, row := range rows {
-		if _, ok := hashes[row.ClipHash]; !ok || !eligible(row) {
+		if _, ok := hashes[row.ClipHash]; !ok {
+			continue
+		}
+		if ok, err := eligible(row); err != nil {
+			return n, err
+		} else if !ok {
 			continue
 		}
 		// The stage and everything after it run again, so none of them keeps a record.

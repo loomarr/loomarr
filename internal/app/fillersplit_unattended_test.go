@@ -74,19 +74,35 @@ func (wholeSpotVision) AskAboutImages(context.Context, string, [][]byte) (llm.Re
 	return llm.Response{Content: `{"role":"commercial","whole":"one"}`}, nil
 }
 
+// rowStore is the pipeline's store on a disk that can refuse to save a row.
+type rowStore struct {
+	records.Combined
+	refuse func(pipelinestate.ClipPipeline) bool
+}
+
+func (s *rowStore) UpsertClipPipeline(ctx context.Context, row pipelinestate.ClipPipeline) error {
+	if s.refuse != nil && s.refuse(row) {
+		return errors.New("the row could not be saved")
+	}
+	return s.Combined.UpsertClipPipeline(ctx, row)
+}
+
 // unattendedReel is one fetched reel on an install that splits without a person.
 type unattendedReel struct {
 	store records.Combined
+	rows  *rowStore
 	tools *wholeSpotTools
 	start func() *filler.Pipeline
 	now   time.Time
+	// splittingOff is the operator switching unattended splitting off.
+	splittingOff bool
 }
 
 func newUnattendedReel(t *testing.T) *unattendedReel {
 	t.Helper()
 	ctx := context.Background()
 	_, st := newSplitAdapter(t, events.NewBus(), false)
-	reel := &unattendedReel{store: st, now: time.Now().UTC()}
+	reel := &unattendedReel{store: st, rows: &rowStore{Combined: st}, now: time.Now().UTC()}
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(compPath)), 0o755); err != nil {
 		t.Fatal(err)
@@ -111,11 +127,11 @@ func newUnattendedReel(t *testing.T) *unattendedReel {
 	// A new pipeline is a new process: what it retries at start is decided once per pipeline.
 	reel.start = func() *filler.Pipeline {
 		rung := splitstage.New(splitter, storeadapter.NewSplit(st, nil)).
-			WithAutoConfirm(splitjob.AutoSplitPolicy{Enabled: func() bool { return true }}, floor).
+			WithAutoConfirm(splitjob.AutoSplitPolicy{Enabled: func() bool { return !reel.splittingOff }}, floor).
 			WithSegmentVision(&splitstage.SegmentVision{
 				Tools: reel.tools, Loudness: reel.tools, Provider: wholeSpotVision{}, ClipDir: dir,
 			})
-		return filler.NewPipeline(st, storeadapter.NewPipelineClips(st), []filler.Stage{rung}, filler.Budget{}, nil, clock, nil)
+		return filler.NewPipeline(reel.rows, storeadapter.NewPipelineClips(st), []filler.Stage{rung}, filler.Budget{}, nil, clock, nil)
 	}
 	return reel
 }
@@ -174,6 +190,95 @@ func TestUnattendedSplit_CutsAReelWhileItsOwnRowIsRunning(t *testing.T) {
 	parent, err := reel.store.GetClip(context.Background(), compHash)
 	if err != nil || parent.Held || !parent.IsComposite {
 		t.Errorf("cut reel = held %v composite %v err %v, want a released composite", parent.Held, parent.IsComposite, err)
+	}
+}
+
+// The cut commits the reel as complete by itself, so losing the pass's own last save costs nothing:
+// a row put back to running would have the next process detect the reel again and take its pieces
+// back off the air.
+func TestUnattendedSplit_ACommittedCutSurvivesLosingThePassThatMadeIt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	reel := newUnattendedReel(t)
+	reel.rows.refuse = func(row pipelinestate.ClipPipeline) bool {
+		return row.ClipHash == compHash && row.Disposition == pipelinestate.DispositionComplete
+	}
+	interrupted := reel.start()
+	for range 12 {
+		if _, err := interrupted.RunOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if reel.pieces(t) > 0 {
+			break
+		}
+		reel.now = reel.now.Add(24 * time.Hour)
+	}
+	if got := reel.pieces(t); got != 2 {
+		t.Fatalf("precondition: the reel left %d pieces, want 2", got)
+	}
+	row, found, err := reel.store.GetClipPipeline(ctx, compHash)
+	if err != nil || !found || row.Disposition != pipelinestate.DispositionComplete {
+		t.Fatalf("cut reel's row = %+v, found=%v err=%v, want the commit's complete", row, found, err)
+	}
+
+	reel.rows.refuse = nil
+	if _, err := reel.start().RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := reel.proposals(t); got != 0 {
+		t.Errorf("the next process detected a reel that was already cut (%d proposals)", got)
+	}
+	if got := reel.pieces(t); got != 2 {
+		t.Errorf("after a restart the reel has %d pieces, want the same 2", got)
+	}
+}
+
+// An operator who removed a reel after its split was given up on has the last word: a restart
+// neither cuts it nor files it as rejected.
+func TestUnattendedSplit_LeavesARemovedReelAlone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	reel := newUnattendedReel(t)
+	reel.tools.cutErr = errors.New("the cutter is broken")
+	reel.settle(t, reel.start())
+	reel.tools.cutErr = nil
+	if _, err := reel.store.SetClipsRemoved(ctx, []string{compPath}, reel.now); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := reel.start().RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	row, _, err := reel.store.GetClipPipeline(ctx, compHash)
+	if err != nil || row.Disposition != pipelinestate.DispositionComplete {
+		t.Errorf("removed reel's row = %q (%s), err %v; want it left complete", row.Disposition, row.RejectDetail, err)
+	}
+	if got := reel.pieces(t); got != 0 {
+		t.Errorf("a removed reel was cut into %d pieces", got)
+	}
+}
+
+// With splitting switched off nobody has asked for the reel to be cut, so a restart leaves it.
+func TestUnattendedSplit_LeavesAReelItGaveUpOnWhileSplittingIsOff(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	reel := newUnattendedReel(t)
+	reel.tools.cutErr = errors.New("the cutter is broken")
+	reel.settle(t, reel.start())
+	reel.tools.cutErr = nil
+	reel.splittingOff = true
+
+	if _, err := reel.start().RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	row, _, err := reel.store.GetClipPipeline(ctx, compHash)
+	if err != nil || row.Disposition != pipelinestate.DispositionComplete {
+		t.Errorf("reel's row = %q, err %v; want it left complete", row.Disposition, err)
+	}
+	if got := reel.pieces(t); got != 0 {
+		t.Errorf("the reel was cut into %d pieces with splitting off", got)
 	}
 }
 

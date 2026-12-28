@@ -204,8 +204,8 @@ func testSplitConfirmationRequiresItsParentState(t *testing.T, newStore NewStore
 				}
 				return
 			}
-			if err == nil {
-				t.Fatal("completion succeeded without exactly one parent pipeline transition")
+			if !errors.Is(err, splitjob.ErrSplitParentNotWaiting) {
+				t.Fatalf("completion = %v, want ErrSplitParentNotWaiting without exactly one parent pipeline transition", err)
 			}
 			if got, err := s.GetSplitProposal(ctx, proposal.ID); err != nil || got.ClipHash != parent.Hash {
 				t.Fatalf("failed completion consumed proposal: got %+v, err %v", got, err)
