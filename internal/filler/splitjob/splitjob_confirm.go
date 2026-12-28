@@ -70,6 +70,7 @@ func (sp *Splitter) confirm(ctx context.Context, proposalID string, segments, ho
 	if err != nil {
 		return nil, err
 	}
+	plan.unattended = storageMode == storagegovernor.Automatic
 	staging := &splitStaging{}
 	defer staging.close()
 	cuts, err := sp.cutConfirmedSegments(ctx, claim, plan, storageMode, staging)
@@ -116,6 +117,8 @@ type splitConfirmPlan struct {
 	src      string
 	segments []split.Segment
 	hold     []split.Segment
+	// unattended is whether the split rung is cutting the reel it is running, with no person asked.
+	unattended bool
 }
 
 func (sp *Splitter) planSplitConfirmation(ctx context.Context, proposalID string, claim *splitClaim, segments, hold []split.Segment) (*splitConfirmPlan, error) {
@@ -478,6 +481,7 @@ func (sp *Splitter) publishConfirmedSegments(ctx context.Context, proposalID str
 			ParentHash:     clip.Hash,
 			ChildHashes:    currentGeneration,
 			ActivateHashes: spawned,
+			Unattended:     plan.unattended,
 			At:             now,
 		}); err != nil {
 			return nil, err

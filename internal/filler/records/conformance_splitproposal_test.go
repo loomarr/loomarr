@@ -127,16 +127,22 @@ func testSplitConfirmationAtomic(t *testing.T, newStore NewStoreFunc) {
 	}
 }
 
-func testSplitConfirmationRequiresReviewParent(t *testing.T, newStore NewStoreFunc) {
+// A person cuts a reel waiting in review; the split rung cuts the reel it is running. Neither may
+// cut a reel in the other's state, or one that is finished or has no pipeline row.
+func testSplitConfirmationRequiresItsParentState(t *testing.T, newStore NewStoreFunc) {
 	for _, tc := range []struct {
 		name              string
-		parentDisposition *pipelinestate.Disposition
+		parentDisposition pipelinestate.Disposition
+		unattended        bool
+		commits           bool
 	}{
-		{name: "missing parent pipeline"},
-		{name: "parent already complete", parentDisposition: func() *pipelinestate.Disposition {
-			disposition := pipelinestate.DispositionComplete
-			return &disposition
-		}()},
+		{name: "person, no parent pipeline"},
+		{name: "person, parent complete", parentDisposition: pipelinestate.DispositionComplete},
+		{name: "person, parent running", parentDisposition: pipelinestate.DispositionRunning},
+		{name: "rung, no parent pipeline", unattended: true},
+		{name: "rung, parent complete", parentDisposition: pipelinestate.DispositionComplete, unattended: true},
+		{name: "rung, parent in review", parentDisposition: pipelinestate.DispositionReview, unattended: true},
+		{name: "rung, parent running", parentDisposition: pipelinestate.DispositionRunning, unattended: true, commits: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newStore(t)
@@ -163,10 +169,10 @@ func testSplitConfirmationRequiresReviewParent(t *testing.T, newStore NewStoreFu
 			if err := s.UpsertClipPipeline(ctx, childPipeline); err != nil {
 				t.Fatal(err)
 			}
-			if tc.parentDisposition != nil {
+			if tc.parentDisposition != "" {
 				if err := s.UpsertClipPipeline(ctx, pipelinestate.ClipPipeline{
 					ClipHash: parent.Hash, Stage: pipelinestate.StageSplit, Status: pipelinestate.StatusQueued,
-					Disposition: *tc.parentDisposition, EnrolledAt: now, UpdatedAt: now,
+					Disposition: tc.parentDisposition, EnrolledAt: now, UpdatedAt: now,
 				}); err != nil {
 					t.Fatal(err)
 				}
@@ -186,9 +192,20 @@ func testSplitConfirmationRequiresReviewParent(t *testing.T, newStore NewStoreFu
 			_, err := s.CompleteSplitConfirmation(ctx, splitjob.SplitCompletion{
 				ProposalID: proposal.ID, ClaimToken: claimToken, ParentHash: parent.Hash,
 				ChildHashes: []string{child.Hash}, ActivateHashes: []string{child.Hash}, At: now,
+				Unattended: tc.unattended,
 			})
-			if err == nil {
-				t.Fatal("completion succeeded without exactly one review parent pipeline transition")
+			if tc.commits {
+				if err != nil {
+					t.Fatal(err)
+				}
+				row, found, err := s.GetClipPipeline(ctx, parent.Hash)
+				if err != nil || !found || row.Disposition != pipelinestate.DispositionComplete {
+					t.Fatalf("cut reel's pipeline = %+v, found=%v err=%v, want complete", row, found, err)
+				}
+				return
+			}
+			if !errors.Is(err, splitjob.ErrSplitParentNotWaiting) {
+				t.Fatalf("completion = %v, want ErrSplitParentNotWaiting without exactly one parent pipeline transition", err)
 			}
 			if got, err := s.GetSplitProposal(ctx, proposal.ID); err != nil || got.ClipHash != parent.Hash {
 				t.Fatalf("failed completion consumed proposal: got %+v, err %v", got, err)

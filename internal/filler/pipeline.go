@@ -243,11 +243,11 @@ type Pipeline struct {
 	log        *slog.Logger
 	// failures suppresses a clip's repeated identical failure warning across passes.
 	failures *logchange.Throttle
-	// splitReviewsResumed gates the once-per-process scan that returns review proposals the split
-	// stage can now progress without a person (see requeueResumableSplitReviews). Persisted Looked
-	// markers make the data self-healing across restarts; this bool merely avoids re-reading a
-	// settled queue every pass.
-	splitReviewsResumed bool
+	// splitsResumed gates the once-per-process scan that returns to the split stage the reels it can
+	// now progress without a person (see requeueResumableSplits). Persisted Looked markers make the
+	// data self-healing across restarts. The gate avoids re-reading a settled queue every pass, and
+	// it bounds the retries of a reel the stage keeps giving up on to one round per process.
+	splitsResumed bool
 	// nextDedupRecheck is when reviews holding an unchecked duplicate comparison are next offered
 	// back to the split stage (see dedupRecheckEvery).
 	nextDedupRecheck time.Time
@@ -361,15 +361,15 @@ func (p *Pipeline) RunOnce(ctx context.Context) (PipelineResult, error) {
 	} else if measured > 0 && p.log != nil {
 		p.log.Info("filler pipeline: measured air windows", "clips", measured)
 	}
-	if !p.splitReviewsResumed {
-		n, resumeErr := p.requeueResumableSplitReviews(ctx)
+	if !p.splitsResumed {
+		n, resumeErr := p.requeueResumableSplits(ctx)
 		res.Requeued = n
 		if resumeErr != nil {
 			if p.log != nil {
-				p.log.Warn("filler pipeline: split review resume failed", "err", resumeErr)
+				p.log.Warn("filler pipeline: split resume failed", "err", resumeErr)
 			}
 		} else {
-			p.splitReviewsResumed = true
+			p.splitsResumed = true
 			p.nextDedupRecheck = p.now().Add(dedupRecheckEvery)
 		}
 	} else if !p.now().Before(p.nextDedupRecheck) {
@@ -377,9 +377,7 @@ func (p *Pipeline) RunOnce(ctx context.Context) (PipelineResult, error) {
 		// stage again on a slow cadence, so a segment is released once the tooling is back rather
 		// than waiting for the next restart. The interval bounds the cost while it stays down.
 		p.nextDedupRecheck = p.now().Add(dedupRecheckEvery)
-		n, recheckErr := p.requeueSplitReviews(ctx, func(s SplitReviewStage) (map[string]struct{}, error) {
-			return s.UncheckedReviewHashes(ctx)
-		})
+		n, recheckErr := p.requeueUncheckedSplitReviews(ctx)
 		res.Requeued = n
 		if recheckErr != nil && p.log != nil {
 			p.log.Warn("filler pipeline: split dedup re-check requeue failed", "err", recheckErr)

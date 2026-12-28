@@ -359,8 +359,8 @@ func (m *splitMemStore) CompleteSplitConfirmation(ctx context.Context, completio
 		return 0, errors.New("proposal not found")
 	}
 	parentPipeline, ok := m.pipelines[completion.ParentHash]
-	if !ok || parentPipeline.Disposition != pipelinestate.DispositionReview {
-		return 0, errors.New("parent pipeline is not awaiting review")
+	if !ok || parentPipeline.Disposition != completion.ParentDisposition() {
+		return 0, fmt.Errorf("parent pipeline is not in %s", completion.ParentDisposition())
 	}
 	for _, hash := range completion.ActivateHashes {
 		pipeline, ok := m.pipelines[hash]

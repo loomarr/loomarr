@@ -85,6 +85,7 @@ type fakeFiller struct {
 	confirmNotFound       bool
 	confirmInvalid        bool
 	confirmFiled          bool
+	confirmNotWaiting     bool
 	fetchStatus           acquisition.FetchStatus
 	fetchResult           acquisition.FetchResult
 	fetchErr              error
@@ -321,6 +322,9 @@ func (f *fakeFiller) ConfirmSplit(_ context.Context, proposalID string, segments
 	}
 	if f.confirmFiled {
 		return fmt.Errorf("complete split confirmation %s: %w", proposalID, splitjob.ErrSplitParentNotHeld)
+	}
+	if f.confirmNotWaiting {
+		return fmt.Errorf("confirm split %s: %w", proposalID, splitjob.ErrSplitParentNotWaiting)
 	}
 	f.splits = append(f.splits, fakeSplitCall{proposalID: proposalID, segments: len(segments)})
 	return nil
@@ -1574,6 +1578,14 @@ func TestConfirmFillerSplit_Route(t *testing.T) {
 		`{"segments":[{"index":0,"startMs":0,"endMs":30000,"name":"a"}]}`)
 	if resp.StatusCode != http.StatusConflict {
 		t.Errorf("filed parent → %d, want 409", resp.StatusCode)
+	}
+	ff.confirmFiled = false
+
+	ff.confirmNotWaiting = true
+	resp = do(t, srv, http.MethodPost, "/v1/filler/splits/sp_1/confirm", adminToken,
+		`{"segments":[{"index":0,"startMs":0,"endMs":30000,"name":"a"}]}`)
+	if resp.StatusCode != http.StatusConflict {
+		t.Errorf("parent not in review → %d, want 409", resp.StatusCode)
 	}
 }
 

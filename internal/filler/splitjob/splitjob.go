@@ -47,6 +47,11 @@ var ErrProposalClaimed = errors.New("filler: the split proposal is already being
 // confirmed (#1761). It is distinct from a missing proposal, which the API answers with 404.
 var ErrSplitParentNotHeld = errors.New("filler: the split's parent clip is already filed, not held for split review")
 
+// ErrSplitParentNotWaiting means the proposal's parent is not in the pipeline state its cuts commit
+// from (SplitCompletion.ParentDisposition): for a person, the reel is still being prepared or is
+// finished with, rather than waiting in review.
+var ErrSplitParentNotWaiting = errors.New("filler: the split's parent is not waiting for its cuts to be confirmed")
+
 // The splitter (§10, V34) turns a compilation clip into clips. Propose runs detection and persists
 // a SplitProposal; nothing enters the catalog from it. A cut list reaches the catalog only through
 // confirmation: the pipeline's unattended cut (autocut.go) confirms the cuts that pass its gate,
@@ -120,7 +125,20 @@ type SplitCompletion struct {
 	ParentHash     string
 	ChildHashes    []string
 	ActivateHashes []string
-	At             time.Time
+	// Unattended marks a cut the split rung makes for itself. The rung holds the reel's pipeline row
+	// while it works, so the reel is running, not waiting for a person.
+	Unattended bool
+	At         time.Time
+}
+
+// ParentDisposition is the state the reel's pipeline row must be in for this completion to commit.
+// A person cuts a reel waiting in review and never one the pipeline is working on; the rung cuts
+// only the reel it is running.
+func (c SplitCompletion) ParentDisposition() pipelinestate.Disposition {
+	if c.Unattended {
+		return pipelinestate.DispositionRunning
+	}
+	return pipelinestate.DispositionReview
 }
 
 // SplitPartialCompletion is the durable boundary for one partial reviewed generation. Its claim
@@ -494,7 +512,7 @@ func (sp *Splitter) Propose(ctx context.Context, clipHash string) (*SplitProposa
 		return nil, err
 	}
 	for i := range pending {
-		if pending[i].ClipHash == clipHash && !pending[i].Ready() {
+		if pending[i].ClipHash == clipHash && !pending[i].Ready() && !pending[i].Outruns() {
 			p = &pending[i]
 			break
 		}
@@ -552,7 +570,7 @@ func (sp *Splitter) AdvanceProposal(ctx context.Context, clipHash string, p *Spl
 		if chapterErr != nil && sp.log != nil {
 			sp.log.Warn("chapter triage failed, falling back to coarse split", "file", file, "err", chapterErr)
 		}
-		if segs, dropped := segmentsFromChapters(chapters, floor); len(segs) > 0 {
+		if segs, dropped := segmentsFromChapters(chapters, durationMs, floor); len(segs) > 0 {
 			p.Detection.ScannedThroughMs = durationMs
 			p.Detection.Chapters = true
 			p.Detection.ChapterEdges = split.ChapterEdges(chapters)

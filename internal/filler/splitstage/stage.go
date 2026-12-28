@@ -545,10 +545,14 @@ func (s *Stage) Run(ctx context.Context, c clipstore.Clip) (filler.StageResult, 
 	// `ListPipelineWork` only claims `running`, and nothing would ever reach that reel again.
 	//
 	// Re-detection stays the operator's call (`POST /v1/filler/split`): a rung must not redraw a
-	// cut list a human may have open. Grounding is additive and touches no boundary.
+	// cut list a human may have open. Grounding is additive and touches no boundary. The one list it
+	// does redraw runs past the end of the recording: nobody can confirm that one.
 	p, err := s.pendingFor(ctx, c.Hash)
 	if err != nil {
 		return filler.StageResult{}, err
+	}
+	if p != nil && p.Outruns() {
+		p = nil
 	}
 	if p == nil || !p.Ready() {
 		var complete bool
@@ -710,7 +714,8 @@ func (s *Stage) Run(ctx context.Context, c clipstore.Clip) (filler.StageResult, 
 		// composite guard skips, landing at `complete`.
 		return filler.StageResult{}, err
 	}
-	pipelinestate.ReportProgress(ctx, pipelinestate.StageSplit, 100)
+	// ⚠ No progress is reported past this point. The commit has filed the reel as complete, and a
+	// progress save writes this pass's own running row over it.
 
 	// ⚠ The segments are SPAWNED, so each one is enrolled at `probe` and runs the whole ladder for
 	// itself — transcoded, heard, transcribed, tagged and scored like any other arrival.
@@ -748,8 +753,10 @@ func (s *Stage) minClipFloor() time.Duration {
 	return s.minClipDuration()
 }
 
-// ResumableReviewHashes finds older review rows that the current stage can improve without a
-// person: incomplete detection, deterministic discards, or unlooked segments with runnable vision.
+// ResumableReviewHashes names the reels whose saved proposal the current stage can improve without a
+// person: incomplete detection, deterministic discards, or unlooked segments with runnable vision. It
+// reads proposals only, so a reel it names can be in review or finished; the pipeline decides which
+// of them to take back.
 func (s *Stage) ResumableReviewHashes(ctx context.Context) (map[string]struct{}, error) {
 	return s.reviewHashes(ctx, false)
 }

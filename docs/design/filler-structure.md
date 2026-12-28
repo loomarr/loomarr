@@ -164,6 +164,9 @@ Its design and measurements are archived in
    adverts by a wide measured margin; duplicates and sub-floor segments are
    discarded before classification. Neither deletes source media. Ambiguity is never a discard.
    The proposal reports discarded time ("39 fragments under 10s discarded"), never silently.
+   Every discarded interval names the gap that explains it, including the sliver where a recording
+   opens or closes on black or silence: that gap proposes no boundary, since the recording's own
+   edge already is one, and is kept as context (#5126).
 6. **Per-segment language.** Each span samples its own bounded audio with the installation's
    detector. A confident mismatch is omitted and kept in the proposal receipt with interval,
    languages and reason; wordless, unknown and backend outcomes stay reviewable with a stable reason
@@ -217,6 +220,15 @@ dropped. Switched off, a proposal waits for a person as before.
 - **No vision, no compilations.** Without a vision model every cut is dropped. With one that is
   failing, the reel waits for it rather than dropping what it could not judge. With splitting on,
   the pipeline sends every reel waiting in review back to the rung, which decides it.
+- **The rung cuts the reel it is running; a person cuts a reel waiting in review.** Each commit names
+  which it is, and the store refuses the other state, so a person cannot cut a reel out from under
+  the rung (#5126). A person is refused before any cutting starts. The commit files the reel as
+  complete by itself, so a process that dies right after it has nothing left to redo.
+- **A reel the rung gave up on is tried again at the next start** (#5126). A split that fails three
+  times is skipped, and the reel finishes with its proposal and its recording kept. An upgrade or a
+  repaired tool is what changes that outcome, and a restart follows either, so each start sends
+  those reels back to the rung once. A reel an operator removed, or whose recording was deleted, is
+  not retried.
 - **A cut piece is found if its reel was.** Its sidecar names the reel's acquisition, so a check that
   cannot decide drops it, as it would a downloaded ad (decision 18).
 - **A partial duplicate check is not a clean one.** A segment is marked `dedupUnchecked`, and held

@@ -68,12 +68,13 @@ func (s *sqlStore) CompleteSplitConfirmation(ctx context.Context, completion spl
 		return 0, fmt.Errorf("complete split confirmation %s: %w", completion.ProposalID, splitjob.ErrSplitParentNotHeld)
 	}
 
-	settled, err := s.advancePipelineTx(ctx, tx, completion.ParentHash, pipelinestate.DispositionReview, pipelinestate.DispositionComplete, completion.At)
+	from := completion.ParentDisposition()
+	settled, err := s.advancePipelineTx(ctx, tx, completion.ParentHash, from, pipelinestate.DispositionComplete, completion.At)
 	if err != nil {
 		return 0, fmt.Errorf("complete split confirmation %s settle parent pipeline: %w", completion.ProposalID, err)
 	}
 	if !settled {
-		return 0, fmt.Errorf("complete split confirmation %s: parent pipeline is not awaiting review", completion.ProposalID)
+		return 0, fmt.Errorf("complete split confirmation %s: parent pipeline is not in %s: %w", completion.ProposalID, from, splitjob.ErrSplitParentNotWaiting)
 	}
 	for _, hash := range completion.ActivateHashes {
 		activated, err := s.advancePipelineTx(ctx, tx, hash, pipelinestate.DispositionReview, pipelinestate.DispositionRunning, completion.At)
