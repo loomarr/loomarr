@@ -7,14 +7,15 @@ import (
 	"strings"
 
 	"github.com/loomarr/loomarr/internal/filler/clips"
+	"github.com/loomarr/loomarr/internal/filler/listing"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/split"
 )
 
 // PlanAcquisitionFor applies hard constraints first, then selects a diverse stable prefix,
-// steered toward the coverage gaps (#749): a candidate known to fill one (its observed year in a
-// short era, or its observed role a missing one) ranks ahead of every candidate that is not. Each
-// selection counts toward the gaps, so the next one is chosen against what is left.
+// steered toward the coverage gaps (#749): a candidate whose listing says it fills one (Facts) ranks
+// ahead of every candidate that is not known to. Each selection counts toward the gaps, so the next
+// one is chosen against what is left.
 //
 // ⚠ The gaps are not part of the persisted intent: a stored pull keeps decoding under the same
 // intent version. They only rank, unless gaps.Only holds the plan to them (an unattended pass);
@@ -51,7 +52,7 @@ func PlanAcquisitionFor(intent AcquisitionIntent, candidates []Candidate, existi
 	gaps.Needs = slices.Clone(gaps.Needs)
 	unneeded := func(d Decision) bool { return gaps.Only && !gaps.wants(d.Candidate) }
 	usedSources := map[string]bool{}
-	usedYears := map[int]bool{}
+	usedYears := map[pod.EraRange]bool{}
 	for len(plan.Selected) < intent.Count {
 		sort.SliceStable(eligible, func(a, b int) bool {
 			return candidateBetter(eligible[a].Candidate, eligible[b].Candidate, usedSources, usedYears, gaps)
@@ -70,15 +71,13 @@ func PlanAcquisitionFor(intent AcquisitionIntent, candidates []Candidate, existi
 			if gaps.stationHit(decision.Candidate) {
 				decision.Detail = "selected first: a search for " + decision.Candidate.StationSearch + ", a station near a channel's place, found it"
 			} else if strings.HasPrefix(decision.Gap, eraKeyPrefix) {
-				decision.Detail = fmt.Sprintf("selected first: its year %d falls in a channel coverage gap", decision.Candidate.ObservedYear)
+				decision.Detail = "selected first: its listing dates it " + formatEra(decision.Candidate.Facts.Era) + ", in a channel coverage gap"
 			}
 		}
 		gaps.take(decision.Candidate)
 		plan.Selected = append(plan.Selected, decision)
 		usedSources[decision.Candidate.Identity.SourceID] = true
-		if decision.Candidate.ObservedYear > 0 {
-			usedYears[decision.Candidate.ObservedYear] = true
-		}
+		usedYears[decision.Candidate.Facts.Era] = true
 	}
 	for _, decision := range eligible {
 		decision.Disposition = CandidateRankedBelowLimit
@@ -165,7 +164,7 @@ func rejectByIntent(intent AcquisitionIntent, c Candidate) (CandidateDisposition
 	return "", ""
 }
 
-func candidateBetter(a, b Candidate, usedSources map[string]bool, usedYears map[int]bool, gaps CoverageGaps) bool {
+func candidateBetter(a, b Candidate, usedSources map[string]bool, usedYears map[pod.EraRange]bool, gaps CoverageGaps) bool {
 	// Relevance to a channel that is short of material outranks representation quality: a sharp
 	// modern spot does nothing for a channel whose breaks cannot fill from its own era.
 	av, bv := gaps.knownToFill(a), gaps.knownToFill(b)
@@ -179,7 +178,7 @@ func candidateBetter(a, b Candidate, usedSources map[string]bool, usedYears map[
 	if av != bv {
 		return av
 	}
-	av, bv = a.ObservedYear > 0 && !usedYears[a.ObservedYear], b.ObservedYear > 0 && !usedYears[b.ObservedYear]
+	av, bv = !a.Facts.Era.Any() && !usedYears[a.Facts.Era], !b.Facts.Era.Any() && !usedYears[b.Facts.Era]
 	if av != bv {
 		return av
 	}
@@ -212,6 +211,9 @@ func normalizeCandidate(c Candidate) Candidate {
 	c.ObservedRoles = uniqueRoles(c.ObservedRoles)
 	c.Audiences = uniqueAudiences(c.Audiences)
 	c.Taxonomy = split.UniqueStrings(c.Taxonomy)
+	if c.Facts.Role == "" {
+		c.Facts = listing.Read(listing.Text{Title: c.Title, Year: c.ObservedYear})
+	}
 	return c
 }
 

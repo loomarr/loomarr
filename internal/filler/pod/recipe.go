@@ -42,17 +42,63 @@ func LineOf(role Role) Line {
 	}
 }
 
-// Need is one line some set is short of, over the years that set airs. Eras is empty when it takes any
-// year, as bookends do.
+// Need is one line some set is short of, and what a clip must be to count toward it.
 type Need struct {
-	Line  Line
-	Eras  []EraRange
-	Short int
+	Line Line
+	// Roles are the line's roles the set's channels chose, empty for those a channel airs by default.
+	Roles []Role
+	// LocalNews is whether a nearby station's own news counts too, as it does for a channel that airs
+	// station IDs and has stations near its place (filterRoles).
+	LocalNews bool
+	// Eras are the years the set airs, empty when it takes any, as bookends do.
+	Eras []EraRange
+	// Countries are those whose clips the set airs, empty for any.
+	Countries []string
+	// Language is the one the set's clips speak, "" for any.
+	Language string
+	Short    int
 }
 
-// Takes reports whether a clip of this year is in the need's era.
-func (n Need) Takes(year int) bool {
-	return len(n.Eras) == 0 || slices.ContainsFunc(n.Eras, func(r EraRange) bool { return r.Contains(year) })
+// TakesRole reports whether a clip of this role is on the need's line and one its channels air.
+func (n Need) TakesRole(role Role) bool {
+	roles := n.Roles
+	if len(roles) == 0 {
+		roles = defaultRoles
+	}
+	return LineOf(role) == n.Line && slices.Contains(roles, role)
+}
+
+// TakesEra reports whether a clip that may be from any of these years may be in the need's era.
+func (n Need) TakesEra(era EraRange) bool {
+	return len(n.Eras) == 0 || slices.ContainsFunc(n.Eras, era.Overlaps)
+}
+
+// HoldsEra reports whether a clip that may be from any of these years is in the need's era whichever it
+// is from.
+func (n Need) HoldsEra(era EraRange) bool {
+	return len(n.Eras) == 0 || !era.Any() && slices.ContainsFunc(n.Eras, func(r EraRange) bool {
+		return r.Contains(era.From) && r.Contains(era.To)
+	})
+}
+
+// sameClips reports whether two needs take the same clips.
+func (n Need) sameClips(o Need) bool {
+	return n.Line == o.Line && n.LocalNews == o.LocalNews && n.Language == o.Language && slices.Equal(n.Roles, o.Roles) &&
+		slices.Equal(n.Eras, o.Eras) && slices.Equal(n.Countries, o.Countries)
+}
+
+// lineRoles are the roles a channel chose on one line, nil when they are the line's default ones.
+func lineRoles(line Line, chosen []string) []Role {
+	onLine := func(roles []Role) []Role {
+		out := slices.DeleteFunc(slices.Clone(roles), func(r Role) bool { return LineOf(r) != line })
+		slices.Sort(out)
+		return slices.Compact(out)
+	}
+	roles := onLine(admittedRoles(chosen))
+	if slices.Equal(roles, onLine(defaultRoles)) {
+		return nil
+	}
+	return roles
 }
 
 // recipe is one set's target: how many clips each line takes, and how many of them one product

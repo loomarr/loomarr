@@ -56,7 +56,7 @@ func YtDlp(e *fetch.YouTubeEnumerator) Enumerator {
 		out := make([]source.Item, len(items))
 		for i, item := range items {
 			out[i] = source.Item{
-				ID: item.ID, URL: item.URL, Title: item.Title, License: item.License,
+				ID: item.ID, URL: item.URL, Title: item.Title, Description: item.Description, License: item.License,
 				ObservedYear: item.ReleaseYear, PublishedAt: item.PublishedAt,
 				DurationMS: item.DurationMS, DurationKnown: item.DurationKnown, Height: item.Height,
 				Availability: item.Availability, LiveStatus: item.LiveStatus,

@@ -16,7 +16,7 @@ One area of the [package map](../package-map.md#start-here).
 
 - **`filler`** · 15 importers · → `filler/acquisition`, `filler/asset`, `filler/cliplibrary`, `filler/clips`, `filler/pipelinestate`, `filler/pod`, `filler/split`, `filler/splitjob`, `media/tools`, `platform/llm`, `platform/logchange`, `platform/storagegovernor`, `platform/store/clipstore`
   Commercials & filler domain (design §10): the clip catalog model; pod assembly lives in filler/pod.
-- **`filler/acquisition`** · 11 importers · → `filler/cliplibrary`, `filler/clips`, `filler/language`, `filler/pipelinestate`, `filler/pod`, `filler/source`, `filler/split`
+- **`filler/acquisition`** · 11 importers · → `filler/cliplibrary`, `filler/clips`, `filler/language`, `filler/listing`, `filler/pipelinestate`, `filler/pod`, `filler/source`, `filler/split`
   How filler decides what to fetch and keeps the record of it: the intent a source is searched with, the plan that selects candidates, the durable download manifests and their repair, the per-pass Fetcher, and the gates that keep a compilation or an unlisted source out.
 - **`filler/asset`** · 18 importers · → `filler/clips`, `filler/split`, `media/tools`, `platform/storagegovernor`
   The byte-level identity and ownership primitives of retained media: the sparse content hash a clip is catalogued by, the full-file digest, the exact comparison of two ownership-boundary artifacts, and the bounded snapshot copy.
@@ -24,11 +24,11 @@ One area of the [package map](../package-map.md#start-here).
   Resolves what this install can do for the filler detail work right now: which text model, speech-to-text and vision endpoint the settings name, the versions those choices stamp on the observations they produce, and the executors and signal loaders that run them.
 - **`filler/cliplibrary`** · 16 importers · → `filler/asset`, `filler/clips`, `filler/pod`, `filler/split`, `media/bgexec`, `media/tools`, `platform/storagegovernor`
   On-disk clip library: the clip folder's layout, the one intake route every clip takes into it, the folder and library scans that find clips, the names derived for them, and the thumbnail and preview artwork rendered from them.
-- **`filler/clips`** · 18 importers
+- **`filler/clips`** · 19 importers
   Clip catalog's value model (design §10): what a clip is, where it may be placed, who it suits, its broadcast geography, and its airing aggregates.
 - **`filler/defectfloor`** · 5 importers · → `filler`, `filler/asset`, `filler/cliplibrary`, `filler/clips`, `filler/identity`, `filler/pipelinestate`, `media/creative`, `media/defects`, `media/tools`, `platform/llm`, `platform/store/clipstore`
   Filler defect floor (#2034, #2036): it measures every published ad copy for picture and sound defects against an era-relative bar (the pure checks live in internal/media/defects), asks a vision model to rule on the borderline ones within a spend ceiling, records each verdict, and retires a copy that definitively fails once its fingerprint is saved.
-- **`filler/enrichment`** · 6 importers · → `filler/station`, `filler/taxonomy`, `platform/llm`
+- **`filler/enrichment`** · 7 importers · → `filler/station`, `filler/taxonomy`, `platform/llm`
   Owns progressive descriptive understanding for filler clips.
 - **`filler/fetch`** · 5 importers · → `filler/acquisition`, `filler/asset`, `filler/cliplibrary`, `filler/source`, `media/bgexec`, `platform/storagegovernor`
   Downloads filler clips into the drop-folder (design §10, §16).
@@ -38,6 +38,8 @@ One area of the [package map](../package-map.md#start-here).
   Detects the spoken language of a filler clip for the quality gate (§10 V40).
 - **`filler/languagestage`** · 1 importer · → `filler`, `filler/language`, `filler/pipelinestate`, `platform/store/clipstore`
   Pipeline's language rung: it hears a clip and refuses one speaking a language no channel airs.
+- **`filler/listing`** · 1 importer · → `filler/clips`, `filler/enrichment`, `filler/pod`
+  Reads what a provider's listing says of an item before it is downloaded: what it is, the years it is from, and the country and language it is for (#5142).
 - **`filler/location`** · 3 importers
   Owns Loomarr's offline place search and location resolution.
 - **`filler/mediaassets`** · 3 importers · → `filler/asset`, `filler/split`, `media/encode`, `media/tools`, `platform/diagnostics`, `platform/storagegovernor`, `platform/store/clipstore`
@@ -46,7 +48,7 @@ One area of the [package map](../package-map.md#start-here).
   Runs what a filler operator asks for: downloading clips into the drop folder, splitting a compilation, rewinding a clip's ladder, syncing the catalog, and reporting the readiness of the whole filler pipeline.
 - **`filler/pipelinestate`** · 17 importers
   Vocabulary and persisted state machine of the per-clip ingest pipeline: which stage a clip is at, how that stage is going, what the clip's outcome was, why it was refused, and the lifecycle classification clients read.
-- **`filler/pod`** · 14 importers · → `channels/schedule`, `filler/clips`, `filler/language`
+- **`filler/pod`** · 15 importers · → `channels/schedule`, `filler/clips`, `filler/language`
   Assembles a commercial break (§10): which clips fill a pod, in what order, under the channel's language, era, geography, season and audience rules, with household-wide rotation and the quality ladder deciding between them.
 - **`filler/probestage`** · 1 importer · → `filler`, `filler/asset`, `filler/cliplibrary`, `filler/pipelinestate`, `media/tools`, `platform/store/clipstore`
   Pipeline's probe rung: it measures a clip's file and refuses the ones that are not clips.

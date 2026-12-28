@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/loomarr/loomarr/internal/filler/language"
+	"github.com/loomarr/loomarr/internal/filler/listing"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/source"
 )
@@ -63,7 +64,7 @@ func (g ListingGate) Admit(ref source.Item, eras []pod.EraRange) (callSign, refu
 	if unsafeListing(title) {
 		return "", ListingUnsafe
 	}
-	if foreignListing(title, language.SplitSet(g.Languages)) {
+	if listing.MayBeForeign(title, language.SplitSet(g.Languages)) {
 		return "", ListingLanguage
 	}
 	years := listingYears.FindAllString(title, -1)
@@ -72,9 +73,7 @@ func (g ListingGate) Admit(ref source.Item, eras []pod.EraRange) (callSign, refu
 	}
 	for _, y := range years {
 		year, _ := strconv.Atoi(y)
-		if !slices.ContainsFunc(eras, func(r pod.EraRange) bool {
-			return (r.From == 0 || year >= r.From) && (r.To == 0 || year <= r.To)
-		}) {
+		if !slices.ContainsFunc(eras, func(r pod.EraRange) bool { return r.Contains(year) }) {
 			return "", ListingOffEra
 		}
 	}
@@ -88,6 +87,7 @@ func (g ListingGate) Admit(ref source.Item, eras []pod.EraRange) (callSign, refu
 	return sign, ""
 }
 
+// listingYears are every year a title gives, "1970's" among them: the gate holds each to the eras.
 var listingYears = regexp.MustCompile(`\b(19[3-9][0-9]|20[0-3][0-9])\b`)
 
 // unsafeWords refuse a listing outright. Deliberately broad: refusing a harmless hit costs one
@@ -100,60 +100,6 @@ var unsafeWords = map[string]bool{
 }
 
 func unsafeListing(title string) bool {
-	for _, word := range listingWords(title) {
-		if unsafeWords[word] {
-			return true
-		}
-	}
-	return false
-}
-
-// listingLanguageWords are languages a title names in words ("Spanish commercial", "en español").
-var listingLanguageWords = map[string]string{
-	"english": "en", "spanish": "es", "espanol": "es", "español": "es", "french": "fr",
-	"francais": "fr", "français": "fr", "german": "de", "deutsch": "de", "italian": "it",
-	"italiano": "it", "portuguese": "pt", "português": "pt", "chinese": "zh", "mandarin": "zh",
-	"cantonese": "zh", "japanese": "ja", "korean": "ko", "russian": "ru", "arabic": "ar",
-	"hindi": "hi", "greek": "el", "hebrew": "he", "polish": "pl", "dutch": "nl",
-}
-
-// listingScripts are the scripts that each write one language (or, for Han, one of two).
-var listingScripts = []struct {
-	table *unicode.RangeTable
-	langs []string
-}{
-	{unicode.Han, []string{"zh", "ja"}}, {unicode.Hiragana, []string{"ja"}},
-	{unicode.Katakana, []string{"ja"}}, {unicode.Hangul, []string{"ko"}},
-	{unicode.Cyrillic, []string{"ru", "uk", "bg", "sr"}}, {unicode.Arabic, []string{"ar", "fa", "ur"}},
-	{unicode.Devanagari, []string{"hi"}}, {unicode.Greek, []string{"el"}},
-	{unicode.Hebrew, []string{"he", "yi"}}, {unicode.Thai, []string{"th"}},
-}
-
-// foreignListing reports a title naming or written in a language no channel airs. An English word
-// or a Latin-script title never refuses: most listings are English whatever they hold.
-func foreignListing(title string, airs []string) bool {
-	if len(airs) == 0 {
-		return false
-	}
-	for _, word := range listingWords(title) {
-		if lang, ok := listingLanguageWords[word]; ok && lang != "en" && !slices.Contains(airs, lang) {
-			return true
-		}
-	}
-	for _, r := range title {
-		for _, script := range listingScripts {
-			if unicode.Is(script.table, r) && !slices.ContainsFunc(script.langs, func(l string) bool {
-				return slices.Contains(airs, l)
-			}) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func listingWords(title string) []string {
-	return strings.FieldsFunc(strings.ToLower(title), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	})
+	words := strings.FieldsFunc(strings.ToLower(title), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	return slices.ContainsFunc(words, func(word string) bool { return unsafeWords[word] })
 }

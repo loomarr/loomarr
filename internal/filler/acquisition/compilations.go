@@ -3,6 +3,8 @@ package acquisition
 import (
 	"fmt"
 	"time"
+
+	"github.com/loomarr/loomarr/internal/filler/listing"
 )
 
 // CompilationGate holds compilation reels back from acquisition until automatic splitting is
@@ -12,9 +14,8 @@ import (
 //
 // A reel is recognised the way probe recognises one after download (probestage.Stage.looksComposite):
 // a known runtime over `filler.autosplit.max_duration`, the longest a single clip is expected to
-// run. Before download that is the only signal there is; the structure cues belong to the split
-// stage, which needs the file. An item of unknown length is not held back, and probe marks it a
-// compilation on arrival if it is one.
+// run. An item of unknown length is one when its title says so ("commercial breaks"); any other is not
+// held back, and probe marks it a compilation on arrival if it is one.
 //
 // The folder source is exempt: it is the operator's own media, dropped on purpose.
 type CompilationGate struct {
@@ -24,12 +25,15 @@ type CompilationGate struct {
 	Over func() time.Duration
 }
 
-// Defers reports whether an item of this source kind and known runtime (0 = unknown) waits.
-func (g CompilationGate) Defers(sourceKind string, durationMS int64) bool {
-	if g.Take == nil || g.Take() || g.Over == nil || sourceKind == "folder" || durationMS <= 0 {
+// Defers reports whether an item of this source kind, title and known runtime (0 = unknown) waits.
+func (g CompilationGate) Defers(sourceKind, title string, durationMS int64) bool {
+	if g.Take == nil || g.Take() || g.Over == nil || sourceKind == "folder" {
 		return false
 	}
 	over := g.Over()
+	if durationMS <= 0 {
+		return over > 0 && listing.NamesReel(title)
+	}
 	return over > 0 && time.Duration(durationMS)*time.Millisecond > over
 }
 

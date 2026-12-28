@@ -139,6 +139,8 @@ type searchResp struct {
 type searchDoc struct {
 	Identifier string `json:"identifier"`
 	Title      string `json:"title"`
+	// Description arrives as one text or a list of them.
+	Description archiveText `json:"description"`
 	// LicenseURL is absent on ~92% of items. Empty means UNKNOWN, never "public domain".
 	LicenseURL string `json:"licenseurl"`
 	// Year is Archive's own metadata, and it is a WEAK era hint at best: it is when the item

@@ -161,7 +161,7 @@ var areas = []area{
 			"filler/records", "filler/structure", "filler/structure/assessment", "filler/structure/cut",
 			"filler/structure/window", "filler/clips", "filler/fetch", "filler/mediaassets",
 			"filler/taxonomy", "filler/station", "filler/source", "filler/source/archive",
-			"filler/source/youtube", "filler/location", "filler/language", "filler/languagestage", "filler/pod", "filler/split", "filler/asset", "filler/pipelinestate", "filler/cliplibrary", "filler/acquisition", "filler/identity",
+			"filler/source/youtube", "filler/location", "filler/language", "filler/listing", "filler/languagestage", "filler/pod", "filler/split", "filler/asset", "filler/pipelinestate", "filler/cliplibrary", "filler/acquisition", "filler/identity",
 			"filler/storeadapter", "filler/capability", "filler/routine", "filler/operator",
 			"filler/quarantine", "filler/upkeep", "filler/transcribestage", "filler/probestage", "filler/visiongrounding", "filler/visionstage", "filler/transcodestage", "filler/splitstage", "filler/splitjob",
 		},
@@ -279,7 +279,9 @@ var flows = []flow{
 	{
 		Title: "From a filler source to a break",
 		Text: "An operator registers a source; `filler/source` lists what it offers, with " +
-			"`filler/source/youtube` and `filler/source/archive` as the remote kinds. `filler/fetch` " +
+			"`filler/source/youtube` and `filler/source/archive` as the remote kinds. `filler/listing` reads " +
+			"what each listing says of its item, and `filler/acquisition` chooses the ones the channels " +
+			"are short of. `filler/fetch` " +
 			"downloads each pulled clip into the drop folder, and `filler` drains that folder into the " +
 			"clip folder, while `filler/records` records the sources, pulls and acquisition runs. Each clip " +
 			"is then checked: `filler/screening` for what it says and shows, and whether it is safe to air, " +

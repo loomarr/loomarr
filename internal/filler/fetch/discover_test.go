@@ -391,6 +391,42 @@ func TestDiscover_CarriesTheCataloguedDateWithoutAnExtraRequest(t *testing.T) {
 	}
 }
 
+// Every listing carries the uploader's description, which archive.org sends as one text or a list of
+// them, and only when it is asked for.
+func TestListings_CarryTheDescription(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !slices.Contains(r.URL.Query()["fl[]"], "description") {
+			_, _ = w.Write([]byte(`{"response":{"numFound":3,"docs":[{"identifier":"a"},{"identifier":"b"},{"identifier":"c"}]}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"response":{"numFound":3,"docs":[{"identifier":"a","description":" A soda spot. "},` +
+			`{"identifier":"b","description":["Two spots.","Taped in 1994."]},{"identifier":"c"}]}}`))
+	}))
+	t.Cleanup(srv.Close)
+	d := discoverer(t, srv.URL)
+	for name, list := range map[string]func() (DiscoveryResult, error){
+		"collection": func() (DiscoveryResult, error) { return d.DiscoverCollection(t.Context(), "classic", 0) },
+		"walk": func() (DiscoveryResult, error) {
+			page, err := d.WalkCollection(t.Context(), "classic", "", 3)
+			return DiscoveryResult{Items: page.Items}, err
+		},
+		"search in a collection": func() (DiscoveryResult, error) { return d.SearchCollection(t.Context(), "classic", "soda", 0) },
+		"search":                 func() (DiscoveryResult, error) { return d.Search(t.Context(), "soda", 0) },
+	} {
+		res, err := list()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, item := range res.Items {
+			got = append(got, item.Description)
+		}
+		if want := []string{"A soda spot.", "Two spots. Taped in 1994.", ""}; !slices.Equal(got, want) {
+			t.Errorf("%s: descriptions = %q, want %q", name, got, want)
+		}
+	}
+}
+
 // ⚠ A metadata failure must cost that ITEM its extra fields and nothing more. One row reading
 // "—" is a far better outcome than a panel that fails because one of 25 items timed out —
 // which, at a max observed 7.75s per call, is a live possibility rather than a hypothetical.

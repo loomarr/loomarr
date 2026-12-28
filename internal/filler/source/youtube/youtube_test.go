@@ -239,21 +239,22 @@ func TestList_TiesBetweenCutsBreakOnHeightThenID(t *testing.T) {
 	}
 }
 
-// The listing of a source that reads through yt-dlp carries every field the provider screens on.
+// The listing of a source that reads through yt-dlp carries every field the provider screens on, and the
+// description its items are chosen by.
 func TestYtDlp_ReadsTheFlatListing(t *testing.T) {
 	ytdlp := testkit.Executable(t, "yt-dlp", `#!/bin/sh
 case "$*" in
   *--no-config*--flat-playlist*--skip-download*--dump-single-json*--playlist-end\ 4*https://www.youtube.com/@retroads/videos) ;;
   *) exit 9 ;;
 esac
-printf '%s\n' '{"entries":[{"id":"one","webpage_url":"https://www.youtube.com/watch?v=one","duration":31.5,"availability":"public","live_status":"not_live"}]}'
+printf '%s\n' '{"entries":[{"id":"one","webpage_url":"https://www.youtube.com/watch?v=one","description":"Taped off air.","duration":31.5,"availability":"public","live_status":"not_live"}]}'
 `)
 	items, _, err := youtube.YtDlp(fetch.NewYouTubeEnumerator(ytdlp))(t.Context(), "https://www.youtube.com/@retroads/videos", 4)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(items) != 1 || items[0].ID != "one" || items[0].URL != "https://www.youtube.com/watch?v=one" ||
-		!items[0].DurationKnown || items[0].DurationMS != 31_500 ||
+		items[0].Description != "Taped off air." || !items[0].DurationKnown || items[0].DurationMS != 31_500 ||
 		items[0].Availability != "public" || items[0].LiveStatus != "not_live" {
 		t.Fatalf("items = %+v, want bounded YouTube result", items)
 	}
