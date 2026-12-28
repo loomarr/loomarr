@@ -258,17 +258,23 @@ type rungClip struct {
 // inside its cooldown moved below all rested ones, and every clip the household has seen this
 // evening below both (#3838 decision 1). A break airs no repeat while an unseen
 // ad fits; once the unseen ones run out, the ads seen longest ago fill what is left, so a set below
-// its recipe keeps its breaks full instead of shrinking them to the station ID. Bands are what
-// ladderLess orders.
+// its recipe keeps its breaks full instead of shrinking them to the station ID. On a Tunarr channel's
+// list a worn clip goes behind the others of its rung, and never behind a looser rung: the list is
+// short and Tunarr repeats it, so this is what changes the ads on it (#5154). A holiday clip never goes
+// behind for wear: there are few of them, and its season ends soon enough. Bands are what ladderLess
+// orders.
 func ladderBand(c rungClip, w Window, policy Policy) int {
-	seen, resting := 0, 0
+	seen, resting, worn := 0, 0, 0
 	if airedThisEvening(c.Clip, w) {
 		seen = 1
 	}
 	if tier, _ := rotationRank(c.Clip, w, policy); tier == rotationRecent {
 		resting = 1
 	}
-	return seen<<9 | resting<<8 | c.rung // seen tonight dominates, then resting; the rung (0-2) orders within
+	if w.Worn[c.ID()] && !inSeason(c.Clip, w) {
+		worn = 1
+	}
+	return seen<<9 | resting<<8 | c.rung<<1 | worn // seen tonight dominates, then resting, then the rung (0-2)
 }
 
 // ladderLess orders ladder candidates: by band (rested before resting, then tightest rung

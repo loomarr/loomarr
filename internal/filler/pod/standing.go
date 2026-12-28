@@ -27,9 +27,9 @@ type Standing struct {
 	// same until the right ones arrive. A holiday clip, a pinned clip, and a bumper or station ID a
 	// channel can air are never surplus.
 	Surplus []string
-	// Replaced is the surplus clips that have aired enough, each with the fresh clip that lets it go
-	// (#5154). No set counts a holiday clip, so none is here: a fresh one turns another over by pushing
-	// it past what its holiday needs.
+	// Replaced is the surplus clips that are worn, each with the fresh clip that lets it go (#5154). No
+	// set counts a holiday clip, so none is here: a fresh one turns another over by pushing it past what
+	// its holiday needs.
 	Replaced []Replacement
 	// Placed is the fresh clips that have filled places in their ad sets that stood empty, so none of
 	// them lets a worn clip go.

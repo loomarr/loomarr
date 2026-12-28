@@ -237,12 +237,15 @@ type FillerPipelineStore interface {
 	// commonest first.
 	MarkIdleClips(ctx context.Context, why map[string]string, at time.Time, gap time.Duration) ([]pipelinestate.IdleClip, error)
 	CountIdleClips(ctx context.Context) ([]pipelinestate.IdleCount, error)
-	// ClipTurnover reads which clips on air are worn, watched at least that many times, and which are
-	// fresh, with no place in an ad set yet (#5154). A clip added by hand is never worn, and none is
-	// fresh until MarkClipsCompared records that it is no copy of another. SettleClips
+	// ClipTurnover reads which clips on air are worn, by their airings or their time on a Tunarr
+	// channel's filler list, and which are fresh, with no place in an ad set yet (#5154). A clip added
+	// by hand is never worn, and none is fresh until MarkClipsCompared records that it is no copy of
+	// another. MarkListedClips adds the time since its last call to the clips on a list, unless that is
+	// more than gap ago. SettleClips
 	// records that fresh clips took places that stood empty; RetireWornClip lets a worn clip go for the
 	// fresh one that has its place, which is then settled too, or does nothing when either has changed.
-	ClipTurnover(ctx context.Context, airings int) (clips.Turnover, error)
+	ClipTurnover(ctx context.Context, wear clips.Wear) (clips.Turnover, error)
+	MarkListedClips(ctx context.Context, hashes []string, at time.Time, gap time.Duration) error
 	MarkClipsCompared(ctx context.Context, hashes []string) error
 	SettleClips(ctx context.Context, hashes []string) error
 	RetireWornClip(ctx context.Context, hash, fresh string, at time.Time) (bool, error)

@@ -3,6 +3,7 @@ package fillerroom
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -13,10 +14,23 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/upkeep"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
+	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 	"github.com/loomarr/loomarr/internal/playout/timeline"
+	"github.com/loomarr/loomarr/internal/playout/tunarr"
+	"github.com/loomarr/loomarr/internal/playout/tunarr/tunarrtest"
 )
 
-type roomStore struct{ channels []channelstore.Channel }
+type roomStore struct {
+	channels []channelstore.Channel
+	clips    []clipstore.Clip
+}
+
+// ListClips leaves out held and removed clips unless they are asked for, as the store does.
+func (s roomStore) ListClips(_ context.Context, f clipstore.ClipFilter) ([]clipstore.Clip, error) {
+	return slices.DeleteFunc(slices.Clone(s.clips), func(c clipstore.Clip) bool {
+		return c.Held && !f.IncludeHeld || !c.RemovedAt.IsZero() && !f.IncludeRemoved
+	}), nil
+}
 
 func (s roomStore) ListChannels(context.Context) ([]channelstore.Channel, error) {
 	return s.channels, nil
@@ -54,7 +68,7 @@ func TestTheRoomPassesOnHowTheChannelsStand(t *testing.T) {
 		t.Fatal(err)
 	}
 	read := func(pods roomPods) (upkeep.Standing, error) {
-		room := New(governor, func() int64 { return 0 }, dir, roomStore{}, pods, nil, func() time.Duration { return time.Hour }, time.Now)
+		room := New(governor, func() int64 { return 0 }, dir, roomStore{}, pods, nil, Tunarr{}, func() time.Duration { return time.Hour }, time.Now)
 		return room.Standing(context.Background())
 	}
 
@@ -88,7 +102,7 @@ func TestTheRoomIsShortOfWhatFetchingWaitsFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	var waiting int64
-	room := New(governor, func() int64 { return waiting }, dir, roomStore{}, roomPods{clips: new(int)}, nil,
+	room := New(governor, func() int64 { return waiting }, dir, roomStore{}, roomPods{clips: new(int)}, nil, Tunarr{},
 		func() time.Duration { return time.Hour }, time.Now)
 	short := func() int64 {
 		bytes, err := room.Shortfall(t.Context())
@@ -129,7 +143,7 @@ func TestTheRoomGrowsWithTheChannels(t *testing.T) {
 	})
 	pods := roomPods{clips: new(int)}
 	room := func(pods roomPods) upkeep.Room {
-		return New(governor, func() int64 { return 30 * gib }, "/clips", roomStore{}, pods, nil,
+		return New(governor, func() int64 { return 30 * gib }, "/clips", roomStore{}, pods, nil, Tunarr{},
 			func() time.Duration { return time.Hour }, time.Now)
 	}
 	if short, err := room(roomPods{}).Shortfall(t.Context()); err == nil || short != 0 {
@@ -222,6 +236,85 @@ func TestClipsInBreaksAreThoseOfEveryLiveChannelsGuideWindow(t *testing.T) {
 	}
 	if len(pods.slots["ch-a"]) != 1 || pods.slots["ch-a"][0].Length != 2*time.Minute || len(pods.slots["ch-paused"]) != 0 {
 		t.Fatalf("slots = %v, want one 2 minute break on ch-a only (filler slots, at their scheduled length)", pods.slots)
+	}
+}
+
+// The room names every clip Tunarr may pick for a break (#5154): those on the list of each channel it
+// plays, a paused one included, which it goes on airing, but not a detached one, nor one Loomarr plays
+// that Tunarr has an old list of. A rejected clip is named until its list is written again. While Tunarr
+// or the backend cannot be read there is no answer.
+func TestTheRoomNamesTheClipsOnTunarrLists(t *testing.T) {
+	ctx := t.Context()
+	server := tunarrtest.NewTunarr()
+	st := roomStore{}
+	add := func(id, tunarrID string, status schedule.ChannelStatus, backend string, programs ...string) {
+		t.Helper()
+		ch := roomChannel(id, status)
+		ch.TunarrID = tunarrID
+		if backend != "" {
+			ch.Policy.Playout = &schedule.PlayoutPolicy{Backend: backend}
+		}
+		st.channels = append(st.channels, ch)
+		if tunarrID != "" {
+			if err := server.EnsureFillerList(ctx, tunarrID, programs, tunarr.FillerListPolicy{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	add("live", "t-1", schedule.StatusLive, "", "p-live", "p-twins", "p-unknown", "p-review", "p-rejected")
+	add("paused", "t-2", schedule.StatusPaused, "", "p-paused")
+	add("detached", "t-3", schedule.StatusDetached, "", "p-detached")
+	add("own", "t-4", schedule.StatusLive, schedule.PlayoutBackendInternal, "p-own")
+	add("never published", "", schedule.StatusLive, "")
+	for hash, program := range map[string]string{
+		"live": "p-live", "twin-1": "p-twins", "twin-2": "p-twins", "paused": "p-paused",
+		"detached": "p-detached", "own": "p-own", "elsewhere": "p-elsewhere", "no program": "",
+		"in review": "p-review", "rejected": "p-rejected",
+	} {
+		var c clipstore.Clip
+		c.Hash, c.TunarrProgramID = hash, program
+		c.Held = hash == "in review" || hash == "rejected"
+		if hash == "rejected" {
+			c.RemovedAt = time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
+		}
+		st.clips = append(st.clips, c)
+	}
+	governor, err := storagegovernor.NewFilesystem(
+		[]storagegovernor.ManagedRoot{{Path: t.TempDir(), Domain: storagegovernor.DomainFiller}},
+		func(storagegovernor.Domain) storagegovernor.Policy { return storagegovernor.Policy{} })
+	if err != nil {
+		t.Fatal(err)
+	}
+	const own, theirs = schedule.PlayoutBackendInternal, schedule.PlayoutBackendTunarr
+	var backends []string
+	var backendErr error
+	room := New(governor, func() int64 { return 0 }, "", st, roomPods{}, nil, Tunarr{
+		Lists: server.FillerListPrograms, Backends: func(context.Context) ([]string, error) { return backends, backendErr },
+	}, func() time.Duration { return time.Hour }, time.Now)
+	// A switch of the household from one player to the other has channels on both until it is done.
+	for _, backends = range [][]string{{theirs}, {own, theirs}, {theirs, own}} {
+		got, err := room.Listed(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hashes, want := slices.Sorted(maps.Keys(got)), []string{"in review", "live", "paused", "rejected", "twin-1", "twin-2"}; !slices.Equal(hashes, want) {
+			t.Errorf("played by %v: on a list = %v, want %v", backends, hashes, want)
+		}
+	}
+
+	backendErr = errors.New("no checkpoint")
+	if got, err := room.Listed(ctx); !errors.Is(err, backendErr) {
+		t.Errorf("the backend unread: on a list = %v, %v; want %v", got, err, backendErr)
+	}
+	backendErr, server.FillerListsErr = nil, errors.New("Tunarr down")
+	if got, err := room.Listed(ctx); !errors.Is(err, server.FillerListsErr) {
+		t.Errorf("Tunarr down: on a list = %v, %v; want %v", got, err, server.FillerListsErr)
+	}
+
+	// Tunarr is not asked where Loomarr plays every channel.
+	backends = []string{own}
+	if got, err := room.Listed(ctx); err != nil || len(got) != 0 {
+		t.Errorf("Loomarr plays every channel: on a list = %v, %v; want none", got, err)
 	}
 }
 

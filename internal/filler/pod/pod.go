@@ -238,6 +238,10 @@ type Window struct {
 	// (EveningStartBefore); zero when none is under way. A break airs no ad that aired since then,
 	// on any channel (#3838 decision 1).
 	EveningStart time.Time
+	// Worn is the clips the household has had enough of, by hash, for a Tunarr channel's list: it takes
+	// them only once their rung has no other, holiday clips apart (ladderBand). Nil for a break Loomarr
+	// plays, where rotation alone decides.
+	Worn map[string]bool
 	// Season is the household calendar at the break's start (season.go). The zero value names no
 	// holiday, so every clip is year-round.
 	Season schedule.HolidaySeason
@@ -286,9 +290,10 @@ type Policy struct {
 	// Cooldown is a preference, never permission to leave a break empty. Rotation ranks new clips,
 	// then least-recently played clips outside this interval, then deterministically relaxes it.
 	Cooldown time.Duration
-	// WearsAfter is how many watched airings wear a clip out, so that a fresh one takes its place
-	// (Freshness.WearsAfter). 0 is never. It decides what is fetched and let go, not what a break airs.
-	WearsAfter int
+	// WearsAfter is what wears a clip out, so that a fresh one takes its place (Freshness.WearsAfter).
+	// Zero is never. It decides what is fetched and let go and what a Tunarr channel's list holds, not
+	// what a break Loomarr plays airs.
+	WearsAfter clips.Wear
 	// Calendar is the household's holiday calendar, the one programming reads (#2030): it dates
 	// each break's Window.Season.
 	Calendar schedule.Calendar

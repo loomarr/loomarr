@@ -5,6 +5,7 @@ package fillerroom
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
@@ -13,6 +14,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/upkeep"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
+	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 	"github.com/loomarr/loomarr/internal/playout/timeline"
 )
 
@@ -28,6 +30,69 @@ const airingBreakGrace = 15 * time.Minute
 type Store interface {
 	ListChannels(ctx context.Context) ([]channelstore.Channel, error)
 	FillerAirings(ctx context.Context) ([]clips.Airing, error)
+	ListClips(ctx context.Context, filter clipstore.ClipFilter) ([]clipstore.Clip, error)
+}
+
+// Tunarr is how the room learns what the channels Tunarr plays may air. Loomarr sees no airings there,
+// so it goes by their filler lists. The zero value is an install without Tunarr.
+type Tunarr struct {
+	// Lists reads the program ids on these Tunarr channels' lists (tunarr.Tunarr.FillerListPrograms).
+	Lists func(ctx context.Context, tunarrIDs []string) ([]string, error)
+	// Backends is the playout backends of a channel that names none: the one that airs it, and while
+	// the household switches, the one it moves to as well (backendtransition.Snapshot.Backends).
+	Backends func(ctx context.Context) ([]string, error)
+}
+
+// listed is every clip on the list of a channel Tunarr plays, by hash. A paused channel counts, since
+// Tunarr goes on airing it, and a detached one is no longer Loomarr's. A clip taken off the air stays on
+// the list until reconcile writes it again, so held and removed clips count. Two clips with one file
+// name can have the same program id, and then both are listed.
+func (t Tunarr) listed(ctx context.Context, st Store) (map[string]bool, error) {
+	if t.Lists == nil {
+		return nil, nil
+	}
+	chans, err := st.ListChannels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	chans = slices.DeleteFunc(chans, func(ch channelstore.Channel) bool {
+		return ch.TunarrID == "" || ch.Status == schedule.StatusDetached
+	})
+	if len(chans) == 0 {
+		return nil, nil
+	}
+	backends, err := t.Backends(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the playout backend: %w", err)
+	}
+	var ids []string
+	for _, ch := range chans {
+		if slices.ContainsFunc(backends, func(backend string) bool { return !schedule.PlaysInternally(ch.Policy, backend) }) {
+			ids = append(ids, ch.TunarrID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	programs, err := t.Lists(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the Tunarr filler lists: %w", err)
+	}
+	onList := make(map[string]bool, len(programs))
+	for _, id := range programs {
+		onList[id] = true
+	}
+	all, err := st.ListClips(ctx, clipstore.ClipFilter{IncludeHeld: true, IncludeRemoved: true})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, c := range all {
+		if c.TunarrProgramID != "" && onList[c.TunarrProgramID] {
+			out[c.Hash] = true
+		}
+	}
+	return out, nil
 }
 
 // Pods is the channel pod previewer (operator.PodPreview).
@@ -66,15 +131,15 @@ type Timeline interface {
 	BroadcastsWithPending(ctx context.Context, channelID string, from, to time.Time) ([]timeline.Broadcast, error)
 }
 
-// New wires what clips on air are let go by, after a week without a channel (#5135), once they have
-// aired enough (#5154), or for a full budget (#3855, decision 13 of #3838): what the library is short
-// of, how the channels stand toward each clip, and the clips in breaks inside the guide window. waiting
-// is the room fetching waits for (acquisition.Fetcher.WaitingForRoom). A nil timeline (playout off)
-// leaves InBreak unset, so no clip on air goes: without it a clip in a coming break cannot be told
-// apart from one that is not.
+// New wires what clips on air are let go by, after a week without a channel (#5135), once they are worn
+// and replaced (#5154), or for a full budget (#3855, decision 13 of #3838): what the library is short
+// of, how the channels stand toward each clip, the clips in breaks inside the guide window, and those on
+// Tunarr channels' lists. waiting is the room fetching waits for (acquisition.Fetcher.WaitingForRoom). A
+// nil timeline (playout off) leaves InBreak unset, so no clip on air goes: without it a clip in a coming
+// break cannot be told apart from one that is not.
 func New(
 	governor *storagegovernor.Governor, waiting func() int64, clipDir string, st Store, pods Pods,
-	timeline Timeline, spacing func() time.Duration, now func() time.Time,
+	timeline Timeline, tunarr Tunarr, spacing func() time.Duration, now func() time.Time,
 ) upkeep.Room {
 	if governor == nil {
 		return upkeep.Room{}
@@ -109,6 +174,7 @@ func New(
 			}
 			return out, nil
 		},
+		Listed: func(ctx context.Context) (map[string]bool, error) { return tunarr.listed(ctx, st) },
 	}
 	if timeline == nil {
 		return room

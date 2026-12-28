@@ -40,6 +40,8 @@ type Tunarr struct {
 	// Injectable failures (nil = success).
 	SetLineupErr error
 	GetLineupErr error
+	// FillerListsErr fails FillerListPrograms.
+	FillerListsErr error
 	// SetLineupErrByChannel targets one server-assigned channel id while allowing a
 	// fleet operation to continue exercising the remaining Programmer calls.
 	SetLineupErrByChannel map[string]error
@@ -305,6 +307,20 @@ func (m *Tunarr) FillerListFor(tunarrID string) []string {
 	out := make([]string, len(m.fillerLists[tunarrID]))
 	copy(out, m.fillerLists[tunarrID])
 	return out
+}
+
+// FillerListPrograms models the real adapter's read of these channels' lists, together.
+func (m *Tunarr) FillerListPrograms(_ context.Context, tunarrIDs []string) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.FillerListsErr != nil {
+		return nil, m.FillerListsErr
+	}
+	var out []string
+	for _, id := range tunarrIDs {
+		out = append(out, m.fillerLists[id]...)
+	}
+	return out, nil
 }
 
 func sameIDs(a, b []string) bool {

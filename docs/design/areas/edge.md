@@ -6,7 +6,7 @@ Where the outside world comes in. The api package is Loomarr's HTTP surface, and
 
 One area of the [package map](../package-map.md#start-here).
 
-**Imports from other areas:** any, by design — platform (106), filler (62), library (29), playout (28), channels (24), proposals (19), media (15), people (15)
+**Imports from other areas:** any, by design — platform (107), filler (62), library (29), playout (28), channels (24), proposals (19), media (15), people (15)
 
 ## Packages
 
@@ -44,7 +44,7 @@ One area of the [package map](../package-map.md#start-here).
   Composition root: it wires every subsystem from an open store into the API handler that cmd/loomarr serves and the integration tests drive.
 - **`app/connectiontest`** · 1 importer · → `filler/cliplibrary`, `library/mediaserver`, `library/provision`, `library/requester`, `library/tmdb`, `platform/llm`, `platform/settings`, `playout/tunarr`
   The named connection probes behind POST /v1/setup/test and the Health checks (config-design §8): media server, Tunarr, requester, Sonarr, Radarr, LLM, TMDB and the filler library folders.
-- **`app/fillerroom`** · 1 importer · → `channels/schedule`, `filler/clips`, `filler/pod`, `filler/upkeep`, `platform/storagegovernor`, `platform/store/channelstore`, `playout/timeline`
+- **`app/fillerroom`** · 1 importer · → `channels/schedule`, `filler/clips`, `filler/pod`, `filler/upkeep`, `platform/storagegovernor`, `platform/store/channelstore`, `platform/store/clipstore`, `playout/timeline`
   Says what filler may be let go of, and how much room is wanted: the one place that joins the storage governor, the ad sets and the channels' coming breaks for upkeep.
 - **`app/nownext`** · 1 importer · → `channels/schedule`, `library/provision`, `platform/store/channelstore`, `playout/timeline`
   Answers the channel list's "on now / up next" card and the "what's on later" strip, routing each channel to the backend that actually streams it (§9.1).

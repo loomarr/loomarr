@@ -53,6 +53,23 @@ type fakeStore struct {
 	onPaths func()
 	// fresh is the clips that have not taken a place in an ad set yet, by hash.
 	fresh map[string]bool
+	// listed is the clips each pass said are on a Tunarr channel's list, and when; listErr fails it.
+	listed  []listedMark
+	listErr error
+}
+
+type listedMark struct {
+	hashes []string
+	at     time.Time
+	gap    time.Duration
+}
+
+func (f *fakeStore) MarkListedClips(_ context.Context, hashes []string, at time.Time, gap time.Duration) error {
+	if f.listErr != nil {
+		return f.listErr
+	}
+	f.listed = append(f.listed, listedMark{hashes: slices.Sorted(slices.Values(hashes)), at: at, gap: gap})
+	return nil
 }
 
 // SettleClips applies the SQL store's rule: a settled clip is not fresh.
@@ -400,6 +417,36 @@ func TestRejectsLetGoAfterAWeekAndNothingElseDoes(t *testing.T) {
 	held := filepath.Join(f.dir, quarantine.DirName, "1900000000", filepath.FromSlash(cliplibrary.ClipRelPath(hashOf("old"), ".mp4")))
 	if !exists(held) {
 		t.Fatalf("the retired clip's file is not in quarantine at %s", held)
+	}
+}
+
+// A reject that a Tunarr channel still has on its list waits until it is off, and every reject waits while
+// the lists cannot be read. One let go by an earlier pass still has its files moved.
+func TestARejectOnATunarrListWaits(t *testing.T) {
+	f := newFixture(t)
+	old := t0.Add(-RejectRest - time.Hour)
+	listed, unlisted := f.reject(t, hashOf("listed"), "run-1", "", old), f.reject(t, hashOf("unlisted"), "run-1", "", old)
+	owed := f.reject(t, hashOf("owed"), "run-1", "", old)
+	if gone, err := f.store.RetireRejectedClip(t.Context(), hashOf("owed"), t0, t0); err != nil || !gone {
+		t.Fatalf("setup: RetireRejectedClip = %v, %v", gone, err)
+	}
+	now := func() time.Time { return t0 }
+	lists, down := map[string]bool{hashOf("listed"): true}, errors.New("Tunarr down")
+	readErr := down
+	job := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil).
+		WithRoom(Room{Listed: func(context.Context) (map[string]bool, error) { return lists, readErr }})
+
+	res, err := job.Run(t.Context())
+	if !errors.Is(err, down) || res.LetGo != 0 || res.HeldBack != 2 || !exists(listed) || !exists(unlisted) || exists(owed) {
+		t.Fatalf("with the lists unread: Run = %+v, %v; want both rejects held back, the owed files moved and %v", res, err, down)
+	}
+	readErr = nil
+	if res, err := job.Run(t.Context()); err != nil || res.LetGo != 1 || res.HeldBack != 1 || !exists(listed) || exists(unlisted) {
+		t.Fatalf("with one on a list: Run = %+v, %v; want only the other let go", res, err)
+	}
+	lists = nil
+	if res, err := job.Run(t.Context()); err != nil || res.LetGo != 1 || exists(listed) {
+		t.Fatalf("once it is off the list: Run = %+v, %v; want it let go", res, err)
 	}
 }
 

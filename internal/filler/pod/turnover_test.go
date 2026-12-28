@@ -1,8 +1,12 @@
 package pod_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -236,13 +240,163 @@ func TestAFreshAdWhoseWornOneHasGoneLetsNoOtherGo(t *testing.T) {
 	h.want(t, 1)
 }
 
+// wornClips says which clips are worn, by a limit it checks it is asked about.
+type wornClips struct {
+	t     *testing.T
+	limit clips.Wear
+	worn  map[string]bool
+	err   error
+	reads int
+}
+
+func (w *wornClips) ClipTurnover(_ context.Context, limit clips.Wear) (clips.Turnover, error) {
+	w.reads++
+	if limit != w.limit {
+		w.t.Errorf("asked which clips are worn by %+v, want %+v", limit, w.limit)
+	}
+	return clips.Turnover{Worn: w.worn}, w.err
+}
+
+// A Tunarr channel's list takes a worn ad only for want of another of its rung (#5154), so the ads on it
+// change as they wear out. One from the channel's own years still comes before one from a decade away. A
+// break Loomarr plays goes by its airings alone, and so does the length every break gets.
+func TestATunarrListTakesWornAdsLast(t *testing.T) {
+	ctx := t.Context()
+	ad := func(hash string, era int) pod.Clip {
+		return pod.Clip{Hash: hash, Path: hash + ".mp4", TunarrProgramID: "tun-" + hash, Role: pod.Commercial,
+			Era: era, Audience: pod.General, DurationMs: 30_000}
+	}
+	catalog := []pod.Clip{ad("a", 1992), ad("b", 1993), ad("c", 1994), ad("d", 1995), ad("e", 1996), ad("f", 1997), ad("near", 1985)}
+	policy := pod.Policy{PodMax: 2, BreakDurationMs: 60_000, WearsAfter: clips.Wear{Airings: 5, Listed: time.Hour}}
+	worn := &wornClips{t: t, limit: policy.WearsAfter}
+	adapter := pod.NewAdapter(stubCatalog{clips: catalog}, nil, func() pod.Policy { return policy }, discardLogger()).WithTurnover(worn)
+	sel := pod.Selection{Era: pod.EraRange{From: 1990, To: 1999}}
+	list := func() []string {
+		t.Helper()
+		ids, ok := adapter.BuildFillerList(ctx, "ch-1", 7, sel)
+		if !ok || len(ids) != 2 {
+			t.Fatalf("list = %v, want two ads", ids)
+		}
+		for i := range ids {
+			ids[i] = strings.TrimPrefix(ids[i], "tun-")
+		}
+		return ids
+	}
+	markWorn := func(hashes ...string) {
+		worn.worn = map[string]bool{}
+		for _, hash := range hashes {
+			worn.worn[hash] = true
+		}
+	}
+
+	first := list()
+	markWorn(first...)
+	second := list()
+	if slices.Contains(second, first[0]) || slices.Contains(second, first[1]) || slices.Contains(second, "near") {
+		t.Fatalf("list = %v once %v wore out, want two others of the nineties", second, first)
+	}
+	// One is left that is not worn: it leads, and a worn one of the nineties comes before the eighties.
+	var left string
+	markWorn("a", "b", "c", "d", "e", "f")
+	for _, hash := range []string{"a", "b", "c", "d", "e", "f"} {
+		if !slices.Contains(first, hash) && !slices.Contains(second, hash) {
+			left = hash
+		}
+	}
+	delete(worn.worn, left)
+	if got := list(); got[0] != left || got[1] == "near" {
+		t.Fatalf("list = %v, want %s and then a worn ad of the nineties", got, left)
+	}
+
+	reads := worn.reads
+	markWorn()
+	start := time.Date(2026, 11, 14, 20, 0, 0, 0, time.UTC)
+	at := func() pod.Pod {
+		t.Helper()
+		p, err := adapter.PreviewAt(ctx, "ch-1", 7, sel, start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	before, length := at(), adapter.PlayableDurationMs(ctx, "ch-1", 7, sel)
+	for _, e := range before.Entries {
+		worn.worn[e.Hash] = true
+	}
+	if after := at(); !reflect.DeepEqual(after, before) {
+		t.Errorf("break = %+v once its ads wore out, want %+v as before", after.Entries, before.Entries)
+	}
+	if got := adapter.PlayableDurationMs(ctx, "ch-1", 7, sel); got != length || worn.reads != reads {
+		t.Errorf("length = %d and %d reads of what is worn, want %d and none", got, worn.reads-reads, length)
+	}
+
+	// Asked for together, each is still ranked its own way.
+	both, err := adapter.PreviewAtMany(ctx, "ch-1", sel, []pod.Break{{Seed: 7}, {Seed: 7, Start: start}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reflect.DeepEqual(both[0].Entries, before.Entries) || !reflect.DeepEqual(both[1], before) {
+		t.Errorf("list = %+v and break = %+v, want only the list without the worn %+v", both[0].Entries, both[1].Entries, before.Entries)
+	}
+
+	worn.err = errors.New("store down")
+	if ids, ok := adapter.BuildFillerList(ctx, "ch-1", 7, sel); ok {
+		t.Errorf("list = %v with what is worn unread, want none built", ids)
+	}
+	policy.WearsAfter = clips.Wear{}
+	if _, ok := adapter.BuildFillerList(ctx, "ch-1", 7, sel); !ok {
+		t.Error("no list was built where nothing wears out")
+	}
+}
+
+// A holiday ad never wears out: in its season a Tunarr channel's list has the same ones, worn or not.
+func TestAHolidayAdKeepsItsPlaceOnATunarrList(t *testing.T) {
+	cat := seasonCatalog(12, 6)
+	for i := range cat {
+		cat[i].TunarrProgramID = cat[i].Hash
+	}
+	worn := &wornClips{t: t, limit: clips.Wear{Airings: 5}, worn: map[string]bool{}}
+	adapter := pod.NewAdapter(stubCatalog{clips: cat}, nil, func() pod.Policy {
+		return pod.Policy{PodMax: 4, BreakDurationMs: 120_000, Calendar: schedule.Calendar{Country: "US"}, WearsAfter: worn.limit}
+	}, discardLogger()).WithClock(func() time.Time { return seasonDec20 }).WithTurnover(worn)
+	xmas := christmasHashes(cat)
+	list := func() (holiday []string) {
+		t.Helper()
+		ids, ok := adapter.BuildFillerList(t.Context(), "ch-1", 7, seasonSel)
+		if !ok {
+			t.Fatal("no list was built")
+		}
+		for _, id := range ids {
+			if xmas[id] {
+				holiday = append(holiday, id)
+			}
+		}
+		slices.Sort(holiday)
+		return holiday
+	}
+	before := list()
+	if len(before) == 0 {
+		t.Fatal("setup: no holiday ad on the list")
+	}
+	for _, hash := range before {
+		worn.worn[hash] = true
+	}
+	if after := list(); !slices.Equal(after, before) {
+		t.Errorf("holiday ads on the list = %v once they had been on it for long, want %v as before", after, before)
+	}
+}
+
 // Slow keeps an ad longer than normal, and fast not as long. A value nobody knows is normal.
 func TestFreshnessSetsHowOftenAnAdAirsFirst(t *testing.T) {
-	for freshness, want := range map[pod.Freshness]int{
-		pod.FreshnessSlow: 10, pod.FreshnessNormal: 5, pod.FreshnessFast: 3, "": 5,
+	const day = 24 * time.Hour
+	for freshness, want := range map[pod.Freshness]clips.Wear{
+		pod.FreshnessSlow:   {Airings: 10, Listed: 56 * day},
+		pod.FreshnessNormal: {Airings: 5, Listed: 28 * day},
+		pod.FreshnessFast:   {Airings: 3, Listed: 17 * day},
+		"":                  {Airings: 5, Listed: 28 * day},
 	} {
 		if got := freshness.WearsAfter(); got != want {
-			t.Errorf("%q wears an ad out after %d airings, want %d", freshness, got, want)
+			t.Errorf("%q wears an ad out after %+v, want %+v", freshness, got, want)
 		}
 	}
 }

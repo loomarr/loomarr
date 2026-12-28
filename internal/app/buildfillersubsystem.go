@@ -48,6 +48,7 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/metrics"
 	"github.com/loomarr/loomarr/internal/platform/settings"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
+	"github.com/loomarr/loomarr/internal/playout/backendtransition"
 	hostcapability "github.com/loomarr/loomarr/internal/playout/capability"
 	"github.com/loomarr/loomarr/internal/playout/resolve"
 	"github.com/loomarr/loomarr/internal/playout/tunarr"
@@ -112,6 +113,7 @@ func buildFillerSubsystem(
 	playoutResolver *resolve.Resolver,
 	playoutHost *hostcapability.Host,
 	playoutGuide fillerroom.Timeline,
+	checkpoint func(context.Context) (backendtransition.Snapshot, error),
 	channelService guideapi.ChannelService,
 	processDiagnostics *diagnostics.ProcessManager,
 	storageGovernor *storagegovernor.Governor,
@@ -435,7 +437,18 @@ func buildFillerSubsystem(
 		return settings.PlayoutEncoder.Get(set) != "" ||
 			playoutHost != nil && playoutHost.DetectReady() && !playoutHost.HardwareMissing()
 	}).WithRoom(fillerroom.New(storageGovernor, autoFetch.WaitingForRoom, layout.ClipDir(), st,
-		operator.NewPodPreview(st, pods), playoutGuide, spacing, time.Now))))
+		operator.NewPodPreview(st, pods), playoutGuide, fillerroom.Tunarr{
+			Backends: func(ctx context.Context) ([]string, error) {
+				snapshot, err := checkpoint(ctx)
+				return snapshot.Backends(), err
+			},
+			Lists: func(ctx context.Context, tunarrIDs []string) ([]string, error) {
+				if settings.TunarrURL.Get(set) == "" {
+					return nil, nil // disconnected: Loomarr fills no lists there
+				}
+				return fillerProgrammer.FillerListPrograms(ctx, tunarrIDs)
+			},
+		}, spacing, time.Now))))
 	adapter.autoFetch = autoFetch
 	result.roles = adapter.roles()
 	registry.Add(fillerFetchJob(autoFetch, routine.NewCuratedSources(st, placePolicy,

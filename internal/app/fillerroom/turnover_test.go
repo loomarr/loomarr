@@ -24,7 +24,7 @@ func newTurnover(t *testing.T, freshness pod.Freshness, budget int64, supply int
 }
 
 // turnoverDay runs a day and checks what holds on every one: the disk stays inside the allowance, and
-// no ad goes before it has aired enough.
+// no ad goes before it is worn.
 func (m *month) turnoverDay(n int) monthDay {
 	m.t.Helper()
 	d := m.day(m.t.Context())
@@ -33,9 +33,52 @@ func (m *month) turnoverDay(n int) monthDay {
 		m.t.Errorf("day %d: %d clips' worth of disk in use, over the allowance of %d", n, d.used, budget)
 	}
 	if d.early > 0 {
-		m.t.Errorf("day %d: %d ads were let go before they had aired %d times", n, d.early, m.wearsAfter)
+		m.t.Errorf("day %d: %d ads were let go before they were worn by %+v", n, d.early, m.wearsAfter)
 	}
 	return d
+}
+
+// Nobody's viewing is seen on channels Tunarr plays, so the ads there wear out by their weeks on a list
+// (#5154). Each makes way after its four, on the list and then on the disk, and never while Tunarr has
+// it. The sets stay full throughout.
+func TestAdsOnTunarrListsMakeWayAfterTheirWeeks(t *testing.T) {
+	const days = 63
+	m := newTurnover(t, pod.FreshnessNormal, 250, 600)
+	m.playThroughTunarr()
+	gone, first := 0, 0
+	for n := 1; n <= days; n++ {
+		d := m.turnoverDay(n)
+		if gone += d.gone; first == 0 && gone > 0 {
+			first = n
+		}
+		if n >= 7 && d.short > 0 {
+			t.Errorf("day %d: the sets are short of %d clips, want them full", n, d.short)
+		}
+		if n >= 7 && len(m.onLists(t.Context())) < 6 {
+			t.Errorf("day %d: Tunarr has %d clips on its lists, want a break's worth for each channel", n, len(m.onLists(t.Context())))
+		}
+	}
+	// A list also changes whenever the library does, so most ads are on one for a few days at a time.
+	worn, onAir := 0, m.onAir(t.Context())
+	for hash, long := range m.listed {
+		clip, err := m.st.GetClip(t.Context(), hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pod.LineOf(clip.Role) == pod.LineBookends {
+			continue // an ident never wears out
+		}
+		if long > m.wearsAfter.Listed+24*time.Hour {
+			t.Errorf("%s was on a list for %v, want it off within a day of %v", hash, long, m.wearsAfter.Listed)
+		}
+		if _, on := onAir[hash]; on && long > m.wearsAfter.Listed {
+			worn++
+		}
+	}
+	t.Logf("%d ads were on a list; %d were let go, the first on day %d, and %d are worn", len(m.listed), gone, first, worn)
+	if gone < 8 || worn > 0 {
+		t.Errorf("%d ads made way in nine weeks and %d that are worn have not, want at least 8 and none", gone, worn)
+	}
 }
 
 // Five weeks of ads that wear out (#5154): fresh ones take their place for as long as the sources have

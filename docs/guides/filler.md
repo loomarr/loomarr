@@ -76,6 +76,9 @@ deleted. Commercials you pinned to a channel always stay, and so do those whose 
 yourself. To change how fast this happens, use **How often commercials change** in the automatic
 download settings.
 
+On channels that play through Tunarr, Loomarr can't see what you've watched. There a commercial makes way
+after about four weeks: eight if commercials change slowly, and two and a half if they change quickly.
+
 When your sources have nothing new to offer, a commercial that made way six months ago may be downloaded
 again. That is a year if commercials change slowly, and four months if they change quickly.
 

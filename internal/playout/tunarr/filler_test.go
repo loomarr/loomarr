@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -370,6 +371,32 @@ func TestEnsureFillerList_UnchangedPoolNoWrite(t *testing.T) {
 	}
 	if m.fillerPOSTs != 0 || m.fillerPUTs != 0 || m.channelPUTs != 0 {
 		t.Errorf("unchanged pool made writes: posts=%d puts=%d attach=%d", m.fillerPOSTs, m.fillerPUTs, m.channelPUTs)
+	}
+}
+
+// The programs on the lists of the channels asked about are read back as Tunarr holds them: no other
+// channel's, and none of a list the operator made. A list that cannot be read fails the answer, so its
+// clips are not taken for unlisted.
+func TestFillerListPrograms_ReadsTheListsOfTheChannelsAsked(t *testing.T) {
+	m := newFillerMock("/drop")
+	m.fillerLists = []any{
+		map[string]any{"id": "fl-other", "name": "loomarr:ch-2", "contentCount": 1},
+		map[string]any{"id": "fl-own", "name": "My commercials", "contentCount": 1},
+		map[string]any{"id": "fl-1", "name": "loomarr:ch-1", "contentCount": 2},
+	}
+	m.attachedProgramIDs = []string{"clip-a", "clip-b"}
+	c := tunarr.New(m.server(t).URL, "cfg")
+	read := func(ids ...string) ([]string, error) { return c.FillerListPrograms(t.Context(), ids) }
+
+	if got, err := read("ch-1", "ch-without-a-list"); err != nil || !slices.Equal(got, []string{"clip-a", "clip-b"}) {
+		t.Fatalf("programs = %v, %v; want those on ch-1's list", got, err)
+	}
+	// The fixture serves the contents of fl-1 alone.
+	if got, err := read("ch-1", "ch-2"); err == nil {
+		t.Fatalf("programs = %v with ch-2's list unreadable, want an error", got)
+	}
+	if got, err := tunarr.New("http://127.0.0.1:0", "cfg").FillerListPrograms(t.Context(), nil); err != nil || got != nil {
+		t.Fatalf("programs = %v, %v for no channel, want none and no request", got, err)
 	}
 }
 

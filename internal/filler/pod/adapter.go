@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
+	"github.com/loomarr/loomarr/internal/filler/clips"
 )
 
 // Adapter implements the scheduler's PodFiller port (§10): it loads the clip
@@ -47,6 +48,31 @@ type Adapter struct {
 	metrics Metrics
 	// now dates the season of a question asked without a break start (seasonAt).
 	now func() time.Time
+	// turnover reads the worn clips a Tunarr channel's list takes last; nil when none are read.
+	turnover TurnoverReader
+}
+
+// TurnoverReader reads the clips the household has had enough of (operator.Turnover).
+type TurnoverReader interface {
+	ClipTurnover(ctx context.Context, wear clips.Wear) (clips.Turnover, error)
+}
+
+// WithTurnover ranks worn clips last on a Tunarr channel's list.
+func (a *Adapter) WithTurnover(turnover TurnoverReader) *Adapter {
+	a.turnover = turnover
+	return a
+}
+
+// wornFor reads the worn clips when some break asks for a list, one with no start of its own. A break
+// on a timeline is ranked by rotation alone, and PlayableDurationMs sizes breaks by neither.
+func (a *Adapter) wornFor(ctx context.Context, chans []ChannelBreaks, pol Policy) (map[string]bool, error) {
+	list := func(b Break) bool { return b.Start.IsZero() }
+	if a.turnover == nil || pol.WearsAfter == (clips.Wear{}) ||
+		!slices.ContainsFunc(chans, func(c ChannelBreaks) bool { return slices.ContainsFunc(c.Breaks, list) }) {
+		return nil, nil
+	}
+	turnover, err := a.turnover.ClipTurnover(ctx, pol.WearsAfter)
+	return turnover.Worn, err
 }
 
 // Metrics observes only attached pods; previews deliberately do not count.
@@ -191,8 +217,9 @@ func (a *Adapter) PlayableDurationMs(ctx context.Context, channelID string, seed
 // return the clips' Tunarr program uuids for its filler-list, station material included: the fill
 // ladder airs it before the offline card, so a break never goes to dead air (§10). ok=false on any
 // error or an empty/all-fallback pool, so the reconcile skips the attach and the channel's flex
-// falls back to the bumper card. The pool is seed-deterministic (same catalog + seed → same
-// uuids), so a re-reconcile produces the same list (idempotency at the EnsureFillerList layer, §9).
+// falls back to the bumper card. The same catalog, seed, season and worn clips give the same uuids, so
+// a re-reconcile writes a list only when one of them has changed (idempotency at the EnsureFillerList
+// layer, §9).
 func (a *Adapter) BuildFillerList(ctx context.Context, channelID string, seed int64, sel Selection) ([]string, bool) {
 	pod, err := a.Preview(ctx, channelID, seed, sel)
 	if err != nil {
@@ -274,6 +301,8 @@ type Break struct {
 	// yearRound assembles with no holiday seasons, every clip year-round: PlayableDurationMs sizes
 	// breaks with it so a season opening or closing never re-sizes the timeline.
 	yearRound bool
+	// worn is the clips to take last, for a Tunarr channel's list (Window.Worn).
+	worn map[string]bool
 }
 
 // PreviewAtMany assembles several breaks of one channel — the guide's per-airing hover cards
@@ -337,6 +366,10 @@ func (a *Adapter) PreviewChannels(ctx context.Context, chans []ChannelBreaks) ([
 	// ⚠ Resolved ONCE for the whole batch, for the same reason assemble resolves it once per pod:
 	// a concurrent settings write must not size some breaks by one policy and some by another.
 	pol := a.pol()
+	worn, err := a.wornFor(ctx, chans, pol)
+	if err != nil {
+		return nil, err
+	}
 	row := func(i int) {
 		c := chans[i]
 		if ctx.Err() != nil {
@@ -348,6 +381,9 @@ func (a *Adapter) PreviewChannels(ctx context.Context, chans []ChannelBreaks) ([
 			if p, ok := stored[b.Start.UnixMilli()]; ok && !b.Start.IsZero() && !b.yearRound {
 				out[i][j] = p
 				continue
+			}
+			if b.Start.IsZero() {
+				b.worn = worn
 			}
 			out[i][j] = a.assemble(clips, history, c.ChannelID, b, c.Selection, pol)
 		}
@@ -422,6 +458,7 @@ func (a *Adapter) assemble(clips []Clip, history *AiringHistory, channelID strin
 		season = a.seasonAt(pol, breakStart)
 	}
 	w := a.windowFor(channelID, seed, sel, podMax, breakDurationMs, season)
+	w.Worn = b.worn
 	if history != nil {
 		w.Exposures = ExposuresBefore(*history, breakStart)
 		w.SnapshotAt = breakStart

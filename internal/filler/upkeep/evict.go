@@ -22,8 +22,8 @@ type Standing struct {
 	Why map[string]string
 	// Surplus is the clips some channel could air but no ad set or channel needs, most aired first.
 	Surplus []string
-	// Replaced is the surplus clips that have aired enough, each with the fresh clip that has its
-	// place, most aired first.
+	// Replaced is the surplus clips that are worn, each with the fresh clip that has its place, most
+	// aired first.
 	Replaced []Replacement
 	// Placed is the fresh clips that have filled places that stood empty.
 	Placed []string
@@ -45,6 +45,10 @@ type Room struct {
 	// InBreak is the clips in a break inside the guide window: assembled for a channel's coming
 	// breaks, or airing now. They are never evicted.
 	InBreak func(ctx context.Context) (map[string]bool, error)
+	// Listed is the clips on a Tunarr channel's filler list, held ones included. Their time there wears
+	// them out (#5154), and Tunarr may pick any of them for its next break, so none is let go. Nil means
+	// there are none.
+	Listed func(ctx context.Context) (map[string]bool, error)
 }
 
 // held is how many bytes wait in quarantine, 0 when they cannot be measured.
@@ -90,11 +94,11 @@ func (j *Job) finishEvictions(ctx context.Context, res *Result) error {
 //  4. clips that fit no channel, without waiting out their week;
 //  5. surplus beyond what the ad sets and their channels need, most aired first.
 //
-// A clip an ad set or a channel needs, a clip in a break inside the guide window, a hand-added
-// clip and a pinned clip are never evicted. What a pass sets aside stays in quarantine for a day and
-// counts against the budget until then, so the room it asked for is the shortfall less what
-// quarantine already holds or was emptied of this pass: asking again every hour would otherwise
-// evict a second time for the same refusal.
+// A clip an ad set or a channel needs, a clip in a break inside the guide window or on a Tunarr
+// channel's list, a hand-added clip and a pinned clip are never evicted. What a pass sets aside stays
+// in quarantine for a day and counts against the budget until then, so the room it asked for is the
+// shortfall less what quarantine already holds or was emptied of this pass: asking again every hour
+// would otherwise evict a second time for the same refusal.
 func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 	if j.room.Shortfall == nil {
 		return nil
@@ -127,7 +131,11 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 	if err != nil {
 		return err
 	}
+	// The lists after the rejects: a clip listed since the pass began may have been rejected since, and
+	// one that is rejected already joins no list.
+	lists, listsErr := j.readLists(ctx)
 	now := j.now().UTC()
+	rejectsWait := false
 	for _, row := range rejects {
 		if need <= 0 {
 			return nil
@@ -136,6 +144,13 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 			return ctx.Err()
 		}
 		if row.AcquisitionID == "" || !row.FilesDeletedAt.IsZero() {
+			continue
+		}
+		if listsErr != nil {
+			rejectsWait = true
+			break
+		}
+		if lists[row.ClipHash] {
 			continue
 		}
 		retired, moved, err := j.letGo(ctx, row, now, &referenced, res)
@@ -182,8 +197,14 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 			return err
 		}
 	}
-	if need <= 0 || j.room.Standing == nil || j.room.InBreak == nil {
-		res.StillShort = max(need, 0)
+	if need <= 0 {
+		return nil
+	}
+	if rejectsWait {
+		return listsErr // the next pass may still have rejects to take, so nothing on air goes before them
+	}
+	if j.room.Standing == nil || j.room.InBreak == nil {
+		res.StillShort = need
 		return nil
 	}
 
@@ -204,6 +225,10 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		j.warn("upkeep: how the channels stand could not be read, so no clip on air is evicted; the next pass tries again", "err", err)
 		return err
 	}
+	// The lists last of all, as in letGoOfUnneeded.
+	if lists, err = j.readLists(ctx); err != nil {
+		return err
+	}
 	for _, hash := range slices.Concat(standing.Idle, standing.Surplus) {
 		if need <= 0 {
 			return nil
@@ -211,7 +236,7 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if inBreak[hash] {
+		if inBreak[hash] || lists[hash] {
 			continue
 		}
 		if err := evict(hash, func() (bool, error) { return j.store.RetireReadyClip(ctx, hash, now) }); err != nil {
