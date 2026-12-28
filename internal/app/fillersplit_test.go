@@ -303,6 +303,7 @@ func TestConfirmSplit_RefusesAReelThatIsNotWaitingBeforeCuttingIt(t *testing.T) 
 	}{
 		{name: "still running", disposition: pipelinestate.DispositionRunning, want: splitjob.ErrSplitParentNotWaiting},
 		{name: "given up on", disposition: pipelinestate.DispositionComplete, want: splitjob.ErrSplitParentNotWaiting},
+		{name: "not on the conveyor", want: splitjob.ErrSplitParentNotWaiting},
 		{name: "already filed", disposition: pipelinestate.DispositionComplete, filed: true, want: splitjob.ErrSplitParentNotHeld},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -330,11 +331,13 @@ func TestConfirmSplit_RefusesAReelThatIsNotWaitingBeforeCuttingIt(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := st.UpsertClipPipeline(ctx, pipelinestate.ClipPipeline{
-				ClipHash: compHash, Stage: pipelinestate.StageSplit, Status: pipelinestate.StatusQueued,
-				Disposition: tc.disposition, EnrolledAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
-			}); err != nil {
-				t.Fatal(err)
+			if tc.disposition != "" {
+				if err := st.UpsertClipPipeline(ctx, pipelinestate.ClipPipeline{
+					ClipHash: compHash, Stage: pipelinestate.StageSplit, Status: pipelinestate.StatusQueued,
+					Disposition: tc.disposition, EnrolledAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+				}); err != nil {
+					t.Fatal(err)
+				}
 			}
 
 			if err := a.ConfirmSplit(ctx, proposal.ID, proposal.Segments); !errors.Is(err, tc.want) {

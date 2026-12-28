@@ -577,8 +577,8 @@ func (a *Operator) ConfirmSplit(ctx context.Context, proposalID string, segments
 	}
 	if row, found, err := a.c.SplitClips.GetClipPipeline(ctx, proposal.ClipHash); err != nil {
 		return err
-	} else if found && row.Disposition != pipelinestate.DispositionReview {
-		return fmt.Errorf("confirm split %s: the reel is %s: %w", proposalID, row.Disposition, splitjob.ErrSplitParentNotWaiting)
+	} else if !found || row.Disposition != pipelinestate.DispositionReview {
+		return fmt.Errorf("confirm split %s: the reel is not in review (%q): %w", proposalID, row.Disposition, splitjob.ErrSplitParentNotWaiting)
 	}
 	// Confirm owns the complete parent/child durable batch, including terminal parent pipeline
 	// completion. The adapter must not add a fallible write after the generation commits: reporting an

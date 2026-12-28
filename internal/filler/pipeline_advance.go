@@ -64,6 +64,22 @@ func (p *Pipeline) advance(ctx context.Context, row pipelinestate.ClipPipeline, 
 // outcome. The disposition and error are meaningful only with moveStop. clip follows a stage that
 // re-keys or rewrites it.
 func (p *Pipeline) climbRung(ctx context.Context, row *pipelinestate.ClipPipeline, clip *clipstore.Clip, s *spend) (ladderMove, pipelinestate.Disposition, error) {
+	// ⚠ **A composite skips everything except measuring and cutting, and the rule lives HERE
+	// rather than in six `Applies` methods.** A compilation is a CONTAINER of adverts, not an
+	// advert: transcoding it burns an encode on a file about to be cut up, and tagging or
+	// classifying it would describe "twenty unrelated adverts" as though it were one clip,
+	// and publishing it would put the reel its segments are cut from on air.
+	//
+	// Six copies of that check is six chances for a new rung to forget it, and forgetting it
+	// is silent. One rule, stated once, and a new rung inherits it by existing.
+	//
+	// ⚠ It comes before the deadline and the budgets. A skip costs neither, and by here the split's
+	// commit may have filed the reel as complete: stopping would save this running row over that.
+	if clip.IsComposite && pipelinestate.StageIndex(row.Stage) >= 0 &&
+		row.Stage != pipelinestate.StageProbe && row.Stage != pipelinestate.StageSplit {
+		return p.skipRung(row, "a compilation is completed after its segments are prepared"), "", nil
+	}
+
 	// ⚠ Persist before handing the deadline back. Rungs resolved EARLIER in this same pass —
 	// a skip recorded, a `step` onto the next stage — live only in the local `row` until
 	// something saves it, so returning here bare threw that work away and the next pass
@@ -90,18 +106,6 @@ func (p *Pipeline) climbRung(ctx context.Context, row *pipelinestate.ClipPipelin
 		// Out of budget for THIS kind of work. Leave the clip queued — it resumes next pass
 		// exactly here, which is what makes a large import drain over cycles.
 		return p.leaveQueued(ctx, row, *clip)
-	}
-
-	// ⚠ **A composite skips everything except measuring and cutting, and the rule lives HERE
-	// rather than in six `Applies` methods.** A compilation is a CONTAINER of adverts, not an
-	// advert: transcoding it burns an encode on a file about to be cut up, and tagging or
-	// classifying it would describe "twenty unrelated adverts" as though it were one clip,
-	// and publishing it would put the reel its segments are cut from on air.
-	//
-	// Six copies of that check is six chances for a new rung to forget it, and forgetting it
-	// is silent. One rule, stated once, and a new rung inherits it by existing.
-	if clip.IsComposite && row.Stage != pipelinestate.StageProbe && row.Stage != pipelinestate.StageSplit {
-		return p.skipRung(row, "a compilation is completed after its segments are prepared"), "", nil
 	}
 
 	// Rewind is an explicit operator instruction to run THIS rung. Its durable ForceRun bit

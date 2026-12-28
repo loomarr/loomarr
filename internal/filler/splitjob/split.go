@@ -3,6 +3,7 @@
 package splitjob
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -308,6 +309,14 @@ type SplitProposalCursor struct {
 
 // Ready reports whether detection and every pre-review language check have finished.
 func (p SplitProposal) Ready() bool { return p.Detection == nil && p.Language == nil }
+
+// Outruns reports whether a cut ends after the recording does. No such list can be confirmed, by the
+// rung or a person, so the reel has to be detected again rather than resumed.
+func (p SplitProposal) Outruns() bool {
+	past := func(s split.Segment) bool { return p.Source.DurationMs > 0 && s.EndMs > p.Source.DurationMs }
+	return slices.ContainsFunc(p.Segments, past) ||
+		p.Detection != nil && slices.ContainsFunc(p.Detection.CoarseSegments, past)
+}
 
 // segmentsFromBoundaries builds segments by cutting the timeline at every
 // detected gap (a black or silence interval), dropping slivers under

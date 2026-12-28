@@ -233,6 +233,32 @@ func TestUnattendedSplit_ACommittedCutSurvivesLosingThePassThatMadeIt(t *testing
 	}
 }
 
+// A saved cut list that ends after the recording does can never be confirmed, so the retry draws a
+// new one instead of failing on the old one at every start.
+func TestUnattendedSplit_RedrawsACutListThatOutrunsTheRecording(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	reel := newUnattendedReel(t)
+	reel.tools.cutErr = errors.New("the cutter is broken")
+	reel.settle(t, reel.start())
+	reel.tools.cutErr = nil
+	proposals, err := reel.store.ListSplitProposals(ctx)
+	if err != nil || len(proposals) != 1 {
+		t.Fatalf("precondition: proposals = %d, %v; want the one kept", len(proposals), err)
+	}
+	saved := proposals[0]
+	saved.Segments[len(saved.Segments)-1].EndMs = saved.Source.DurationMs + 40
+	if err := reel.store.UpsertSplitProposal(ctx, saved); err != nil {
+		t.Fatal(err)
+	}
+
+	row := reel.settle(t, reel.start())
+
+	if got := reel.pieces(t); got != 2 {
+		t.Errorf("the reel left %d pieces, want 2; ladder: %+v", got, row.Stages)
+	}
+}
+
 // An operator who removed a reel after its split was given up on has the last word: a restart
 // neither cuts it nor files it as rejected.
 func TestUnattendedSplit_LeavesARemovedReelAlone(t *testing.T) {

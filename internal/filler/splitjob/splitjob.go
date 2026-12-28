@@ -512,7 +512,7 @@ func (sp *Splitter) Propose(ctx context.Context, clipHash string) (*SplitProposa
 		return nil, err
 	}
 	for i := range pending {
-		if pending[i].ClipHash == clipHash && !pending[i].Ready() {
+		if pending[i].ClipHash == clipHash && !pending[i].Ready() && !pending[i].Outruns() {
 			p = &pending[i]
 			break
 		}

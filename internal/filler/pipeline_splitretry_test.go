@@ -29,6 +29,45 @@ func (s *namingSplitStage) UncheckedReviewHashes(context.Context) (map[string]st
 	return nil, nil
 }
 
+// The rungs after a split do no work on the reel itself, so neither a spent budget nor the end of the
+// pass can leave it running: its cut has already filed it as complete.
+func TestPipeline_ACutReelCompletesWithoutBudgetOrTime(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		budget filler.Budget
+		stop   bool
+	}{
+		{name: "no vision budget", budget: filler.Budget{MaxVision: func() int { return 0 }}},
+		{name: "the pass ends during the split", budget: filler.DefaultBudget(), stop: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			st := newPipeMemStore()
+			st.put(clipstore.Clip{Clip: clips.Clip{Hash: "reel", Path: "reels/reel.mp4", Name: "reel", IsComposite: true, Held: true}})
+			st.rows["reel"] = pipelinestate.ClipPipeline{
+				ClipHash: "reel", Stage: pipelinestate.StageSplit, Status: pipelinestate.StatusQueued,
+				Disposition: pipelinestate.DispositionRunning,
+			}
+			stages := allStages()
+			stages[pipelinestate.StageScreen].cost = filler.CostVision
+			if tc.stop {
+				stages[pipelinestate.StageSplit].onRun = cancel
+			}
+
+			if _, err := newPipe(st, asSlice(stages), tc.budget).RunOnce(ctx); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := st.rows["reel"]; got.Disposition != pipelinestate.DispositionComplete {
+				t.Errorf("the reel ended %q at %q, want complete", got.Disposition, got.Stage)
+			}
+		})
+	}
+}
+
 // A finished reel is taken back at the start only when its split was given up on and the recording is
 // still Loomarr's to cut. The stage names every reel here, so what is left alone is the pipeline's
 // own judgement.

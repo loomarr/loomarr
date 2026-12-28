@@ -545,10 +545,14 @@ func (s *Stage) Run(ctx context.Context, c clipstore.Clip) (filler.StageResult, 
 	// `ListPipelineWork` only claims `running`, and nothing would ever reach that reel again.
 	//
 	// Re-detection stays the operator's call (`POST /v1/filler/split`): a rung must not redraw a
-	// cut list a human may have open. Grounding is additive and touches no boundary.
+	// cut list a human may have open. Grounding is additive and touches no boundary. The one list it
+	// does redraw runs past the end of the recording: nobody can confirm that one.
 	p, err := s.pendingFor(ctx, c.Hash)
 	if err != nil {
 		return filler.StageResult{}, err
+	}
+	if p != nil && p.Outruns() {
+		p = nil
 	}
 	if p == nil || !p.Ready() {
 		var complete bool
