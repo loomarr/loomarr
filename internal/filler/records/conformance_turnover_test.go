@@ -2,9 +2,11 @@ package records
 
 import (
 	"maps"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 )
@@ -56,14 +58,14 @@ func (f turnoverFixture) want(airings int, worn, fresh []string) {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	want := clips.Turnover{Worn: map[string]bool{}, Fresh: map[string]time.Time{}}
+	want := clips.Turnover{Worn: map[string]bool{}, Fresh: map[string]bool{}}
 	for _, hash := range worn {
 		want.Worn[hash] = true
 	}
 	for _, hash := range fresh {
-		want.Fresh[hash] = f.t0
+		want.Fresh[hash] = true
 	}
-	if !maps.Equal(got.Worn, want.Worn) || !maps.EqualFunc(got.Fresh, want.Fresh, time.Time.Equal) {
+	if !maps.Equal(got.Worn, want.Worn) || !maps.Equal(got.Fresh, want.Fresh) {
 		f.t.Fatalf("after %d airings the turnover is %+v, want %+v", airings, got, want)
 	}
 }
@@ -107,6 +109,72 @@ func testClipTurnover(t *testing.T, newStore NewStoreFunc) {
 	f.want(11, nil, []string{byHand, byHandOften}) // the pipeline has yet to pass it
 	f.row(often, "run-1", pipelinestate.DispositionReady)
 	f.want(11, nil, []string{byHand, byHandOften, often})
+}
+
+// testCountUnplacedArrivals pins which downloads hold off the next replacement (#5154): the recent ones
+// that took no place in an ad set, whatever became of them. A clip added by hand is no download, one the
+// pipeline still works on is on its way, and a reel that is cut counts as its pieces.
+func testCountUnplacedArrivals(t *testing.T, newStore NewStoreFunc) {
+	f := newTurnoverFixture(t, newStore)
+	ctx := t.Context()
+	want := func(when string, since time.Time, want map[string]int) {
+		t.Helper()
+		got, err := f.CountUnplacedArrivals(ctx, since)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !maps.Equal(got, want) {
+			t.Fatalf("%s: arrivals = %v, want %v", when, got, want)
+		}
+	}
+	want("an empty store", f.t0, map[string]int{})
+
+	arrive := func(name, gap string, d pipelinestate.Disposition) string {
+		t.Helper()
+		hash := f.add(name, "run-1", d, 0)
+		if err := f.UpsertAcquisitionArtifacts(ctx, []acquisition.Artifact{{
+			ID: name, AcquisitionID: "run-1", SourceID: "archive:classic", Provider: "archive", RemoteID: name,
+			SourceURL: "https://archive.org/details/" + name, MediaPath: name + ".mp4", ClipHash: hash, Gap: gap,
+			StagingPath: ".loomarr-acquisitions/run-1/" + name + ".mp4", SidecarPath: name + ".info.json",
+			MediaSHA256: strings.Repeat("a", 64), MediaBytes: 1, State: acquisition.ArtifactConsumed, CompletedAt: f.t0, UpdatedAt: f.t0,
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		return hash
+	}
+	ready := arrive("ready", "era:1994", pipelinestate.DispositionReady)
+	gone := arrive("gone", "era:1994", pipelinestate.DispositionReady)
+	arrive("rejected", "", pipelinestate.DispositionRejected)
+	arrive("running", "era:1994", pipelinestate.DispositionRunning)
+	reel := arrive("reel", "role:psa:1994", pipelinestate.DispositionComplete)
+	piece := clipAt("turnover/piece.mp4", "piece", clips.PSA, 30_000)
+	piece.ParentHash = reel
+	if err := f.UpsertClip(ctx, Clip{Clip: piece, UpdatedAt: f.t0}); err != nil {
+		t.Fatal(err)
+	}
+	f.row(piece.Hash, "run-1", pipelinestate.DispositionReady)
+	f.add("by hand", "", pipelinestate.DispositionReady, 0)
+	if retired, err := f.RetireReadyClip(ctx, gone, f.t0); err != nil || !retired {
+		t.Fatalf("RetireReadyClip = %v, %v; want it retired", retired, err)
+	}
+	want("before any is settled", f.t0, map[string]int{"era:1994": 2, "": 1, "role:psa:1994": 1})
+	want("later", f.t0.Add(time.Second), map[string]int{})
+
+	if err := f.SettleClips(ctx, []string{ready}); err != nil {
+		t.Fatal(err)
+	}
+	want("with one in its place", f.t0, map[string]int{"era:1994": 1, "": 1, "role:psa:1994": 1})
+
+	// One that comes back arrives when it does, not when it first came.
+	later := f.t0.Add(time.Hour)
+	if err := f.MarkFilesMoved(ctx, gone, f.t0); err != nil {
+		t.Fatal(err)
+	}
+	if back, err := f.ReadmitClip(ctx, gone, "run-1", later); err != nil || !back {
+		t.Fatalf("ReadmitClip = %v, %v; want it back", back, err)
+	}
+	f.row(gone, "run-1", pipelinestate.DispositionReady)
+	want("after one came back", later, map[string]int{"era:1994": 1})
 }
 
 // testRetireWornClip pins that one fresh clip lets one worn clip go and no more, and that nothing is

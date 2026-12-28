@@ -114,7 +114,7 @@ func TestAPinnedAdNeverWearsOut(t *testing.T) {
 		pinning := standingChannel("pinning", status)
 		pinning.Policy.Filler.Pinned = []string{"ad07"}
 		store := standingStore{chans: []channelstore.Channel{standingChannel("live", schedule.StatusLive), pinning}}
-		store.turnover = clips.Turnover{Worn: map[string]bool{"ad07": true}, Fresh: map[string]time.Time{"fresh": now}}
+		store.turnover = clips.Turnover{Worn: map[string]bool{"ad07": true}, Fresh: map[string]bool{"fresh": true}}
 		adapter := pod.NewAdapter(catalog, nil, func() pod.Policy {
 			return pod.Policy{PodMax: 4, BreakDurationMs: 120_000, Cooldown: time.Hour, WearsAfter: 5}
 		}, slog.New(slog.DiscardHandler))

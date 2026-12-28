@@ -191,6 +191,11 @@ func (s *sqlStore) listRecoverableAcquisitionArtifacts(ctx context.Context, afte
 // place, which never becomes a clip.
 const intakeWait = 24 * time.Hour
 
+// clipGap is the gap key a clip's download was recorded with, its reel's for a piece cut from one and
+// empty for none. Over `clips c`.
+const clipGap = `COALESCE((SELECT MAX(a.gap) FROM filler_acquisition_artifacts a
+	WHERE a.clip_hash <> '' AND a.clip_hash IN (c.hash, c.parent_hash)), '')`
+
 // ClipsOnTheWay counts the clips that are neither Ready nor dropped yet, by the gap key their
 // download was recorded with (AcquisitionTarget.Gap), so fetching does not ask for the same shortfall
 // twice. A clip is on its way while its run has still to download it, while its download
@@ -205,8 +210,7 @@ func (s *sqlStore) ClipsOnTheWay(ctx context.Context, now time.Time) (map[string
 	rows, err := s.db.QueryContext(ctx, s.ph(`SELECT gap, COUNT(*) FROM (
 			SELECT gap FROM filler_acquisition_artifacts WHERE state IN ('staged', 'published') AND updated_at >= ?
 			UNION ALL
-			SELECT COALESCE((SELECT MAX(a.gap) FROM filler_acquisition_artifacts a
-				WHERE a.clip_hash <> '' AND a.clip_hash IN (c.hash, c.parent_hash)), '') AS gap
+			SELECT `+clipGap+` AS gap
 			FROM filler_clip_pipeline p JOIN clips c ON c.hash = p.clip_hash
 			WHERE p.disposition = 'running' AND p.acquisition_id <> '' AND c.removed_at = 0
 		) on_the_way GROUP BY gap`), epoch(now.Add(-intakeWait)))

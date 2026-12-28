@@ -1,6 +1,8 @@
 package fillerroom
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/loomarr/loomarr/internal/filler/pod"
@@ -78,6 +80,38 @@ func TestAdsThatHaveAiredEnoughMakeWayForFreshOnes(t *testing.T) {
 				t.Errorf("%d clips came or went in the last week; the sources ran dry: %v", lately, tc.dry)
 			}
 		})
+	}
+}
+
+// The sources list ads with no year, and all but the first few hundred turn out to be of a decade no
+// channel airs, so they replace nothing. Each holds off the next for a week. Without that the sources
+// would be downloaded whole, a full batch at every check, for as long as an ad is worn.
+func TestAdsOfTheWrongDecadeAreNotFetchedWithoutEnd(t *testing.T) {
+	const days, supply = 28, 1000
+	m := newTurnover(t, pod.FreshnessNormal, 1200, supply)
+	for i := range 3 {
+		for n := range supply {
+			item := m.items[fmt.Sprintf("reel-%d-item-%04d", i+1, n)]
+			item.Title = strings.TrimSuffix(item.Title, fmt.Sprintf(" (%d)", item.era))
+			if n >= 220 { // enough before these to fill the sets, which are never held off
+				item.era = 1970
+			}
+		}
+	}
+	lately := 0
+	for n := 1; n <= days; n++ {
+		d := m.day(t.Context())
+		t.Logf("day %2d: %+v", n, d)
+		if n > days-14 {
+			lately += d.got
+		}
+		if n >= 7 && d.short > 0 {
+			t.Errorf("day %d: the sets are short of %d clips, want the worn ads to stay", n, d.short)
+		}
+	}
+	// The two sets hold about 165, so no more than that many are worn. Without the wait it is some 900.
+	if lately == 0 || lately > 2*165 {
+		t.Errorf("%d ads were downloaded in the last two weeks, want some, and at most one a week for each worn ad", lately)
 	}
 }
 

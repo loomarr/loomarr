@@ -21,19 +21,26 @@ type household struct {
 // wornHousehold is a household of one channel with a full set, some of whose ads have aired enough.
 func wornHousehold(worn ...string) household {
 	h := household{catalog: fullSet(), channels: []pod.PoolChannel{nineties1},
-		turnover: clips.Turnover{Worn: map[string]bool{}, Fresh: map[string]time.Time{}}}
+		turnover: clips.Turnover{Worn: map[string]bool{}, Fresh: map[string]bool{}}}
 	for _, hash := range worn {
 		h.turnover.Worn[hash] = true
 	}
 	return h
 }
 
-// arrive adds fresh clips that came some time ago.
-func (h *household) arrive(ago time.Duration, arrivals ...pod.Clip) {
+// arrive adds fresh clips.
+func (h *household) arrive(arrivals ...pod.Clip) {
 	h.catalog = append(h.catalog, arrivals...)
 	for _, c := range arrivals {
-		h.turnover.Fresh[c.ID()] = standingNow.Add(-ago)
+		h.turnover.Fresh[c.ID()] = true
 	}
+}
+
+// due is a need for n clips of the nineties, all of them for worn ones.
+func due(line pod.Line, n int) pod.Need {
+	want := need(line, 1990, 1999, n)
+	want.Due = n
+	return want
 }
 
 func (h household) adapter() *pod.Adapter {
@@ -82,19 +89,19 @@ func fullSet() []pod.Clip {
 // replaced by one of its own line: a fresh commercial lets a worn commercial go, never a worn PSA.
 func TestAWornAdMakesWayOnlyForAFreshOneOfItsKind(t *testing.T) {
 	h := wornHousehold("plain03", "plain07", "psa02")
-	wantNeeds(t, h.needs(t), need(pod.LineCommercials, 1990, 1999, 2), need(pod.LineOther, 1990, 1999, 1))
+	wantNeeds(t, h.needs(t), due(pod.LineCommercials, 2), due(pod.LineOther, 1))
 	h.want(t, 0)
 
 	// Fresh ads of another decade replace nothing.
-	h.arrive(0, adsLike("later", 5, seasonAd("", 2004))...)
-	wantNeeds(t, h.needs(t), need(pod.LineCommercials, 1990, 1999, 2), need(pod.LineOther, 1990, 1999, 1))
+	h.arrive(adsLike("later", 5, seasonAd("", 2004))...)
+	wantNeeds(t, h.needs(t), due(pod.LineCommercials, 2), due(pod.LineOther, 1))
 	h.want(t, 0)
 
-	h.arrive(0, seasonAd("fresh1", 1994))
-	wantNeeds(t, h.needs(t), need(pod.LineCommercials, 1990, 1999, 1), need(pod.LineOther, 1990, 1999, 1))
+	h.arrive(seasonAd("fresh1", 1994))
+	wantNeeds(t, h.needs(t), due(pod.LineCommercials, 1), due(pod.LineOther, 1))
 	h.want(t, 0, pod.Replacement{Worn: "plain07", Fresh: "fresh1"})
 	h.want(t, 0)
-	wantNeeds(t, h.needs(t), need(pod.LineCommercials, 1990, 1999, 1), need(pod.LineOther, 1990, 1999, 1))
+	wantNeeds(t, h.needs(t), due(pod.LineCommercials, 1), due(pod.LineOther, 1))
 }
 
 // Only a fresh clip lets a worn one go. A library with more than its sets need, or whose sets shrink or
@@ -111,7 +118,7 @@ func TestAWornAdNothingHasReplacedStays(t *testing.T) {
 func TestAFreshAdThatFillsAnEmptyPlaceLetsNoneGo(t *testing.T) {
 	h := wornHousehold()
 	h.catalog = nil
-	h.arrive(0, fullSet()...)
+	h.arrive(fullSet()...)
 	h.want(t, 80)
 	h.turnover.Worn["plain03"], h.turnover.Worn["plain07"] = true, true
 	h.catalog = append(h.catalog, adsLike("spare", 5, seasonAd("", 1994))...)
@@ -120,8 +127,8 @@ func TestAFreshAdThatFillsAnEmptyPlaceLetsNoneGo(t *testing.T) {
 	// Of three that arrive for a set short of two, one is left to replace a worn ad.
 	h = wornHousehold("plain03", "plain07")
 	h.catalog = h.catalog[2:]
-	h.arrive(0, adsLike("fresh", 3, seasonAd("", 1994))...)
-	h.want(t, 2, pod.Replacement{Worn: "plain07", Fresh: "fresh02"})
+	h.arrive(adsLike("fresh", 3, seasonAd("", 1994))...)
+	h.want(t, 2, pod.Replacement{Worn: "plain07", Fresh: "fresh00"})
 	h.want(t, 0)
 }
 
@@ -129,9 +136,43 @@ func TestAFreshAdThatFillsAnEmptyPlaceLetsNoneGo(t *testing.T) {
 func TestAShortSetKeepsItsWornAds(t *testing.T) {
 	h := wornHousehold("plain00", "plain01")
 	h.catalog = plainAds(40)
-	h.arrive(0, seasonAd("fresh1", 1994))
-	wantNeeds(t, h.needs(t), need(pod.LineCommercials, 1990, 1999, 26), need(pod.LineOther, 1990, 1999, 15))
+	h.arrive(seasonAd("fresh1", 1994))
+	commercials := need(pod.LineCommercials, 1990, 1999, 26)
+	commercials.Due = 2
+	wantNeeds(t, h.needs(t), commercials, need(pod.LineOther, 1990, 1999, 15))
 	h.want(t, 1)
+}
+
+// Two sets that take the same clips are one need: as many clips as the set that wants the most, of which
+// only those neither set lacks can wait. Here the kids set lacks an ad and holds two worn ones, and the
+// other holds three.
+func TestSetsOfOneNeedShareWhatIsDue(t *testing.T) {
+	h := wornHousehold("plain00", "plain03", "plain07")
+	h.channels = append(h.channels, channelOf("ch-kids", pod.EraRange{From: 1990, To: 1999}, pod.Kids))
+	for i := range h.catalog {
+		if h.catalog[i].ID() != "plain00" {
+			h.catalog[i].Audience = pod.Kids
+		}
+	}
+	commercials := need(pod.LineCommercials, 1990, 1999, 3)
+	commercials.Due = 2
+	wantNeeds(t, h.needs(t), commercials)
+	slices.Reverse(h.channels)
+	wantNeeds(t, h.needs(t), commercials)
+}
+
+// A fresh ad that fills an empty place in one set lets none go from another it is in as well.
+func TestAFreshAdCountsOnceAcrossSets(t *testing.T) {
+	h := wornHousehold("plain00")
+	h.channels = []pod.PoolChannel{channelOf("ch-kids", pod.EraRange{From: 1990, To: 1999}, pod.Kids), nineties1}
+	for i := range h.catalog[1:] {
+		h.catalog[i+1].Audience = pod.Kids
+	}
+	fresh := seasonAd("fresh1", 1994)
+	fresh.Audience = pod.Kids
+	h.arrive(fresh)
+	h.want(t, 1)
+	h.want(t, 0)
 }
 
 // An ad two sets share stays until both have a fresh one.
@@ -140,16 +181,16 @@ func TestAWornAdStaysWhileAnotherSetNeedsIt(t *testing.T) {
 	h := wornHousehold("plain03")
 	h.catalog[3].Audience = pod.Kids
 	h.channels = append(h.channels, kids)
-	h.arrive(0, seasonAd("fresh1", 1994))
+	h.arrive(seasonAd("fresh1", 1994))
 	h.want(t, 0)
 	h.channels = h.channels[:1]
 	h.want(t, 0, pod.Replacement{Worn: "plain03", Fresh: "fresh1"})
 }
 
-// Ads that arrive but do not count toward the set, here of a category it has its fifth of, hold off
-// the next for a week. Without that they would be fetched at every check for as long as an ad is worn.
-// What a set is short of is asked for all the same.
-func TestArrivalsASetCannotCountHoldOffTheNext(t *testing.T) {
+// A fresh ad lets go only of a worn one whose place it has. Ads of a category the set has its fifth of
+// take the places of others of their category or none, so the worn ads stay, and stay due. They stay
+// too when the channel takes in another decade for a while, which leaves them surplus.
+func TestAFreshAdInAnotherAdsPlaceLetsNoWornOneGo(t *testing.T) {
 	soda := func(prefix string, n int) []pod.Clip {
 		out := adsLike(prefix, n, seasonAd("", 1994))
 		for i := range out {
@@ -157,33 +198,42 @@ func TestArrivalsASetCannotCountHoldOffTheNext(t *testing.T) {
 		}
 		return out
 	}
+	eighties := adsLike("eighties", 40, seasonAd("", 1984))
+	for i := range 8 {
+		eighties[i].Role = pod.PSA
+	}
 	// The ids decide which of the sodas the set counts: those that sort first.
 	for name, prefix := range map[string]string{"in place of others of its category": "a soda", "not at all": "z soda"} {
 		t.Run(name, func(t *testing.T) {
-			arrived := func(ago time.Duration) household {
-				h := wornHousehold("plain20", "plain21", "plain22")
-				copy(h.catalog, soda("soda", 16))
-				wantNeeds(t, h.needs(t), need(pod.LineCommercials, 1990, 1999, 3))
-				h.arrive(ago, soda(prefix, 2)...)
-				return h
-			}
-			h := arrived(24 * time.Hour)
-			wantNeeds(t, h.needs(t), need(pod.LineCommercials, 1990, 1999, 1))
+			h := wornHousehold("plain20", "plain21", "plain22")
+			copy(h.catalog, soda("soda", 16))
+			h.catalog = append(h.catalog, eighties...)
+			h.arrive(soda(prefix, 2)...)
+			wantNeeds(t, h.needs(t), due(pod.LineCommercials, 3))
 			h.want(t, 0)
 
-			short := h
-			short.catalog = slices.DeleteFunc(slices.Clone(h.catalog), func(c pod.Clip) bool { return h.turnover.Worn[c.ID()] })
-			wantNeeds(t, short.needs(t), need(pod.LineCommercials, 1990, 1999, 3))
+			h.channels = []pod.PoolChannel{channelOf("ch-a", pod.EraRange{From: 1980, To: 1999}, pod.General)}
+			wantNeeds(t, h.needs(t)) // each decade wants half as many, and holds that many not worn
+			h.want(t, 0)
 
-			// One that does take a worn ad's place holds nothing off: there are two worn ads left, and the
-			// two sodas are still waited on.
-			h.arrive(24*time.Hour, seasonAd("fresh1", 1994))
-			wantNeeds(t, h.needs(t))
-
-			h = arrived(8 * 24 * time.Hour)
-			wantNeeds(t, h.needs(t), need(pod.LineCommercials, 1990, 1999, 3))
+			h.channels = []pod.PoolChannel{nineties1}
+			wantNeeds(t, h.needs(t), due(pod.LineCommercials, 3))
+			h.arrive(seasonAd("fresh1", 1994))
+			h.want(t, 0, pod.Replacement{Worn: "plain22", Fresh: "fresh1"})
 		})
 	}
+}
+
+// A fresh ad whose worn one has gone some other way, as when a full disk needs room, fills the place
+// that one leaves. It lets no other go when the set shrinks for a while.
+func TestAFreshAdWhoseWornOneHasGoneLetsNoOtherGo(t *testing.T) {
+	h := wornHousehold("plain20", "plain21", "plain22")
+	h.arrive(seasonAd("fresh1", 1994))
+	h.catalog = slices.DeleteFunc(h.catalog, func(c pod.Clip) bool { return c.ID() == "plain22" })
+	h.channels = []pod.PoolChannel{channelOf("ch-a", pod.EraRange{From: 1980, To: 1999}, pod.General)}
+	h.want(t, 0)
+	h.channels = []pod.PoolChannel{nineties1}
+	h.want(t, 1)
 }
 
 // Slow keeps an ad longer than normal, and fast not as long. A value nobody knows is normal.

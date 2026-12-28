@@ -114,6 +114,7 @@ func RunConformance(t *testing.T, newStore NewStoreFunc) {
 		t.Run("ClipPipelineRetireReady", func(t *testing.T) { testClipPipelineRetireReady(t, newStore) })
 		t.Run("ClipPipelineIdle", func(t *testing.T) { testClipPipelineIdle(t, newStore) })
 		t.Run("ClipTurnover", func(t *testing.T) { testClipTurnover(t, newStore) })
+		t.Run("CountUnplacedArrivals", func(t *testing.T) { testCountUnplacedArrivals(t, newStore) })
 		t.Run("RetireWornClip", func(t *testing.T) { testRetireWornClip(t, newStore) })
 		t.Run("ClipIdentityMergeIdle", func(t *testing.T) { testCreativeIdentityMergeIdle(t, newStore) })
 		t.Run("ClipPipelineRetireSettledReel", func(t *testing.T) { testClipPipelineRetireSettledReel(t, newStore) })

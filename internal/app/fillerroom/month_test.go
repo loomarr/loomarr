@@ -229,7 +229,11 @@ func (m *month) gaps(ctx context.Context) (acquisition.CoverageGaps, error) {
 		return acquisition.CoverageGaps{}, err
 	}
 	onTheWay, err := m.st.ClipsOnTheWay(ctx, m.now)
-	return acquisition.NewCoverageGaps(needs, onTheWay), err
+	if err != nil {
+		return acquisition.CoverageGaps{}, err
+	}
+	arrivals, err := m.st.CountUnplacedArrivals(ctx, m.now.Add(-acquisition.ArrivalRest))
+	return acquisition.NewCoverageGaps(acquisition.HoldOff(needs, arrivals), onTheWay), err
 }
 
 // Ingest reserves room as the app does and then downloads at once: each item becomes a clip the

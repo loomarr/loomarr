@@ -421,9 +421,9 @@ type Airing struct {
 type Turnover struct {
 	// Worn is the clips that have aired enough to make way for a fresh one, by hash.
 	Worn map[string]bool
-	// Fresh is when each clip arrived that has not taken a place in an ad set yet, by hash. Taking a
-	// worn clip's place lets that clip go, and a clip does so at most once.
-	Fresh map[string]time.Time
+	// Fresh is the clips that have not taken a place in an ad set yet, by hash. Taking a worn clip's
+	// place lets that clip go, and a clip does so at most once.
+	Fresh map[string]bool
 }
 
 // TranscriptNone is the sentinel a wordless clip records (§10 V44) — the transcript column's

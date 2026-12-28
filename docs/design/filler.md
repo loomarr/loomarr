@@ -464,9 +464,11 @@ An enabled source is checked on its effective policy and new items download with
     - An ad any channel pins never wears out, nor does one added by hand, so they count like any fresh
       ad. Bookends don't either: a channel airs its few in every break, and an ident is part of its
       look. Nor do holiday clips, which are in no set.
-    - An arrival can leave the worn ads where they are, as one more ad of a category the set has its
-      fifth of does. The set then asks for one fewer for a week, or it would fetch such ads at every
-      check. What it is short of is never held off.
+    - An arrival can leave the worn ads where they are: a listing with no year turns out to be of
+      another decade, the clip is refused, or it is one more ad of a category the set has its fifth of.
+      Each such download of the past week holds off one replacement its listing says it might have
+      been, or more of them would be fetched at every check. It is counted by its gap key, as clips on
+      their way are. What a set is short of is never held off.
     - On a disk with no room for whole sets nothing turns over: every ad counts, worn or not, and there
       is no room for a fresh one beside it. No set gives up an ad before its replacement is Ready.
   - **Clips on their way count** until they are Ready or dropped: what a queued run has still to
@@ -701,9 +703,11 @@ says how often an ad airs before it makes way (decision 25 of #3838):
   - **Each arrival lets at most one ad go.** Surplus alone does not say an ad was replaced: a channel
     that takes in another decade for a day, or a set that shrinks, leaves ads surplus that nothing has
     replaced. So a clip is `fresh` on its pipeline row from its arrival until it has taken a place in an
-    ad set. Where the place stood empty, it lets nothing go. Where it did not, one worn ad of the same
-    set and line goes, and the same transaction clears the mark. A set therefore never loses more than
-    it gains, whatever the channels do, and with nothing arriving no worn ad goes.
+    ad set. Where the place stood empty, it lets nothing go. Where a worn ad had it, that ad goes, and
+    the same transaction clears the mark. Where another ad had it, nothing goes and the mark stays. With
+    nothing arriving no worn ad goes.
+  - This goes by the sets as they are. While only a channel of any era wants the nineties ads, fresh ads
+    of any decade take their places, and a nineties channel added after that finds those gone.
   - The clips a library holds when it is upgraded are not fresh, so the upgrade itself lets none go.
   - Any other surplus ad stays while there is room, worn or not.
 - **Its files go after the commit:** the playback file, the master and evidence copy only it names,

@@ -24,7 +24,7 @@ type adSet struct {
 	draws   []*channelDraw
 	picks   map[string]bool // the clips that count toward the recipe
 	short   map[Line]int    // what the recipe lacks, by line
-	due     map[Line]int    // how many fresh clips it wants for the worn ones in picks, by line
+	due     map[Line]int    // how many of picks are worn, and want a fresh one in their stead, by line
 	members []Clip          // everything the set could air, worn clips last, then least aired first
 }
 
@@ -100,7 +100,7 @@ func (a *Adapter) adSets(catalog []Clip, channels []PoolChannel, airings []clips
 		})
 		set.recipe = recipeFor(set.want, set.w.Roles, set.w.Categories)
 		set.picks, set.short = set.recipe.fill(set.members)
-		set.due = set.wants(catalog, turnover, pol, now)
+		set.due = set.wornPicks(turnover)
 	}
 	return draws, sets
 }
@@ -156,11 +156,11 @@ func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings 
 	draws, sets := a.adSets(catalog, channels, airings, turnover, spacing, now)
 	pol := a.pol()
 	var needs []Need
-	add := func(line Line, eras []EraRange, w Window, short int) {
-		if short <= 0 {
+	add := func(line Line, eras []EraRange, w Window, lacking, due int) {
+		if lacking+due <= 0 {
 			return
 		}
-		need := Need{Line: line, Roles: lineRoles(line, w.Roles), Eras: eras, Language: commercialLanguage(w, pol), Short: short,
+		need := Need{Line: line, Roles: lineRoles(line, w.Roles), Eras: eras, Language: commercialLanguage(w, pol), Short: lacking + due, Due: due,
 			LocalNews: line == LineOther && slices.Contains(admittedRoles(w.Roles), StationID) && len(pol.area(w.Geography).Stations) > 0}
 		need.Countries = airedCountries(w, pol)
 		same := slices.IndexFunc(needs, need.sameClips)
@@ -168,7 +168,9 @@ func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings 
 			needs = append(needs, need)
 			return
 		}
-		needs[same].Short = max(needs[same].Short, short)
+		lacking = max(lacking, needs[same].Short-needs[same].Due)
+		needs[same].Short = max(needs[same].Short, need.Short)
+		needs[same].Due = needs[same].Short - lacking
 	}
 	for _, set := range sets {
 		eras := set.w.eraWindows()
@@ -176,11 +178,11 @@ func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings 
 			eras = nil
 		}
 		for line, short := range set.short {
-			add(line, eras, set.w, short+set.due[line])
+			add(line, eras, set.w, short, set.due[line])
 		}
 	}
 	for _, d := range draws {
-		add(LineBookends, nil, d.w, a.bookendsShort(catalog, d.w))
+		add(LineBookends, nil, d.w, a.bookendsShort(catalog, d.w), 0)
 	}
 	slices.SortFunc(needs, func(x, y Need) int {
 		return cmp.Or(cmp.Compare(y.Short, x.Short), slices.CompareFunc(x.Eras, y.Eras, func(a, b EraRange) int {

@@ -376,7 +376,7 @@ func buildFillerSubsystem(
 		}, log,
 	).WithCoverageGaps(func(ctx context.Context) (acquisition.CoverageGaps, error) {
 		// The recipes a full budget keeps clips by (fillerroom), sized from the household's watched
-		// evenings (#2035), less what is already on its way.
+		// evenings (#2035), less what is already on its way and what the past week's downloads hold off.
 		airings, err := st.FillerAirings(ctx)
 		if err != nil {
 			return acquisition.CoverageGaps{}, err
@@ -390,7 +390,11 @@ func buildFillerSubsystem(
 		if err != nil {
 			return acquisition.CoverageGaps{}, err
 		}
-		gaps := acquisition.NewCoverageGaps(needs, onTheWay)
+		arrivals, err := st.CountUnplacedArrivals(ctx, now.Add(-acquisition.ArrivalRest))
+		if err != nil {
+			return acquisition.CoverageGaps{}, err
+		}
+		gaps := acquisition.NewCoverageGaps(acquisition.HoldOff(needs, arrivals), onTheWay)
 		if !gaps.Met() {
 			// A short pass also looks for the stations near each place, in the eras it is short of
 			// (#2059 decision 9). Without them it still fetches; it just doesn't look for local.

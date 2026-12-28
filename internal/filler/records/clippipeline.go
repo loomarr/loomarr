@@ -281,8 +281,9 @@ func (s *sqlStore) RetireReadyClip(ctx context.Context, hash string, at time.Tim
 	return s.retireReadyClip(ctx, hash, at, nil)
 }
 
-// retireReadyClip is RetireReadyClip with a last condition, when only is set: it runs once the clip is
-// retired, in the same transaction, and false undoes it all.
+// retireReadyClip is RetireReadyClip with one more condition, when only is set. It runs in the same
+// transaction, and what it writes is undone when the clip stays. It may lock pipeline rows, so it runs
+// before Pinned locks the channels: every writer takes them in that order.
 func (s *sqlStore) retireReadyClip(ctx context.Context, hash string, at time.Time, only func(storedb.Tx) (bool, error)) (bool, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -305,6 +306,13 @@ func (s *sqlStore) retireReadyClip(ctx context.Context, hash string, at time.Tim
 	if err != nil {
 		return false, fmt.Errorf("lock ready clip %s: %w", hash, err)
 	}
+	if only != nil {
+		if ok, err := only(tx); err != nil {
+			return false, fmt.Errorf("retire ready clip %s: %w", hash, err)
+		} else if !ok {
+			return false, nil
+		}
+	}
 	if pinned, err := clipTx.Pinned(ctx, hash); err != nil {
 		return false, fmt.Errorf("retire ready clip %s: %w", hash, err)
 	} else if pinned {
@@ -318,13 +326,6 @@ func (s *sqlStore) retireReadyClip(ctx context.Context, hash string, at time.Tim
 	if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET files_deleted_at = ? WHERE clip_hash = ?`),
 		epoch(at), hash); err != nil {
 		return false, fmt.Errorf("mark ready clip %s files deleted: %w", hash, err)
-	}
-	if only != nil {
-		if ok, err := only(tx); err != nil {
-			return false, fmt.Errorf("retire ready clip %s: %w", hash, err)
-		} else if !ok {
-			return false, nil
-		}
 	}
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("commit retire ready clip %s: %w", hash, err)
@@ -522,8 +523,9 @@ func (s *sqlStore) ListLetGoClips(ctx context.Context) (map[string]pipelinestate
 // a split reel's, which stays off the belt with the outcome it had: its pieces are already in the
 // catalog, and only a person splits it again. acquisitionID is the download that brought the file
 // back. With none somebody added it, so the clip is theirs: its row names no acquisition, which is
-// what keeps upkeep from ever letting it go. Like any arrival it is fresh. It reports false, having
-// written nothing, for a clip that is not let go or whose own files are still to be moved.
+// what keeps upkeep from ever letting it go. Like any arrival it is fresh and enrolled at the time it
+// came. It reports false, having written nothing, for a clip that is not let go or whose own files are
+// still to be moved.
 func (s *sqlStore) ReadmitClip(ctx context.Context, hash, acquisitionID string, at time.Time) (bool, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -540,10 +542,10 @@ func (s *sqlStore) ReadmitClip(ctx context.Context, hash, acquisitionID string, 
 		return false, fmt.Errorf("lock clip %s to readmit: %w", hash, err)
 	}
 	if cleared, err := affectedOne(tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET
-		files_deleted_at = 0, files_moved_at = 0, idle_since = 0, idle_seen = 0, idle_reason = '', updated_at = ?, fresh = ?,
+		files_deleted_at = 0, files_moved_at = 0, idle_since = 0, idle_seen = 0, idle_reason = '', updated_at = ?, enrolled_at = ?, fresh = ?,
 		acquisition_id = (SELECT id FROM filler_acquisition_runs WHERE id = ?)
 		WHERE clip_hash = ? AND files_deleted_at > 0 AND files_moved_at > 0`),
-		epoch(at), true, storedb.OptionalID(acquisitionID), hash)); err != nil {
+		epoch(at), epoch(at), true, storedb.OptionalID(acquisitionID), hash)); err != nil {
 		return false, fmt.Errorf("readmit clip %s pipeline row: %w", hash, err)
 	} else if !cleared {
 		return false, nil

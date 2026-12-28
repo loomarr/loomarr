@@ -16,7 +16,7 @@ import (
 // filler_airings keeps only a clip's newest airings. A fresh one has not taken a place in an ad set
 // yet, nor aired enough to be worn; somebody may have added it by hand.
 func (s *sqlStore) ClipTurnover(ctx context.Context, airings int) (clips.Turnover, error) {
-	rows, err := s.db.QueryContext(ctx, s.ph(`SELECT c.hash, c.play_count, p.enrolled_at FROM clips c
+	rows, err := s.db.QueryContext(ctx, s.ph(`SELECT c.hash, c.play_count FROM clips c
 		JOIN filler_clip_pipeline p ON p.clip_hash = c.hash
 		WHERE c.removed_at = 0 AND p.disposition = ? AND p.files_deleted_at = 0
 		  AND ((c.play_count >= ? AND p.acquisition_id IS NOT NULL) OR (c.play_count < ? AND p.fresh = ?))`),
@@ -25,23 +25,55 @@ func (s *sqlStore) ClipTurnover(ctx context.Context, airings int) (clips.Turnove
 		return clips.Turnover{}, fmt.Errorf("list worn and fresh clips: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	t := clips.Turnover{Worn: map[string]bool{}, Fresh: map[string]time.Time{}}
+	t := clips.Turnover{Worn: map[string]bool{}, Fresh: map[string]bool{}}
 	for rows.Next() {
 		var hash string
-		var plays, enrolled int64
-		if err := rows.Scan(&hash, &plays, &enrolled); err != nil {
+		var plays int64
+		if err := rows.Scan(&hash, &plays); err != nil {
 			return clips.Turnover{}, fmt.Errorf("scan worn or fresh clip: %w", err)
 		}
 		if plays >= int64(airings) {
 			t.Worn[hash] = true
 		} else {
-			t.Fresh[hash] = fromEpoch(enrolled)
+			t.Fresh[hash] = true
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return clips.Turnover{}, fmt.Errorf("list worn and fresh clips: %w", err)
 	}
 	return t, nil
+}
+
+// CountUnplacedArrivals counts the downloads that arrived since then and took no place in an ad set, by
+// the gap key they were recorded with (AcquisitionTarget.Gap): refused, waiting on a person, of a
+// decade no set wanted, or one more of a category its set has enough of. One let go since counts too, and so does one on air
+// until upkeep has settled it. A clip the pipeline still works on is on its way instead
+// (ClipsOnTheWay), and a reel that is cut counts as its pieces.
+func (s *sqlStore) CountUnplacedArrivals(ctx context.Context, since time.Time) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx, s.ph(`SELECT gap, COUNT(*) FROM (
+			SELECT `+clipGap+` AS gap
+			FROM filler_clip_pipeline p JOIN clips c ON c.hash = p.clip_hash
+			WHERE p.fresh = ? AND p.enrolled_at >= ? AND p.acquisition_id <> '' AND p.disposition IN (?, ?, ?, ?)
+		) unplaced GROUP BY gap`),
+		true, epoch(since), string(pipelinestate.DispositionReady), string(pipelinestate.DispositionReview),
+		string(pipelinestate.DispositionRejected), string(pipelinestate.DispositionDismissed))
+	if err != nil {
+		return nil, fmt.Errorf("count filler arrivals without a place: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]int{}
+	for rows.Next() {
+		var gap string
+		var n int
+		if err := rows.Scan(&gap, &n); err != nil {
+			return nil, fmt.Errorf("scan filler arrivals without a place: %w", err)
+		}
+		out[gap] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("count filler arrivals without a place: %w", err)
+	}
+	return out, nil
 }
 
 // SettleClips records that these clips have taken places in their ad sets that stood empty, so none
@@ -55,7 +87,8 @@ func (s *sqlStore) SettleClips(ctx context.Context, hashes []string) error {
 		return fmt.Errorf("begin settle clips: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	// By hash, the order every other writer of several rows locks them in.
+	// By hash, as MarkIdleClips locks its rows. RetireWornClip locks the worn clip's row and then the
+	// fresh one's, whatever their hashes; upkeep makes these calls one after another.
 	for _, hash := range slices.Sorted(slices.Values(hashes)) {
 		if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET fresh = ? WHERE clip_hash = ?`), false, hash); err != nil {
 			return fmt.Errorf("settle clip %s: %w", hash, err)
