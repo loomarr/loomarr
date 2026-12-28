@@ -44,7 +44,10 @@ test("selects a known native story through a full-screen local capture controlle
   assert.match(tvUi, /LOOMARR_NATIVE_REFERENCE_SELECTED:\$\{storyId\}/);
   assert.match(script, /adb -s "\$\{emulator_serial\}" reverse "tcp:\$\{CAPTURE_PORT\}"/);
   assert.match(script, /curl --fail --silent --request PUT --data-binary "\$\{story_id\}"/);
-  assert.match(script, /logcat -d \| grep -Fq/);
+  assert.match(
+    script,
+    /grep -Fq "LOOMARR_NATIVE_REFERENCE_SELECTED:\$\{story_id\}"[\s\\]*< <\(adb [^)]*logcat -d\)/,
+  );
   assert.doesNotMatch(script, /uiautomator/);
 });
 
