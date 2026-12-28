@@ -290,18 +290,26 @@ func testCountUnplacedArrivals(t *testing.T, newStore NewStoreFunc) {
 	}
 	f.row(piece.Hash, "run-1", pipelinestate.DispositionReady)
 	f.add("by hand", "", pipelinestate.DispositionReady, 0)
+	// Two that wait on a person: a clip, and a reel whose cuts do.
+	arrive("asking", "era:1998", pipelinestate.DispositionReview)
+	uncut := clipAt("turnover/uncut.mp4", "uncut", clips.Commercial, 600_000)
+	uncut.IsComposite = true
+	if err := f.UpsertClip(ctx, Clip{Clip: uncut, UpdatedAt: f.t0}); err != nil {
+		t.Fatal(err)
+	}
+	f.row(uncut.Hash, "run-1", pipelinestate.DispositionReview)
 	if retired, err := f.RetireReadyClip(ctx, gone, f.t0); err != nil || !retired {
 		t.Fatalf("RetireReadyClip = %v, %v; want it retired", retired, err)
 	}
-	want("before any is settled", f.t0, map[string]int{"era:1994": 2, "": 1, "role:psa:1994": 1})
+	want("before any is settled", f.t0, map[string]int{"era:1994": 2, "era:1998": 1, "": 2, "role:psa:1994": 1})
 	want("later", f.t0.Add(time.Second), map[string]int{})
-	kept("before any is settled", f.t0, none, map[string]int{"era:1994": 2, "role:psa:1994": 1})
+	kept("before any is settled", f.t0, none, map[string]int{"era:1994": 2, "era:1998": 1, "role:psa:1994": 1})
 
 	if err := f.SettleClips(ctx, []string{ready}); err != nil {
 		t.Fatal(err)
 	}
-	want("with one in its place", f.t0, map[string]int{"era:1994": 1, "": 1, "role:psa:1994": 1})
-	kept("with one in its place", f.t0, map[string]int{"era:1994": 1}, map[string]int{"era:1994": 1, "role:psa:1994": 1})
+	want("with one in its place", f.t0, map[string]int{"era:1994": 1, "era:1998": 1, "": 2, "role:psa:1994": 1})
+	kept("with one in its place", f.t0, map[string]int{"era:1994": 1}, map[string]int{"era:1994": 1, "era:1998": 1, "role:psa:1994": 1})
 	kept("later", f.t0.Add(time.Second), none, none)
 
 	// One that comes back arrives when it does, not when it first came.

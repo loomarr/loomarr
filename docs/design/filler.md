@@ -905,8 +905,8 @@ clips on air make a place (rungs 4 and 5 below), since rejects and reels don't c
 - **Nothing goes for more of what doesn't fit.** An undated ad can turn out to be of any decade. While
   most of the past week's downloads that might have been what the sets lack took no place in one, and
   there were as many such as one check takes, no clip makes way for the next. After that week one more
-  batch is tried. A download that is refused doesn't count, since it leaves the catalog, and one a person
-  asked for does.
+  batch is tried. A download that is refused doesn't count, since it leaves the catalog, nor does a reel,
+  which is never in it. One a person asked for does.
 - **The Filler page names the limit** when a set is short and fewer clips may go than were asked for, or
   when for a day no pass could tell which may, as while Tunarr is away. A full catalog whose sets are
   full, or that has clips to spare, needs nobody's attention.

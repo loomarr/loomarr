@@ -78,13 +78,15 @@ func (s *sqlStore) CountUnplacedArrivals(ctx context.Context, since time.Time) (
 // CountKeptArrivals counts the downloads that arrived since then and that the catalog took in, by the gap
 // key they were recorded with: placed took a place in an ad set, and spare took none, or none until upkeep
 // has settled it. One let go since still counts. One that was refused or merged away counts as neither: it
-// left the catalog as it came, so what made way for it makes way for the next.
+// left the catalog as it came, so what made way for it makes way for the next. Nor does a reel, which is
+// not in the catalog; the pieces cut from it are.
 func (s *sqlStore) CountKeptArrivals(ctx context.Context, since time.Time) (placed, spare map[string]int, err error) {
 	kept := func(fresh bool) (map[string]int, error) {
 		return s.countByGap(ctx, `SELECT gap, COUNT(*) FROM (
 				SELECT `+clipGap+` AS gap
 				FROM filler_clip_pipeline p JOIN clips c ON c.hash = p.clip_hash
 				WHERE p.fresh = ? AND p.enrolled_at >= ? AND p.acquisition_id <> '' AND p.disposition IN (?, ?)
+				  AND c.is_composite = false
 			) kept GROUP BY gap`,
 			fresh, epoch(since), string(pipelinestate.DispositionReady), string(pipelinestate.DispositionReview))
 	}
