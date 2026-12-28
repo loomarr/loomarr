@@ -92,8 +92,9 @@ func TestLive_ADiscsPictureKeepsItsShape(t *testing.T) {
 }
 
 // EVERY ITEM OF A 4K HDR CHANNEL IS 3840x2160 (#4567). One of another size is another decoder
-// configuration, which the packager replaces with the slate. These widths don't divide into the
-// output evenly. Runs under the GPU lock, on the encoder premiumHost picks.
+// configuration, which the packager replaces with the slate. The two widescreen shapes don't divide
+// into the output evenly; the 4:3 one is boxed, so its padding sets the size. Runs under the GPU
+// lock, on the encoder premiumHost picks.
 func TestLive_ADiscFillsAnHDR10Channel(t *testing.T) {
 	bin, probe := ffmpegBin(t), ffprobeBin(t)
 	host := premiumHost(t, bin)

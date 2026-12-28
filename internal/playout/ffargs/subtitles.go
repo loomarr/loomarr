@@ -53,7 +53,7 @@ func (b *builder) burning() bool {
 // dvdWidth is a DVD frame's widest. A canvas no wider is taken as the DVD's own frame, whose pixels
 // have the shape of the video's; a wider one is a Blu-ray's, whose pixels are square whatever the
 // video's are. A video re-encoded to square pixels no longer says what shape its disc had, so a DVD
-// canvas over one is fitted as square too, which is narrower than the disc drew it.
+// canvas over one is fitted as square too, not in the shape the disc drew it.
 const dvdWidth = 720
 
 // subtitleSource is the stills: the list from the item's seek, shifted back by its lead, and the

@@ -41,11 +41,11 @@ guide stills are `internal/playout/hls`; the engine does not import it.
   never inherits a source's tags. The picture is fitted in the shape it is shown, counting the shape of
   its stored pixels (`reset_sar=1`), so a widescreen DVD's 720x480 fills a 16:9 output and a 4:3 one is
   pillarboxed (#4567). An HDR10 picture that fills the output is not padded, so its scale states the
-  output's size: ffmpeg's own fit rounds such a DVD to 3838 of 3840. What Go places on the picture, the watermark and the subtitle canvas, reads the
-  same shape from the source's measured facts; a file whose facts don't cover it is measured once more
-  when it next plays. The builder then sets a square sample aspect ratio (`setsar=1`) so a scope film
-  and a 16:9 episode write identical SPS fields. There is no live loudness filter; filler clips get one
-  static gain (`FillerGain`).
+  output's size: ffmpeg's own fit rounds such a DVD to 3838 of 3840. What Go places on the picture, the
+  watermark and the subtitle canvas, reads the same shape from the source's measured facts; a file
+  whose facts don't cover it is measured once more when it next plays. The builder then sets a square
+  sample aspect ratio (`setsar=1`) so a scope film and a 16:9 episode write identical SPS fields. There
+  is no live loudness filter; filler clips get one static gain (`FillerGain`).
 - **Run-ahead and the listing gate.** The encoded timeline may lead the wall clock by at most
   `RunAhead` (12 s), enforced by back-pressure. The next item's encoder must be producing `SlateLead`
   (2 s) before its air time. The playlist lists media only up to now + `ListAhead` (6 s), which is also
