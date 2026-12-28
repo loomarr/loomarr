@@ -406,10 +406,8 @@ func testFillerSources(t *testing.T, newStore NewStoreFunc) {
 		t.Fatalf("restart source success claim = %v, %v", claimed, err)
 	}
 	if err := s.CompleteFillerSourceCheck(ctx, restartSource.ID, restartLease, acquisition.SourceCheckCompletion{
-		CheckedAt: restartChecked,
-		Checkpoint: source.Checkpoint{
-			Cursor: "video-10", PendingWatermark: "video-1", Watermark: "prior-video",
-		},
+		CheckedAt:       restartChecked,
+		Checkpoint:      source.Checkpoint{Cursor: "500"},
 		ReplaceOutcomes: true,
 		Outcomes: source.Outcomes{
 			source.OutcomeQueued:      3,
@@ -427,7 +425,7 @@ func testFillerSources(t *testing.T, newStore NewStoreFunc) {
 	}
 	if err := s.CompleteFillerSourceCheck(ctx, restartSource.ID, continuedLease, acquisition.SourceCheckCompletion{
 		CheckedAt:  continuedAt,
-		Checkpoint: source.Checkpoint{Watermark: "video-1"},
+		Checkpoint: source.Checkpoint{Cursor: "1000"},
 		Outcomes:   source.Outcomes{source.OutcomeTooShort: 2},
 	}); err != nil {
 		t.Fatal(err)
@@ -436,7 +434,7 @@ func testFillerSources(t *testing.T, newStore NewStoreFunc) {
 	continuedSource, _ := findSource(t, s, restartSource.ID)
 	if continuedSource.LastCheckSummary[source.OutcomeQueued] != 3 ||
 		continuedSource.LastCheckSummary[source.OutcomeTooShort] != 2 ||
-		continuedSource.ScanCheckpoint != (source.Checkpoint{Watermark: "video-1"}) {
+		continuedSource.ScanCheckpoint != (source.Checkpoint{Cursor: "1000"}) {
 		t.Fatalf("continued source summary/checkpoint = %+v / %+v", continuedSource.LastCheckSummary, continuedSource.ScanCheckpoint)
 	}
 	failureAt := restartChecked.Add(time.Hour)
@@ -460,7 +458,7 @@ func testFillerSources(t *testing.T, newStore NewStoreFunc) {
 		restarted.FetchMaxPerRun == nil || *restarted.FetchMaxPerRun != restartMax ||
 		!restarted.LastCheckedAt.Equal(restartChecked) || restarted.CheckFailureCount != 1 ||
 		!restarted.CheckRetryAt.Equal(restartRetry) || !restarted.CheckLeaseUntil.IsZero() ||
-		restarted.ScanCheckpoint != (source.Checkpoint{Watermark: "video-1"}) ||
+		restarted.ScanCheckpoint != (source.Checkpoint{Cursor: "1000"}) ||
 		restarted.LastCheckSummary[source.OutcomeQueued] != 3 ||
 		restarted.LastCheckSummary[source.OutcomeTooShort] != 2 ||
 		restarted.LastCheckSummary[source.OutcomeTooLong] != 12 ||
@@ -475,7 +473,7 @@ func testFillerSources(t *testing.T, newStore NewStoreFunc) {
 		t.Fatalf("new sweep claim after restart = %v, %v", claimed, err)
 	}
 	if err := reopened.CompleteFillerSourceCheck(ctx, restartSource.ID, newSweepLease, acquisition.SourceCheckCompletion{
-		CheckedAt: newSweepAt, Checkpoint: source.Checkpoint{Watermark: "new-video"},
+		CheckedAt:       newSweepAt,
 		ReplaceOutcomes: true,
 		Outcomes:        source.Outcomes{source.OutcomeLive: 1},
 	}); err != nil {
@@ -483,9 +481,10 @@ func testFillerSources(t *testing.T, newStore NewStoreFunc) {
 		t.Fatal(err)
 	}
 	replaced, _ := findSource(t, reopened, restartSource.ID)
-	if len(replaced.LastCheckSummary) != 1 || replaced.LastCheckSummary[source.OutcomeLive] != 1 {
+	if len(replaced.LastCheckSummary) != 1 || replaced.LastCheckSummary[source.OutcomeLive] != 1 ||
+		replaced.ScanCheckpoint != (source.Checkpoint{}) {
 		_ = reopened.Close()
-		t.Fatalf("new sweep outcomes = %+v, want only live:1", replaced.LastCheckSummary)
+		t.Fatalf("new sweep left %+v at %+v, want only live:1 at the start", replaced.LastCheckSummary, replaced.ScanCheckpoint)
 	}
 	if err := reopened.Close(); err != nil {
 		t.Fatal(err)

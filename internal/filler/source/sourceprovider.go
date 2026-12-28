@@ -142,15 +142,11 @@ type Source struct {
 	Checkpoint Checkpoint
 }
 
-// Checkpoint resumes a bounded newest-first listing. Cursor is how far the in-progress sweep has read,
-// in the provider's own terms, such as the last item examined. It is empty when the next check starts
-// a new sweep. PendingWatermark is the newest item seen when the sweep began and
-// Watermark the newest one committed by the prior completed sweep, for a provider that stops a sweep
-// at what the last one read.
+// Checkpoint resumes a listing that takes several checks to read. Cursor is how far the walk has read,
+// in the provider's own terms, such as the last item or place. It is empty when the next check starts
+// from the beginning.
 type Checkpoint struct {
-	Cursor           string
-	Watermark        string
-	PendingWatermark string
+	Cursor string
 }
 
 // Item is one item a source offers: an id stable enough to dedupe on, and the URL to hand the

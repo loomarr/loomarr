@@ -67,7 +67,7 @@ One area of the [package map](../package-map.md#start-here).
 - **`filler/source/archive`** · 2 importers · → `filler/fetch`, `filler/source`
   Archive.org source provider: a collection the operator registers, listed through archive.org's search API and searched inside for the call signs of nearby stations.
 - **`filler/source/youtube`** · 1 importer · → `filler/acquisition`, `filler/fetch`, `filler/source`
-  YouTube source provider: a channel or playlist the operator registers, listed newest-first through yt-dlp's flat-playlist mode.
+  YouTube source provider: a channel or playlist the operator registers, listed through yt-dlp's flat-playlist mode.
 - **`filler/split`** · 19 importers · → `filler/clips`, `filler/structure`, `media/tools`
   The filler source-structure planner and the split model it plans over: the exact source asset, the proposed segments, the detector checkpoint, and the deterministic reduction of independent observations into one complete-timeline assessment.
 - **`filler/splitjob`** · 7 importers · → `filler/asset`, `filler/cliplibrary`, `filler/clips`, `filler/language`, `filler/mediaassets`, `filler/pipelinestate`, `filler/research`, `filler/split`, `filler/structure`, `filler/taxonomy`, `media/creative`, `media/tools`, `platform/llm`, `platform/storagegovernor`, `platform/store/clipstore`

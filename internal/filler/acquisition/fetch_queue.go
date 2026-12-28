@@ -243,7 +243,8 @@ func (c *sourceCheck) queue(ctx context.Context, selected []Decision, b sourceBu
 	if err := c.complete(ctx); err != nil {
 		return err
 	}
-	if b.providerBound && p.providerQueued[src.Kind] >= p.providerLimit && c.checkpoint.Cursor != "" {
+	if b.providerBound && p.providerQueued[src.Kind] >= p.providerLimit &&
+		(c.checkpoint.Cursor != "" || len(c.waiting) > 0) {
 		p.res.StoppedBy = "provider"
 	}
 	return nil
