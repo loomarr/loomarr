@@ -608,8 +608,9 @@ The hourly `filler-upkeep` job (#3855) has fixed numbers and no setting (decisio
   when the clip is let go. Once a day upkeep looks for them. An original goes only when the
   provenance beside it names a clip Loomarr fetched and has let go, since it is the only copy of what
   was downloaded. An evidence copy can be built again from its original, so one goes once it is a
-  week old, unless a waiting split is cut from it. Nothing goes while any clip's sidecar cannot be
-  read, since that one might name it.
+  week old, unless a waiting split is cut from it. Clips in the folder count whether or not the
+  catalog lists them, since after a database restore it does not until the next sync. Nothing goes
+  while any clip's sidecar cannot be read, since that one might name it.
 - **A split reel Loomarr fetched lets go of its recording once every piece cut from it is settled**
   ([0049](decisions/0049-a-settled-reel-lets-go-of-its-recording.md), #4421). Settled means every
   piece still in the catalog is Ready, rejected, dismissed or complete, the reel is off the belt and
@@ -651,8 +652,10 @@ station ID a channel can air, a clip in a break on a channel's timeline from jus
 end of the four-hour guide window (assembled as the guide assembles it), a pinned clip, and a clip
 added by hand (decision 15). With no channel nothing is called idle, and with no timeline
 wired or no read of the channels or the coming breaks, no clip on air is evicted: rejects are the
-only rung that still runs. When every rung has run and room is still missing, the pass logs a warning
-with the bytes still short: only a higher limit or removing clips helps then.
+only rung that still runs. Nor is a clip on air whose files could not be moved, because its sidecar
+or one that might share its files cannot be read: it would leave the air for no room. When every rung
+has run and room is still missing, the pass warns once a day with the bytes still short: only a higher
+limit or removing clips helps then.
 
 An eviction is a retire, as for a reject: in one transaction the clip is removed and reaped, its
 pipeline row records `files_deleted_at`, and a pin, a changed row or a hand-added clip refuses it.

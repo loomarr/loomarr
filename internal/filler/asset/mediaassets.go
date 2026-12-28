@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/media/tools"
@@ -370,11 +369,11 @@ func PublishRetainedMaster(ctx context.Context, staged, target, digest string, s
 	if err != nil || !equal {
 		return errors.New("preserve source master: existing content-addressed master does not match exact bytes")
 	}
-	now := time.Now()
-	if err := os.Chtimes(target, now, now); err != nil {
-		return fmt.Errorf("preserve source master: date the existing master: %w", err)
+	// The staged copy takes the name. Renaming needs only the folder to be writable, where re-dating
+	// the existing file would need its ownership.
+	if err := os.Rename(staged, target); err != nil {
+		return fmt.Errorf("preserve source master: publish over the same bytes: %w", err)
 	}
-	_ = os.Remove(staged)
 	return nil
 }
 

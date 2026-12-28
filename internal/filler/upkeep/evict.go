@@ -2,9 +2,12 @@ package upkeep
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/loomarr/loomarr/internal/filler/asset"
+	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/identity"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 )
@@ -97,7 +100,6 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 	if need <= 0 {
 		return nil
 	}
-	defer func() { res.StillShort = max(need, 0) }()
 	var referenced *identity.AssetRefs
 	evicted := func(moved int64) {
 		need -= moved
@@ -139,6 +141,7 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		evicted(moved)
 	}
 	if need <= 0 || j.room.Standing == nil || j.room.InBreak == nil {
+		res.StillShort = max(need, 0)
 		return nil
 	}
 
@@ -162,6 +165,16 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		if inBreak[hash] {
 			continue
 		}
+		if referenced == nil {
+			if referenced, err = j.referencedAssets(ctx); err != nil {
+				return err
+			}
+		}
+		// Retiring takes the clip off the air at once, so one whose files would then stay where they
+		// are is left on it: it would be lost for no room.
+		if !j.movable(ctx, hash, referenced) {
+			continue
+		}
 		retired, err := j.store.RetireReadyClip(ctx, hash, now)
 		if err != nil {
 			return err
@@ -175,5 +188,26 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		}
 		evicted(moved)
 	}
+	res.StillShort = max(need, 0)
 	return nil
+}
+
+// movable reports whether quarantine could account for all of a clip's files: its sidecar can be
+// read, and when it names an original or evidence copy, so can every other clip's.
+func (j *Job) movable(ctx context.Context, hash string, referenced *identity.AssetRefs) bool {
+	clip, found, err := j.store.GetClip(ctx, hash)
+	if err != nil || !found {
+		return false
+	}
+	full, err := cliplibrary.ClipPath(j.clipDir, clip.Path, filepath.Ext(clip.Path))
+	if err != nil {
+		return false
+	}
+	tags, state := asset.ReadSidecarTagsState(full)
+	if state == asset.SidecarInvalid {
+		return false
+	}
+	shares := tags.MediaAssets != nil &&
+		(tags.MediaAssets.SourceMaster.Path != "" || asset.DerivativePath(tags.MediaAssets.Evidence) != "")
+	return !shares || len(referenced.Unreadable()) == 0
 }

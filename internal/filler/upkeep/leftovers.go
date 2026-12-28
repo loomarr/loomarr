@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/asset"
+	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/media/tools"
 )
@@ -44,8 +45,17 @@ func (j *Job) releaseUnnamed(ctx context.Context, res *Result) error {
 	if err != nil {
 		return err
 	}
+	if len(masters)+len(evidence) == 0 {
+		j.lookedForUnnamed = j.now()
+		return nil
+	}
 	// The files are listed before the sidecars are read, so one saved and named in between is named.
-	referenced, err := j.referencedAssets(ctx)
+	// A clip on disk the catalog does not list yet, as after a database restore, still names its files.
+	filed, err := j.filedClips(ctx)
+	if err != nil {
+		return err
+	}
+	referenced, err := j.referencedAssets(ctx, filed...)
 	if err != nil {
 		return err
 	}
@@ -114,6 +124,33 @@ func (j *Job) retainedMedia(ctx context.Context, tree string) ([]string, error) 
 	return out, err
 }
 
+// filedClips is the id of every clip with a sidecar in the clip folder. A folder that cannot be read
+// is an error, since the clips in it might name anything.
+func (j *Job) filedClips(ctx context.Context) ([]string, error) {
+	var out []string
+	err := filepath.WalkDir(j.clipDir, func(full string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if d.IsDir() {
+			// Clips are filed in folders of two hex digits, so nothing else at the top can hold one.
+			if filepath.Dir(full) == filepath.Clean(j.clipDir) && len(d.Name()) != 2 {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		id, isSidecar := strings.CutSuffix(d.Name(), ".info.json")
+		if _, err := cliplibrary.ClipPath(j.clipDir, id, ""); isSidecar && err == nil {
+			out = append(out, id)
+		}
+		return nil
+	})
+	return out, err
+}
+
 // clipLetGo reports whether the provenance beside an original names a clip Loomarr fetched, let go,
 // and has not put back on the conveyor.
 func (j *Job) clipLetGo(ctx context.Context, rel string) (bool, error) {
@@ -131,15 +168,21 @@ func (j *Job) clipLetGo(ctx context.Context, rel string) (bool, error) {
 // setUnnamedAside moves a leftover and the provenance beside it to quarantine. The media goes first:
 // while it is in place, its provenance is what identifies it.
 func (j *Job) setUnnamedAside(rel string, res *Result) {
-	const what = "a file no clip names"
 	full := j.full(rel)
 	info, err := os.Lstat(full)
-	if err != nil || j.report(rel, what, j.bin.Put([]string{full})) {
+	if err != nil {
 		return
 	}
-	res.Unnamed++
-	res.UnnamedBytes += info.Size()
-	j.report(rel, what, j.bin.Put([]string{tools.SidecarPathFor(full)}))
+	for _, f := range []string{full, tools.SidecarPathFor(full)} {
+		if err := j.bin.Put([]string{f})[f]; err != nil {
+			j.warn("upkeep: a file no clip names could not be moved to quarantine, so it stays where it is", "file", f, "err", err)
+			return
+		}
+		if f == full {
+			res.Unnamed++
+			res.UnnamedBytes += info.Size()
+		}
+	}
 }
 
 func (j *Job) full(rel string) string { return filepath.Join(j.clipDir, filepath.FromSlash(rel)) }

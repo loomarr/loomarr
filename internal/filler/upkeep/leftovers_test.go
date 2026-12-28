@@ -1,9 +1,14 @@
 package upkeep
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -138,6 +143,54 @@ func TestAnEvidenceCopyNothingNamesGoesOnceItIsAWeekOld(t *testing.T) {
 	}
 }
 
+// After a database restore the clip folder holds clips the catalog does not list until the next sync.
+// Their sidecars still name their files.
+func TestAClipTheCatalogDoesNotListStillNamesItsFiles(t *testing.T) {
+	f := newFixture(t)
+	hash := hashOf("not listed")
+	full := f.ready(t, hash, "", "")
+	kept := f.evidence(t, "kept", t0.Add(-8*24*time.Hour))
+	if err := os.WriteFile(tools.SidecarPathFor(full), fmt.Appendf(nil,
+		`{"loomarr":{"mediaAssets":{"version":1,"evidence":{"asset":{"path":%q}}}}}`, evidenceRel("kept")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	delete(f.store.clips, hash)
+	delete(f.store.rows, hash)
+	now := func() time.Time { return t0 }
+
+	res, err := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil).Run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Unnamed != 0 || !exists(kept) {
+		t.Fatalf("Run = %+v, evidence in place = %v; want the copy a clip on disk names kept", res, exists(kept))
+	}
+}
+
+// The look reads every sidecar in the library, so a pass does it once a day, not every hour.
+func TestLeftoversAreLookedForOnceADay(t *testing.T) {
+	f := newFixture(t)
+	clock := t0
+	now := func() time.Time { return clock }
+	job := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil)
+	if _, err := job.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	leftover := f.evidence(t, "leftover", t0.Add(-8*24*time.Hour))
+	for _, step := range []struct {
+		after time.Duration
+		goes  bool
+	}{{after: UnnamedEvery - time.Minute}, {after: UnnamedEvery, goes: true}} {
+		clock = t0.Add(step.after)
+		if _, err := job.Run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if exists(leftover) == step.goes {
+			t.Errorf("%v after the last look the leftover is in place = %v, want %v", step.after, exists(leftover), !step.goes)
+		}
+	}
+}
+
 // While a sidecar cannot be read, a file it might name looks like a leftover.
 func TestNothingIsCalledALeftoverWhileASidecarIsUnreadable(t *testing.T) {
 	f := newFixture(t)
@@ -183,6 +236,62 @@ func TestAClipWhoseFilesAreAlreadyGoneIsNotCountedAsMoved(t *testing.T) {
 	}
 	if res.Quarantined != 0 {
 		t.Fatalf("Run = %+v, want no clip counted: nothing was on disk to move", res)
+	}
+}
+
+// The advice to raise the limit is given once a day, and only by a pass that tried everything.
+func TestAShortageIsWarnedAboutOnceADayAndOnlyWhenEveryStepRan(t *testing.T) {
+	r := newRoomFixture(t)
+	clock := t0
+	standing := error(nil)
+	var logs bytes.Buffer
+	now := func() time.Time { return clock }
+	job := New(r.store, quarantine.New(r.dir, now), nil, r.dir, now, slog.New(slog.NewTextHandler(&logs, nil))).WithRoom(Room{
+		Shortfall: func(context.Context) int64 { return 1_000_000 },
+		Standing:  func(context.Context) (Standing, error) { return Standing{}, standing },
+		InBreak:   func(context.Context) (map[string]bool, error) { return nil, nil },
+	})
+	warned := func() int { return strings.Count(logs.String(), "raise the filler storage limit") }
+
+	standing = errors.New("db busy")
+	if res, err := job.Run(context.Background()); err == nil || res.StillShort != 0 || warned() != 0 {
+		t.Fatalf("a pass that could not read the channels = %+v, %v, %d warnings; want no advice", res, err, warned())
+	}
+	standing = nil
+	for _, step := range []struct {
+		after time.Duration
+		want  int
+	}{{0, 1}, {time.Hour, 1}, {23 * time.Hour, 1}, {25 * time.Hour, 2}} {
+		clock = t0.Add(step.after)
+		if _, err := job.Run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if warned() != step.want {
+			t.Errorf("after %v of shortage: %d warnings, want %d", step.after, warned(), step.want)
+		}
+	}
+}
+
+// Taking a clip off the air frees nothing while another clip's sidecar is unreadable and might share
+// its original, so the clip stays on air.
+func TestAClipWhoseFilesCannotBeMovedStaysOnAir(t *testing.T) {
+	r := newRoomFixture(t)
+	shares := hashOf("shares")
+	r.ready(t, shares, "run-9", masterRel("shared"))
+	r.idle, r.surplus = []string{shares}, []string{hashOf("surplus, most aired")}
+	if err := os.WriteFile(tools.SidecarPathFor(r.files["needed"]), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := r.job(1_000_000, func() time.Time { return t0 }).Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	if !r.store.rows[shares].FilesDeletedAt.IsZero() {
+		t.Error("a clip was taken off the air although its files had to stay")
+	}
+	if !r.gone()["surplus, most aired"] {
+		t.Error("a clip that shares nothing was held up by another clip's sidecar")
 	}
 }
 
