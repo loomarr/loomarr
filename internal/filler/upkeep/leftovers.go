@@ -50,12 +50,7 @@ func (j *Job) releaseUnnamed(ctx context.Context, res *Result) error {
 		return nil
 	}
 	// The files are listed before the sidecars are read, so one saved and named in between is named.
-	// A clip on disk the catalog does not list yet, as after a database restore, still names its files.
-	filed, err := j.filedClips(ctx)
-	if err != nil {
-		return err
-	}
-	referenced, err := j.referencedAssets(ctx, filed...)
+	referenced, err := j.referencedAssets(ctx)
 	if err != nil {
 		return err
 	}
@@ -176,6 +171,7 @@ func (j *Job) setUnnamedAside(rel string, res *Result) {
 	for _, f := range []string{full, tools.SidecarPathFor(full)} {
 		if err := j.bin.Put([]string{f})[f]; err != nil {
 			j.warn("upkeep: a file no clip names could not be moved to quarantine, so it stays where it is", "file", f, "err", err)
+			j.moveFailed = true
 			return
 		}
 		if f == full {

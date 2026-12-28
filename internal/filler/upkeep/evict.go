@@ -2,6 +2,7 @@ package upkeep
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -164,6 +165,11 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		}
 		if inBreak[hash] {
 			continue
+		}
+		// Quarantine that refused one file, a clip's evicted earlier included, will refuse the next,
+		// and each clip tried would leave the air and free nothing.
+		if j.moveFailed {
+			return errors.New("evict clips on air: quarantine is not taking files, so no more are let go")
 		}
 		if referenced == nil {
 			if referenced, err = j.referencedAssets(ctx); err != nil {

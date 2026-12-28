@@ -266,9 +266,75 @@ func TestAShortageIsWarnedAboutOnceADayAndOnlyWhenEveryStepRan(t *testing.T) {
 		if _, err := job.Run(context.Background()); err != nil {
 			t.Fatal(err)
 		}
+		// A pass that cannot tell does not count as the shortage having cleared.
+		standing = errors.New("db busy")
+		_, _ = job.Run(context.Background())
+		standing = nil
 		if warned() != step.want {
 			t.Errorf("after %v of shortage: %d warnings, want %d", step.after, warned(), step.want)
 		}
+	}
+}
+
+// refusingBin is a quarantine that cannot be written.
+type refusingBin struct{ Bin }
+
+func (refusingBin) Put(files []string) map[string]error {
+	failed := map[string]error{}
+	for _, f := range files {
+		failed[f] = errors.New("read-only file system")
+	}
+	return failed
+}
+
+// A quarantine that takes no files makes every eviction free nothing, so clips do not go on leaving
+// the air for it: the first refusal, or one left from an earlier pass, ends them.
+func TestARefusingQuarantineDoesNotEmptyTheAir(t *testing.T) {
+	r := newRoomFixture(t)
+	for name := range r.files {
+		if strings.HasPrefix(name, "reject") {
+			delete(r.store.rows, hashOf(name))
+		}
+	}
+	now := func() time.Time { return t0 }
+	job := r.job(1, now)
+	job.bin = refusingBin{quarantine.New(r.dir, now)}
+
+	for pass := range 3 {
+		res, err := job.Run(context.Background())
+		if err == nil || res.StillShort != 0 {
+			t.Errorf("pass %d = %+v, %v; want it to report that quarantine takes no files", pass, res, err)
+		}
+	}
+
+	off := 0
+	for _, row := range r.store.rows {
+		if !row.FilesDeletedAt.IsZero() {
+			off++
+		}
+	}
+	if off > 1 {
+		t.Errorf("%d clips left the air for a quarantine that takes no files, want at most the first", off)
+	}
+}
+
+// A reject's original goes with it only when no other clip names it, one the catalog does not list
+// included.
+func TestARejectLeavesAnOriginalAnUnlistedClipNames(t *testing.T) {
+	f := newFixture(t)
+	f.reject(t, hashOf("old"), "run-1", masterRel("shared"), t0.Add(-RejectRest-1))
+	f.ready(t, hashOf("not listed"), "", masterRel("shared"))
+	delete(f.store.clips, hashOf("not listed"))
+	delete(f.store.rows, hashOf("not listed"))
+	now := func() time.Time { return t0 }
+
+	res, err := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil).Run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Quarantined != 1 || !exists(filepath.Join(f.dir, masterRel("shared"))) {
+		t.Fatalf("Run = %+v, original in place = %v; want the reject gone and the shared original kept",
+			res, exists(filepath.Join(f.dir, masterRel("shared"))))
 	}
 }
 

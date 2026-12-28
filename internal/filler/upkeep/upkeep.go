@@ -21,8 +21,9 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
-	"slices"
+	"strings"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
@@ -106,6 +107,8 @@ type Job struct {
 	lookedForUnnamed time.Time
 	// loggedUnreadable is whether this pass has logged that some sidecar cannot be read.
 	loggedUnreadable bool
+	// moveFailed is whether quarantine has refused a file this pass.
+	moveFailed bool
 	// shortage keeps a shortage nobody has acted on to one warning a day.
 	shortage *logchange.Throttle
 	room     Room
@@ -153,7 +156,7 @@ func New(store Store, bin Bin, cleaner Cleaner, clipDir string, now func() time.
 func (j *Job) Run(ctx context.Context) (Result, error) {
 	var res Result
 	var errs []error
-	j.loggedUnreadable = false
+	j.loggedUnreadable, j.moveFailed = false, false
 	heldBefore := j.held()
 	n, err := j.bin.Empty()
 	res.Emptied = n
@@ -189,13 +192,14 @@ func (j *Job) Run(ctx context.Context) (Result, error) {
 		j.warn("upkeep: files nothing names could not be looked for; the next pass tries again", "err", err)
 		errs = append(errs, err)
 	}
-	if err := j.makeRoom(ctx, &res, emptied); err != nil {
-		errs = append(errs, err)
+	roomErr := j.makeRoom(ctx, &res, emptied)
+	if roomErr != nil {
+		errs = append(errs, roomErr)
 	}
 	if res.StillShort > 0 {
 		j.shortage.Warn(j.log, "room", "short", "upkeep: downloads are waiting for room and nothing else may be let go; raise the filler storage limit or remove clips",
 			"still_short_bytes", res.StillShort)
-	} else {
+	} else if roomErr == nil {
 		j.shortage.Forget("room")
 	}
 	// held_back is what to read when rejects pile up and none go: a clip row something keeps
@@ -285,18 +289,34 @@ func (j *Job) setAside(ctx context.Context, hash string, referenced **identity.A
 	return moved, nil
 }
 
-// referencedAssets reads which files the sidecars of the catalog's clips, and of more, name. Each step of a pass reads them
-// afresh, since the one before may have moved some, but an unreadable sidecar is logged once a pass.
-func (j *Job) referencedAssets(ctx context.Context, more ...string) (*identity.AssetRefs, error) {
+// referencedAssets reads which files the clips' sidecars name: the catalog's clips, and any in the
+// clip folder it does not list, as after a database restore, until the next sync. Each step of a pass
+// reads them afresh, since the one before may have moved some, but an unreadable sidecar is logged
+// once a pass.
+func (j *Job) referencedAssets(ctx context.Context) (*identity.AssetRefs, error) {
 	paths, err := j.store.ListClipPaths(ctx)
 	if err != nil {
 		return nil, err
+	}
+	filed, err := j.filedClips(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// A clip is counted once: a file two clips name is shared, and stays when one of them goes.
+	listed := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		listed[strings.TrimSuffix(path.Base(p), path.Ext(p))] = true
+	}
+	for _, id := range filed {
+		if !listed[id] {
+			paths = append(paths, id)
+		}
 	}
 	log := j.log
 	if j.loggedUnreadable {
 		log = nil
 	}
-	refs := identity.ReferencedAssets(j.clipDir, slices.Concat(paths, more), log)
+	refs := identity.ReferencedAssets(j.clipDir, paths, log)
 	j.loggedUnreadable = j.loggedUnreadable || len(refs.Unreadable()) > 0
 	return refs, nil
 }
@@ -500,6 +520,7 @@ func (j *Job) report(hash, what string, failed map[string]error) bool {
 	for f, err := range failed {
 		j.warn("upkeep: a file could not be moved to quarantine; the next pass tries again",
 			"clip", hash, "of", what, "file", f, "err", err)
+		j.moveFailed = true
 	}
 	return len(failed) > 0
 }
