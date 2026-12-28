@@ -545,8 +545,8 @@ func TestFetch_AnItemLeftIsTakenWhenAChannelNeedsIt(t *testing.T) {
 	}
 }
 
-// A person looking for new clips gets the new ones, however good what waits looks, then what waits up to
-// the cap. A programme that waits is never what they get.
+// A person looking for new clips gets what a set is short of, then the new ones, however good what waits
+// looks, then the rest of what waits up to the cap. A programme that waits is never what they get.
 func TestFetch_AManualCheckTakesWhatIsNewFirst(t *testing.T) {
 	waits := func(id, title string) source.Item {
 		return source.Item{ID: id, URL: "https://archive.org/details/" + id, Title: title, Height: 1080}
@@ -558,9 +558,11 @@ func TestFetch_AManualCheckTakesWhatIsNewFirst(t *testing.T) {
 			"a1": waits("a1", "Fizzo full movie 1994"), "a2": waits("a2", "Fizzo commercial 2015"), "a3": waits("a3", "Zapp commercial 2016"),
 		}},
 	}
-	if _, err := newFetcher(t, stub, limits(3, 2000)).RunSource(t.Context(), "s1"); err != nil {
+	fetcher := newFetcher(t, stub, limits(3, 2000)).WithCoverageGaps(always(gapsOf(anyEraAds(1))))
+	if _, err := fetcher.RunSource(t.Context(), "s1"); err != nil {
 		t.Fatal(err)
 	}
+	// One fills the shortage, and what is new comes before the other.
 	if slices.Sort(stub.queuedIDs); !slices.Equal(stub.queuedIDs, []string{"a2", "new1", "new2"}) {
 		t.Fatalf("queued %v, want both new clips and one commercial that waited", stub.queuedIDs)
 	}

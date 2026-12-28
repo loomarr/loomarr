@@ -483,8 +483,8 @@ An enabled source is checked on its effective policy and new items download with
     those past the check's cap. A check moves its source's checkpoint past everything it reads, so
     what it leaves is recorded in the same transaction. Each later check of the source chooses from
     what waits and a set is short of, as well as from the new part of the listing, and an item it
-    queues stops waiting. **Look for new clips** takes what is new first, then others that wait, up
-    to its cap, but no programme. The listing's text is kept, not what it was read as, so better
+    queues stops waiting. **Look for new clips** takes what a set is known to be short of,
+    then what is new, then the rest of what waits except programmes, up to its cap. The listing's text is kept, not what it was read as, so better
     reading rules reach old items. An item the walk left is offered afresh when a station search
     finds it, since that search vouches for it. A source reports how many items it has `waiting`.
   - **A listing does not say everything a set needs.** It rarely states an audience, and an undated

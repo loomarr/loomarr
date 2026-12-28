@@ -102,7 +102,7 @@ func (c *sourceCheck) run(ctx context.Context, lister source.Lister, b sourceBud
 	selection, err := PlanAcquisitionFor(AcquisitionIntent{
 		Count:         b.take,
 		CatalogReason: "Bounded scheduled refresh of a registered source." + p.gapReason,
-	}, append(c.candidates(listing.Items), c.recalled(left, offered, b)...), p.inPass, p.gaps)
+	}, append(c.candidates(listing.Items), c.recalled(left, offered)...), p.inPass, p.gaps)
 	if err != nil {
 		if completeErr := c.complete(ctx); completeErr != nil {
 			return completeErr
@@ -171,13 +171,9 @@ func (c *sourceCheck) candidates(items []source.Item) []Candidate {
 }
 
 // recalled are the items earlier checks left that this one may take: those a set is short of today, and
-// on a manual check as many others as the new part of the listing leaves room for, since a person asks
-// for what is new first. It settles the ones acquired meanwhile by another route.
-func (c *sourceCheck) recalled(left []source.Item, offered map[string]source.Item, b sourceBudget) []Candidate {
-	room := 0
-	if !c.pass.scheduled {
-		room = b.take - len(offered)
-	}
+// on a manual check the others too, ranked after what is new, but no programme. It settles the ones
+// acquired meanwhile by another route.
+func (c *sourceCheck) recalled(left []source.Item, offered map[string]source.Item) []Candidate {
 	var out []Candidate
 	for _, item := range left {
 		if c.pass.inPass[c.identity(item).Key()] != "" {
@@ -191,11 +187,9 @@ func (c *sourceCheck) recalled(left []source.Item, offered map[string]source.Ite
 			continue
 		}
 		candidate := candidateOf(c.identity(item), item)
-		if c.pass.gaps.wants(candidate) {
+		candidate.Waited = !c.pass.scheduled
+		if c.pass.gaps.wants(candidate) || !c.pass.scheduled && !candidate.Facts.Programme {
 			out = append(out, candidate)
-		} else if room > 0 && !candidate.Facts.Programme {
-			out = append(out, candidate)
-			room--
 		}
 	}
 	return out

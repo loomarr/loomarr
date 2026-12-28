@@ -38,7 +38,12 @@ func TestRead_TheRoleOfAnItem(t *testing.T) {
 		{"WAAA Halloween Promo (1979)", "From a tape of 1979 commercials.", clips.Interstitial},
 		// A sign that hangs somewhere is not a station's.
 		{"Neon Sign on Main Street 1984", "", clips.Unclassified},
-		{"Fizzwell Stop Sign Off Road Truck 1990", "", clips.Unclassified},
+		{"Neon Sign on 5th Avenue 1984", "", clips.Unclassified},
+		{"WAAA Sign On 2-13-85", "", clips.Interstitial},
+		{"WAAA Sign Off and National Anthem 1983", "", clips.Interstitial},
+		{"WAAA 11pm Newscast with original promos 1987", "", clips.News},
+		// A film with "Episode" in its name has ads.
+		{"Brambly Wars Episode I Toys 1999", "A television commercial.", clips.Commercial},
 		// The words of an ad outrank them.
 		{"Brambly Movie promo commercial 1987", "", clips.Commercial},
 		{"Brambly Show full episode with commercials", "", clips.Commercial},

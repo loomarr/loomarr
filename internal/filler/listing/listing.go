@@ -73,12 +73,14 @@ func (f Facts) Suits(countries, languages []string) bool {
 // episode with commercials" are what their other words say.
 var (
 	// stationWords are a station's own material between programmes, filed as an interstitial: its promos,
-	// and the pieces that open, close and join its day. "Sign on" is one only as the end of a phrase,
-	// since a neon sign may hang on a street.
-	stationWords = regexp.MustCompile(`(?i)\b(?:(?:promos?|continuity|sign-?(?:on|off)s?|(?:new|next) episodes?)\b|sign (?:on|off)\s*(?:$|[^\s\pL]))`)
+	// and the pieces that open, close and join its day. "Sign on" is one only before a date or at the
+	// end of a phrase, since a neon sign may hang on a street.
+	stationWords = regexp.MustCompile(`(?i)\b(?:(?:promos?|continuity|sign-?on|sign[- ]?offs?|sign[- ]?ons|(?:new|next) episodes?)\b|sign on\s*(?:$|[^\s\pL\d]|(?:19|20)\d\d\b|\d{1,2}[-/]))`)
 	newsWords    = regexp.MustCompile(`(?i)\bnewscasts?\b`)
-	// programmeWords are a programme or an event, which no break airs.
-	programmeWords = regexp.MustCompile(`(?i)\b(?:(?:episodes?|full (?:movie|show|broadcast|game)|telethon|(?:santa claus|thanksgiving(?: day)?) parade|(?:pre|post)[- ]?game (?:show|coverage|interviews?|game))\b|(?:pre|post)[- ]?game\s*(?:$|[^\s\pL]))`)
+	newsPromo    = regexp.MustCompile(`(?i)\bnewscast promos?\b`)
+	// programmeWords are a programme or an event, which no break airs. An episode is one by its number,
+	// since a film may have "Episode" in its name.
+	programmeWords = regexp.MustCompile(`(?i)\b(?:(?:full episodes?|episodes? #?\d+|full (?:movie|show|broadcast|game)|telethon|(?:santa claus|thanksgiving(?: day)?) parade|(?:pre|post)[- ]?game (?:show|coverage|interviews?|game))\b|(?:pre|post)[- ]?game\s*(?:$|[^\s\pL]))`)
 )
 
 // role is what the listing says the item is, and whether that is a programme. The words above come before
@@ -90,10 +92,10 @@ func role(t Text) (r clips.Role, programme bool) {
 		return stated, false
 	}
 	switch {
+	case newsWords.MatchString(t.Title) && !newsPromo.MatchString(t.Title):
+		return clips.News, false
 	case stationWords.MatchString(t.Title):
 		return clips.Interstitial, false
-	case newsWords.MatchString(t.Title):
-		return clips.News, false
 	case programmeWords.MatchString(t.Title):
 		return clips.Unclassified, true
 	}

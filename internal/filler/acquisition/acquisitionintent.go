@@ -153,6 +153,9 @@ type Candidate struct {
 	// hit's title names the station, which proves nothing about its locality: that is still decided
 	// on arrival. It ranks the item as filling a station gap.
 	StationSearch string `json:"stationSearch,omitempty"`
+	// Waited ranks an item an earlier check left after one that is new, for a person who asks a source
+	// for new clips.
+	Waited bool `json:"-"`
 }
 
 // CandidateDisposition is a stable explanation for a selected or excluded remote item.
