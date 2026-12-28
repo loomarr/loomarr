@@ -4949,8 +4949,6 @@ components:
             - source
             - missing
           type: string
-        onForPlace:
-          type: boolean
         pageUrl:
           description: The source's own page at its provider; absent when it has none
           type: string
@@ -4976,6 +4974,12 @@ components:
           type: boolean
         switchable:
           type: boolean
+        switchedOnFor:
+          description: "Why Loomarr switched this source on: place, because it covers TV stations near a place the household set (#2059 decision 10), or channels, because it suits the household's channels (#5142)."
+          enum:
+            - place
+            - channels
+          type: string
         target:
           type: string
         uri:
@@ -12248,12 +12252,11 @@ components:
         automaticDownloads:
           $ref: "#/components/schemas/SourceAutomaticDownloadsInput"
         enabled:
+          description: Sets the switch, and keeps Loomarr from changing it afterwards. Omit it to leave the switch as it is.
           type: boolean
         geography:
           $ref: "#/components/schemas/SourceGeographyDTO"
           description: Complete source coverage replacement; country-only means country-wide
-      required:
-        - enabled
       type: object
     SetFillerSourceEnabledOutputBody:
       additionalProperties: false
@@ -12275,7 +12278,6 @@ components:
           type: string
       required:
         - id
-        - enabled
       type: object
     SetLibraryPathMappingInputBody:
       additionalProperties: false
@@ -12541,6 +12543,7 @@ components:
         - filler.pipeline.max_vision
         - filler.pipeline.max_split_vision
         - filler.pipeline.max_splits
+        - filler.source.automatic
         - filler.fetch.every
         - filler.fetch.max_per_run
         - filler.acquisition.compilations
@@ -12702,6 +12705,7 @@ components:
         - FillerPipelineMaxVision
         - FillerPipelineMaxSplitVision
         - FillerPipelineMaxSplits
+        - FillerSourceAutomatic
         - FillerFetchEvery
         - FillerFetchMaxPerRun
         - FillerAcquisitionCompilations

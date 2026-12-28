@@ -218,6 +218,45 @@ func TestNeedsAreApartByCountryAndLanguage(t *testing.T) {
 	}
 }
 
+// A source is worth looking through when one channel airs both its years and its country, the
+// household's fallback countries among them; what the source doesn't say rules nothing out.
+func TestAirsAnyMatchesOneChannelsYearsAndCountry(t *testing.T) {
+	adapter := func(home pod.Geography) *pod.Adapter {
+		return pod.NewAdapter(stubCatalog{}, nil, func() pod.Policy { return pod.Policy{Geography: home} }, discardLogger())
+	}
+	household := pod.Geography{Country: "US", Fallback: "CA"}
+	nineties := channelOf("nineties", pod.EraRange{From: 1990, To: 1999}, pod.General)
+	british := channelOf("british", pod.EraRange{From: 1970, To: 1979}, pod.General)
+	british.Selection.Geography.Country = "GB"
+	anyYear := channelOf("any", pod.EraRange{}, pod.General)
+	both := []pod.PoolChannel{nineties, british}
+	seventies := pod.EraRange{From: 1970, To: 1979}
+	for name, tc := range map[string]struct {
+		home     pod.Geography
+		channels []pod.PoolChannel
+		years    pod.EraRange
+		country  string
+		want     bool
+	}{
+		"years overlap":                {household, both, pod.EraRange{From: 1985, To: 1990}, "US", true},
+		"years miss":                   {household, both, pod.EraRange{From: 1980, To: 1989}, "US", false},
+		"a fallback country":           {household, both, pod.EraRange{From: 1990, To: 1999}, "CA", true},
+		"another country":              {household, both, pod.EraRange{From: 1990, To: 1999}, "FR", false},
+		"only a British channel's era": {household, both, seventies, "US", false},
+		"British, fetched for neither": {household, both, seventies, "GB", false},
+		"British, a fallback country":  {pod.Geography{Country: "US", Fallback: "GB"}, both, seventies, "GB", true},
+		"unknown years":                {household, both, pod.EraRange{}, "US", true},
+		"unknown country":              {household, both, seventies, "", true},
+		"a channel of any year":        {household, []pod.PoolChannel{anyYear}, pod.EraRange{From: 1950, To: 1959}, "US", true},
+		"a household with no country":  {pod.Geography{}, both, seventies, "", false},
+		"no channels":                  {household, nil, pod.EraRange{}, "", false},
+	} {
+		if got := adapter(tc.home).AirsAny(tc.channels, tc.years, tc.country); got != tc.want {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 // Channels of one era, audience, place and language share one set of ads, however many they are. A
 // kids channel beside them needs its own ads, and those count for the family channels too, so the
 // decade is one need: the larger.

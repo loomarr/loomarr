@@ -16,8 +16,13 @@ this. Once it's set, Loomarr fetches only from sources in your country.
 
 ## 2. Add clips
 
-There are two ways in, and both go through the same checks.
+There are three ways in, and all go through the same checks.
 
+- **Let Loomarr choose.** Under **Filler → Settings → Automatic downloads**, turn on **Let Loomarr
+  choose sources**. Loomarr then downloads from the sources on its own list that suit your channels'
+  years and country, and only what the channels are short of. It's off until you turn it on. The list
+  includes YouTube channels, and YouTube's terms don't allow downloading, so the choice is yours. A
+  source you switch off stays off.
 - **Drop files** into the drop folder (`filler.watch_dir`, by default `_watch` inside the clip
   library at `/data/filler`). Loomarr empties it at least every 15 minutes.
 - **Add a source** under **Filler → Sources**: a folder, a media library, a YouTube playlist or
@@ -74,6 +79,7 @@ the limit to resume.
 | `filler.breaks_per_hour` | 4 | Breaks per hour for channels that don't set their own; 0 turns breaks off |
 | `filler.pod_max` | 4 | Preferred clips per break; exceeded when short clips need more slots |
 | `filler.cooldown_seconds` | 1800 | Preferred gap before a commercial airs again |
+| `filler.source.automatic` | off | Let Loomarr switch on sources that suit your channels |
 | `filler.fetch.every` | 6h | How often enabled sources are checked |
 | `filler.fetch.max_per_run` | 10 | Most new clips per source per check |
 | `filler.fetch.max_catalog_clips` | 2000 | Stop fetching automatically at this many clips |

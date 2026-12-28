@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -34,6 +35,23 @@ func standingChannel(id string, status schedule.ChannelStatus, excluded ...strin
 	return channelstore.Channel{Channel: schedule.Channel{
 		ID: id, Status: status,
 	}, Policy: schedule.ChannelPolicy{Filler: &schedule.FillerSelection{Excluded: excluded}}}
+}
+
+// A curated source suits a household for its paused channels too, so pausing the last one that uses
+// a source switches nothing off. A detached channel is no longer Loomarr's to find ads for.
+func TestSuitedCountsAPausedChannelButNotADetachedOne(t *testing.T) {
+	adapter := pod.NewAdapter(standingCatalog{}, nil,
+		func() pod.Policy { return pod.Policy{Geography: pod.Geography{Country: "US"}} }, slog.New(slog.DiscardHandler))
+	source := filler.CuratedSource{Kind: "archive", Target: "ads", EraFrom: 1990, EraTo: 1999, Country: "US"}
+	for status, want := range map[schedule.ChannelStatus]bool{
+		schedule.StatusLive: true, schedule.StatusPaused: true, schedule.StatusDetached: false,
+	} {
+		preview := NewPodPreview(standingStore{chans: []channelstore.Channel{standingChannel("one", status)}}, adapter)
+		suited, err := preview.Suited(t.Context(), []filler.CuratedSource{source})
+		if err != nil || suited[source.SourceID()] != want {
+			t.Errorf("a household of one %s channel: suited %v, %v; want %v", status, suited, err, want)
+		}
+	}
 }
 
 // A paused channel resumes, so the clips only it can air are not idle: pausing a channel is not

@@ -7,6 +7,7 @@ import (
 
 	"github.com/loomarr/loomarr/internal/channels"
 	"github.com/loomarr/loomarr/internal/channels/schedule"
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
@@ -203,11 +204,32 @@ func (a PodPreview) Needs(ctx context.Context, airings []clips.Airing, spacing t
 // resumes, so evicting the clips only it can air would turn a pause into a deletion. Only a
 // detached channel, which Loomarr no longer manages, is left out.
 func (a PodPreview) Standing(ctx context.Context, airings []clips.Airing, spacing time.Duration, now time.Time) (pod.Standing, error) {
-	kept, err := a.channelsWhere(ctx, func(s schedule.ChannelStatus) bool { return s != schedule.StatusDetached })
+	kept, err := a.managedChannels(ctx)
 	if err != nil {
 		return pod.Standing{}, err
 	}
 	return a.pods.StandingFor(ctx, kept, airings, spacing, now)
+}
+
+// managedChannels is every channel Loomarr keeps, the paused ones included.
+func (a PodPreview) managedChannels(ctx context.Context) ([]pod.PoolChannel, error) {
+	return a.channelsWhere(ctx, func(s schedule.ChannelStatus) bool { return s != schedule.StatusDetached })
+}
+
+// Suited is the ids of the curated sources some managed channel can use (#5142). A paused channel
+// counts, as in Standing, so pausing one switches no source off.
+func (a PodPreview) Suited(ctx context.Context, sources []filler.CuratedSource) (map[string]bool, error) {
+	kept, err := a.managedChannels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	suited := map[string]bool{}
+	for _, s := range sources {
+		if a.pods.AirsAny(kept, pod.EraRange{From: s.EraFrom, To: s.EraTo}, s.Country) {
+			suited[s.SourceID()] = true
+		}
+	}
+	return suited, nil
 }
 
 // Pool reports catalog-wide filler health for the Filler page's pool strip (§10 V35).

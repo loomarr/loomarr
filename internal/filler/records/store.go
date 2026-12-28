@@ -283,10 +283,10 @@ type FillerSourceStore interface {
 	// curated source the operator deleted is not offered again; one they already added by hand is
 	// left as it is.
 	OfferCuratedSources(ctx context.Context, list filler.CuratedList, now time.Time) (int, error)
-	// SwitchLocalCuratedSources switches on the curated sources covering a station in near, and
-	// back off the ones it switched on that no longer do, never touching one the operator switched
-	// (#2059 decision 10). It returns the ids switched on and off.
-	SwitchLocalCuratedSources(ctx context.Context, near map[string]bool) (on, off []string, err error)
+	// SwitchCuratedSources switches on the curated sources covering a station in near (#2059 decision
+	// 10) and those whose id is in suited (#5142), and back off the ones it switched on that are
+	// neither, never touching one the operator switched. It returns the ids switched on and off.
+	SwitchCuratedSources(ctx context.Context, near, suited map[string]bool) (on, off []string, err error)
 	// DeleteFillerSource removes a source. Clips it already brought in are NOT deleted:
 	// they are files in the drop-folder, and forgetting where something came from is not a
 	// reason to throw it away.
@@ -311,9 +311,9 @@ type FillerSourceStore interface {
 	// the row keeps its licence and fetch history, and clips it already brought in stay in the
 	// catalog. It only withdraws the source from future searching and downloading.
 	SetFillerSourceEnabled(ctx context.Context, id string, enabled bool) error
-	// ChangeFillerSource applies one operator edit (switch, coverage, fetch tuning) in one
-	// statement, so a PATCH that names several of them cannot half-apply. store.ErrNotFound for an
-	// unknown id.
+	// ChangeFillerSource applies one operator edit (switch, coverage, fetch tuning) whole, so a PATCH
+	// that names several of them cannot half-apply. An edit that names a curated source's switch makes
+	// it the operator's, and Loomarr leaves it there. store.ErrNotFound for an unknown id.
 	ChangeFillerSource(ctx context.Context, id string, change FillerSourceChange) error
 }
 

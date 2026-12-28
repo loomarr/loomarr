@@ -86,9 +86,9 @@ type FillerSourceDTO struct {
 	// rewrote every child.
 	EffectiveEnabled bool `json:"effectiveEnabled"`
 	ProviderEnabled  bool `json:"providerEnabled"`
-	// OnForPlace is true when Loomarr switched this curated source on because it covers a station
-	// near the household's or a channel's place (#2059 decision 10). Switching it off keeps it off.
-	OnForPlace bool `json:"onForPlace,omitempty"`
+	// SwitchedOnFor is why Loomarr switched this curated source on. Absent when the source is off or
+	// the operator switched it on; switching it off keeps it off.
+	SwitchedOnFor string `json:"switchedOnFor,omitempty" enum:"place,channels" doc:"Why Loomarr switched this source on: place, because it covers TV stations near a place the household set (#2059 decision 10), or channels, because it suits the household's channels (#5142)."`
 	// Switchable is false for a row with no work to stop — a switch there would dim a row and
 	// change nothing.
 	//

@@ -277,17 +277,24 @@ fetchable and operator-removable.
   `internal/filler/curated/sources.json` is a versioned list of vetted archive.org collections and
   YouTube channels, each with a label, era range, region and notes.
   - **Offered once, switched off.** Each boot offers the entries this install has not been offered
-    (`filler_curated_offers`), as sources switched off. Enabling one is the consent to fetch from
-    it.
-  - **Except a source for a nearby station** (#2059 decision 10; #2066). An entry may list the
-    broadcast stations whose material it mostly holds (`stations`, station ids), stored on its
-    offer and refreshed by every list version. Setting a place is the consent for its local
-    sources. Before each fetch pass, an entry covering a station within the radius of the
-    installation's or a channel's place is switched on. It is switched back off when no place is
-    near any more. One the operator already had on is theirs and is never touched. One the
-    operator switched off after Loomarr switched it on stays off (`local_state`: `on`, `operator`,
-    `off`). Sources shows "For your area" on such a row. Coverage only chooses where to look: each
-    clip's locality is still decided on arrival.
+    (`filler_curated_offers`), as sources switched off. Loomarr switches one on only with a consent:
+    the two below, or the operator's own hand. Both are worked out before each fetch pass, and a
+    source neither wants any more is switched back off.
+  - **For a nearby station** (#2059 decision 10; #2066). An entry may list the broadcast stations
+    whose material it mostly holds (`stations`, station ids), stored on its offer and refreshed by
+    every list version. Setting a place is the consent for its local sources: an entry covering a
+    station within the radius of the installation's or a channel's place is wanted. Coverage only
+    chooses where to look: each clip's locality is still decided on arrival.
+  - **For the channels** (#5142, decision
+    [0053](decisions/0053-one-switch-lets-loomarr-choose-sources.md)). `filler.source.automatic` is
+    the household's consent, off by default. While it is on, an entry is wanted when some channel,
+    paused ones included, airs ads of the entry's years from its country, and the household fetches
+    from that country. Years or a country the entry doesn't state rule nothing out. What the ad sets
+    are short of doesn't move the switch; it decides what each check takes.
+  - **The operator's switch wins.** `switch_reason` on the offer says why it is as it is: `place`,
+    `channels` or `operator`. A curated source the operator switches either way, deletes, or had
+    added by hand is theirs, and Loomarr leaves it alone. Sources marks the others "For your area" or
+    "For your channels".
   - **Operator rows are never overwritten.** A source the operator already added by hand keeps its
     label, switch and geography, since the curated id is the one adding it by hand would give. One
     they deleted is not offered again.
@@ -489,7 +496,8 @@ An enabled source is checked on its effective policy and new items download with
     finds it, since that search vouches for it. A source reports how many items it has `waiting`.
   - **A listing does not say everything a set needs.** It rarely states an audience, and an undated
     item can turn out to be of any era, so a set no source can fill keeps taking up to the limits
-    below on every pass. The automatic sources of #5142 are what narrow that.
+    below on every pass. More sources that suit the channels, which `filler.source.automatic`
+    switches on, make that rarer.
   - To serve this, airings are kept whole for eight weeks (`clips.AiringHistoryAge`), not
     one day; beyond that a clip keeps its newest four.
   - A short pass also **searches each enabled archive.org source for nearby stations** (#2066).

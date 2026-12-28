@@ -178,28 +178,23 @@ describe("FillerSources registered peers", () => {
     }),
   ];
 
-  // #2059 decision 10: a curated source Loomarr switched on for a nearby station says so while on.
-  it("marks a source switched on for the household's area", () => {
-    const near = source({
-      kind: "archive",
-      id: "archive:harbor",
-      target: "Harbor airchecks",
-      onForPlace: true,
-    });
-    const off = source({
-      kind: "archive",
-      id: "archive:lakeside",
-      target: "Lakeside airchecks",
-      onForPlace: true,
-      enabled: false,
-    });
-    renderUi(<FillerSources sources={[near, off]} />);
-    expect(
-      within(screen.getByText("Harbor airchecks").parentElement!).getByText("For your area"),
-    ).toBeInTheDocument();
-    expect(
-      within(screen.getByText("Lakeside airchecks").parentElement!).queryByText("For your area"),
-    ).not.toBeInTheDocument();
+  // #2059 decision 10, #5142: a curated source Loomarr switched on says what for.
+  it("says what Loomarr switched a source on for", () => {
+    const row = (target: string, switchedOnFor?: "place" | "channels") =>
+      source({ kind: "archive", id: `archive:${target}`, target, switchedOnFor });
+    renderUi(
+      <FillerSources
+        sources={[
+          row("Harbor airchecks", "place"),
+          row("Nineties ads", "channels"),
+          row("Lakeside airchecks"),
+        ]}
+      />,
+    );
+    const inRow = (target: string) => within(screen.getByText(target).parentElement!);
+    expect(inRow("Harbor airchecks").getByText("For your area")).toBeInTheDocument();
+    expect(inRow("Nineties ads").getByText("For your channels")).toBeInTheDocument();
+    expect(inRow("Lakeside airchecks").queryByText(/^For your/)).not.toBeInTheDocument();
   });
 
   it("lists the specific sources an operator added", () => {

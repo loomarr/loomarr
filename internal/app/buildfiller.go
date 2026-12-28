@@ -65,8 +65,7 @@ type channelLister interface {
 }
 
 // offerCuratedSources offers this build's curated sources the install has not been offered, switched
-// off (#2035). Enabling one is the operator's consent to fetch from it. A failure costs only the
-// offer, never the boot: the next start tries again.
+// off (#2035). A failure costs only the offer, never the boot: the next start tries again.
 func offerCuratedSources(ctx context.Context, stores curatedStores, log *slog.Logger) {
 	if !stores.present {
 		return

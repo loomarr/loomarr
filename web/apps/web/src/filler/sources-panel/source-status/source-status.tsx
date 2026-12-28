@@ -40,6 +40,11 @@ const readinessLabel = (source: FillerSourceDTO) => {
   }
 };
 
+const switchedOnText: Record<NonNullable<FillerSourceDTO["switchedOnFor"]>, string> = {
+  place: "Loomarr switched this on because it covers TV stations near your location.",
+  channels: "Loomarr switched this on because it suits your channels.",
+};
+
 interface SourceStatusProps {
   source: FillerSourceDTO;
   fetching: boolean;
@@ -63,9 +68,8 @@ const SourceStatus = ({ source, fetching, fetchError, onFetch }: SourceStatusPro
         <Stack marginTop={4}>
           <Text as="p" textRole="compact" tone="secondary">
             {source.detail}
-            {source.onForPlace &&
-              source.enabled &&
-              " Loomarr switched this on because it covers TV stations near your location. If you switch it off, it stays off."}
+            {source.switchedOnFor &&
+              ` ${switchedOnText[source.switchedOnFor]} If you switch it off, it stays off.`}
           </Text>
         </Stack>
         <Stack marginTop={4}>

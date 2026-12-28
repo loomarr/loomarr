@@ -27,6 +27,19 @@ type FillerProvider struct {
 // it shipped: a table of things that EXIST cannot express "you could set up a library but have
 // not", which is what the read-model's `configured:false` invitation is for.
 
+// SwitchReason is why Loomarr switched a curated source on.
+type SwitchReason string
+
+const (
+	// SwitchedForPlace covers a station near a current place (#2059 decision 10).
+	SwitchedForPlace SwitchReason = "place"
+	// SwitchedForChannels suits the household's channels, which let Loomarr choose sources (#5142).
+	SwitchedForChannels SwitchReason = "channels"
+	// switchedByOperator is a switch the operator set, which Loomarr leaves as it is. It is stored
+	// beside the reasons and never reported as one.
+	switchedByOperator SwitchReason = "operator"
+)
+
 // FillerSource is one registered remote source.
 type FillerSource struct {
 	// ID is stable and independent of URI, so re-pointing a source keeps its history.
@@ -72,9 +85,9 @@ type FillerSource struct {
 	// by ListFillerSources for remote kinds and deliberately does not overwrite Enabled, which is
 	// the operator's remembered choice for this exact target.
 	ProviderEnabled bool
-	// OnForPlace reports a curated source Loomarr switched on because it covers a station near a
-	// current place (#2059 decision 10), so Sources can say why it is on.
-	OnForPlace bool
+	// SwitchedOnFor is why Loomarr switched a curated source on, so Sources can say so. Empty for a
+	// source that is off or that the operator switched on.
+	SwitchedOnFor SwitchReason
 	// FetchEverySeconds overrides `filler.fetch.every` for THIS source (§10 V38c). A busy archive
 	// collection and a small playlist want different numbers, and one global figure serves
 	// neither well.

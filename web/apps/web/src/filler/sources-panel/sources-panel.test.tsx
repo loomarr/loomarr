@@ -754,7 +754,7 @@ describe("SourcesPanel", () => {
       expect(enables).toEqual([
         {
           id: "archive:classic",
-          body: { enabled: true, geography: { country: "CA" } },
+          body: { geography: { country: "CA" } },
         },
       ]);
     });
@@ -795,10 +795,7 @@ describe("SourcesPanel", () => {
     await waitFor(() => {
       expect(enables).toContainEqual({
         id: "archive:classic",
-        body: {
-          enabled: true,
-          automaticDownloads: { mode: "custom", everySeconds: 43200, maxPerCheck: 3 },
-        },
+        body: { automaticDownloads: { mode: "custom", everySeconds: 43200, maxPerCheck: 3 } },
       });
     });
     // Saved, so Save has nothing left to do: focus goes back to the form rather than a dead button.
@@ -830,7 +827,7 @@ describe("SourcesPanel", () => {
       expect(enables).toEqual([
         {
           id: "archive:classic",
-          body: { enabled: true, geography: { country: "" } },
+          body: { geography: { country: "" } },
         },
       ]);
     });

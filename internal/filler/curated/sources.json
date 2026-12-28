@@ -5,7 +5,7 @@
       "kind": "archive",
       "target": "classic_tv_commercials",
       "label": "Classic TV Commercials",
-      "notes": "User uploads of classic commercials and public service announcements. Mixed eras and countries; declares no licence."
+      "notes": "User uploads of classic commercials and public service announcements. Mixed eras and countries, the newest uploads nearly all British; declares no licence."
     },
     {
       "kind": "archive",
@@ -17,7 +17,7 @@
       "kind": "archive",
       "target": "tv_ads",
       "label": "TV Ads",
-      "notes": "Commercials from recorded television, primarily in US markets."
+      "notes": "Political ads from recorded television, primarily in US markets."
     },
     {
       "kind": "archive",

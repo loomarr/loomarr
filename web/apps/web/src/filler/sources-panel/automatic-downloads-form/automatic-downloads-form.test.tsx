@@ -81,7 +81,7 @@ describe("AutomaticDownloadsForm", () => {
 
     expect(updateSource).toHaveBeenCalledWith(
       "archive:classic",
-      { enabled: true, automaticDownloads: { mode: "custom", everySeconds: 43200, maxPerCheck: 3 } },
+      { automaticDownloads: { mode: "custom", everySeconds: 43200, maxPerCheck: 3 } },
       expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
     );
   });
@@ -96,7 +96,7 @@ describe("AutomaticDownloadsForm", () => {
 
     expect(updateSource).toHaveBeenCalledWith(
       "archive:classic",
-      { enabled: true, automaticDownloads: { mode: "never" } },
+      { automaticDownloads: { mode: "never" } },
       expect.anything(),
     );
   });

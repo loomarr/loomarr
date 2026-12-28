@@ -12,8 +12,8 @@ import (
 
 // The curated sources are Loomarr's vetted list of archive.org collections and YouTube channels
 // that carry commercials (#2035, decision 0045). Each upgrade offers an install the entries it has
-// not been offered yet, switched off: enabling one is the operator's consent to fetch from it. A
-// scheduled CI job (scripts/check-curated-sources.sh) checks every entry against the live
+// not been offered yet, switched off. The operator switches one on, or Loomarr does with the
+// household's consent (decision 0053). A scheduled CI job (scripts/check-curated-sources.sh) checks every entry against the live
 // provider, so a removed or renamed one fails the build rather than an install.
 //
 //go:embed curated/sources.json

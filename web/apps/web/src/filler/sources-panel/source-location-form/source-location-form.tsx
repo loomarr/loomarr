@@ -19,7 +19,6 @@ const SourceLocationForm = ({ source, actions }: SourceLocationFormProps) => {
     validators: { onSubmit: fillerSourceCountrySchema },
     onSubmit: ({ value }) =>
       actions.updateSource(source.id, {
-        enabled: source.enabled,
         geography: { country: value.country.trim().toUpperCase() },
       }),
   });
@@ -56,11 +55,7 @@ const SourceLocationForm = ({ source, actions }: SourceLocationFormProps) => {
                 clear();
                 return;
               }
-              actions.updateSource(
-                source.id,
-                { enabled: source.enabled, geography: { country: "" } },
-                { onSuccess: clear },
-              );
+              actions.updateSource(source.id, { geography: { country: "" } }, { onSuccess: clear });
             }}
           >
             Use my location

@@ -10,7 +10,6 @@
     "src/filler/clip-details-editor/clip-details-editor.tsx": 404,
     "src/filler/clip-details-settings/clip-details-settings.tsx": 501,
     "src/filler/filler-catalog/filler-catalog.tsx": 428,
-    "src/filler/filler-settings/filler-settings.tsx": 415,
     "src/filler/incoming/incoming.tsx": 432,
     "src/settings/tasks-page/tasks-page.tsx": 467,
     "src/suggest/approval-queue/approval-queue.tsx": 421

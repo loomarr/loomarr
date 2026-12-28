@@ -36,10 +36,7 @@ describe("SourceLocationForm", () => {
     await userEvent.click(await screen.findByRole("option", { name: "Toronto, Canada" }));
     await userEvent.click(save);
 
-    expect(updateSource).toHaveBeenCalledWith("archive:classic", {
-      enabled: true,
-      geography: { country: "CA" },
-    });
+    expect(updateSource).toHaveBeenCalledWith("archive:classic", { geography: { country: "CA" } });
   });
 
   it("has nothing to save while the area is the one already saved", () => {
@@ -63,7 +60,7 @@ describe("SourceLocationForm", () => {
 
     expect(updateSource).toHaveBeenCalledWith(
       "archive:classic",
-      { enabled: true, geography: { country: "" } },
+      { geography: { country: "" } },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
     // The draft is emptied once the server confirms; the locally-tracked source flips on refetch.

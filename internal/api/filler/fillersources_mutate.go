@@ -120,11 +120,11 @@ func (s *Handlers) addFillerSource(ctx context.Context, in *addFillerSourceInput
 	if err := s.store.UpsertFillerSource(ctx, src); err != nil {
 		return nil, huma.Error500InternalServerError("register filler source", err)
 	}
-	// Registration is also the explicit correction path for an existing source with the same
-	// identity. Upsert deliberately preserves policy fields; this targeted write changes only the
-	// geography the operator supplied on this request.
-	if err := s.store.SetFillerSourceGeography(ctx, src.ID, src.Geography); err != nil {
-		return nil, huma.Error500InternalServerError("set filler source geography", err)
+	// The source may already be registered: a curated one arrives switched off, and Loomarr may have
+	// switched it on. Upsert deliberately preserves policy fields, so this write makes the operator's
+	// request stick: the source is on, that switch is theirs, and it covers the country they gave.
+	if err := s.store.ChangeFillerSource(ctx, src.ID, records.FillerSourceChange{Enabled: &src.Enabled, Geography: &src.Geography}); err != nil {
+		return nil, huma.Error500InternalServerError("switch on the added filler source", err)
 	}
 	return &addFillerSourceOutput{Body: RemoteSourceDTO{
 		ID: src.ID, Label: src.Label, URI: src.URI, Enabled: src.Enabled,
@@ -135,7 +135,9 @@ func (s *Handlers) addFillerSource(ctx context.Context, in *addFillerSourceInput
 type setFillerSourceEnabledInput struct {
 	ID   string `path:"id"`
 	Body struct {
-		Enabled bool `json:"enabled"`
+		// Enabled is omitted when this PATCH leaves the switch alone. Naming it makes the switch the
+		// operator's, so a form that only knows what the switch was must not send it back.
+		Enabled *bool `json:"enabled,omitempty" doc:"Sets the switch, and keeps Loomarr from changing it afterwards. Omit it to leave the switch as it is."`
 		// AutomaticDownloads is omitted when this PATCH changes only the source switch or area.
 		// The explicit mode avoids overloading JSON null with both "leave unchanged" and "reset".
 		AutomaticDownloads *SourceAutomaticDownloadsInput `json:"automaticDownloads,omitempty"`
@@ -164,7 +166,7 @@ type SourceGeographyDTO struct {
 type setFillerSourceEnabledOutput struct {
 	Body struct {
 		ID                 string                       `json:"id"`
-		Enabled            bool                         `json:"enabled"`
+		Enabled            *bool                        `json:"enabled,omitempty"`
 		AutomaticDownloads *SourceAutomaticDownloadsDTO `json:"automaticDownloads,omitempty"`
 		Geography          *SourceGeographyDTO          `json:"geography,omitempty"`
 	}
@@ -218,6 +220,9 @@ func (s *Handlers) setFillerSourceEnabled(ctx context.Context, in *setFillerSour
 		return nil, httpcore.Conflict("That source has no switch",
 			"This row groups the sources you've added — switch them off individually.")
 	}
+	if in.Body.Enabled == nil && in.Body.AutomaticDownloads == nil && in.Body.Geography == nil {
+		return nil, httpcore.Unprocessable("Nothing to change", "Name the switch, the automatic downloads or the area.")
+	}
 	var every, maxPerRun *int
 	if policy := in.Body.AutomaticDownloads; policy != nil {
 		switch policy.Mode {
@@ -259,22 +264,9 @@ func (s *Handlers) setFillerSourceEnabled(ctx context.Context, in *setFillerSour
 
 	switch in.ID {
 	case string(source.FolderID):
-		if s.patchSettings == nil {
-			return nil, huma.Error501NotImplemented("settings are not available on this instance")
-		}
-		// Through Patch rather than a bespoke setter: it validates, hot-applies and records
-		// WHO changed it, so flipping this switch is audited exactly like editing the same key
-		// on the Settings page. A private write path would be the one setting with no history.
-		statuses := s.patchSettings(ctx,
-			map[string]string{settings.FillerSourceFolderEnabled.Key(): strconv.FormatBool(in.Body.Enabled)},
-			httpcore.AuditActor(ctx))
-		for _, status := range statuses {
-			if status == "pinned" {
-				return nil, httpcore.Conflict("That switch is set by the environment",
-					"FILLER_SOURCE_FOLDER_ENABLED is pinned in this deployment's configuration, so it can't be changed here.")
-			}
-			if status != "saved" {
-				return nil, huma.Error500InternalServerError("save the drop-folder switch: "+status, nil)
+		if in.Body.Enabled != nil {
+			if err := s.setFolderEnabled(ctx, *in.Body.Enabled); err != nil {
+				return nil, err
 			}
 		}
 		if in.Body.Geography != nil {
@@ -323,6 +315,30 @@ func (s *Handlers) setFillerSourceEnabled(ctx context.Context, in *setFillerSour
 		}
 		return out, nil
 	}
+}
+
+// setFolderEnabled saves the drop folder's switch, which is a setting.
+//
+// Through Patch rather than a bespoke setter: it validates, hot-applies and records WHO changed it,
+// so flipping this switch is audited exactly like editing the same key on the Settings page. A
+// private write path would be the one setting with no history.
+func (s *Handlers) setFolderEnabled(ctx context.Context, enabled bool) error {
+	if s.patchSettings == nil {
+		return huma.Error501NotImplemented("settings are not available on this instance")
+	}
+	statuses := s.patchSettings(ctx,
+		map[string]string{settings.FillerSourceFolderEnabled.Key(): strconv.FormatBool(enabled)},
+		httpcore.AuditActor(ctx))
+	for _, status := range statuses {
+		if status == "pinned" {
+			return httpcore.Conflict("That switch is set by the environment",
+				"FILLER_SOURCE_FOLDER_ENABLED is pinned in this deployment's configuration, so it can't be changed here.")
+		}
+		if status != "saved" {
+			return huma.Error500InternalServerError("save the drop-folder switch: "+status, nil)
+		}
+	}
+	return nil
 }
 
 // setSourceGeography writes a validated coverage and names an unknown source the way every

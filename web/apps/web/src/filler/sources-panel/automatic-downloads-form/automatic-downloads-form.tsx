@@ -114,7 +114,6 @@ const AutomaticDownloadsForm = ({ source, actions }: AutomaticDownloadsFormProps
     actions.updateSource(
       source.id,
       {
-        enabled: source.enabled,
         automaticDownloads:
           mode === SourceAutomaticDownloadsInputMode.custom
             ? { mode: SourceAutomaticDownloadsInputMode.custom, everySeconds, maxPerCheck }

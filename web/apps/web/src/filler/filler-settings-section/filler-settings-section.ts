@@ -2,8 +2,8 @@ const SETTINGS_SECTIONS = [
   {
     id: "downloads",
     label: "Automatic downloads",
-    description: "Choose how often sources are checked and how many clips they add.",
-    aliases: ["fetch schedule", "check sources", "download clips"],
+    description: "Choose which sources are used, how often they're checked and how many clips they add.",
+    aliases: ["fetch schedule", "check sources", "download clips", "choose sources"],
     group: "everyday",
   },
   {
