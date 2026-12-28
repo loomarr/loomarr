@@ -142,13 +142,24 @@ func testListRestedAds(t *testing.T, newStore NewStoreFunc) {
 	f.fetched("o", "twice-again", "", acquisition.ArtifactPublished)
 	want("with one of the two on its way", f.t0.Add(3*day), "dated")
 
-	// A channel that leaves an ad out names its bytes, which may come back as others.
+	// One that has come back before, as other bytes, and been let go again is offered once.
+	since := f.add("dated, since", "run-1", ready, 0)
+	f.fetched("p", "dated", since, acquisition.ArtifactConsumed)
+	want("with it back on air", f.t0.Add(3*day))
+	f.letGo(since, f.t0.Add(2*day))
+	want("with it let go again", f.t0.Add(3*day), "dated")
+
+	// A channel that leaves an ad out names its bytes, which may come back as others. Either will do.
 	channel := sampleChannel("leaves-one-out", 714, f.t0)
-	channel.Policy.Filler = &schedule.FillerSelection{Excluded: []string{dated}}
-	if _, err := f.SaveChannel(ctx, channel); err != nil {
-		t.Fatal(err)
+	for _, out := range []string{dated, since} {
+		channel.Policy.Filler = &schedule.FillerSelection{Excluded: []string{out}}
+		saved, err := f.SaveChannel(ctx, channel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		channel = saved
+		want("with one a channel leaves out", f.t0.Add(3*day))
 	}
-	want("with one a channel leaves out", f.t0.Add(3*day))
 }
 
 // testReturningClipWearsAfresh pins that an ad that comes back is worn by what it airs from then on, by

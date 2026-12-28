@@ -49,11 +49,19 @@ func (s *sqlStore) ListRestedAds(ctx context.Context, goneBefore time.Time) ([]a
 			away[ad.Clip] = true
 		}
 	}
-	return slices.DeleteFunc(ads, func(ad acquisition.RestedAd) bool { return held[ad.Item()] || away[ad.Clip] }), nil
+	listed := map[string]bool{}
+	return slices.DeleteFunc(ads, func(ad acquisition.RestedAd) bool {
+		if held[ad.Item()] || away[ad.Clip] || listed[ad.Key()] {
+			return true
+		}
+		listed[ad.Key()] = true
+		return false
+	}), nil
 }
 
 // letGoAds reads every download of a provider's item. Those that became an ad let go before then are
-// returned as ads, one for each source and item; the items of all the others are held.
+// returned as ads, more than one for an item that has been several clips; the items of all the others
+// are held.
 func (s *sqlStore) letGoAds(ctx context.Context, goneBefore time.Time) (ads []acquisition.RestedAd, held map[string]bool, err error) {
 	rows, err := s.db.QueryContext(ctx, s.ph(`SELECT a.provider, a.source_id, a.remote_id, a.source_url, a.gap, a.clip_hash,
 			COALESCE(c.name, ''), COALESCE(c.role, ''), COALESCE(c.era, 0), COALESCE(c.country, ''),
@@ -71,7 +79,6 @@ func (s *sqlStore) letGoAds(ctx context.Context, goneBefore time.Time) (ads []ac
 	}
 	defer func() { _ = rows.Close() }()
 	held = map[string]bool{}
-	listed := map[string]bool{}
 	for rows.Next() {
 		var ad acquisition.RestedAd
 		var role, spoken, idle string
@@ -84,10 +91,6 @@ func (s *sqlStore) letGoAds(ctx context.Context, goneBefore time.Time) (ads []ac
 			held[ad.Item()] = true
 			continue
 		}
-		if listed[ad.Key()] {
-			continue
-		}
-		listed[ad.Key()] = true
 		ad.Facts.Role = clips.Role(role)
 		if era > 0 {
 			ad.Facts.Era = pod.EraRange{From: era, To: era}
