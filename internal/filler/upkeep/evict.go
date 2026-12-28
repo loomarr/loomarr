@@ -22,10 +22,12 @@ type Standing struct {
 	Why map[string]string
 	// Surplus is the clips some channel could air but no ad set or channel needs, most aired first.
 	Surplus []string
+	// Worn is the surplus clips that have aired enough, most aired first.
+	Worn []string
 }
 
 // Room is what a pass reads about clips on air: to let go of those no channel has been able to air
-// for a week (idle.go), which needs Standing and InBreak, and to make room when a fetch was refused
+// for a week and those that have aired enough (idle.go), which needs Standing and InBreak, and to make room when a fetch was refused
 // for library_limit (decision 13 of #3838), which needs all three. Without Standing and InBreak it
 // still makes room from rejects and uncut reels.
 type Room struct {

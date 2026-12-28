@@ -66,8 +66,8 @@ type Timeline interface {
 	BroadcastsWithPending(ctx context.Context, channelID string, from, to time.Time) ([]timeline.Broadcast, error)
 }
 
-// New wires what clips on air are let go by, after a week without a channel (#5135) or for a
-// full budget (#3855, decision 13 of #3838): what the library is short of, how the channels stand toward
+// New wires what clips on air are let go by, after a week without a channel (#5135), once they have
+// aired enough (#5154), or for a full budget (#3855, decision 13 of #3838): what the library is short of, how the channels stand toward
 // each clip, and the clips in breaks inside the guide window. waiting is the room fetching waits for
 // (acquisition.Fetcher.WaitingForRoom). A nil timeline (playout off) leaves InBreak unset, so no clip
 // on air goes: without it a clip in a coming break cannot be told apart from one that is not.
@@ -100,7 +100,7 @@ func New(
 			for hash, reason := range standing.Why {
 				why[hash] = string(reason)
 			}
-			return upkeep.Standing{Idle: standing.Idle, Why: why, Surplus: standing.Surplus}, err
+			return upkeep.Standing{Idle: standing.Idle, Why: why, Surplus: standing.Surplus, Worn: standing.Worn}, err
 		},
 	}
 	if timeline == nil {

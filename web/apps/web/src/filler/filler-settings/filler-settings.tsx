@@ -169,11 +169,13 @@ const FillerSettings = ({ section = "downloads" }: { section?: FillerSettingsSec
       section: "downloads",
       group: "filler",
       title: "Automatic downloads",
-      description: "Choose where Loomarr looks for clips, how often, and how many each source may add.",
+      description:
+        "Choose where Loomarr looks for clips, how often, how many each source may add, and how soon new ones take over.",
       keys: [
         SettingKey.FillerSourceAutomatic,
         SettingKey.FillerFetchEvery,
         SettingKey.FillerFetchMaxPerRun,
+        SettingKey.FillerFreshness,
         SettingKey.FillerRegionFallback,
       ],
       footer: ({ liveValue }) => {

@@ -39,7 +39,7 @@ func airedTimes(n int) []pod.Airing {
 func standingOf(t *testing.T, cat []pod.Clip, channels []pod.PoolChannel, airings []pod.Airing) pod.Standing {
 	t.Helper()
 	adapter := seasonAdapter(cat, nil, schedule.Calendar{Country: "US"}, standingNow)
-	got, err := adapter.StandingFor(context.Background(), channels, airings, 4*time.Hour, standingNow)
+	got, err := adapter.StandingFor(context.Background(), channels, airings, nil, 4*time.Hour, standingNow)
 	if err != nil {
 		t.Fatal(err)
 	}

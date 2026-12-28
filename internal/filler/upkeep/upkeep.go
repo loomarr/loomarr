@@ -155,6 +155,8 @@ type Result struct {
 	Idle         int   // clips on air let go this pass because no channel could air them for a week (#5135)
 	IdleBytes    int64 // bytes those clips' files put into quarantine
 	IdleWaiting  int   // clips on air that fit no channel and are still inside their week
+	Worn         int   // clips on air let go this pass because they aired enough and fresh ones took their place (#5154)
+	WornBytes    int64 // bytes those clips' files put into quarantine
 	Evicted      int   // clips taken off the catalog for room this pass: rejects, uncut reels and clips on air together
 	EvictedBytes int64 // bytes those clips' files put into quarantine
 	StillShort   int64 // bytes a refused fetch still lacks after everything that may go has gone; 0 when a step could not run
@@ -209,7 +211,7 @@ func (j *Job) Run(ctx context.Context) (Result, error) {
 		errs = append(errs, err)
 	}
 	// Before room is made: what goes here is in quarantine, and counts toward the room asked for.
-	if err := j.letGoOfIdle(ctx, &res); err != nil {
+	if err := j.letGoOfUnneeded(ctx, &res); err != nil {
 		errs = append(errs, err)
 	}
 	roomErr := j.makeRoom(ctx, &res, emptied)
@@ -225,12 +227,13 @@ func (j *Job) Run(ctx context.Context) (Result, error) {
 	// held_back is what to read when rejects pile up and none go: a clip row something keeps
 	// rewriting is never "unchanged for a week".
 	if j.log != nil && (res.Emptied > 0 || res.LetGo > 0 || res.HeldBack > 0 || res.Quarantined > 0 || res.Originals > 0 ||
-		res.Reels > 0 || res.Leftovers > 0 || res.Unnamed > 0 || res.Idle > 0 || res.Evicted > 0) {
+		res.Reels > 0 || res.Leftovers > 0 || res.Unnamed > 0 || res.Idle > 0 || res.Worn > 0 || res.Evicted > 0) {
 		j.log.Info("upkeep: filler let go of what it no longer needs", "rejects", res.LetGo, "held_back", res.HeldBack,
 			"originals", res.Originals, "reels", res.Reels,
 			"quarantined", res.Quarantined, "emptied", res.Emptied, "leftovers", res.Leftovers,
 			"leftover_bytes", res.LeftoverByte, "unnamed", res.Unnamed, "unnamed_bytes", res.UnnamedBytes,
 			"unused", res.Idle, "unused_bytes", res.IdleBytes, "unused_waiting", res.IdleWaiting,
+			"aired_enough", res.Worn, "aired_enough_bytes", res.WornBytes,
 			"evicted", res.Evicted, "evicted_bytes", res.EvictedBytes)
 	}
 	return res, errors.Join(errs...)

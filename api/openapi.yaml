@@ -12547,6 +12547,7 @@ components:
         - filler.source.automatic
         - filler.fetch.every
         - filler.fetch.max_per_run
+        - filler.freshness
         - filler.acquisition.compilations
         - filler.fetch.max_catalog_clips
         - filler.storage.library_budget_gb
@@ -12709,6 +12710,7 @@ components:
         - FillerSourceAutomatic
         - FillerFetchEvery
         - FillerFetchMaxPerRun
+        - FillerFreshness
         - FillerAcquisitionCompilations
         - FillerFetchMaxCatalogClips
         - FillerStorageLibraryBudgetGb

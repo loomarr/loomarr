@@ -118,6 +118,8 @@ type month struct {
 	refused   int
 	runs      int
 	evenings  int
+	// wearsAfter is how many airings wear an ad out, 0 for never.
+	wearsAfter int
 }
 
 func newMonth(t *testing.T, budget int64, supply int, eras ...[2]int) *month {
@@ -131,7 +133,7 @@ func newMonth(t *testing.T, budget int64, supply int, eras ...[2]int) *month {
 	log := slog.New(slog.DiscardHandler)
 	clock := func() time.Time { return m.now }
 	policy := func() pod.Policy {
-		return pod.Policy{Geography: pod.Geography{Country: "US"}, Cooldown: monthSpacing, PodMax: 4}
+		return pod.Policy{Geography: pod.Geography{Country: "US"}, Cooldown: monthSpacing, PodMax: 4, WearsAfter: m.wearsAfter}
 	}
 	for i, era := range eras {
 		m.channels = append(m.channels, fmt.Sprintf("ch-%d", i+1))
@@ -432,22 +434,24 @@ type monthDay struct {
 	got     int   // clips downloaded
 	refused int   // batches there was not room for all of
 	gone    int   // clips on air in the morning that were let go by the evening
+	early   int   // those of them that had not aired enough
 	short   int   // what the sets lack at the end of the day
+	due     int   // worn ads the sets still count, for want of a fresh one
 	used    int64 // clips' worth of disk in use, quarantine included
 	repeats int   // ads that aired twice in the evening
 	ads     int   // ads that aired in the evening
 }
 
-// onAir is the clips on air.
-func (m *month) onAir(ctx context.Context) map[string]bool {
+// onAir is how often each clip on air has aired.
+func (m *month) onAir(ctx context.Context) map[string]int64 {
 	m.t.Helper()
 	list, err := m.st.ListClips(ctx, clipstore.ClipFilter{})
 	if err != nil {
 		m.t.Fatal(err)
 	}
-	out := make(map[string]bool, len(list))
+	out := make(map[string]int64, len(list))
 	for _, c := range list {
-		out[c.Hash] = true
+		out[c.Hash] = c.PlayCount
 	}
 	return out
 }
@@ -463,9 +467,12 @@ func (m *month) day(ctx context.Context) monthDay {
 	}
 	d := monthDay{got: len(m.downloads) - had, refused: m.refused - refused, used: m.used() / monthClipBytes}
 	after := m.onAir(ctx)
-	for hash := range before {
-		if !after[hash] {
+	for hash, aired := range before {
+		if _, ok := after[hash]; !ok {
 			d.gone++
+			if aired < int64(m.wearsAfter) {
+				d.early++
+			}
 		}
 	}
 	m.now = m.now.Add(time.Hour)
@@ -474,18 +481,26 @@ func (m *month) day(ctx context.Context) monthDay {
 	if d.repeats, d.ads, err = m.watch(ctx, m.channels[m.evenings%len(m.channels)], 4*time.Hour); err != nil {
 		m.t.Fatal(err)
 	}
-	gaps, err := m.gaps(ctx)
+	wanted, err := m.gaps(ctx)
 	if err != nil {
 		m.t.Fatal(err)
 	}
-	d.short = gaps.Short()
+	// Read as if nothing wore out, what is wanted is what the recipes lack.
+	wearsAfter := m.wearsAfter
+	m.wearsAfter = 0
+	lacking, err := m.gaps(ctx)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	m.wearsAfter = wearsAfter
+	d.short, d.due = lacking.Short(), wanted.Short()-lacking.Short()
 	m.now = morning.Add(24 * time.Hour)
 	return d
 }
 
-// The whole loop over five weeks, past the day the household's own evenings size its sets: fetching
-// fills them and stops, disk stays inside its allowance, and nothing is let go only to be fetched
-// again (#5142).
+// The whole loop over five weeks, past the day the household's own evenings size its sets, for ads that
+// never wear out: fetching fills the sets and stops, disk stays inside its allowance, and nothing is
+// let go only to be fetched again (#5142).
 func TestAMonthOfFetchingAndLettingGoSettles(t *testing.T) {
 	if testing.Short() || raceEnabled {
 		// Under -race it takes four minutes; CI runs it in the package's plain run (RACE_AND_PLAIN).

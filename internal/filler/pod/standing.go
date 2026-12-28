@@ -25,12 +25,15 @@ type Standing struct {
 	// same until the right ones arrive. A holiday clip, a pinned clip, and a bumper or station ID a
 	// channel can air are never surplus.
 	Surplus []string
+	// Worn is the surplus clips that have aired enough (#5154). Being surplus is what says fresh clips
+	// of the same kind are Ready: the sets count those, and are as full without the worn one.
+	Worn []string
 }
 
 // StandingFor reads Standing over one catalog load. The sets, their targets and the clips that fill
 // them are the ones fetching seeks (adSets). With no channel it reports nothing, since no channel is
 // no reason to call every clip idle.
-func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airings []clips.Airing, spacing time.Duration, now time.Time) (Standing, error) {
+func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airings []clips.Airing, worn map[string]bool, spacing time.Duration, now time.Time) (Standing, error) {
 	if len(channels) == 0 {
 		return Standing{}, nil
 	}
@@ -40,7 +43,7 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 	}
 	pol := a.pol()
 	played := timesAired(airings)
-	draws, sets := a.adSets(catalog, channels, airings, spacing, now)
+	draws, sets := a.adSets(catalog, channels, airings, worn, spacing, now)
 
 	fits := map[string]bool{}            // some channel can air it
 	kept := map[string]bool{}            // some channel needs it
@@ -58,7 +61,7 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 	// which clips count toward it: a clip every live channel excludes counts for the paused one. Both
 	// readings are kept, so what goes is never what fetching would ask for.
 	if live := slices.DeleteFunc(slices.Clone(channels), func(ch PoolChannel) bool { return ch.Paused }); len(live) < len(channels) {
-		_, liveSets := a.adSets(catalog, live, airings, spacing, now)
+		_, liveSets := a.adSets(catalog, live, airings, worn, spacing, now)
 		keepPicks(liveSets)
 	}
 	for _, d := range draws {
@@ -118,6 +121,11 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 	mostAired := func(x, y string) int { return cmp.Or(cmp.Compare(played[y], played[x]), cmp.Compare(x, y)) }
 	slices.SortFunc(out.Idle, mostAired)
 	slices.SortFunc(out.Surplus, mostAired)
+	for _, hash := range out.Surplus {
+		if worn[hash] {
+			out.Worn = append(out.Worn, hash)
+		}
+	}
 	return out, nil
 }
 

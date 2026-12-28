@@ -66,6 +66,7 @@ var fillerOwners = map[string]Owner{
 	"filler.source.automatic":         OwnerFillerDownloads,
 	"filler.fetch.every":              OwnerFillerDownloads,
 	"filler.fetch.max_per_run":        OwnerFillerDownloads,
+	"filler.freshness":                OwnerFillerDownloads,
 	"filler.acquisition.compilations": OwnerFillerDownloads,
 	// Edited beside the download limits; it also orders which countries' ads air.
 	"filler.region_fallback": OwnerFillerDownloads,

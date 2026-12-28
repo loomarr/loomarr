@@ -91,6 +91,16 @@ const fillerRefinementSettings: SettingsListOutputBody = {
     },
     fillerSetting("filler.fetch.every", "Check frequency", "6h", "duration"),
     fillerSetting("filler.fetch.max_per_run", "New clips", "10", "int"),
+    {
+      ...fillerSetting("filler.freshness", "How often commercials change", "normal", "enum"),
+      doc: "How soon a commercial you've seen several times makes way for a new one.",
+      enum: ["slow", "normal", "fast"],
+      enumOptions: [
+        { value: "slow", label: "Slowly" },
+        { value: "normal", label: "Normally" },
+        { value: "fast", label: "Quickly" },
+      ],
+    },
     fillerSetting("filler.fetch.max_catalog_clips", "Catalog limit", "500", "int", true),
     fillerSetting("filler.storage.library_budget_gb", "Filler storage allowance", "0", "int"),
     {

@@ -20,6 +20,7 @@ type PodStore interface {
 	ListChannels(ctx context.Context) ([]channelstore.Channel, error)
 	GetClip(ctx context.Context, id string) (clipstore.Clip, error)
 	CountClips(ctx context.Context, filter clipstore.ClipFilter) (int, error)
+	WornClips(ctx context.Context, airings int) (map[string]bool, error)
 }
 
 // PodPreview bridges pod.Adapter → api.PodPreviewer (§12). It exists to
@@ -194,7 +195,20 @@ func (a PodPreview) Needs(ctx context.Context, airings []clips.Airing, spacing t
 	if err != nil {
 		return nil, err
 	}
-	return a.pods.NeedsFor(ctx, live, airings, spacing, now)
+	worn, err := a.worn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return a.pods.NeedsFor(ctx, live, airings, worn, spacing, now)
+}
+
+// worn is the clips the household has watched often enough for fresh ones to take their place (#5154).
+func (a PodPreview) worn(ctx context.Context) (map[string]bool, error) {
+	after := a.pods.WearsAfter()
+	if after <= 0 {
+		return nil, nil
+	}
+	return a.store.WornClips(ctx, after)
 }
 
 // Standing reads how the channels stand toward the clips on air, for a full budget to evict by
@@ -208,7 +222,11 @@ func (a PodPreview) Standing(ctx context.Context, airings []clips.Airing, spacin
 	if err != nil {
 		return pod.Standing{}, err
 	}
-	return a.pods.StandingFor(ctx, kept, airings, spacing, now)
+	worn, err := a.worn(ctx)
+	if err != nil {
+		return pod.Standing{}, err
+	}
+	return a.pods.StandingFor(ctx, kept, airings, worn, spacing, now)
 }
 
 // Clips is the most clips the channels' ad sets take when nothing is missing, for the library's

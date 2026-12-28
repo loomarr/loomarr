@@ -56,7 +56,9 @@ type Need struct {
 	Countries []string
 	// Language is the one the set's clips speak, "" for any.
 	Language string
-	Short    int
+	// Short is how many clips are wanted: those the recipe lacks, and a replacement for each worn one
+	// it still counts.
+	Short int
 }
 
 // TakesRole reports whether a clip of this role is on the need's line and one its channels air.

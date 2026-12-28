@@ -234,6 +234,9 @@ type FillerPipelineStore interface {
 	// commonest first.
 	MarkIdleClips(ctx context.Context, why map[string]string, at time.Time, gap time.Duration) ([]pipelinestate.IdleClip, error)
 	CountIdleClips(ctx context.Context) ([]pipelinestate.IdleCount, error)
+	// WornClips is the fetched Ready clips watched at least that many times (#5154). A clip added by
+	// hand is never one.
+	WornClips(ctx context.Context, airings int) (map[string]bool, error)
 	// ListPipelineWork returns non-terminal rows due at or before `now`, oldest first, with a
 	// total order so one clip cannot starve while another is worked repeatedly.
 	ListPipelineWork(ctx context.Context, now time.Time, limit int) ([]pipelinestate.ClipPipeline, error)

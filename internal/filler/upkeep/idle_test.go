@@ -16,6 +16,7 @@ import (
 // idleFixture is a roomFixture whose library has room, so a clip goes only by its week.
 type idleFixture struct {
 	*roomFixture
+	worn        []string // Standing.Worn
 	now         time.Time
 	job         *Job
 	standingErr error
@@ -34,7 +35,7 @@ func newIdleFixture(t *testing.T) *idleFixture {
 			for _, hash := range f.idle {
 				why[hash] = "era"
 			}
-			return Standing{Idle: f.idle, Why: why, Surplus: f.surplus}, f.standingErr
+			return Standing{Idle: f.idle, Why: why, Surplus: f.surplus, Worn: f.worn}, f.standingErr
 		},
 		InBreak: func(context.Context) (map[string]bool, error) {
 			f.duringBreaks()

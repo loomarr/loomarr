@@ -68,6 +68,13 @@ retry survives a restart. Don't delete and re-import the clip.
 
 Removing a clip from the library stops it being scheduled, but never deletes the file.
 
+## Fresh commercials
+
+A commercial Loomarr downloaded makes way for a new one after you've watched it about 5 times. It
+goes only once a new one of the same kind is ready, so your breaks stay full, and then its file is
+deleted. Commercials you pinned to a channel or added yourself always stay. To change how fast this
+happens, use **How often commercials change** in the automatic download settings.
+
 ## Limits
 
 Automatic fetching stops at a clip count or a storage size, and the **Filler** page names the
@@ -83,6 +90,7 @@ the limit to resume.
 | `filler.fetch.every` | 6h | How often enabled sources are checked |
 | `filler.fetch.max_per_run` | 10 | Most new clips per source per check |
 | `filler.fetch.max_catalog_clips` | 2000 | Stop fetching automatically at this many clips |
+| `filler.freshness` | normal | How soon a commercial you've seen several times makes way for a new one |
 
 All of them, and the storage limit, are in the
 [settings reference](https://mantonx.github.io/loomarr/reference/settings/).

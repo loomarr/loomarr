@@ -26,6 +26,7 @@ func (standingStore) GetClip(context.Context, string) (clipstore.Clip, error) {
 	return clipstore.Clip{}, nil
 }
 func (standingStore) CountClips(context.Context, clipstore.ClipFilter) (int, error) { return 0, nil }
+func (standingStore) WornClips(context.Context, int) (map[string]bool, error)       { return nil, nil }
 
 type standingCatalog []pod.Clip
 
