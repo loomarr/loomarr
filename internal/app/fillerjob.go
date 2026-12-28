@@ -144,8 +144,8 @@ func fillerIdentityJob(ci *identity.Job) jobs.Job {
 }
 
 // fillerUpkeepJob lets filler go of what it no longer needs (#3855): fetched rejects a week old,
-// the original downloads of fetched clips on air, leftover download staging, and quarantined
-// files a day old. When a fetch was refused for want of library budget it also evicts, in order,
+// the original downloads of fetched clips on air, leftover download staging, originals and evidence
+// copies nothing names, and quarantined files a day old. When a fetch was refused for want of library budget it also evicts, in order,
 // rejects, clips that fit no channel and surplus beyond the evening target. Hourly; its numbers are
 // fixed (decision 25 of #3838), so it has no schedule setting.
 func fillerUpkeepJob(u *upkeep.Job) jobs.Job {

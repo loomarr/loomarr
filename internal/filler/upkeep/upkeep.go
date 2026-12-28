@@ -7,7 +7,8 @@
 //  3. releases the original download of every Ready clip Loomarr fetched, once the library
 //     re-encode no longer needs it: the airing copy stays, the sidecar keeps the digest;
 //  4. removes leftover download staging whose run has ended;
-//  5. when a fetch was refused for library_limit, evicts clips in order until the room it asked for
+//  5. once a day, sets aside the originals and evidence copies nothing leads back to (leftovers.go);
+//  6. when a fetch was refused for library_limit, evicts clips in order until the room it asked for
 //     is on its way (evict.go).
 //
 // A clip added by hand (no acquisition) is never let go and keeps its original; a clip pinned by
@@ -20,7 +21,9 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
@@ -29,6 +32,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/identity"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/media/tools"
+	"github.com/loomarr/loomarr/internal/platform/logchange"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
@@ -65,6 +69,8 @@ type Store interface {
 	// RetireSettledReel reaps a settled reel and marks its row's files deleted, in one transaction;
 	// false when it no longer qualifies.
 	RetireSettledReel(ctx context.Context, hash string, at time.Time) (bool, error)
+	// ListSplitSources is the file every waiting split proposal is cut from.
+	ListSplitSources(ctx context.Context) ([]string, error)
 }
 
 // Bin is the quarantine (quarantine.Bin).
@@ -97,7 +103,15 @@ type Job struct {
 	// settled remembers Ready clips whose original is released or is kept for good (added by hand),
 	// so a pass reads only new arrivals' sidecars. Per process, like disposed.
 	settled map[string]bool
-	room    Room
+	// lookedForUnnamed is when a pass last finished looking for files nothing names. Per process.
+	lookedForUnnamed time.Time
+	// loggedUnreadable is whether this pass has logged that some sidecar cannot be read.
+	loggedUnreadable bool
+	// moveFailed is whether quarantine has refused a file this pass.
+	moveFailed bool
+	// shortage keeps a shortage nobody has acted on to one warning a day.
+	shortage *logchange.Throttle
+	room     Room
 }
 
 // WithRoom lets a pass evict clips for the room a refused fetch asked for.
@@ -123,14 +137,18 @@ type Result struct {
 	Reels        int   // split reels let go this pass, every piece cut from them settled (#4421)
 	Leftovers    int   // leftover staging folders removed
 	LeftoverByte int64 // bytes those folders held
+	Unnamed      int   // originals and evidence copies set aside because nothing leads back to them (#5126)
+	UnnamedBytes int64 // bytes those files held
 	Evicted      int   // clips taken off the catalog for room this pass, rejects and clips on air together
 	EvictedBytes int64 // bytes those clips' files put into quarantine
+	StillShort   int64 // bytes a refused fetch still lacks after everything that may go has gone; 0 when a step could not run
 }
 
 // New builds the upkeep job.
 func New(store Store, bin Bin, cleaner Cleaner, clipDir string, now func() time.Time, log *slog.Logger) *Job {
 	return &Job{store: store, bin: bin, cleaner: cleaner, clipDir: clipDir, now: now, log: log,
-		disposed: map[string]bool{}, settled: map[string]bool{}}
+		disposed: map[string]bool{}, settled: map[string]bool{},
+		shortage: logchange.New(24*time.Hour, logchange.WithClock(now))}
 }
 
 // Run is one pass. A step that fails is logged and the next still runs, so one stuck file never
@@ -138,6 +156,7 @@ func New(store Store, bin Bin, cleaner Cleaner, clipDir string, now func() time.
 func (j *Job) Run(ctx context.Context) (Result, error) {
 	var res Result
 	var errs []error
+	j.loggedUnreadable, j.moveFailed = false, false
 	heldBefore := j.held()
 	n, err := j.bin.Empty()
 	res.Emptied = n
@@ -169,17 +188,29 @@ func (j *Job) Run(ctx context.Context) (Result, error) {
 			errs = append(errs, err)
 		}
 	}
-	if err := j.makeRoom(ctx, &res, emptied); err != nil {
+	if err := j.releaseUnnamed(ctx, &res); err != nil {
+		j.warn("upkeep: files nothing names could not be looked for; the next pass tries again", "err", err)
 		errs = append(errs, err)
+	}
+	roomErr := j.makeRoom(ctx, &res, emptied)
+	if roomErr != nil {
+		errs = append(errs, roomErr)
+	}
+	if res.StillShort > 0 {
+		j.shortage.Warn(j.log, "room", "short", "upkeep: downloads are waiting for room and nothing else may be let go; raise the filler storage limit or remove clips",
+			"still_short_bytes", res.StillShort)
+	} else if roomErr == nil {
+		j.shortage.Forget("room")
 	}
 	// held_back is what to read when rejects pile up and none go: a clip row something keeps
 	// rewriting is never "unchanged for a week".
 	if j.log != nil && (res.Emptied > 0 || res.LetGo > 0 || res.HeldBack > 0 || res.Quarantined > 0 || res.Originals > 0 ||
-		res.Reels > 0 || res.Leftovers > 0 || res.Evicted > 0) {
+		res.Reels > 0 || res.Leftovers > 0 || res.Unnamed > 0 || res.Evicted > 0) {
 		j.log.Info("upkeep: filler let go of what it no longer needs", "rejects", res.LetGo, "held_back", res.HeldBack,
 			"originals", res.Originals, "reels", res.Reels,
 			"quarantined", res.Quarantined, "emptied", res.Emptied, "leftovers", res.Leftovers,
-			"leftover_bytes", res.LeftoverByte, "evicted", res.Evicted, "evicted_bytes", res.EvictedBytes)
+			"leftover_bytes", res.LeftoverByte, "unnamed", res.Unnamed, "unnamed_bytes", res.UnnamedBytes,
+			"evicted", res.Evicted, "evicted_bytes", res.EvictedBytes)
 	}
 	return res, errors.Join(errs...)
 }
@@ -206,20 +237,18 @@ func (j *Job) letGoOfRejects(ctx context.Context, res *Result) error {
 		if row.FilesDeletedAt.IsZero() && row.UpdatedAt.After(rejectedBy) {
 			continue
 		}
-		retired, _, err := j.letGo(ctx, row, rejectedBy, &referenced)
+		retired, _, err := j.letGo(ctx, row, rejectedBy, &referenced, res)
 		if err != nil {
 			return err
 		}
-		if row.FilesDeletedAt.IsZero() {
-			if !retired {
-				res.HeldBack++
-				continue
-			}
-			res.LetGo++
+		if !row.FilesDeletedAt.IsZero() {
+			continue
 		}
-		if j.disposed[row.ClipHash] {
-			res.Quarantined++
+		if !retired {
+			res.HeldBack++
+			continue
 		}
+		res.LetGo++
 	}
 	return nil
 }
@@ -227,32 +256,69 @@ func (j *Job) letGoOfRejects(ctx context.Context, res *Result) error {
 // letGo retires a fetched reject untouched since rejectedBy, unless an earlier pass already did, and
 // moves its files into quarantine. It reports whether it retired the clip now and how many bytes it
 // set aside. referenced is read once and shared across calls.
-func (j *Job) letGo(ctx context.Context, row pipelinestate.ClipPipeline, rejectedBy time.Time, referenced **identity.AssetRefs) (retired bool, moved int64, err error) {
+func (j *Job) letGo(ctx context.Context, row pipelinestate.ClipPipeline, rejectedBy time.Time, referenced **identity.AssetRefs, res *Result) (retired bool, moved int64, err error) {
 	if row.FilesDeletedAt.IsZero() {
 		retired, err = j.store.RetireRejectedClip(ctx, row.ClipHash, rejectedBy, j.now().UTC())
 		if err != nil || !retired {
 			return false, 0, err
 		}
 	}
-	moved, err = j.setAside(ctx, row.ClipHash, referenced)
+	moved, err = j.setAside(ctx, row.ClipHash, referenced, res)
 	return retired, moved, err
 }
 
 // setAside moves a retired clip's files into quarantine and remembers it did, so the next pass
-// does not read its sidecar again. A clip that could not be set aside whole is tried again.
-func (j *Job) setAside(ctx context.Context, hash string, referenced **identity.AssetRefs) (int64, error) {
+// does not read its sidecar again. A clip that could not be set aside whole is tried again. Only a
+// clip with files left to move is counted: after a restart every clip ever let go comes back through
+// here, nearly all with nothing on disk.
+func (j *Job) setAside(ctx context.Context, hash string, referenced **identity.AssetRefs, res *Result) (int64, error) {
 	if *referenced == nil {
-		paths, err := j.store.ListClipPaths(ctx)
+		refs, err := j.referencedAssets(ctx)
 		if err != nil {
 			return 0, err
 		}
-		*referenced = identity.ReferencedAssets(j.clipDir, paths, j.log)
+		*referenced = refs
 	}
 	moved, ok := j.quarantine(ctx, hash, *referenced)
 	if ok {
 		j.disposed[hash] = true
+		if moved > 0 {
+			res.Quarantined++
+		}
 	}
 	return moved, nil
+}
+
+// referencedAssets reads which files the clips' sidecars name: the catalog's clips, and any in the
+// clip folder it does not list, as after a database restore, until the next sync. Each step of a pass
+// reads them afresh, since the one before may have moved some, but an unreadable sidecar is logged
+// once a pass.
+func (j *Job) referencedAssets(ctx context.Context) (*identity.AssetRefs, error) {
+	paths, err := j.store.ListClipPaths(ctx)
+	if err != nil {
+		return nil, err
+	}
+	filed, err := j.filedClips(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// A clip is counted once: a file two clips name is shared, and stays when one of them goes.
+	listed := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		listed[strings.TrimSuffix(path.Base(p), path.Ext(p))] = true
+	}
+	for _, id := range filed {
+		if !listed[id] {
+			paths = append(paths, id)
+		}
+	}
+	log := j.log
+	if j.loggedUnreadable {
+		log = nil
+	}
+	refs := identity.ReferencedAssets(j.clipDir, paths, log)
+	j.loggedUnreadable = j.loggedUnreadable || len(refs.Unreadable()) > 0
+	return refs, nil
 }
 
 // quarantine moves a retired clip's own files aside and reports how many bytes went and whether all
@@ -356,11 +422,9 @@ func (j *Job) releaseOriginals(ctx context.Context, res *Result) error {
 			continue
 		}
 		if referenced == nil {
-			paths, err := j.store.ListClipPaths(ctx)
-			if err != nil {
+			if referenced, err = j.referencedAssets(ctx); err != nil {
 				return err
 			}
-			referenced = identity.ReferencedAssets(j.clipDir, paths, j.log)
 		}
 		// An unreadable sidecar might name an original too. Dropping this clip's path to one it
 		// shares would leave the file named by nothing anyone can read; the release waits.
@@ -456,6 +520,7 @@ func (j *Job) report(hash, what string, failed map[string]error) bool {
 	for f, err := range failed {
 		j.warn("upkeep: a file could not be moved to quarantine; the next pass tries again",
 			"clip", hash, "of", what, "file", f, "err", err)
+		j.moveFailed = true
 	}
 	return len(failed) > 0
 }

@@ -183,9 +183,9 @@ func TestAnotherClipsUnreadableSidecarHoldsTheMaster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Quarantined also counts the plain clip, whose row is retired but whose disposal this fresh job
-	// has not recorded.
-	if second.Quarantined != 2 || exists(old) || exists(filepath.Join(f.dir, master)) {
+	// This fresh job looks at the plain clip again, whose files the first pass moved, and does not
+	// count it.
+	if second.Quarantined != 1 || exists(old) || exists(filepath.Join(f.dir, master)) {
 		t.Fatalf("second pass = %+v; want the clip and its master set aside once the sidecar is readable", second)
 	}
 }

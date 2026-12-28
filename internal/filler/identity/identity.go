@@ -496,6 +496,12 @@ func (r *AssetRefs) Sole(assetPath string) bool {
 	return r != nil && r.counts[assetPath] == 1 && len(r.unreadable) == 0
 }
 
+// Named reports whether some clip's sidecar names assetPath, or might: an unreadable sidecar can name
+// any asset, so while there is one every asset counts as named.
+func (r *AssetRefs) Named(assetPath string) bool {
+	return r == nil || r.counts[assetPath] > 0 || len(r.unreadable) > 0
+}
+
 // ReferencedAssets counts how many clips' sidecars name each media asset, across the whole catalog.
 // paths are catalog clip paths, removed clips included; the result is the "referenced" argument of
 // RemoveRetiredCopy. It only reads. A sidecar that exists but cannot be read (corrupt, malformed,

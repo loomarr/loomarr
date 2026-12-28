@@ -29,3 +29,19 @@ func (a Upkeep) ListReadyClips(ctx context.Context) ([]clipstore.Clip, error) {
 func (a Upkeep) ListClipPaths(ctx context.Context) ([]string, error) {
 	return listClipPaths(ctx, a.st)
 }
+
+// ListSplitSources is the file every waiting split proposal is cut from. A proposal that has not
+// resolved its source yet names none.
+func (a Upkeep) ListSplitSources(ctx context.Context) ([]string, error) {
+	proposals, err := a.st.ListSplitProposals(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, p := range proposals {
+		if p.Source.Path != "" {
+			out = append(out, p.Source.Path)
+		}
+	}
+	return out, nil
+}

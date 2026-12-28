@@ -352,7 +352,8 @@ func RetainedSourceMaster(ctx context.Context, clipDir, sourcePath, clipHash str
 }
 
 // PublishRetainedMaster links staged into the content-addressed master name, accepting an
-// existing file there only when its digest, size and exact bytes match.
+// existing file there only when its digest, size and exact bytes match. An accepted file is dated as
+// if saved now: upkeep judges by age whether a copy no sidecar names is still waiting to be named.
 func PublishRetainedMaster(ctx context.Context, staged, target, digest string, size int64) error {
 	if err := os.Link(staged, target); err == nil {
 		_ = os.Remove(staged)
@@ -368,7 +369,11 @@ func PublishRetainedMaster(ctx context.Context, staged, target, digest string, s
 	if err != nil || !equal {
 		return errors.New("preserve source master: existing content-addressed master does not match exact bytes")
 	}
-	_ = os.Remove(staged)
+	// The staged copy takes the name. Renaming needs only the folder to be writable, where re-dating
+	// the existing file would need its ownership.
+	if err := os.Rename(staged, target); err != nil {
+		return fmt.Errorf("preserve source master: publish over the same bytes: %w", err)
+	}
 	return nil
 }
 

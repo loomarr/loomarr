@@ -221,6 +221,7 @@ type UpkeepStore interface {
 	clipReader
 	clipLister
 	upkeepRows
+	ListSplitProposals(ctx context.Context) ([]splitjob.SplitProposal, error)
 }
 
 type catalogStore interface {

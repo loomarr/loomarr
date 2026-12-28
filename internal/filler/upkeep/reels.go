@@ -52,11 +52,8 @@ func (j *Job) finishReels(ctx context.Context, res *Result) error {
 		if row.FilesDeletedAt.IsZero() || j.disposed[row.ClipHash] {
 			continue
 		}
-		if _, err := j.setAside(ctx, row.ClipHash, &referenced); err != nil {
+		if _, err := j.setAside(ctx, row.ClipHash, &referenced, res); err != nil {
 			return err
-		}
-		if j.disposed[row.ClipHash] {
-			res.Quarantined++
 		}
 	}
 	return nil

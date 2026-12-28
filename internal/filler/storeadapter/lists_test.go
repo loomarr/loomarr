@@ -8,6 +8,8 @@ import (
 	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/records"
+	"github.com/loomarr/loomarr/internal/filler/split"
+	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 	"github.com/loomarr/loomarr/internal/testkit"
@@ -72,6 +74,22 @@ func TestWorkListsTakeHeldClipsOnRequestAndNeverRemovedOnes(t *testing.T) {
 		if got := hashes(t, rows, err); !slices.Equal(got, []string{"ready"}) {
 			t.Errorf("%s default = %v", name, got)
 		}
+	}
+}
+
+func TestUpkeepReadsTheFileEachWaitingSplitIsCutFrom(t *testing.T) {
+	st := catalogStore(t)
+	for id, source := range map[string]string{"resolved": "evidence/reel.mp4", "unresolved": ""} {
+		if err := st.UpsertSplitProposal(t.Context(), splitjob.SplitProposal{
+			ID: id, ClipHash: "clip-" + id, CreatedAt: time.Now().UTC(), Source: split.SourceAsset{Path: source},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := storeadapter.NewUpkeep(st).ListSplitSources(t.Context())
+	if err != nil || !slices.Equal(got, []string{"evidence/reel.mp4"}) {
+		t.Errorf("split sources = %v, %v; want the one resolved source", got, err)
 	}
 }
 

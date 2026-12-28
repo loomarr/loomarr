@@ -49,7 +49,7 @@ One area of the [package map](../package-map.md#start-here).
   Language-model picker's service (§8.1): it probes the local Ollama, serves the hosted-provider catalog with live models, validates hosted keys, hot-swaps the active selection, persists the choice, and runs model pulls in the background.
 - **`platform/llm/selection`** · 2 importers · → `platform/llm`, `platform/metrics`, `platform/settings`
   Resolves which language model the install talks to: the active provider, URL, model, key and residency hint from the settings, the concrete provider built for them, and the warm-up that preloads it.
-- **`platform/logchange`** · 2 importers
+- **`platform/logchange`** · 3 importers
   Keeps a repeating per-item condition from flooding the log.
 - **`platform/metrics`** · 13 importers · → `library/provision`, `media/images/rustgen`
   Owns Loomarr's generation-scoped Prometheus surface (design §7 /metrics, §17).
