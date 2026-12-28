@@ -25,7 +25,7 @@ type Standing struct {
 
 // Room is what a pass reads to make room when a fetch was refused for library_limit (decision 13
 // of #3838). All three are required for a pass to evict a clip on air; without Standing and InBreak
-// it still lets go of rejects early.
+// it still lets go of rejects early and of uncut reels.
 type Room struct {
 	// Shortfall is how many bytes the library budget is short of the room a refused reservation
 	// asked for; 0 when none was refused or the budget has since made room.

@@ -13,6 +13,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
+	"github.com/loomarr/loomarr/internal/platform/store/operationstore"
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 )
 
@@ -372,7 +373,9 @@ func (s *sqlStore) RetireSettledReel(ctx context.Context, hash string, at time.T
 // proposal, then retires it as a settled reel, so a refusal keeps the proposal a retry resumes from.
 // It refuses a reel whose row has changed since the caller read it, one a person has removed or
 // released, one whose proposal is newer than the giving up or is being worked, and any reel
-// RetireSettledReel would refuse. It returns the dropped proposal's id, empty when it refused.
+// RetireSettledReel would refuse. It also refuses one a person has asked to split again since: that
+// detection resumes an unfinished proposal under its old created_at and takes no claim, and only the
+// recorded operation shows it. It returns the dropped proposal's id, empty when it refused.
 func (s *sqlStore) RetireUncutReel(ctx context.Context, hash string, gaveUpAt, at time.Time) (string, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -392,7 +395,10 @@ func (s *sqlStore) RetireUncutReel(ctx context.Context, hash string, gaveUpAt, a
 		WHERE clip_hash = ? AND created_at <= ? AND (claim_token = '' OR claim_expires_at <= ?)
 		  AND EXISTS (SELECT 1 FROM filler_clip_pipeline p
 			WHERE p.clip_hash = filler_split_proposals.clip_hash AND p.updated_at = ?)
-		RETURNING id`), hash, epoch(gaveUpAt), epoch(at), epoch(gaveUpAt)).Scan(&proposal)
+		  AND NOT EXISTS (SELECT 1 FROM interactive_operations o
+			WHERE o.kind = ? AND o.subject = filler_split_proposals.clip_hash AND o.started_at >= ?)
+		RETURNING id`), hash, epoch(gaveUpAt), epoch(at), epoch(gaveUpAt),
+		string(operationstore.InteractiveOperationFillerSplit), epoch(gaveUpAt)).Scan(&proposal)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

@@ -642,7 +642,7 @@ positive, frees room in this order, stopping at the first rung that is enough:
    one given up on since this process started: an earlier one is still owed the
    [retry each start gives it](filler-structure.md). Its leftover cut list goes with it, in the same
    transaction, and it is then let go as a settled reel is. A cut list newer than the giving up, one
-   being worked, or a piece not yet settled keeps the reel.
+   being worked, a person's request since to split it again, or a piece not yet settled keeps the reel.
 4. **Clips that fit no channel**, without waiting out their week. A paused channel still counts,
    since pausing resumes and must not become a deletion; a detached channel does not. A holiday
    clip out of season is not one: it is kept through the off-season (decision 9).

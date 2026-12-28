@@ -207,6 +207,20 @@ func testClipPipelineRetireUncutReel(t *testing.T, newStore NewStoreFunc) {
 	if err := s.UpsertClip(ctx, Clip{Clip: piece, UpdatedAt: gaveUp}); err != nil {
 		t.Fatal(err)
 	}
+	// A person asked for one to be split again after it was given up on, and for another before.
+	asked := func(name string, at time.Time) string {
+		t.Helper()
+		hash := add(name, fetched)
+		if err := s.UpsertInteractiveOperation(ctx, InteractiveOperation{
+			ID: "split-" + name, Kind: InteractiveOperationFillerSplit, Subject: hash,
+			Status: InteractiveOperationRunning, StartedAt: at, UpdatedAt: at,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return hash
+	}
+	askedSince := asked("asked since", gaveUp.Add(time.Minute))
+	askedBefore := asked("asked before", gaveUp.Add(-time.Minute))
 	removed := add("removed", fetched)
 	removedClip, err := s.GetClip(ctx, removed)
 	if err != nil {
@@ -223,6 +237,8 @@ func testClipPipelineRetireUncutReel(t *testing.T, newStore NewStoreFunc) {
 	}{
 		{"uncut", uncut, gaveUp, "proposal-uncut"},
 		{"abandoned claim", abandoned, gaveUp, "proposal-abandoned claim"},
+		{"asked before", askedBefore, gaveUp, "proposal-asked before"},
+		{"asked since", askedSince, gaveUp, ""},
 		{"claimed", claimed, gaveUp, ""},
 		{"busy", busy, gaveUp, ""},
 		{"removed", removed, gaveUp, ""},
@@ -248,12 +264,12 @@ func testClipPipelineRetireUncutReel(t *testing.T, newStore NewStoreFunc) {
 	for _, p := range proposals {
 		left[p.ID] = true
 	}
-	for _, name := range []string{"claimed", "busy", "removed", "changed since", "by hand", "released", "running", "proposed again"} {
+	for _, name := range []string{"asked since", "claimed", "busy", "removed", "changed since", "by hand", "released", "running", "proposed again"} {
 		if !left["proposal-"+name] {
 			t.Errorf("the refused reel %q lost its proposal", name)
 		}
 	}
-	if len(left) != 8 {
+	if len(left) != 9 {
 		t.Errorf("proposals left = %v, want only the refused reels'", left)
 	}
 	row, _, err := s.GetClipPipeline(ctx, uncut)
