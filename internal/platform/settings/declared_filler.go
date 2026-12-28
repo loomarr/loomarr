@@ -320,7 +320,8 @@ func declaredChannelsAndFiller() []Setting {
 			Doc: "The most clips each enabled source may add in one automatic check.",
 		},
 		{
-			// The airings each choice stands for are pod.Freshness.WearsAfter.
+			// The airings each choice stands for are pod.Freshness.WearsAfter, and how long an ad stays
+			// away is ReturnsAfter.
 			Key: "filler.freshness", Label: "How often commercials change", EnvVar: "FILLER_FRESHNESS", Group: GroupFiller,
 			Kind: KindEnum, Default: "normal",
 			Enum:   []EnumOption{opt("slow", "Slowly"), opt("normal", "Normally"), opt("fast", "Quickly")},

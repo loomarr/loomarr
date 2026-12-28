@@ -34,7 +34,7 @@ One area of the [package map](../package-map.md#start-here).
   Downloads filler clips into the drop-folder (design §10, §16).
 - **`filler/identity`** · 4 importers · → `filler/asset`, `filler/cliplibrary`, `filler/clips`, `media/creative`, `media/defects`, `media/tools`, `platform/store/clipstore`
   Merges copies of the same advert: it fingerprints the catalog's clips, picks the best copy of each, retires the inferior ones and re-points everything that referenced them.
-- **`filler/language`** · 8 importers · → `media/bgexec`, `media/tools`, `platform/langcode`
+- **`filler/language`** · 9 importers · → `media/bgexec`, `media/tools`, `platform/langcode`
   Detects the spoken language of a filler clip for the quality gate (§10 V40).
 - **`filler/languagestage`** · 1 importer · → `filler`, `filler/language`, `filler/pipelinestate`, `platform/store/clipstore`
   Pipeline's language rung: it hears a clip and refuses one speaking a language no channel airs.
@@ -54,7 +54,7 @@ One area of the [package map](../package-map.md#start-here).
   Pipeline's probe rung: it measures a clip's file and refuses the ones that are not clips.
 - **`filler/quarantine`** · 1 importer · → `filler/split`
   Where filler files Loomarr deletes on its own wait a day before their bytes go (#3855, "The goal is a 9" in #3838).
-- **`filler/records`** · 8 importers · → `filler`, `filler/acquisition`, `filler/asset`, `filler/clips`, `filler/enrichment`, `filler/pipelinestate`, `filler/pod`, `filler/research`, `filler/screening`, `filler/source`, `filler/split`, `filler/splitjob`, `filler/structure`, `filler/structure/window`, `filler/taxonomy`, `platform/store`, `platform/store/clipstore`, `platform/store/operationstore`, `platform/store/storedb`
+- **`filler/records`** · 8 importers · → `filler`, `filler/acquisition`, `filler/asset`, `filler/clips`, `filler/enrichment`, `filler/language`, `filler/pipelinestate`, `filler/pod`, `filler/research`, `filler/screening`, `filler/source`, `filler/split`, `filler/splitjob`, `filler/structure`, `filler/structure/window`, `filler/taxonomy`, `platform/store`, `platform/store/clipstore`, `platform/store/operationstore`, `platform/store/storedb`
   Persists the filler pipeline's own state: the remote source registry, the pull approvals and the acquisition runs and artifacts they start, the hosted-inference accounting and the ledgers layered over it (spoken safety, structure windows) (§10).
 - **`filler/research`** · 9 importers · → `platform/llm`
   Owns bounded external context lookup for publicly sourced filler.

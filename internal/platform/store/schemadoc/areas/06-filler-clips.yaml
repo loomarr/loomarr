@@ -506,6 +506,9 @@ tables:
       compared: >
         True once the hourly identity job has compared the clip with the others and found it to be an ad
         of its own, not a copy still to be merged. A fresh clip lets none go before that.
+      plays_before: >
+        How many times the ad had aired when it last came back after being let go, 0 for one that never
+        did. Only its airings since then count toward having aired enough.
 
   - name: filler_clip_variants
     about: >

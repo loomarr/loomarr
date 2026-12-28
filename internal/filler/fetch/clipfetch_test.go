@@ -493,6 +493,22 @@ printf 'current-id\t"%s"\n' "$stage/download.mp4" >> "$result"
 	if deduped.Empty != 1 || deduped.Fetched != 0 || len(deduped.Artifacts) != 0 {
 		t.Fatalf("deduped retry = %+v, want shared archive skip", deduped)
 	}
+
+	// An item wanted again is downloaded although the archive names it, and is named there once.
+	if err := os.Remove(filepath.Join(dir, "download.mp4")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "download.info.json")); err != nil {
+		t.Fatal(err)
+	}
+	second.Again = true
+	again := fetch.New(fetch.Downloaders{fetch.YouTube: fetch.NewYtDlpDownloader(ytdlp, "ffmpeg")}, dir, reopened, discardLog()).Run(t.Context(), []fetch.Source{second})
+	if again.Fetched != 1 || len(again.Artifacts) != 1 || again.Artifacts[0].State != acquisition.ArtifactPublished {
+		t.Fatalf("again = %+v, want it downloaded once more", again)
+	}
+	if archive, err := os.ReadFile(filepath.Join(dir, ".yt-dlp-archive.txt")); err != nil || string(archive) != "youtube current-id\n" {
+		t.Fatalf("shared archive = %q, %v; want the item named once", archive, err)
+	}
 }
 
 func TestYtDlpArchiveCommitExcludesUnreportedOutputs(t *testing.T) {

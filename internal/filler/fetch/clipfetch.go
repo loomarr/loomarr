@@ -66,6 +66,9 @@ type Source struct {
 	// Gap is the channel coverage gap this item was selected for (acquisition.EraGapKey, #749). Metadata
 	// only, like AcquisitionID: it is recorded on the artifact and never changes admission.
 	Gap string
+	// Again downloads the item although it has been downloaded before (source.Item.Again). One that
+	// yields nothing then has gone from the provider, which counts as a failure.
+	Again bool
 	// PublicationDir is set only by the Ingestor while downloading into hidden staging. It lets
 	// adapters retain their provider-specific idempotency index without publishing into it.
 	PublicationDir string
@@ -500,6 +503,11 @@ func (i *Ingestor) run(ctx context.Context, sources []plannedSource) Result {
 				continue
 			}
 			i.failed(ctx, &res, src, err)
+			continue
+		}
+		if src.Again && download.Fetched == 0 {
+			i.logf("ingest %s yielded no clip, though it did before", src.URL)
+			i.failed(ctx, &res, src, errors.New("the source no longer has it"))
 			continue
 		}
 		i.succeeded(ctx, src)

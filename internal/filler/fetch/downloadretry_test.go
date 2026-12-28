@@ -40,6 +40,22 @@ func resting(t *testing.T, ledger acquisition.DownloadLedger, item acquisition.D
 	return at, ok
 }
 
+// An item that was downloaded before and yields nothing now has gone from its provider. It counts as a
+// failure, so it rests rather than being asked for at every check.
+func TestRun_AnItemWantedAgainThatIsGoneIsRemembered(t *testing.T) {
+	ledger := openLedgerStore(t)
+	src := fetch.Source{ID: "9000a1", Kind: fetch.Archive, URL: "https://archive.org/details/item-1", RemoteID: "item-1", Again: true}
+	ing := fetch.New(fetch.Downloaders{fetch.Archive: downloaderFunc(func(context.Context, fetch.Source, string) (fetch.DownloadResult, error) {
+		return fetch.DownloadResult{}, nil
+	})}, t.TempDir(), &testkit.ArtifactWriter{}, discardLog()).WithLedger(ledger)
+	if res := ing.Run(t.Context(), []fetch.Source{src}); res.Failed != 1 || res.Empty != 0 {
+		t.Fatalf("result = %+v, want one failure", res)
+	}
+	if _, ok := resting(t, ledger, ledgerItem(src)); !ok {
+		t.Fatal("the item was not remembered")
+	}
+}
+
 // A download that fails is remembered with its next attempt, and the pass counts it as a failure.
 func TestRun_FailedItemIsRememberedForARetry(t *testing.T) {
 	ledger := openLedgerStore(t)

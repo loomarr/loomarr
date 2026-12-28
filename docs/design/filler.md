@@ -460,7 +460,8 @@ An enabled source is checked on its effective policy and new items download with
     its worn ads last, after everything fresher, and seeks a replacement for each one it still counts.
     So a worn ad keeps its place until a fresh one of its kind is Ready, and with nothing new to be had
     the set airs what it holds. [Upkeep](#filler-lets-go-on-its-own) then lets the worn one go. The
-    count is `clips.play_count`, since `filler_airings` keeps only a clip's newest airings.
+    count is `clips.play_count`, since `filler_airings` keeps only a clip's newest airings, less the
+    plays an ad that returned had before it was let go.
     - An ad any channel pins never wears out, nor does one added by hand, so they count like any fresh
       ad. Bookends don't either: a channel airs its few in every break, and an ident is part of its
       look. Nor do holiday clips, which are in no set.
@@ -537,6 +538,26 @@ An enabled source is checked on its effective policy and new items download with
 
     The gate asks no model. A hit that passes is acquired under `search:archive`, a source id no
     row has, and then runs the whole pipeline, which decides its locality afresh.
+  - **A let-go ad may return** (#5154, decision 2 of #3838), once it has been gone 6 months: 12 when
+    `filler.freshness` is slow, 4 when it is fast. A month here is 30 days. This comes last, after
+    open search, and only in an unattended pass, so an ad nobody has seen always goes first. It fills
+    what the sets still lack, less what the enabled sources have waiting for a later check. The longest
+    gone return first, within the limits below.
+    - An ad returns from the source that brought it, which must still be checked automatically, or from
+      open search. It is matched by the role, year, country and language the library learned.
+    - It must have been on air and all its files must be gone. An ad stays away while any other
+      download of the same item is on air, held, on its way or rejected. A reel does not return, nor
+      does a piece cut from one.
+    - One let go because no channel could air it returns only if that was for its role, years or
+      language, since the sets match on those. A listing would not show the other reasons (its
+      facts, length, picture, category, audience, geography, or a channel leaving it out), so it would be
+      fetched only to be let go again.
+    - Until its file arrives nothing else says an ad is on its way back, so it is first claimed among
+      the [failed downloads](#filler-lets-go-on-its-own), as a retry is. No later check queues it twice,
+      and one that fails is retried and then rests like any other. An item its source no longer has is
+      a failure too.
+    - It runs the whole pipeline again, and it wears out again after as many airings as before: the
+      plays it had already are kept in `plays_before` on its pipeline row and do not count.
 
 Unattended fetching can fill a disk, so it is bounded by limits that fail toward doing less:
 
@@ -548,7 +569,8 @@ Unattended fetching can fill a disk, so it is bounded by limits that fail toward
 | `filler.storage.library_budget_gb` | `0` (automatic) | soft allowance for managed filler media (below) |
 
 `filler.freshness` is no bound, but it sets how many replacements are fetched: an ad wears out after 10
-watched airings (`slow`), 5 (`normal`, the default) or 3 (`fast`).
+watched airings (`slow`), 5 (`normal`, the default) or 3 (`fast`), and may be fetched again 12, 6 or 4
+months after it was let go.
 
 - One pass queues at most **50 items per provider**, a fixed internal protection. Sources left due
   are taken next pass, and a provider cannot starve others by restarting from its newest items.
@@ -864,7 +886,8 @@ limit or removing clips helps then.
 
 An eviction is a retire, as for a reject: in one transaction the clip is removed and reaped, its
 pipeline row records `files_deleted_at`, and a pin, a changed row or a hand-added clip refuses it.
-The row, fingerprint and airings stay, and the consumed acquisition still blocks a re-download. The
+The row, fingerprint and airings stay, and the consumed acquisition blocks a re-download until the ad
+[may return](#automatic-fetching). The
 files go to quarantine after the commit, so they count toward the budget until the day is up. Room
 asked for is therefore the shortfall less what quarantine already holds and what the pass emptied
 from it (the governor re-measures every ten minutes): asking again every hour must not evict twice

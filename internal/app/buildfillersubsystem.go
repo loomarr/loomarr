@@ -414,6 +414,10 @@ func buildFillerSubsystem(
 		placePolicy, stations, result.intakeLanguages))
 	// The scheduled pass skips an item that failed and rests, and retries one whose time has come.
 	autoFetch.WithDownloads(st)
+	// What the sources cannot fill with ads the household has not seen, ones that have rested may.
+	autoFetch.WithReturns(st.ListRestedAds, func() time.Duration {
+		return pod.Freshness(settings.FillerFreshness.Get(set)).ReturnsAfter()
+	})
 	// Upkeep sizes the allowance every hour. Before the first pass it is sized here, so a library
 	// that fits its channels' sets is not refused room after a start.
 	sizeCtx, sizeCancel := context.WithTimeout(context.Background(), 5*time.Second)
