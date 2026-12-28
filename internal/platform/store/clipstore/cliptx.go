@@ -266,6 +266,16 @@ func (c ClipTx) RestoreForRetry(ctx context.Context, hash string, at time.Time) 
 		true, epoch(at), hash)
 }
 
+// Readmit brings a clip back as present, reaped or not, because its file is in the clip folder
+// again. It is held until the pipeline releases it, except a split reel, which never airs and whose
+// hold stays as it was. The caller has established from the pipeline row that the clip was let go.
+func (c ClipTx) Readmit(ctx context.Context, hash string, at time.Time) (bool, error) {
+	return c.affectedOne(ctx, `UPDATE clips SET removed_at = 0, reaped_at = NULL,
+		held = CASE WHEN is_composite = ? THEN held ELSE ? END, updated_at = ?
+		WHERE hash = ?`,
+		true, true, epoch(at), hash)
+}
+
 // Pinned reports whether some channel pins the clip. On Postgres it locks the channel rows until
 // the transaction ends, so no pin can arrive between this answer and the caller's write.
 func (c ClipTx) Pinned(ctx context.Context, hash string) (bool, error) {

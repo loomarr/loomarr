@@ -1,0 +1,19 @@
+-- +goose Up
+-- #5129: a file found where a let-go clip's was is either one Loomarr has still to move or one
+-- somebody added back. `files_moved_at` says when the clip's own files had all gone to quarantine, so
+-- anything there after it was added; `added_back_at` says when one was taken back.
+ALTER TABLE filler_clip_pipeline ADD COLUMN files_moved_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE filler_clip_pipeline ADD COLUMN added_back_at INTEGER NOT NULL DEFAULT 0;
+
+-- Every clip let go before this has had its files moved by the pass that let it go. One whose move
+-- was cut short comes back as added by hand, which keeps the file; the other way round a file
+-- somebody added back would be deleted.
+UPDATE filler_clip_pipeline SET files_moved_at = files_deleted_at WHERE files_deleted_at > 0;
+
+CREATE INDEX idx_filler_clip_pipeline_let_go
+    ON filler_clip_pipeline (clip_hash, files_deleted_at, files_moved_at, added_back_at)
+    WHERE files_deleted_at > 0 OR added_back_at > 0;
+
+-- +goose Down
+-- No down: forward-only (§16).
+SELECT 1;

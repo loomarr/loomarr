@@ -217,6 +217,12 @@ type FillerPipelineStore interface {
 	// and retires it as a settled reel, in one transaction, so a full budget can evict it (#5126). It
 	// returns the dropped proposal's id, empty when the reel no longer qualifies.
 	RetireUncutReel(ctx context.Context, hash string, gaveUpAt, at time.Time) (string, error)
+	// MarkFilesMoved, ListLetGoClips and ReadmitClip tell a let-go clip's own files from one that
+	// arrives later (#5129): upkeep marks the files moved, and the sync takes back a clip whose file
+	// turns up after that, as added by hand unless acquisitionID names the download that brought it.
+	MarkFilesMoved(ctx context.Context, hash string, at time.Time) error
+	ListLetGoClips(ctx context.Context) (map[string]pipelinestate.LetGo, error)
+	ReadmitClip(ctx context.Context, hash, acquisitionID string, at time.Time) (bool, error)
 	// ListPipelineWork returns non-terminal rows due at or before `now`, oldest first, with a
 	// total order so one clip cannot starve while another is worked repeatedly.
 	ListPipelineWork(ctx context.Context, now time.Time, limit int) ([]pipelinestate.ClipPipeline, error)

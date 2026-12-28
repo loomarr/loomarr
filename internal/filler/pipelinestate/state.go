@@ -181,7 +181,38 @@ type ClipPipeline struct {
 	// FilesDeletedAt is when Loomarr deleted a rejected clip's files (#3855). The row stays as the
 	// record of why; with the bytes gone there is nothing to retry or restore. Zero while kept.
 	FilesDeletedAt time.Time
+	// FilesMovedAt is when the files of a clip let go had all gone to quarantine (#5129). Until then
+	// upkeep still owes the move; after it, a file at the clip's path is one somebody added back.
+	FilesMovedAt time.Time
 }
+
+// Enrolled is the row of a clip starting its first run up the ladder, queued at the first rung.
+func Enrolled(hash, acquisitionID string, at time.Time) ClipPipeline {
+	return ClipPipeline{
+		ClipHash: hash, AcquisitionID: acquisitionID, Stage: StageProbe, Status: StatusQueued,
+		Disposition: DispositionRunning, EnrolledAt: at, UpdatedAt: at,
+		PreparationAttempt: 1, PreparationStartedAt: at,
+		PreparationStartReason: PreparationStartedByEnrollment, PreparationProgress: 0,
+		StageQueuedAt: at,
+	}
+}
+
+// OwesFileMove reports whether the clip has been let go and its files are still to be moved.
+func (p ClipPipeline) OwesFileMove() bool {
+	return !p.FilesDeletedAt.IsZero() && p.FilesMovedAt.IsZero()
+}
+
+// LetGo is where a clip Loomarr let go stands (#5129). A clip never let go has none.
+type LetGo string
+
+const (
+	// LetGoMoving: the clip is let go and its own files may still be in place.
+	LetGoMoving LetGo = "moving"
+	// LetGoGone: its files have all gone, so a file with its identity is a new arrival.
+	LetGoGone LetGo = "gone"
+	// LetGoAddedBack: somebody added its file back, and the clip is theirs.
+	LetGoAddedBack LetGo = "added_back"
+)
 
 // RestoreRefusal returns a refused row — a machine rejection or an operator dismissal — to review:
 // the pipeline half of a catalog restore (§10 V51b, V54). It deliberately re-runs nothing, because

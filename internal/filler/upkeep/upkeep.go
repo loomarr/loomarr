@@ -72,6 +72,9 @@ type Store interface {
 	// RetireUncutReel drops the split proposal of a fetched reel whose split was given up on at
 	// gaveUpAt and retires it as a settled reel, in one transaction; false when it no longer qualifies.
 	RetireUncutReel(ctx context.Context, hash string, gaveUpAt, at time.Time) (bool, error)
+	// MarkFilesMoved records that a let-go clip's files have all gone to quarantine, so no later pass
+	// touches a file at its path.
+	MarkFilesMoved(ctx context.Context, hash string, at time.Time) error
 	// ListSplitSources is the file every waiting split proposal is cut from.
 	ListSplitSources(ctx context.Context) ([]string, error)
 }
@@ -103,11 +106,8 @@ type Job struct {
 	// profile from its original (transcodestage.Stage.NeedsReencode); its original is kept until then.
 	needsReencode  func(clipstore.Clip) bool
 	encoderSettled func() bool
-	// disposed remembers rows whose files are already in quarantine, so a pass does not read their
-	// sidecars again. It is per process: after a restart each is checked once more.
-	disposed map[string]bool
 	// settled remembers Ready clips whose original is released or is kept for good (added by hand),
-	// so a pass reads only new arrivals' sidecars. Per process, like disposed.
+	// so a pass reads only new arrivals' sidecars. Per process.
 	settled map[string]bool
 	// lookedForUnnamed is when a pass last finished looking for files nothing names. Per process.
 	lookedForUnnamed time.Time
@@ -153,7 +153,7 @@ type Result struct {
 // New builds the upkeep job.
 func New(store Store, bin Bin, cleaner Cleaner, clipDir string, now func() time.Time, log *slog.Logger) *Job {
 	return &Job{store: store, bin: bin, cleaner: cleaner, clipDir: clipDir, now: now, log: log, started: now(),
-		disposed: map[string]bool{}, settled: map[string]bool{},
+		settled:  map[string]bool{},
 		shortage: logchange.New(24*time.Hour, logchange.WithClock(now))}
 }
 
@@ -237,10 +237,10 @@ func (j *Job) letGoOfRejects(ctx context.Context, res *Result) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if row.AcquisitionID == "" || j.disposed[row.ClipHash] {
+		if row.AcquisitionID == "" || !row.FilesMovedAt.IsZero() {
 			continue
 		}
-		if row.FilesDeletedAt.IsZero() && row.UpdatedAt.After(rejectedBy) {
+		if !row.OwesFileMove() && row.UpdatedAt.After(rejectedBy) {
 			continue
 		}
 		retired, _, err := j.letGo(ctx, row, rejectedBy, &referenced, res)
@@ -273,10 +273,10 @@ func (j *Job) letGo(ctx context.Context, row pipelinestate.ClipPipeline, rejecte
 	return retired, moved, err
 }
 
-// setAside moves a retired clip's files into quarantine and remembers it did, so the next pass
-// does not read its sidecar again. A clip that could not be set aside whole is tried again. Only a
-// clip with files left to move is counted: after a restart every clip ever let go comes back through
-// here, nearly all with nothing on disk.
+// setAside moves a retired clip's files into quarantine and marks its row, so no later pass, in this
+// process or another, takes a file somebody puts back at its path (#5129). A clip that could not be
+// set aside whole is tried again. Only a clip with files left to move is counted: a crash after the
+// move and before the mark brings one back with nothing on disk.
 func (j *Job) setAside(ctx context.Context, hash string, referenced **identity.AssetRefs, res *Result) (int64, error) {
 	if *referenced == nil {
 		refs, err := j.referencedAssets(ctx)
@@ -287,9 +287,11 @@ func (j *Job) setAside(ctx context.Context, hash string, referenced **identity.A
 	}
 	moved, ok := j.quarantine(ctx, hash, *referenced)
 	if ok {
-		j.disposed[hash] = true
 		if moved > 0 {
 			res.Quarantined++
+		}
+		if err := j.store.MarkFilesMoved(ctx, hash, j.now().UTC()); err != nil {
+			return moved, err
 		}
 	}
 	return moved, nil

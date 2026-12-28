@@ -48,9 +48,8 @@ type IntakeResult struct {
 	// discarded — not catalogued twice, and not left in the watch folder to be re-examined on
 	// every pass.
 	Duplicates int
-	// Inferior counts files left in place because they are a known inferior copy of an ad the
-	// catalog already holds in a better copy (#2033).
-	Inferior int
+	// Left counts files left in place because the caller asked for their identities to be.
+	Left int
 	// Skipped counts files that could not be hashed or moved. They stay in the watch folder, so
 	// a transient failure retries rather than losing the file.
 	Skipped int
@@ -69,9 +68,10 @@ type IntakeResult struct {
 // paths for exact-byte checks and their durable relative names; it is never invoked for an unfiled
 // operator clip found directly in clipDir.
 //
-// `inferior` holds the identities of copies that lost to a better copy of their ad (#2033). Such a
-// file is left exactly where it is, never filed: it may be an operator's own file.
-func TakeInFrom(ctx context.Context, watchDir, clipDir string, fetched bool, sourceID string, log func(string, ...any), bind func(sourcePath, destinationPath, previousPath, filedPath, clipHash string) error, governor *storagegovernor.Governor, inferior map[string]bool) (IntakeResult, error) {
+// `leave` holds the identities whose files stay exactly where they are, never filed or deleted: a
+// copy that lost to a better copy of its ad (#2033), which may be an operator's own file, and a clip
+// let go whose own files upkeep has still to move, which would take an arrival with them (#5129).
+func TakeInFrom(ctx context.Context, watchDir, clipDir string, fetched bool, sourceID string, log func(string, ...any), bind func(sourcePath, destinationPath, previousPath, filedPath, clipHash string) error, governor *storagegovernor.Governor, leave map[string]bool) (IntakeResult, error) {
 	var res IntakeResult
 	if watchDir == "" || clipDir == "" {
 		return res, nil
@@ -118,8 +118,8 @@ func TakeInFrom(ctx context.Context, watchDir, clipDir string, fetched bool, sou
 			res.Skipped++
 			continue
 		}
-		if inferior[id] {
-			res.Inferior++
+		if leave[id] {
+			res.Left++
 			continue
 		}
 

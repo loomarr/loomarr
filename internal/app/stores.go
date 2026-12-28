@@ -192,6 +192,7 @@ type syncerStores struct {
 	sync      storeadapter.SyncStore
 	manifests filler.AcquisitionManifestStore
 	inferior  filler.InferiorCopyStore
+	letGo     filler.LetGoStore
 }
 
 // syncerSource is what newSyncerStores fills the sync's roles from.
@@ -200,13 +201,14 @@ type syncerSource interface {
 	storeadapter.SyncStore
 	filler.AcquisitionManifestStore
 	filler.InferiorCopyStore
+	filler.LetGoStore
 }
 
 func newSyncerStores(st syncerSource) syncerStores {
 	if st == nil {
 		return syncerStores{}
 	}
-	return syncerStores{sources: st, sync: st, manifests: st, inferior: st}
+	return syncerStores{sources: st, sync: st, manifests: st, inferior: st, letGo: st}
 }
 
 // splitterStores is what the compilation splitter reaches.

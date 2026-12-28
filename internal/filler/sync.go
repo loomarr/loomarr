@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/clips"
+	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/logchange"
@@ -74,6 +76,8 @@ type Syncer struct {
 	storage      *storagegovernor.Governor
 	// inferior names copies of an ad that lost to a better copy (#2033). nil ⇒ none.
 	inferior InferiorCopyStore
+	// letGo names the clips Loomarr has let go (#5129). nil ⇒ none.
+	letGo LetGoStore
 	// quarantined suppresses a warning that repeats every pass until its cause clears: one file's
 	// "remains quarantined", and the held prune.
 	quarantined *logchange.Throttle
@@ -91,7 +95,7 @@ type Syncer struct {
 // ⚠ Nothing is returned at all, deliberately. There is no aggregate outcome worth reporting: the
 // clips that arrived are counted by the intake that follows, and a per-source failure belongs on
 // that source's row rather than in a number the caller would have to interpret.
-func (s *Syncer) drainScanSources(ctx context.Context, inferior map[string]bool) {
+func (s *Syncer) drainScanSources(ctx context.Context, leave map[string]bool) {
 	if s.scanSources == nil {
 		return // no per-source scanning wired (the single-folder path still runs)
 	}
@@ -140,7 +144,7 @@ func (s *Syncer) drainScanSources(ctx context.Context, inferior map[string]bool)
 				s.warnSource("filler: skipped a watched folder that overlaps the clip library", src, err)
 				continue
 			}
-			if res, err := cliplibrary.TakeInFrom(ctx, sourceDir, s.dir, true, src.ID, s.logAttrs, nil, s.storage, inferior); err != nil {
+			if res, err := cliplibrary.TakeInFrom(ctx, sourceDir, s.dir, true, src.ID, s.logAttrs, nil, s.storage, leave); err != nil {
 				s.warnSource("filler: could not drain a watched folder", src, err)
 			} else if s.log != nil && res.Taken > 0 {
 				s.log.Info("filler: filed clips from a watched folder",
@@ -168,7 +172,7 @@ func (s *Syncer) drainScanSources(ctx context.Context, inferior map[string]bool)
 				continue
 			}
 			if catalogued == nil {
-				catalogued = cliplibrary.CataloguedClips(s.dir, inferior)
+				catalogued = cliplibrary.CataloguedClips(s.dir, leave)
 			}
 			res, err := s.libraries.Scan(ctx, sourceDir, watch, catalogued)
 			if err != nil {
@@ -184,7 +188,7 @@ func (s *Syncer) drainScanSources(ctx context.Context, inferior map[string]bool)
 					"source", src.ID, "folder", src.URI, "copied", res.Copied)
 			}
 			if res.Copied > 0 {
-				if _, err := cliplibrary.TakeInFrom(ctx, watch, s.dir, true, src.ID, s.logAttrs, nil, s.storage, inferior); err != nil {
+				if _, err := cliplibrary.TakeInFrom(ctx, watch, s.dir, true, src.ID, s.logAttrs, nil, s.storage, leave); err != nil {
 					s.warnSource("filler: could not file library folder clips", src, err)
 				}
 			}
@@ -286,6 +290,70 @@ func (s *Syncer) inferiorCopies(ctx context.Context) map[string]bool {
 	return hashes
 }
 
+// LetGoStore tells a file somebody added back from one Loomarr has still to move, and takes the clip
+// back (#5129).
+type LetGoStore interface {
+	// ListLetGoClips is where every clip let go stands, by hash, the ones added back included.
+	ListLetGoClips(ctx context.Context) (map[string]pipelinestate.LetGo, error)
+	// ReadmitClip takes back a clip whose files had gone. An empty acquisitionID makes it a clip
+	// added by hand. It reports false for one that is not let go, or whose files are still to move.
+	ReadmitClip(ctx context.Context, hash, acquisitionID string, at time.Time) (bool, error)
+}
+
+// WithLetGoClips lets the sync take back a clip Loomarr let go when its file turns up again.
+func (s *Syncer) WithLetGoClips(letGo LetGoStore) *Syncer {
+	s.letGo = letGo
+	return s
+}
+
+// letGoClips reads the set once per pass. A failed read stops the pass: without it an arrival could
+// be filed where upkeep is about to clear a let-go clip's own files, and would go with them.
+func (s *Syncer) letGoClips(ctx context.Context) (map[string]pipelinestate.LetGo, error) {
+	if s.letGo == nil {
+		return nil, nil
+	}
+	letGo, err := s.letGo.ListLetGoClips(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the clips let go: %w", err)
+	}
+	return letGo, nil
+}
+
+// leftInPlace is every identity intake must not file: known inferior copies, and clips let go whose
+// own files upkeep has still to move. An arrival of the latter waits where it is for a later pass.
+func leftInPlace(inferior map[string]bool, letGo map[string]pipelinestate.LetGo) map[string]bool {
+	leave := maps.Clone(inferior)
+	if leave == nil {
+		leave = map[string]bool{}
+	}
+	for hash, state := range letGo {
+		if state == pipelinestate.LetGoMoving {
+			leave[hash] = true
+		}
+	}
+	return leave
+}
+
+// claimsArrival reports whether a download is what brought in a file with a let-go clip's identity.
+// Only one on its way in can be: a consumed download already delivered the file Loomarr let go, and
+// one in repair is waiting for that same file. Holding the new file to either would refuse a copy
+// somebody added, whose bytes need not be the download's.
+func claimsArrival(artifact acquisition.Artifact) bool {
+	return artifact.State == acquisition.ArtifactStaged || artifact.State == acquisition.ArtifactPublished
+}
+
+// arrivalClaimed reports whether a file with a let-go clip's identity came from a download.
+func (s *Syncer) arrivalClaimed(ctx context.Context, rc cliplibrary.RawClip) (bool, error) {
+	if s.acquisitions == nil {
+		return false, nil
+	}
+	artifact, found, err := s.acquisitions.AcquisitionArtifactForClip(ctx, rc.Path, rc.ID)
+	if err != nil {
+		return false, fmt.Errorf("look up what brought back clip %s: %w", rc.ID, err)
+	}
+	return found && claimsArrival(artifact), nil
+}
+
 // SyncResult reports what a sync did (for the API + logs).
 type SyncResult struct {
 	Total    int // clips in the Tunarr local filler source
@@ -297,6 +365,7 @@ type SyncResult struct {
 	// found no clips while the catalog holds some (#2673). Nothing was removed.
 	PruneHeld int
 	Inferior  int // files skipped as known inferior copies of an ad already in the catalog
+	AddedBack int // clips Loomarr had let go that are in the catalog again because their file came back
 }
 
 // Sync registers the clip folder with Tunarr where one is configured (best-effort), then
@@ -332,10 +401,15 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 
 	// A copy that lost to a better copy of its ad is never filed or catalogued again (#2033).
 	inferior := s.inferiorCopies(ctx)
+	letGo, err := s.letGoClips(ctx)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	leave := leftInPlace(inferior, letGo)
 
 	// Every registered folder and library drains into the watch folder FIRST, so the intake below
 	// files what they brought in on this same pass (§10 V38c).
-	s.drainScanSources(ctx, inferior)
+	s.drainScanSources(ctx, leave)
 
 	// ⚠ INTAKE RUNS BEFORE THE LISTING, and the order is the whole difference between "I dropped
 	// a file in and it appeared" and "I dropped a file in and nothing happened". Draining after
@@ -345,7 +419,7 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 	// Failures are logged, not returned: a watch folder that cannot be drained (a permissions
 	// problem, a full disk) must not take the catalog down with it. The clips already filed are
 	// still there, and the arrivals stay put for the next pass.
-	if taken, err := cliplibrary.TakeInFrom(ctx, s.watch, s.dir, false, "", s.logAttrs, s.bindAcquisitionArtifact(ctx), s.storage, inferior); err != nil {
+	if taken, err := cliplibrary.TakeInFrom(ctx, s.watch, s.dir, false, "", s.logAttrs, s.bindAcquisitionArtifact(ctx, letGo), s.storage, leave); err != nil {
 		if s.log != nil {
 			s.log.Warn("filler: could not drain the watch folder; scanning what is already filed",
 				"watch", s.watch, "err", err)
@@ -355,10 +429,7 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 			"taken", taken.Taken, "duplicates", taken.Duplicates, "skipped", taken.Skipped)
 	}
 
-	var (
-		scan cliplibrary.LocalScan
-		err  error
-	)
+	var scan cliplibrary.LocalScan
 	if scanning, ok := s.source.(cliplibrary.ScanningSource); ok {
 		scan, err = scanning.ScanLocalClips(ctx)
 	} else {
@@ -411,7 +482,23 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 		if err != nil {
 			return res, fmt.Errorf("get clip %s: %w", rc.ID, err)
 		}
-		artifact, acquired, err := s.authorizeAcquisition(ctx, rc)
+		standing, wasLetGo := letGo[rc.ID]
+		if standing == pipelinestate.LetGoMoving {
+			// Its own file, which upkeep has still to move.
+			keep = append(keep, rc.ID)
+			continue
+		}
+		claimed := true
+		if wasLetGo {
+			if claimed, err = s.arrivalClaimed(ctx, rc); err != nil {
+				return res, err
+			}
+		}
+		var artifact acquisition.Artifact
+		var acquired bool
+		if claimed {
+			artifact, acquired, err = s.authorizeAcquisition(ctx, rc)
+		}
 		if err != nil {
 			// A claimed file whose exact bytes or portable provenance cannot be proved stays out
 			// of the catalog. Preserve an existing row so repair cannot look like deletion.
@@ -420,6 +507,25 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 			}
 			s.warnQuarantined(rc.Path, err)
 			continue
+		}
+		readmitted := false
+		if standing == pipelinestate.LetGoGone {
+			// Loomarr's own files for this clip are gone, so somebody added this one, unless a
+			// download on its way in did (#5129).
+			readmitted, err = s.letGo.ReadmitClip(ctx, rc.ID, artifact.AcquisitionID, s.now().UTC())
+			if err != nil {
+				return res, err
+			}
+			if readmitted {
+				res.AddedBack++
+				if s.log != nil {
+					s.log.Info("filler: a clip that was let go is back because its file was added again",
+						"clip", rc.ID, "added_by_hand", !acquired)
+				}
+			}
+			if existing, found, err = s.store.GetClip(ctx, rc.ID); err != nil {
+				return res, fmt.Errorf("get clip %s: %w", rc.ID, err)
+			}
 		}
 		if acquired && strings.TrimSpace(rc.Source) == "" {
 			rc.Source = artifact.SourceID
@@ -517,7 +623,8 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 				// Tunarr-backed channel on the next reconcile.
 				merged.TunarrProgramID = existing.TunarrProgramID
 			}
-			if serverFieldsUnchanged(existing.Clip, merged.Clip) {
+			// A download that brought a let-go clip back is still to be consumed below.
+			if serverFieldsUnchanged(existing.Clip, merged.Clip) && !(readmitted && acquired) {
 				continue // idempotent: nothing changed, skip the write
 			}
 			res.Updated++
@@ -569,7 +676,7 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 		res.Pruned = pruned
 	}
 	if s.log != nil {
-		s.log.Info("filler catalog synced", "total", res.Total, "added", res.Added, "updated", res.Updated, "repaired", res.Repaired, "pruned", res.Pruned, "prune_held", res.PruneHeld)
+		s.log.Info("filler catalog synced", "total", res.Total, "added", res.Added, "updated", res.Updated, "repaired", res.Repaired, "added_back", res.AddedBack, "pruned", res.Pruned, "prune_held", res.PruneHeld)
 	}
 	return res, nil
 }
@@ -640,7 +747,7 @@ func underAny(path string, subtrees []string) bool {
 	return false
 }
 
-func (s *Syncer) bindAcquisitionArtifact(ctx context.Context) func(sourcePath, destinationPath, previousPath, filedPath, clipHash string) error {
+func (s *Syncer) bindAcquisitionArtifact(ctx context.Context, letGo map[string]pipelinestate.LetGo) func(sourcePath, destinationPath, previousPath, filedPath, clipHash string) error {
 	if s.acquisitions == nil {
 		return nil
 	}
@@ -648,6 +755,9 @@ func (s *Syncer) bindAcquisitionArtifact(ctx context.Context) func(sourcePath, d
 		artifact, found, err := s.acquisitions.AcquisitionArtifactForClip(ctx, previousPath, clipHash)
 		if err != nil || !found {
 			return err
+		}
+		if _, wasLetGo := letGo[clipHash]; wasLetGo && !claimsArrival(artifact) {
+			return nil
 		}
 		fail := func(reason string) error {
 			artifact.State = acquisition.ArtifactRepair

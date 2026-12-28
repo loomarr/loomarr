@@ -459,8 +459,15 @@ tables:
       stage_queued_at: When the current step was queued, in Unix seconds.
       stage_started_at: When the current step started running, in Unix seconds.
       files_deleted_at: >
-        When Loomarr deleted the files of a clip it fetched and rejected a week earlier, in Unix
-        seconds; the row stays as the record of why. 0 while the files are kept.
+        When Loomarr let go of a clip it fetched, in Unix seconds: one it rejected a week earlier,
+        one evicted for room, or a split reel that is done with. The row stays as the record of why.
+        0 while the files are kept.
+      files_moved_at: >
+        When the files of a clip let go had all been moved to quarantine, in Unix seconds. 0 while
+        some may still be in place. A file found at the clip's path after this was added back.
+      added_back_at: >
+        When Loomarr took back a clip it had let go because somebody added its file again, in Unix
+        seconds. The clip then counts as added by hand. 0 for every other clip.
 
   - name: filler_clip_variants
     about: >

@@ -172,12 +172,12 @@ func (s *LibraryScanner) Scan(ctx context.Context, folder, watchDir string, cata
 
 // cataloguedClips answers LibraryScanner.Scan's `catalogued` question for the clip folder. A clip
 // is catalogued when it is filed under its own identity, when a filed clip's transcode re-keyed it
-// from that identity, or when it is a known inferior copy that intake would refuse anyway.
+// from that identity, or when it is in leave, the identities intake would not file anyway.
 //
 // The re-keyed identities come from the filed clips' sidecars: the transcode records the source
 // master's identity there, and the catalog row keeps only the derivative's hash. Read once per
 // sync, and only when a library source is about to be scanned.
-func CataloguedClips(clipDir string, inferior map[string]bool) func(clipID, ext string) bool {
+func CataloguedClips(clipDir string, leave map[string]bool) func(clipID, ext string) bool {
 	rekeyed := map[string]bool{}
 	if filed, err := collectMedia(clipDir); err == nil {
 		for _, path := range filed {
@@ -187,7 +187,7 @@ func CataloguedClips(clipDir string, inferior map[string]bool) func(clipID, ext 
 		}
 	}
 	return func(clipID, ext string) bool {
-		if rekeyed[clipID] || inferior[clipID] {
+		if rekeyed[clipID] || leave[clipID] {
 			return true
 		}
 		filed, err := ClipPath(clipDir, clipID, ext)

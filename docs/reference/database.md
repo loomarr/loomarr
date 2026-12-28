@@ -1636,8 +1636,10 @@ Each clip's preparation: which step it is at, how that step is going, and the cl
 | `preparation_progress` | Percent done across the whole preparation attempt; -1 means unknown. | `INTEGER` |
 | `stage_queued_at` | When the current step was queued, in Unix seconds. | `INTEGER` |
 | `stage_started_at` | When the current step started running, in Unix seconds. | `INTEGER` |
-| `files_deleted_at` | When Loomarr deleted the files of a clip it fetched and rejected a week earlier, in Unix seconds; the row stays as the record of why. 0 while the files are kept. | `INTEGER` |
+| `files_deleted_at` | When Loomarr let go of a clip it fetched, in Unix seconds: one it rejected a week earlier, one evicted for room, or a split reel that is done with. The row stays as the record of why. 0 while the files are kept. | `INTEGER` |
 | `acquisition_id` | The download run that brought the clip in, pointing at filler_acquisition_runs, which is kept while this row names it. NULL for clips dropped into the folder by hand, and for a file whose sidecar names a run the database doesn't hold; checks that read this column don't count either as Loomarr's own download. | `TEXT` · may be empty · → `filler_acquisition_runs.id` |
+| `files_moved_at` | When the files of a clip let go had all been moved to quarantine, in Unix seconds. 0 while some may still be in place. A file found at the clip's path after this was added back. | `INTEGER` |
+| `added_back_at` | When Loomarr took back a clip it had let go because somebody added its file again, in Unix seconds. The clip then counts as added by hand. 0 for every other clip. | `INTEGER` |
 
 ### filler_clip_variants
 
