@@ -60,11 +60,8 @@ func (j *Job) finishEvictions(ctx context.Context, res *Result) error {
 		if row.FilesDeletedAt.IsZero() || j.disposed[row.ClipHash] {
 			continue
 		}
-		if _, err := j.setAside(ctx, row.ClipHash, &referenced); err != nil {
+		if _, err := j.setAside(ctx, row.ClipHash, &referenced, res); err != nil {
 			return err
-		}
-		if j.disposed[row.ClipHash] {
-			res.Quarantined++
 		}
 	}
 	return nil
@@ -100,6 +97,7 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 	if need <= 0 {
 		return nil
 	}
+	defer func() { res.StillShort = max(need, 0) }()
 	var referenced *identity.AssetRefs
 	evicted := func(moved int64) {
 		need -= moved
@@ -130,7 +128,7 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		if row.AcquisitionID == "" || !row.FilesDeletedAt.IsZero() || j.disposed[row.ClipHash] {
 			continue
 		}
-		retired, moved, err := j.letGo(ctx, row, now, &referenced)
+		retired, moved, err := j.letGo(ctx, row, now, &referenced, res)
 		if err != nil {
 			return err
 		}
@@ -138,9 +136,6 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 			continue
 		}
 		res.LetGo++
-		if j.disposed[row.ClipHash] {
-			res.Quarantined++
-		}
 		evicted(moved)
 	}
 	if need <= 0 || j.room.Standing == nil || j.room.InBreak == nil {
@@ -174,12 +169,9 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		if !retired {
 			continue
 		}
-		moved, err := j.setAside(ctx, hash, &referenced)
+		moved, err := j.setAside(ctx, hash, &referenced, res)
 		if err != nil {
 			return err
-		}
-		if j.disposed[hash] {
-			res.Quarantined++
 		}
 		evicted(moved)
 	}

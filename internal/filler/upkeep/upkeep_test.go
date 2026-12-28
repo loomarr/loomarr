@@ -40,7 +40,11 @@ type fakeStore struct {
 	artifacts map[string]acquisition.Artifact
 	// reaped and proposals are a reel's tombstone and whether a split proposal is left for it.
 	reaped, proposals map[string]bool
+	// splitSources is the file each waiting split is cut from.
+	splitSources []string
 }
+
+func (f *fakeStore) ListSplitSources(context.Context) ([]string, error) { return f.splitSources, nil }
 
 func (f *fakeStore) AcquisitionArtifactForClip(_ context.Context, _, clipHash string) (acquisition.Artifact, bool, error) {
 	a, ok := f.artifacts[clipHash]

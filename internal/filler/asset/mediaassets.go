@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/media/tools"
@@ -352,7 +353,8 @@ func RetainedSourceMaster(ctx context.Context, clipDir, sourcePath, clipHash str
 }
 
 // PublishRetainedMaster links staged into the content-addressed master name, accepting an
-// existing file there only when its digest, size and exact bytes match.
+// existing file there only when its digest, size and exact bytes match. An accepted file is dated as
+// if saved now: upkeep judges by age whether a copy no sidecar names is still waiting to be named.
 func PublishRetainedMaster(ctx context.Context, staged, target, digest string, size int64) error {
 	if err := os.Link(staged, target); err == nil {
 		_ = os.Remove(staged)
@@ -367,6 +369,10 @@ func PublishRetainedMaster(ctx context.Context, staged, target, digest string, s
 	equal, err := ExactFileBytesEqual(ctx, staged, target, tools.ConditioningMaxSnapshotBytes)
 	if err != nil || !equal {
 		return errors.New("preserve source master: existing content-addressed master does not match exact bytes")
+	}
+	now := time.Now()
+	if err := os.Chtimes(target, now, now); err != nil {
+		return fmt.Errorf("preserve source master: date the existing master: %w", err)
 	}
 	_ = os.Remove(staged)
 	return nil
