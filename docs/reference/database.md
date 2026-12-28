@@ -1664,6 +1664,7 @@ Each clip's preparation: which step it is at, how that step is going, and the cl
 | `idle_reason` | Why most channels cannot air it, while idle_since is set: facts, era, role, duration, quality, category, audience, geography, excluded or language. Empty otherwise. | `TEXT` |
 | `fresh` | True from the clip's arrival until it takes a place in an ad set: an empty one, or that of a clip that has aired enough, which is then let go. So each arrival lets at most one clip go. | `INTEGER` |
 | `compared` | True once the hourly identity job has compared the clip with the others and found it to be an ad of its own, not a copy still to be merged. A fresh clip lets none go before that. | `INTEGER` |
+| `plays_before` | How many times the ad had aired when it last came back after being let go, 0 for one that never did. Only its airings since then count toward having aired enough. | `INTEGER` |
 
 ### filler_clip_variants
 

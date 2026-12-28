@@ -145,7 +145,12 @@ func (s *Store) replaceLetGoClipTx(ctx context.Context, tx storedb.Tx, oldHash s
 	if movedAt == 0 {
 		return fmt.Errorf("replace clip identity %s: the files of %s, which was let go, are still to be moved", oldHash, c.Hash)
 	}
-	steps := []identityStep{playCountsMove(c.Hash, oldHash)}
+	steps := []identityStep{
+		playCountsMove(c.Hash, oldHash),
+		// They wear nothing out: the live clip is worn by what it airs itself (#5154).
+		{`UPDATE filler_clip_pipeline SET plays_before = plays_before + (SELECT play_count FROM clips WHERE hash = ?)
+		  WHERE clip_hash = ?`, []any{c.Hash, oldHash}},
+	}
 	for _, ref := range clipReferences {
 		if !ref.outlivesClip && (ref.rekey == rekeyMove || ref.rekey == rekeyDrop) {
 			steps = append(steps, identityStep{`DELETE FROM ` + ref.table + ` WHERE ` + ref.column + ` = ?`, []any{c.Hash}})

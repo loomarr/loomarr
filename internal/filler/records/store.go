@@ -92,6 +92,8 @@ type FillerAcquisitionStore interface {
 	ClipsOnTheWay(ctx context.Context, now time.Time) (map[string]int, error)
 	// ListAcquisitionRemoteStates is the acquisition planner's exact-item high-water mark.
 	ListAcquisitionRemoteStates(ctx context.Context) (map[string]acquisition.ExistingRemoteState, error)
+	// ListRestedAds is the ads let go before then that may be fetched again, the longest gone first (#5154).
+	ListRestedAds(ctx context.Context, goneBefore time.Time) ([]acquisition.RestedAd, error)
 	// RecoverInterruptedAcquisitionRuns marks work orphaned by the previous process as failed.
 	// The beta is single-replica; startup is therefore the exact ownership boundary.
 	RecoverInterruptedAcquisitionRuns(ctx context.Context, at time.Time) (int, error)

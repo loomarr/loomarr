@@ -81,6 +81,8 @@ type AcquisitionTarget struct {
 	// Gap is the channel coverage gap this target is for, by what its listing states (EraGapKey,
 	// #749), recorded on its downloaded artifact. "" for an undated commercial or a one-off URL.
 	Gap string
+	// Again is whether the item is to be downloaded although it has been before (source.Item.Again).
+	Again bool
 }
 
 // Outcome is the current lifecycle distribution of every clip enrolled from one run.

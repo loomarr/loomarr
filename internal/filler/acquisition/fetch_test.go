@@ -29,6 +29,7 @@ type fetchStub struct {
 	queued      []string
 	queuedIDs   []string
 	queuedGaps  []string
+	queuedAgain []string // the items asked for although they had been downloaded before
 	sourceID    string
 	sourceKind  string
 	calls       int
@@ -93,6 +94,9 @@ func (f *fetchStub) Ingest(_ context.Context, req acquisition.IngestRequest) (st
 	}
 	for _, target := range targets {
 		f.queued = append(f.queued, target.URL)
+		if target.Again {
+			f.queuedAgain = append(f.queuedAgain, target.RemoteID)
+		}
 	}
 	return "job-1", nil
 }

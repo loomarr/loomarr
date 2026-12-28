@@ -76,6 +76,9 @@ deleted. Commercials you pinned to a channel always stay, and so do those whose 
 yourself. To change how fast this happens, use **How often commercials change** in the automatic
 download settings.
 
+When your sources have nothing new to offer, a commercial that made way six months ago may be downloaded
+again. That is a year if commercials change slowly, and four months if they change quickly.
+
 New ones need room beside the old. If your storage limit is too small for what your channels need,
 commercials stay as they are until you raise it.
 

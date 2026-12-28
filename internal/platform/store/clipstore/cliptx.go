@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 )
@@ -315,6 +316,11 @@ func (c ClipTx) Pinned(ctx context.Context, hash string) (bool, error) {
 // PinnedClips is every clip some channel pins, under the same lock as Pinned.
 func (c ClipTx) PinnedClips(ctx context.Context) (map[string]struct{}, error) {
 	return c.s.pinnedClipsTx(ctx, c.tx)
+}
+
+// ExcludedClips is every clip some channel leaves out, under the same lock as Pinned.
+func (c ClipTx) ExcludedClips(ctx context.Context) (map[string]struct{}, error) {
+	return c.s.channelClipsTx(ctx, c.tx, func(f *schedule.FillerSelection) []string { return f.Excluded })
 }
 
 // Reap takes a held clip off the catalog for good before its files are deleted: removed, so

@@ -119,7 +119,7 @@ func (r IngestRequest) AcquisitionTargets() []AcquisitionTarget {
 	for _, item := range r.items {
 		targets = append(targets, AcquisitionTarget{
 			SourceID: r.sourceID, RemoteID: item.ID, Kind: r.sourceKind, URL: item.URL,
-			DurationMS: int64(item.DurationMS), Height: item.Height, Gap: item.Gap,
+			DurationMS: int64(item.DurationMS), Height: item.Height, Gap: item.Gap, Again: item.Again,
 		})
 	}
 	return targets

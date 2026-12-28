@@ -12,7 +12,8 @@ import (
 
 // ClipTurnover reads the clips on air that are worn or fresh (#5154). A worn one has been watched at
 // least airings times and may be let go: Ready, fetched, its files kept. It counts by play_count, since
-// filler_airings keeps only a clip's newest airings. A fresh one has not taken a place in an ad set
+// filler_airings keeps only a clip's newest airings, less what the clip had aired before it was let go
+// and came back. A fresh one has not taken a place in an ad set
 // yet, nor aired enough to be worn; somebody may have added it by hand.
 //
 // ⚠ A clip is fresh only once the identity job has compared it with the others (MarkClipsCompared).
@@ -20,10 +21,10 @@ import (
 // worn ad it had let go would have been replaced by nothing. A fingerprint doesn't show it: the reel
 // splitter stores one for each clip it checks a reel against, and the job stores them before it compares.
 func (s *sqlStore) ClipTurnover(ctx context.Context, airings int) (clips.Turnover, error) {
-	rows, err := s.db.QueryContext(ctx, s.ph(`SELECT c.hash, c.play_count FROM clips c
+	rows, err := s.db.QueryContext(ctx, s.ph(`SELECT c.hash, c.play_count - p.plays_before FROM clips c
 		JOIN filler_clip_pipeline p ON p.clip_hash = c.hash
 		WHERE c.removed_at = 0 AND p.disposition = ? AND p.files_deleted_at = 0
-		  AND ((c.play_count >= ? AND p.acquisition_id IS NOT NULL) OR (c.play_count < ? AND p.fresh = ? AND p.compared = ?))`),
+		  AND ((c.play_count - p.plays_before >= ? AND p.acquisition_id IS NOT NULL) OR (c.play_count - p.plays_before < ? AND p.fresh = ? AND p.compared = ?))`),
 		string(pipelinestate.DispositionReady), airings, airings, true, true)
 	if err != nil {
 		return clips.Turnover{}, fmt.Errorf("list worn and fresh clips: %w", err)

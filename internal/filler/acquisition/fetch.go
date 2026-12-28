@@ -81,6 +81,8 @@ type Fetcher struct {
 	// downloads remembers the items whose download failed, so the pass leaves a resting one alone
 	// and retries a due one. Nil leaves failures to the next listing.
 	downloads DownloadLedger
+	// rested lists the ads that may be fetched again (WithReturns). Nil lets none return.
+	rested func(context.Context) ([]RestedAd, error)
 	// metUntil is when a met pool target is next read again, in Unix milliseconds. A met pass
 	// claims no source, so every source stays due and each minute's wake would otherwise re-read
 	// every channel's coverage and the household's airings.
@@ -206,7 +208,7 @@ func (f *Fetcher) RunSource(ctx context.Context, sourceID string) (FetchResult, 
 }
 
 // run is one fetch pass: the due sources in region order, each checked by checkSource, then open
-// search for whatever the sources left short.
+// search for whatever the sources left short, then the ads that may return for what is left of that.
 func (f *Fetcher) run(ctx context.Context, sourceID string, scheduled bool) (FetchResult, error) {
 	var res FetchResult
 	srcs, err := f.store.ListFetchSources(ctx)
@@ -261,6 +263,9 @@ func (f *Fetcher) run(ctx context.Context, sourceID string, scheduled bool) (Fet
 		}
 	}
 	if err := p.searchOpen(ctx); err != nil {
+		return res, err
+	}
+	if err := p.bringBack(ctx, srcs, now); err != nil {
 		return res, err
 	}
 	if p.targetMet() {

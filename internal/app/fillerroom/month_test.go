@@ -126,6 +126,10 @@ type month struct {
 	evenings   int
 	// wearsAfter is how many airings wear an ad out, 0 for never.
 	wearsAfter int
+	// rest is how long an ad that was let go stays away, and returned how often each clip that came back
+	// had aired by then.
+	rest     time.Duration
+	returned map[string]int64
 	// catalogLimit is filler.fetch.max_catalog_clips, 0 for none.
 	catalogLimit int
 	// fetchingOff is whether nothing is fetched, as when every source is switched off.
@@ -139,6 +143,7 @@ func newMonth(t *testing.T, budget int64, supply int, eras ...[2]int) *month {
 		t: t, st: testkit.MigratedSQLiteStore(t), dir: t.TempDir(), budget: budget,
 		now:   time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC),
 		items: map[string]*monthItem{}, downloads: map[string]int{},
+		rest: pod.FreshnessNormal.ReturnsAfter(), returned: map[string]int64{},
 	}
 	log := slog.New(slog.DiscardHandler)
 	clock := func() time.Time { return m.now }
@@ -174,7 +179,8 @@ func newMonth(t *testing.T, budget int64, supply int, eras ...[2]int) *month {
 		registry, m, acquisition.FetchLimits{
 			MaxPerRun: func() int { return 10 }, MaxCatalogClips: func() int { return m.catalogLimit },
 		}, log,
-	).WithClock(clock).WithCoverageGaps(m.gaps)
+	).WithClock(clock).WithCoverageGaps(m.gaps).WithDownloads(m.st).
+		WithReturns(m.st.ListRestedAds, func() time.Duration { return m.rest })
 	return m
 }
 
@@ -297,7 +303,15 @@ func (m *month) download(ctx context.Context, run acquisition.AcquisitionRun, ta
 	if item.role == clips.Bumper {
 		clip.Placement = clips.PlacementBookend
 	}
+	if m.downloads[item.ID] > 1 {
+		if err := m.comeBack(ctx, hash, run.ID); err != nil {
+			return err
+		}
+	}
 	if err := m.st.UpsertClip(ctx, clip); err != nil {
+		return err
+	}
+	if err := m.st.ClearDownload(ctx, acquisition.RemoteIdentity{Provider: "archive", SourceID: run.SourceID, RemoteID: item.ID}.Key()); err != nil {
 		return err
 	}
 	if item.category != "" {
@@ -320,6 +334,27 @@ func (m *month) download(ctx context.Context, run acquisition.AcquisitionRun, ta
 	}
 	m.preparing = append(m.preparing, preparingClip{row: row, item: item, placement: clip.Placement})
 	return m.st.UpsertClipPipeline(ctx, row)
+}
+
+// comeBack takes back a clip that was let go and downloaded again, as the folder sync does, and checks
+// that it had its rest.
+func (m *month) comeBack(ctx context.Context, hash, runID string) error {
+	row, found, err := m.st.GetClipPipeline(ctx, hash)
+	if err != nil {
+		return err
+	}
+	if !found || row.FilesDeletedAt.IsZero() || m.now.Sub(row.FilesDeletedAt) < m.rest {
+		m.t.Errorf("%s was downloaded again at %v, let go at %v, want it away for %v", hash, m.now, row.FilesDeletedAt, m.rest)
+	}
+	was, err := m.st.GetClip(ctx, hash)
+	if err != nil {
+		return err
+	}
+	m.returned[hash] = was.PlayCount
+	if back, err := m.st.ReadmitClip(ctx, hash, runID, m.now); err != nil || !back {
+		return fmt.Errorf("the clip was not taken back: %v, %w", back, err)
+	}
+	return nil
 }
 
 // preparingClip is a downloaded clip on the pipeline's last rung.
@@ -494,7 +529,7 @@ type monthDay struct {
 	ads     int   // ads that aired in the evening
 }
 
-// onAir is how often each clip on air has aired.
+// onAir is how often each clip on air has aired since it arrived, or last came back.
 func (m *month) onAir(ctx context.Context) map[string]int64 {
 	m.t.Helper()
 	list, err := m.st.ListClips(ctx, clipstore.ClipFilter{})
@@ -503,7 +538,7 @@ func (m *month) onAir(ctx context.Context) map[string]int64 {
 	}
 	out := make(map[string]int64, len(list))
 	for _, c := range list {
-		out[c.Hash] = c.PlayCount
+		out[c.Hash] = c.PlayCount - m.returned[c.Hash]
 	}
 	return out
 }

@@ -40,6 +40,82 @@ func resting(t *testing.T, ledger acquisition.DownloadLedger, item acquisition.D
 	return at, ok
 }
 
+// An item that was downloaded before and yields nothing now has gone from its provider. It counts as a
+// failure, so it rests rather than being asked for at every check.
+func TestRun_AnItemWantedAgainThatIsGoneIsRemembered(t *testing.T) {
+	ledger := openLedgerStore(t)
+	src := fetch.Source{ID: "9000a1", Kind: fetch.Archive, URL: "https://archive.org/details/item-1", RemoteID: "item-1", Again: true}
+	ing := fetch.New(fetch.Downloaders{fetch.Archive: downloaderFunc(func(context.Context, fetch.Source, string) (fetch.DownloadResult, error) {
+		return fetch.DownloadResult{}, nil
+	})}, t.TempDir(), &testkit.ArtifactWriter{}, discardLog()).WithLedger(ledger)
+	if res := ing.Run(t.Context(), []fetch.Source{src}); res.Failed != 1 || res.Empty != 0 {
+		t.Fatalf("result = %+v, want one failure", res)
+	}
+	if _, ok := resting(t, ledger, ledgerItem(src)); !ok {
+		t.Fatal("the item was not remembered")
+	}
+}
+
+// One that cannot even be sized, as a deleted item cannot, counts as a failure too, so it comes to rest.
+// It does not stop its neighbours, and a batch refused for room counts nothing, since it is tried again.
+func TestPrepare_AnItemWantedAgainThatCannotBeSizedIsRemembered(t *testing.T) {
+	const gone, there = "https://archive.org/details/gone", "https://archive.org/details/there"
+	for name, cause := range map[string]error{
+		"nothing to fetch": fetch.ErrNothingToFetch, "the provider refuses": errors.New("video unavailable"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			ledger := openLedgerStore(t)
+			meter := &capacityMeter{measurement: storagegovernor.Measurement{
+				ID: "disk", TotalBytes: 600 * storagegovernor.GiB, FreeBytes: 400 * storagegovernor.GiB,
+			}}
+			budget := int64(20 * storagegovernor.GiB)
+			ing := fetch.New(fetch.Downloaders{fetch.Archive: perSourceDownloader{
+				budgets:  map[string]storagegovernor.MediaBudget{there: {WriteCeilingBytes: storagegovernor.GiB, ReservationBytes: storagegovernor.GiB}},
+				estimate: map[string]error{gone: cause},
+				download: func(context.Context, fetch.Source, string) (fetch.DownloadResult, error) {
+					return fetch.DownloadResult{Fetched: 1}, nil
+				},
+			}}, t.TempDir(), &testkit.ArtifactWriter{}, discardLog()).WithLedger(ledger).
+				WithStorageGovernor(storagegovernor.New(meter, func(storagegovernor.Domain) storagegovernor.Policy {
+					return storagegovernor.Policy{SoftBudgetBytes: budget}
+				}))
+			lost := fetch.Source{ID: "9000a1", Kind: fetch.Archive, URL: gone, RemoteID: "gone", Again: true}
+			neighbour := fetch.Source{ID: "9000a1", Kind: fetch.Archive, URL: there, RemoteID: "there", Again: true}
+
+			budget = 1
+			if _, err := ing.Prepare(t.Context(), []fetch.Source{lost, neighbour}, storagegovernor.Automatic); err == nil {
+				t.Fatal("Prepare found room, want a refusal")
+			}
+			if _, ok := resting(t, ledger, ledgerItem(lost)); ok {
+				t.Fatal("a batch with no room counted a failure")
+			}
+
+			budget = 20 * storagegovernor.GiB
+			unseen := fetch.Source{ID: "9000a1", Kind: fetch.Archive, URL: gone, RemoteID: "unseen"}
+			for attempt, batch := range []struct {
+				sources          []fetch.Source
+				fetched, skipped int
+			}{
+				{sources: []fetch.Source{lost, neighbour}, fetched: 1},
+				{sources: []fetch.Source{lost}},
+				{sources: []fetch.Source{lost, unseen}, skipped: 1},
+			} {
+				plan, err := ing.Prepare(t.Context(), batch.sources, storagegovernor.Automatic)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if res := plan.Run(t.Context()); res.Failed != 1 || res.Fetched != batch.fetched || res.Skipped != batch.skipped {
+					t.Fatalf("result = %+v, want one failure, %d fetched and %d skipped", res, batch.fetched, batch.skipped)
+				}
+				due, err := ledger.ClaimDueDownloads(t.Context(), time.Now().Add(100*24*time.Hour), time.Now(), 5)
+				if err != nil || len(due) != 1 || due[0].DownloadItem != ledgerItem(lost) || due[0].Failures != attempt+1 {
+					t.Fatalf("remembered = %+v, %v; want the lost item with %d failures", due, err, attempt+1)
+				}
+			}
+		})
+	}
+}
+
 // A download that fails is remembered with its next attempt, and the pass counts it as a failure.
 func TestRun_FailedItemIsRememberedForARetry(t *testing.T) {
 	ledger := openLedgerStore(t)

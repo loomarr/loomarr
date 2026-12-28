@@ -40,9 +40,10 @@ func (f *Fetcher) retryDownloads(ctx context.Context, res *FetchResult) error {
 	if err != nil {
 		return fmt.Errorf("list sources: %w", err)
 	}
-	enabled := map[string]bool{}
+	enabled, automatic := map[string]bool{}, map[string]bool{OpenSearchSourceID: true}
 	for _, s := range srcs {
 		enabled[s.ID] = s.Enabled
+		_, automatic[s.ID] = s.NextAutomaticCheck(now)
 	}
 	kept := due[:0]
 	for _, d := range due {
@@ -73,11 +74,25 @@ func (f *Fetcher) retryDownloads(ctx context.Context, res *FetchResult) error {
 	if err != nil {
 		return fmt.Errorf("read acquisition remote states: %w", err)
 	}
+	// An ad that was let go and may return is known as one that was brought in, by its first download.
+	returning := map[string]bool{}
+	if f.rested != nil {
+		ads, err := f.rested(ctx)
+		if err != nil {
+			return fmt.Errorf("list rested ads: %w", err)
+		}
+		for _, ad := range ads {
+			returning[ad.Key()] = true
+		}
+	}
 	type group struct{ sourceID, kind string }
 	var order []group
 	byGroup := map[group][]source.Item{}
 	for _, d := range due {
-		if d.RemoteID != "" {
+		if returning[d.Key()] && !automatic[d.SourceID] {
+			continue // nobody asked for it, so it waits until its source is checked automatically again
+		}
+		if d.RemoteID != "" && !returning[d.Key()] {
 			identity := RemoteIdentity{Provider: d.Kind, SourceID: d.SourceID, RemoteID: d.RemoteID}
 			if state := states[identity.Key()]; state == RemoteCatalogued || state == RemoteQueued {
 				// Another path already brought it in.
@@ -94,6 +109,7 @@ func (f *Fetcher) retryDownloads(ctx context.Context, res *FetchResult) error {
 		}
 		byGroup[g] = append(byGroup[g], source.Item{
 			ID: d.RemoteID, URL: d.URL, DurationMS: int(d.DurationMS), Height: d.Height, Gap: d.Gap,
+			Again: returning[d.Key()],
 		})
 	}
 	for _, g := range order {
@@ -110,8 +126,7 @@ func (f *Fetcher) retryDownloads(ctx context.Context, res *FetchResult) error {
 				"source", g.sourceID, "items", len(items), "err", err)
 		}
 		for _, item := range items[fit:] {
-			d := DownloadItem{Kind: g.kind, SourceID: g.sourceID, RemoteID: item.ID, URL: item.URL,
-				DurationMS: int64(item.DurationMS), Height: item.Height, Gap: item.Gap}
+			d := downloadItemOf(g.sourceID, g.kind, item)
 			if derr := f.downloads.DeferDownload(ctx, d, why, now.Add(DownloadWait), now); derr != nil {
 				f.log.Warn("filler auto-fetch: could not schedule a waiting download", "err", derr)
 			}

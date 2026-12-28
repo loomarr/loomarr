@@ -170,6 +170,9 @@ type Item struct {
 	// Gap is the channel coverage gap the pass selected this item for (EraGapKey, #749). Set only
 	// on the way to ingest, where it is recorded on the downloaded artifact.
 	Gap string
+	// Again marks an item Loomarr has downloaded before and wants once more. Set only on the way to
+	// ingest: a downloader skips an item it knows otherwise.
+	Again bool
 	// Station is the call sign whose search inside the source found this item. A provider sets it
 	// on the hits of the station searches it ran for a ListRequest.
 	Station string

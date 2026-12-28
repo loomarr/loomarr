@@ -96,7 +96,7 @@ func scanClipPipeline(sc scannable) (pipelinestate.ClipPipeline, error) {
 // write carrying a row read before the files went must not clear them. The `idle_` columns
 // (`MarkIdleClips`, idleclips.go) and `fresh` (turnover.go) are upkeep's, and `compared` (turnover.go)
 // is the identity job's: a new row starts out fresh and not compared, and a runner write to one that
-// exists leaves them all alone.
+// exists leaves them all alone. So it does `plays_before`, which `ReadmitClip`, a re-key and a merge set.
 func (s *sqlStore) UpsertClipPipeline(ctx context.Context, p pipelinestate.ClipPipeline) error {
 	if err := s.writeClipPipeline(ctx, s.db, p); err != nil {
 		return fmt.Errorf("upsert clip pipeline %s: %w", p.ClipHash, err)
@@ -276,8 +276,8 @@ func (s *sqlStore) RetireRejectedClip(ctx context.Context, hash string, rejected
 // could air it for a week (#5135), or a full budget evicts it for room (#3855). In one transaction it
 // re-checks the row is still Ready, fetched and not yet let go, and that no channel pins it; then it
 // removes and reaps the clip and stamps the row's files_deleted_at. The row, its fingerprint and its
-// airings stay, and the consumed acquisition still blocks a re-download. It reports whether it retired
-// the clip; the caller deletes the files after it commits.
+// airings stay, and the consumed acquisition blocks a re-download until ListRestedAds offers the clip.
+// It reports whether it retired the clip; the caller deletes the files after it commits.
 func (s *sqlStore) RetireReadyClip(ctx context.Context, hash string, at time.Time) (bool, error) {
 	return s.retireReadyClip(ctx, hash, "", at)
 }
@@ -531,7 +531,8 @@ func (s *sqlStore) ListLetGoClips(ctx context.Context) (map[string]pipelinestate
 // catalog, and only a person splits it again. acquisitionID is the download that brought the file
 // back. With none somebody added it, so the clip is theirs: its row names no acquisition, which is
 // what keeps upkeep from ever letting it go. Like any arrival it is fresh, enrolled at the time it came,
-// and to be compared with the ads the library holds by then. It reports false, having written nothing,
+// to be compared with the ads the library holds by then, and worn only by what it airs from now on. It
+// reports false, having written nothing,
 // for a clip that is not let go or whose own files are still to be moved.
 func (s *sqlStore) ReadmitClip(ctx context.Context, hash, acquisitionID string, at time.Time) (bool, error) {
 	tx, err := s.db.Begin(ctx)
@@ -550,6 +551,7 @@ func (s *sqlStore) ReadmitClip(ctx context.Context, hash, acquisitionID string, 
 	}
 	if cleared, err := affectedOne(tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET
 		files_deleted_at = 0, files_moved_at = 0, idle_since = 0, idle_seen = 0, idle_reason = '', updated_at = ?, enrolled_at = ?, fresh = ?, compared = ?,
+		plays_before = (SELECT play_count FROM clips WHERE hash = clip_hash),
 		acquisition_id = (SELECT id FROM filler_acquisition_runs WHERE id = ?)
 		WHERE clip_hash = ? AND files_deleted_at > 0 AND files_moved_at > 0`),
 		epoch(at), epoch(at), true, false, storedb.OptionalID(acquisitionID), hash)); err != nil {

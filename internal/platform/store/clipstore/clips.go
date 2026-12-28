@@ -499,12 +499,17 @@ func (s *Store) MarkClipReaped(ctx context.Context, hash string, at time.Time) e
 // pinnedClipsTx is every clip some channel pins. On Postgres it locks the channel rows until tx
 // ends, so a concurrent channel write cannot add a pin between this read and the caller's write.
 func (s *Store) pinnedClipsTx(ctx context.Context, tx storedb.Querier) (map[string]struct{}, error) {
+	return s.channelClipsTx(ctx, tx, func(f *schedule.FillerSelection) []string { return f.Pinned })
+}
+
+// channelClipsTx is every clip a list of some channel's filler policy names, under pinnedClipsTx's lock.
+func (s *Store) channelClipsTx(ctx context.Context, tx storedb.Querier, list func(*schedule.FillerSelection) []string) (map[string]struct{}, error) {
 	rows, err := s.channels.LockChannelPolicies(ctx, tx)
 	if err != nil {
-		return nil, fmt.Errorf("read channel pins: %w", err)
+		return nil, fmt.Errorf("read channel clip choices: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	pinned := map[string]struct{}{}
+	named := map[string]struct{}{}
 	for rows.Next() {
 		var id, raw string
 		if err := rows.Scan(&id, &raw); err != nil {
@@ -515,20 +520,20 @@ func (s *Store) pinnedClipsTx(ctx context.Context, tx storedb.Querier) (map[stri
 			return nil, fmt.Errorf("decode channel policy %s: %w", id, err)
 		}
 		if policy.Filler != nil {
-			for _, hash := range policy.Filler.Pinned {
+			for _, hash := range list(policy.Filler) {
 				if hash != "" {
-					pinned[hash] = struct{}{}
+					named[hash] = struct{}{}
 				}
 			}
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read channel pins: %w", err)
+		return nil, fmt.Errorf("read channel clip choices: %w", err)
 	}
 	if err := rows.Close(); err != nil {
-		return nil, fmt.Errorf("close channel pins: %w", err)
+		return nil, fmt.Errorf("close channel clip choices: %w", err)
 	}
-	return pinned, nil
+	return named, nil
 }
 
 // RetireDefectiveCopy takes a copy that failed the defect floor off the catalog for good (#2036):

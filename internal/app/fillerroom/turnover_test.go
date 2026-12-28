@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 )
 
@@ -57,6 +59,9 @@ func TestAdsThatHaveAiredEnoughMakeWayForFreshOnes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newTurnover(t, tc.freshness, 250, tc.supply)
 			m.catalogLimit = tc.limit
+			if !tc.dry {
+				m.rest = 7 * 24 * time.Hour // rested ads there are, and none returns while there are new ones
+			}
 			gone, lately := 0, 0
 			for n := 1; n <= days; n++ {
 				d := m.turnoverDay(n)
@@ -81,6 +86,53 @@ func TestAdsThatHaveAiredEnoughMakeWayForFreshOnes(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The sources run dry, and then the ads that have been gone long enough come back (#5154), so the
+// commercials go on changing. Each comes back rested and airs its full number of times once more. The
+// rest is ten days here, for six months. Items nobody has seen are listed until the sources are dry, and
+// no ad returns while a set could have one of those.
+func TestRestedAdsReturnOnceTheSourcesRunDry(t *testing.T) {
+	const days = 56
+	m := newTurnover(t, pod.FreshnessFast, 250, 200)
+	m.rest = 10 * 24 * time.Hour
+	lately, total := 0, 0
+	for n := 1; n <= days; n++ {
+		before := len(m.returned)
+		seen := m.unseen()
+		d := m.turnoverDay(n)
+		total += d.gone
+		if n >= 7 && (d.short > 0 || d.repeats > 0) {
+			t.Errorf("day %d: the sets are short of %d clips and %d of %d ads aired twice in the evening, want neither", n, d.short, d.repeats, d.ads)
+		}
+		if back := len(m.returned) - before; back > 0 && seen > 20 {
+			t.Errorf("day %d: %d ads returned with %d listed that no set had yet", n, back, seen)
+		}
+		if n > days-14 {
+			lately += d.gone
+		}
+	}
+	twice := 0
+	for _, times := range m.downloads {
+		if times > 2 {
+			twice++
+		}
+	}
+	t.Logf("%d ads were let go, %d of them in the last two weeks; %d came back, %d of them more than once", total, lately, len(m.returned), twice)
+	if len(m.returned) < 50 || lately < 20 {
+		t.Errorf("%d ads returned and %d made way in the last two weeks, want the commercials to go on changing", len(m.returned), lately)
+	}
+}
+
+// unseen is how many ads of the channels' decades the sources list that were never downloaded.
+func (m *month) unseen() int {
+	n := 0
+	for id, item := range m.items {
+		if m.downloads[id] == 0 && item.role == clips.Commercial && item.era >= 1980 && item.era <= 1999 {
+			n++
+		}
+	}
+	return n
 }
 
 // The sources list ads with no year, and all but the first few hundred turn out to be of a decade no

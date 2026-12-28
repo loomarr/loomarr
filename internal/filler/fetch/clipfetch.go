@@ -66,6 +66,9 @@ type Source struct {
 	// Gap is the channel coverage gap this item was selected for (acquisition.EraGapKey, #749). Metadata
 	// only, like AcquisitionID: it is recorded on the artifact and never changes admission.
 	Gap string
+	// Again downloads the item although it has been downloaded before (source.Item.Again). One that
+	// yields nothing then has gone from the provider, which counts as a failure.
+	Again bool
 	// PublicationDir is set only by the Ingestor while downloading into hidden staging. It lets
 	// adapters retain their provider-specific idempotency index without publishing into it.
 	PublicationDir string
@@ -247,7 +250,15 @@ type Plan struct {
 	// skipped counts items Prepare dropped (nothing to fetch, or their estimate failed). They are
 	// reported through Result.Skipped so the run shows them instead of failing the batch.
 	skipped int
-	once    sync.Once
+	// lost are the items wanted again that could not be sized. Run counts each as a failed download, and
+	// not Prepare, since a batch refused for room is prepared once more in part.
+	lost []lostSource
+	once sync.Once
+}
+
+type lostSource struct {
+	source Source
+	cause  error
 }
 
 // AcquisitionPlan is the prepared, already-reserved unit the app may durably
@@ -266,7 +277,10 @@ type AcquisitionPlan interface {
 //   - size unknown (ErrEstimateUnavailable): planned with a bounded fallback — the discovery hints
 //     when the caller supplied them, else storagegovernor.UnknownAcquisitionBudget — and the write
 //     guard aborts the download if it outgrows that cap;
-//   - estimate failed for another reason (provider unreachable): dropped and logged for this pass.
+//   - estimate failed for another reason (provider unreachable): dropped and logged for this pass;
+//   - an item wanted again (Source.Again) that has nothing to fetch or fails its estimate: the run
+//     counts it as a failed download. No listing vouches for it, so it may be gone for good, and only a
+//     counted failure ever lets it rest.
 //
 // Only when every item was dropped for a failure (not "nothing to fetch") does Prepare return an
 // error, so a provider outage still backs the source off instead of queueing an empty run.
@@ -285,6 +299,14 @@ func (i *Ingestor) Prepare(ctx context.Context, sources []Source, mode storagego
 			return nil, err
 		}
 		budget, err := i.budgetFor(ctx, source)
+		if err != nil && ctx.Err() != nil {
+			plan.Release()
+			return nil, ctx.Err()
+		}
+		if err != nil && source.Again {
+			plan.lost = append(plan.lost, lostSource{source: source, cause: err})
+			continue
+		}
 		if errors.Is(err, ErrNothingToFetch) {
 			i.logf("skipping %s: %v", source.URL, err)
 			plan.skipped++
@@ -315,7 +337,7 @@ func (i *Ingestor) Prepare(ctx context.Context, sources []Source, mode storagego
 		source.storageLease = lease
 		plan.sources = append(plan.sources, plannedSource{source: source, lease: lease})
 	}
-	if len(plan.sources) == 0 && estimateFailures != nil {
+	if len(plan.sources) == 0 && len(plan.lost) == 0 && estimateFailures != nil {
 		return nil, estimateFailures
 	}
 	return plan, nil
@@ -367,6 +389,10 @@ func (p *Plan) Run(ctx context.Context) Result {
 		defer p.release()
 		result = p.ingestor.run(ctx, p.sources)
 		result.Skipped += p.skipped
+		for _, item := range p.lost {
+			p.ingestor.logf("ingest %s failed: %v", item.source.URL, item.cause)
+			p.ingestor.failed(ctx, &result, item.source, item.cause)
+		}
 	})
 	return result
 }
@@ -500,6 +526,11 @@ func (i *Ingestor) run(ctx context.Context, sources []plannedSource) Result {
 				continue
 			}
 			i.failed(ctx, &res, src, err)
+			continue
+		}
+		if src.Again && download.Fetched == 0 {
+			i.logf("ingest %s yielded no clip, though it did before", src.URL)
+			i.failed(ctx, &res, src, errors.New("the source no longer has it"))
 			continue
 		}
 		i.succeeded(ctx, src)

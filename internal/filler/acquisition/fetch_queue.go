@@ -295,6 +295,7 @@ func (c *sourceCheck) complete(ctx context.Context) error {
 // stay leased if the record ended with it.
 func (c *sourceCheck) fail(ctx context.Context, stage, verb, warning string, cause error) error {
 	f := c.pass.f
+	c.pass.checkFailed = true
 	retryAt := f.now().Add(SourceCheckRetryDelay(c.src.CheckFailureCount + 1))
 	failCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()

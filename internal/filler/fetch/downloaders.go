@@ -162,7 +162,15 @@ func (d *YtDlpDownloader) Download(ctx context.Context, src Source, dropDir stri
 		// Each staged attempt starts from the durable shared archive, but never advances it
 		// until Ingestor has persisted ownership. Resetting this private file is deliberate:
 		// a previous failed manifest write must not poison a retry in the same staging path.
-		if err := seedAttemptArchive(src.PublicationDir, archiveFile); err != nil {
+		//
+		// yt-dlp skips what the archive names and reports success, so an item wanted again starts from
+		// an empty one.
+		if src.Again {
+			err = os.WriteFile(archiveFile, nil, 0o640)
+		} else {
+			err = seedAttemptArchive(src.PublicationDir, archiveFile)
+		}
+		if err != nil {
 			return DownloadResult{}, err
 		}
 	}
