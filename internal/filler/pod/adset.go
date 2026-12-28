@@ -146,9 +146,7 @@ func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings 
 		}
 		need := Need{Line: line, Roles: lineRoles(line, w.Roles), Eras: eras, Language: commercialLanguage(w, pol), Short: short,
 			LocalNews: line == LineOther && slices.Contains(admittedRoles(w.Roles), StationID) && len(pol.area(w.Geography).Stations) > 0}
-		if area := effectiveGeography(w.Geography, pol.Geography); area.Country != "" {
-			need.Countries = append([]string{area.Country}, fallbackCountries(area.Fallback, area.Country)...)
-		}
+		need.Countries = airedCountries(w, pol)
 		same := slices.IndexFunc(needs, need.sameClips)
 		if same < 0 {
 			needs = append(needs, need)
@@ -175,6 +173,35 @@ func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings 
 			cmp.Compare(x.Language, y.Language))
 	})
 	return needs, nil
+}
+
+// airedCountries is the countries whose ads a channel airs, its own first. Nil is any: neither it nor
+// the household has a country.
+func airedCountries(w Window, pol Policy) []string {
+	area := effectiveGeography(w.Geography, pol.Geography)
+	if area.Country == "" {
+		return nil
+	}
+	return append([]string{area.Country}, fallbackCountries(area.Fallback, area.Country)...)
+}
+
+// AirsAny reports whether some channel airs ads of these years and this country, so a source of
+// them is worth switching on (#5142). A zero year is unbounded and an empty country is unknown,
+// which suits any channel. It reads the channels' selections alone, not what their sets are short
+// of: the answer changes when a channel does, not each time an ad arrives.
+//
+// ⚠ The household's own countries bound it too. Nothing is fetched before the household has a
+// country, or from a source of any but its own and its fallbacks, whatever one channel airs.
+func (a *Adapter) AirsAny(channels []PoolChannel, years EraRange, country string) bool {
+	pol := a.pol()
+	airs := func(w Window) bool {
+		countries := airedCountries(w, pol)
+		return len(countries) > 0 && (country == "" || slices.Contains(countries, country))
+	}
+	return airs(Window{}) && slices.ContainsFunc(channels, func(ch PoolChannel) bool {
+		w := a.fitWindow(ch.ChannelID, ch.Selection, time.Time{})
+		return slices.ContainsFunc(w.eraWindows(), years.Overlaps) && airs(w)
+	})
 }
 
 // bookendsShort is how many bumpers and station IDs a channel lacks. One that airs neither role

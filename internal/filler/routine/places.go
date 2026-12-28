@@ -1,7 +1,7 @@
 // Package routine holds the unattended routines the filler jobs run: the ingest pipeline's driver
 // and its detail pass, the retirement of clips no current place can air, the switching of curated
-// sources for the places' nearby stations, and the open archive search those places gate. The
-// composition root declares the jobs and hands each routine what it reads.
+// sources for the places' nearby stations and the channels, and the open archive search those places
+// gate. The composition root declares the jobs and hands each routine what it reads.
 package routine
 
 import (
@@ -55,42 +55,54 @@ func NearbyPlaceStations(ctx context.Context, channels interface {
 	return near, nil
 }
 
-// LocalCuratedSources switches curated sources on for the stations near the current places, and
-// back off when no place is near them any more (#2059 decision 10: setting a place is the consent
-// for its local sources). A source the operator switched either way stays as they left it.
-type LocalCuratedSources struct {
+// CuratedSources switches curated sources on for the stations near the current places (#2059
+// decision 10: setting a place is the consent for its local sources) and for the channels they suit
+// (#5142: the household's setting is the consent), and back off when neither holds. A source the
+// operator switched either way stays as they left it.
+type CuratedSources struct {
 	store  CuratedSwitcher
 	policy func() pod.Policy
+	suited func(context.Context) (map[string]bool, error)
 	log    *slog.Logger
 }
 
 // CuratedSwitcher is the slice of the store the curated-source switch reads and writes.
 type CuratedSwitcher interface {
 	ListChannels(ctx context.Context) ([]channelstore.Channel, error)
-	SwitchLocalCuratedSources(ctx context.Context, near map[string]bool) (on, off []string, err error)
+	SwitchCuratedSources(ctx context.Context, near, suited map[string]bool) (on, off []string, err error)
 }
 
-// NewLocalCuratedSources returns the curated-source switch over store and the places' policy.
-func NewLocalCuratedSources(store CuratedSwitcher, policy func() pod.Policy, log *slog.Logger) LocalCuratedSources {
-	return LocalCuratedSources{store: store, policy: policy, log: log}
+// NewCuratedSources returns the curated-source switch over store and the places' policy. suited
+// reads the ids of the sources that suit the channels, none while the household chooses its own.
+func NewCuratedSources(store CuratedSwitcher, policy func() pod.Policy,
+	suited func(context.Context) (map[string]bool, error), log *slog.Logger,
+) CuratedSources {
+	return CuratedSources{store: store, policy: policy, suited: suited, log: log}
 }
 
-func (l LocalCuratedSources) Run(ctx context.Context) {
-	if l.store == nil {
+// Run switches the sources once. When either answer can't be read it switches nothing: a missing
+// one would read as "no longer wanted" and switch sources off.
+func (c CuratedSources) Run(ctx context.Context) {
+	if c.store == nil {
 		return
 	}
-	near, err := NearbyPlaceStations(ctx, l.store, l.policy())
+	near, err := NearbyPlaceStations(ctx, c.store, c.policy())
 	if err != nil {
-		l.log.Warn("filler: local curated sources not switched; places unreadable", "err", err)
+		c.log.Warn("filler: curated sources not switched; places unreadable", "err", err)
 		return
 	}
-	on, off, err := l.store.SwitchLocalCuratedSources(ctx, near)
+	suited, err := c.suited(ctx)
 	if err != nil {
-		l.log.Warn("filler: local curated sources not switched", "err", err)
+		c.log.Warn("filler: curated sources not switched; which suit the channels is unreadable", "err", err)
+		return
+	}
+	on, off, err := c.store.SwitchCuratedSources(ctx, near, suited)
+	if err != nil {
+		c.log.Warn("filler: curated sources not switched", "err", err)
 		return
 	}
 	if len(on) > 0 || len(off) > 0 {
-		l.log.Info("filler: curated sources switched for the places' nearby stations", "on", on, "off", off)
+		c.log.Info("filler: curated sources switched", "on", on, "off", off)
 	}
 }
 

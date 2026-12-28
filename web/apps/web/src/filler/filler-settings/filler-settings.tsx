@@ -259,8 +259,13 @@ const FillerSettings = ({ section = "downloads" }: { section?: FillerSettingsSec
       section: "downloads",
       group: "filler",
       title: "Automatic downloads",
-      description: "Choose how often Loomarr looks for clips and how many each source may add.",
-      keys: [SettingKey.FillerFetchEvery, SettingKey.FillerFetchMaxPerRun, SettingKey.FillerRegionFallback],
+      description: "Choose where Loomarr looks for clips, how often, and how many each source may add.",
+      keys: [
+        SettingKey.FillerSourceAutomatic,
+        SettingKey.FillerFetchEvery,
+        SettingKey.FillerFetchMaxPerRun,
+        SettingKey.FillerRegionFallback,
+      ],
       footer: ({ liveValue }) => {
         const every = liveValue(SettingKey.FillerFetchEvery) || "6h";
         const defaultMax = Math.max(1, Number(liveValue(SettingKey.FillerFetchMaxPerRun)) || 10);

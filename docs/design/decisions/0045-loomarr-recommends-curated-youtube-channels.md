@@ -1,7 +1,8 @@
 # 0045. Loomarr recommends curated filler sources, YouTube channels included
 
 - **Date:** 2026-10-27
-- **Status:** accepted
+- **Status:** accepted; its per-source consent is superseded by
+  [0053](0053-one-switch-lets-loomarr-choose-sources.md)
 - **Supersedes:** "Loomarr never recommends YouTube content itself"
 
 ## Context

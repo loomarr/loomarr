@@ -7,6 +7,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/defectfloor"
 	"github.com/loomarr/loomarr/internal/filler/identity"
+	"github.com/loomarr/loomarr/internal/filler/operator"
 	"github.com/loomarr/loomarr/internal/filler/routine"
 	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/upkeep"
@@ -49,10 +50,10 @@ type fillerPipelineRunner interface {
 // A separate row on the Tasks page also means the fetch has its own last-run and its own error,
 // which is what an operator asking "why is nothing arriving?" actually needs to see.
 //
-// Each pass first switches the curated sources for the places' nearby stations (#2059 decision
-// 10), so a place set or moved since the last pass is fetched for in this one. A failure there costs
-// only the switch: the pass still runs with the sources as they are.
-func fillerFetchJob(f *acquisition.Fetcher, local routine.LocalCuratedSources) jobs.Job {
+// Each pass first switches the curated sources for the places' nearby stations (#2059 decision 10)
+// and the channels (#5142), so a place or a channel changed since the last pass is fetched for in
+// this one. A failure there costs only the switch: the pass still runs with the sources as they are.
+func fillerFetchJob(f *acquisition.Fetcher, curated routine.CuratedSources) jobs.Job {
 	return jobs.Job{
 		// yt-dlp downloading real files off the network. A single clip can exceed a minute on
 		// its own, and this walks every registered source.
@@ -63,10 +64,26 @@ func fillerFetchJob(f *acquisition.Fetcher, local routine.LocalCuratedSources) j
 		// per-source policy; an idle pass makes no provider request.
 		DefaultCron: "0 * * * * *",
 		Run: func(ctx context.Context) error {
-			local.Run(ctx)
+			curated.Run(ctx)
 			_, err := f.Run(ctx)
 			return err
 		},
+	}
+}
+
+// suitedSources reads which shipped curated sources suit the channels, and none unless the household
+// lets Loomarr choose (decision 0053). It reads the setting each time, so turning it off withdraws
+// the consent at the next pass.
+func suitedSources(set settings.Reader, channels operator.PodPreview) func(context.Context) (map[string]bool, error) {
+	return func(ctx context.Context) (map[string]bool, error) {
+		if !settings.FillerSourceAutomatic.Get(set) {
+			return nil, nil
+		}
+		list, err := filler.CuratedSources()
+		if err != nil {
+			return nil, err
+		}
+		return channels.Suited(ctx, list.Sources)
 	}
 }
 

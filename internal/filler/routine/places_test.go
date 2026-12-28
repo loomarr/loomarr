@@ -2,6 +2,9 @@ package routine
 
 import (
 	"context"
+	"errors"
+	"log/slog"
+	"maps"
 	"slices"
 	"testing"
 
@@ -34,6 +37,34 @@ func TestShippedCuratedStationsAreInTheShippedDirectory(t *testing.T) {
 				t.Errorf("%s: station %s is in %s, the source in %q", src.Label, id, station.Country, src.Country)
 			}
 		}
+	}
+}
+
+type switchFake struct {
+	retirementFake
+	near, suited map[string]bool
+	calls        int
+}
+
+func (f *switchFake) SwitchCuratedSources(_ context.Context, near, suited map[string]bool) (on, off []string, err error) {
+	f.near, f.suited, f.calls = near, suited, f.calls+1
+	return nil, nil, nil
+}
+
+// A pass switches for the stations near every place and the sources that suit the channels. When it
+// can't tell which suit, it switches nothing, rather than switching the ones that are on back off.
+func TestCuratedSourcesSwitchOnlyOnACompleteAnswer(t *testing.T) {
+	store := &switchFake{retirementFake: retirementFake{channels: []channelstore.Channel{channelAt("US", "lakeside")}}}
+	suited, unreadable := map[string]bool{"archive:nineties_ads": true}, error(nil)
+	curated := NewCuratedSources(store, retirementPolicy("US"),
+		func(context.Context) (map[string]bool, error) { return suited, unreadable }, slog.New(slog.DiscardHandler))
+	curated.Run(t.Context())
+	if !maps.Equal(store.near, map[string]bool{"fcc:1": true, "fcc:3": true}) || !maps.Equal(store.suited, suited) {
+		t.Fatalf("switched for %v and %v, want both places' stations and the suited source", store.near, store.suited)
+	}
+	unreadable = errors.New("channels unreadable")
+	if curated.Run(t.Context()); store.calls != 1 {
+		t.Fatalf("switched %d times, want no switch without knowing what suits", store.calls)
 	}
 }
 

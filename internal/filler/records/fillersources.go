@@ -20,7 +20,7 @@ const fillerSourceSelect = `SELECT s.id, s.kind, s.uri, s.label, s.license, s.la
 	s.fetch_every_seconds, s.fetch_max_per_run, s.country,
 	s.scan_cursor,
 	CASE WHEN s.kind IN ('archive', 'youtube') THEN COALESCE(p.enabled, FALSE) ELSE TRUE END,
-	COALESCE(o.local_state, '') = 'on',
+	CASE WHEN o.switch_reason IN ('place', 'channels') THEN o.switch_reason ELSE '' END,
 	(SELECT COUNT(*) FROM filler_source_listings l WHERE l.source_id = s.id)
 	FROM filler_sources s LEFT JOIN filler_providers p ON p.kind = s.kind
 	LEFT JOIN filler_curated_offers o ON o.source_id = s.id`
@@ -54,7 +54,7 @@ func (s *sqlStore) ListFillerSources(ctx context.Context) ([]FillerSource, error
 			&fetchedAt, &checkedAt, &src.CheckFailureCount, &retryAt, &leaseUntil,
 			&createdAt, &src.Enabled, &every, &perRun,
 			&src.Geography.Country,
-			&src.ScanCheckpoint.Cursor, &src.ProviderEnabled, &src.OnForPlace, &src.Waiting); err != nil {
+			&src.ScanCheckpoint.Cursor, &src.ProviderEnabled, &src.SwitchedOnFor, &src.Waiting); err != nil {
 			return nil, fmt.Errorf("scan filler source: %w", err)
 		}
 		src.LastFetchedAt = fromEpoch(fetchedAt)
@@ -243,72 +243,74 @@ func (s *sqlStore) OfferCuratedSources(ctx context.Context, list filler.CuratedL
 	return added, nil
 }
 
-// SwitchLocalCuratedSources switches curated sources on and off for the stations near the current
-// places (#2059 decision 10, clarified: setting a place is the consent for its local sources), and
-// returns the ids it switched on and off. One transaction, following each offer's local_state:
-//   - near, untouched and off: switched on ('on').
-//   - near, untouched and already on: the operator's ('operator'), never touched again.
-//   - 'on' but now off: the operator switched it off, so it stays off ('off').
-//   - 'on', on, and no longer near: switched back off and untouched again (”).
-func (s *sqlStore) SwitchLocalCuratedSources(ctx context.Context, near map[string]bool) (on, off []string, err error) {
+// SwitchCuratedSources switches curated sources on and off for the stations near the current places
+// (#2059 decision 10: setting a place is the consent for its local sources) and for the channels
+// they suit (#5142: the household's setting is the consent), and returns the ids it switched on and
+// off. It records why a source is on, so one that is no longer nearby stays on while it suits the
+// channels.
+//
+// An offer nobody has acted on whose source is already on belongs to an operator who added the
+// source by hand before the list offered it. That one becomes theirs, like any switch they set.
+func (s *sqlStore) SwitchCuratedSources(ctx context.Context, near, suited map[string]bool) (on, off []string, err error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		return nil, nil, fmt.Errorf("switch local curated sources: %w", err)
+		return nil, nil, fmt.Errorf("switch curated sources: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	rows, err := tx.QueryContext(ctx, `SELECT o.source_id, o.stations, o.local_state, s.enabled
+	rows, err := tx.QueryContext(ctx, s.ph(`SELECT o.source_id, o.stations, o.switch_reason, s.enabled
 		FROM filler_curated_offers o JOIN filler_sources s ON s.id = o.source_id
-		WHERE o.stations <> '' ORDER BY o.source_id`)
+		WHERE o.switch_reason <> ? ORDER BY o.source_id`), switchedByOperator)
 	if err != nil {
-		return nil, nil, fmt.Errorf("list local curated sources: %w", err)
+		return nil, nil, fmt.Errorf("list curated sources: %w", err)
 	}
 	type offer struct {
-		id, stations, state string
-		enabled             bool
+		id, stations string
+		reason       SwitchReason
+		enabled      bool
 	}
 	var offers []offer
 	for rows.Next() {
 		var o offer
-		if err := rows.Scan(&o.id, &o.stations, &o.state, &o.enabled); err != nil {
+		if err := rows.Scan(&o.id, &o.stations, &o.reason, &o.enabled); err != nil {
 			_ = rows.Close()
-			return nil, nil, fmt.Errorf("scan local curated source: %w", err)
+			return nil, nil, fmt.Errorf("scan curated source: %w", err)
 		}
 		offers = append(offers, o)
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return nil, nil, fmt.Errorf("list local curated sources: %w", err)
+		return nil, nil, fmt.Errorf("list curated sources: %w", err)
 	}
-	set := func(id, state string, enabled *bool) error {
-		if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_curated_offers SET local_state = ? WHERE source_id = ?`), state, id); err != nil {
-			return fmt.Errorf("record local curated source %s: %w", id, err)
-		}
-		if enabled == nil {
-			return nil
-		}
-		if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_sources SET enabled = ? WHERE id = ?`), *enabled, id); err != nil {
-			return fmt.Errorf("switch local curated source %s: %w", id, err)
-		}
-		return nil
-	}
-	yes, no := true, false
 	for _, o := range offers {
-		covers := slices.ContainsFunc(strings.Split(o.stations, ","), func(id string) bool { return near[id] })
+		var reason SwitchReason
 		switch {
-		case o.state == "" && covers && !o.enabled:
-			err, on = set(o.id, "on", &yes), append(on, o.id)
-		case o.state == "" && covers:
-			err = set(o.id, "operator", nil)
-		case o.state == "on" && !o.enabled:
-			err = set(o.id, "off", nil)
-		case o.state == "on" && !covers:
-			err, off = set(o.id, "", &no), append(off, o.id)
+		case o.reason == "" && o.enabled:
+			reason = switchedByOperator
+		case slices.ContainsFunc(strings.Split(o.stations, ","), func(id string) bool { return near[id] }):
+			reason = SwitchedForPlace
+		case suited[o.id]:
+			reason = SwitchedForChannels
 		}
-		if err != nil {
-			return nil, nil, err
+		if reason == o.reason {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_curated_offers SET switch_reason = ? WHERE source_id = ?`), reason, o.id); err != nil {
+			return nil, nil, fmt.Errorf("record why curated source %s is switched: %w", o.id, err)
+		}
+		enabled := reason != ""
+		if enabled == o.enabled {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_sources SET enabled = ? WHERE id = ?`), enabled, o.id); err != nil {
+			return nil, nil, fmt.Errorf("switch curated source %s: %w", o.id, err)
+		}
+		if enabled {
+			on = append(on, o.id)
+		} else {
+			off = append(off, o.id)
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, nil, fmt.Errorf("switch local curated sources: %w", err)
+		return nil, nil, fmt.Errorf("switch curated sources: %w", err)
 	}
 	return on, off, nil
 }
@@ -318,8 +320,20 @@ func (s *sqlStore) SwitchLocalCuratedSources(ctx context.Context, near map[strin
 // ⚠ Clips it brought in are deliberately NOT deleted. They are real files in the drop-folder,
 // already tagged and possibly pinned into a channel; forgetting where something came from is
 // not a reason to throw it away. Removing the files is the operator's call, in the folder.
+//
+// A curated source's switch becomes the operator's, so one they add again by hand stays as they
+// set it (SwitchCuratedSources).
 func (s *sqlStore) DeleteFillerSource(ctx context.Context, id string) error {
-	res, err := s.db.ExecContext(ctx, s.ph(`DELETE FROM filler_sources WHERE id = ?`), id)
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("delete filler source %s: %w", id, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_curated_offers SET switch_reason = ? WHERE source_id = ?`),
+		switchedByOperator, id); err != nil {
+		return fmt.Errorf("record who switched filler source %s: %w", id, err)
+	}
+	res, err := tx.ExecContext(ctx, s.ph(`DELETE FROM filler_sources WHERE id = ?`), id)
 	if err != nil {
 		return fmt.Errorf("delete filler source %s: %w", id, err)
 	}
@@ -329,6 +343,9 @@ func (s *sqlStore) DeleteFillerSource(ctx context.Context, id string) error {
 	}
 	if n == 0 {
 		return store.ErrNotFound
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("delete filler source %s: %w", id, err)
 	}
 	return nil
 }

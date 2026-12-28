@@ -63,6 +63,7 @@ var fillerOwners = map[string]Owner{
 	"filler.sync_every":            OwnerFillerFolders,
 	"filler.source.folder.enabled": OwnerFillerFolders,
 
+	"filler.source.automatic":         OwnerFillerDownloads,
 	"filler.fetch.every":              OwnerFillerDownloads,
 	"filler.fetch.max_per_run":        OwnerFillerDownloads,
 	"filler.acquisition.compilations": OwnerFillerDownloads,

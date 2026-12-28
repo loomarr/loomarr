@@ -297,6 +297,14 @@ func declaredChannelsAndFiller() []Setting {
 		// a trickle they can live with; the failure mode being designed against is "add a source,
 		// wake up to 8,000 files".
 		{
+			// Off by default: switching it on is the household's consent to download from the
+			// curated list, YouTube channels included (decision 0053).
+			Key: "filler.source.automatic", Label: "Let Loomarr choose sources", EnvVar: "FILLER_SOURCE_AUTOMATIC", Group: GroupFiller,
+			Kind: KindBool, Default: false,
+			Doc:    "Download from the sources on Loomarr's own list that suit your channels.",
+			Detail: "The list is Archive.org collections and YouTube channels that keep old commercials. YouTube's terms don't allow downloading, so this is your choice to make. A source goes off again when none of your channels can use it, and one you switch on or off yourself stays as you set it.",
+		},
+		{
 			Key: "filler.fetch.every", Label: "Look for new clips", EnvVar: "FILLER_FETCH_EVERY", Group: GroupFiller,
 			Kind: KindDuration, Presentation: PresentationFillerDownloadSchedule, Default: "6h", Validate: fillerFetchInterval,
 			Presets: []Preset{

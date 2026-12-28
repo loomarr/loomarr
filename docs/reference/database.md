@@ -1751,7 +1751,7 @@ Which entries from Loomarr's shipped list of curated sources this install has be
 | `list_version` | The version of the shipped list that first offered it. | `TEXT` |
 | `offered_at` | When it was offered, in Unix seconds. | `INTEGER` |
 | `stations` | Comma-separated station ids the shipped list ties the source to, refreshed on every offer. | `TEXT` |
-| `local_state` | What Loomarr did about nearby stations: empty (nothing), on (switched it on for a nearby place), operator (it was already on, so it is left to the operator) or off (the operator switched it back off, so it stays off). | `TEXT` |
+| `switch_reason` | Why the source's switch is as it is: empty (nobody, so it is off as offered), place (Loomarr switched it on for a station near a current place), channels (Loomarr switched it on because it suits the channels) or operator (the operator switched it on or off, or deleted the source, and Loomarr leaves it alone). | `TEXT` |
 
 ### filler_airings
 

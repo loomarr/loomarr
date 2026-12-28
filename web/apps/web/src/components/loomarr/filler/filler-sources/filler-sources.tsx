@@ -187,7 +187,9 @@ const FillerSources = ({
       ...(source.readiness === "ready" && source.locationSource === "source" && source.effectiveCountry
         ? [source.effectiveCountry]
         : []),
-      ...(source.onForPlace && source.enabled ? ["For your area"] : []),
+      ...(source.switchedOnFor
+        ? [source.switchedOnFor === "place" ? "For your area" : "For your channels"]
+        : []),
       ...(source.license ? [source.license] : []),
     ];
     const lead = source.parentId ? (

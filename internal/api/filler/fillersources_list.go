@@ -104,7 +104,7 @@ func (s *Handlers) listFillerSources(ctx context.Context, _ *struct{}) (*fillerS
 				Enabled:          src.Enabled,
 				EffectiveEnabled: src.EffectiveEnabled(),
 				ProviderEnabled:  src.ProviderEnabled,
-				OnForPlace:       src.OnForPlace,
+				SwitchedOnFor:    string(src.SwitchedOnFor),
 				Switchable:       true,
 				Removable:        true,
 				Target:           label,

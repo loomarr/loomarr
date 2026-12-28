@@ -16,7 +16,7 @@ import (
 func TestFillerMediaJobsDeclareALongTimeout(t *testing.T) {
 	cases := map[string]jobs.Job{
 		"filler-sync":        fillerSyncJob(nil),
-		"filler-fetch":       fillerFetchJob(nil, routine.LocalCuratedSources{}),
+		"filler-fetch":       fillerFetchJob(nil, routine.CuratedSources{}),
 		"filler-pipeline":    fillerPipelineJob(nil),
 		"filler-split-sweep": fillerSplitSweepJob(nil),
 		"filler-identity":    fillerIdentityJob(nil),
@@ -33,7 +33,7 @@ func TestFillerMediaJobsDeclareALongTimeout(t *testing.T) {
 }
 
 func TestFillerFetchJobUsesOnlyAnInternalWakeSchedule(t *testing.T) {
-	job := fillerFetchJob(nil, routine.LocalCuratedSources{})
+	job := fillerFetchJob(nil, routine.CuratedSources{})
 	if job.DefaultCron != "0 * * * * *" {
 		t.Fatalf("filler fetch wake = %q, want the fixed one-minute internal wake", job.DefaultCron)
 	}

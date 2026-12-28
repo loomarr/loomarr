@@ -81,10 +81,24 @@ type FillerFetchPolicy struct {
 	MaxPerRun    *int
 }
 
-// ChangeFillerSource applies one edit of a registered source as a single statement, so the switch,
-// the coverage and the tuning land together or not at all. It returns store.ErrNotFound for an
-// unknown id. The three narrower setters remain for callers that change one thing.
+// ChangeFillerSource applies one edit of a registered source in one transaction, so the switch, the
+// coverage and the tuning land together or not at all. It returns store.ErrNotFound for an unknown
+// id. The three narrower setters remain for callers that change one thing.
+//
+// Moving the switch makes it the operator's (SwitchCuratedSources). ⚠ Only moving it: the source's
+// settings form sends the switch with every save, so a changed country alone must leave a source
+// Loomarr switched on as Loomarr's.
 func (s *sqlStore) ChangeFillerSource(ctx context.Context, id string, change FillerSourceChange) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("change filler source %s: %w", id, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_curated_offers SET switch_reason = ? WHERE source_id = ?
+		AND EXISTS (SELECT 1 FROM filler_sources WHERE id = ? AND enabled <> ?)`),
+		switchedByOperator, id, id, change.Enabled); err != nil {
+		return fmt.Errorf("record who switched filler source %s: %w", id, err)
+	}
 	set, args := []string{"enabled = ?"}, []any{change.Enabled}
 	if change.Geography != nil {
 		set, args = append(set, "country = ?"), append(args, change.Geography.Normalize().Country)
@@ -93,7 +107,7 @@ func (s *sqlStore) ChangeFillerSource(ctx context.Context, id string, change Fil
 		set = append(set, "fetch_every_seconds = ?", "fetch_max_per_run = ?")
 		args = append(args, nullableInt(change.FetchPolicy.EverySeconds), nullableInt(change.FetchPolicy.MaxPerRun))
 	}
-	res, err := s.db.ExecContext(ctx,
+	res, err := tx.ExecContext(ctx,
 		s.ph(`UPDATE filler_sources SET `+strings.Join(set, ", ")+` WHERE id = ?`), append(args, id)...)
 	if err != nil {
 		return fmt.Errorf("change filler source %s: %w", id, err)
@@ -105,27 +119,16 @@ func (s *sqlStore) ChangeFillerSource(ctx context.Context, id string, change Fil
 	if n == 0 {
 		return store.ErrNotFound
 	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("change filler source %s: %w", id, err)
+	}
 	return nil
 }
 
 // SetFillerSourceEnabled switches a source on or off. Returns store.ErrNotFound for an unknown id
 // rather than silently doing nothing, so a caller cannot believe it recorded something.
 //
-// A targeted UPDATE rather than a read-modify-Upsert: the switch is the one field the Sources
-// tab toggles, and round-tripping the whole row to change a boolean would let a concurrent
-// re-registration lose its label to a stale copy.
+// It is ChangeFillerSource naming only the switch, so there is one operator write of it.
 func (s *sqlStore) SetFillerSourceEnabled(ctx context.Context, id string, enabled bool) error {
-	res, err := s.db.ExecContext(ctx,
-		s.ph(`UPDATE filler_sources SET enabled = ? WHERE id = ?`), enabled, id)
-	if err != nil {
-		return fmt.Errorf("set filler source enabled %s: %w", id, err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("set filler source enabled %s: %w", id, err)
-	}
-	if n == 0 {
-		return store.ErrNotFound
-	}
-	return nil
+	return s.ChangeFillerSource(ctx, id, FillerSourceChange{Enabled: enabled})
 }

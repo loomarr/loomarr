@@ -92,6 +92,7 @@ var (
 	FillerPipelineMaxVision         = IntKey{"filler.pipeline.max_vision"}
 	FillerPipelineMaxSplitVision    = IntKey{"filler.pipeline.max_split_vision"}
 	FillerPipelineMaxSplits         = IntKey{"filler.pipeline.max_splits"}
+	FillerSourceAutomatic           = BoolKey{"filler.source.automatic"}
 	FillerFetchEvery                = DurationKey{"filler.fetch.every"}
 	FillerFetchMaxPerRun            = IntKey{"filler.fetch.max_per_run"}
 	FillerAcquisitionCompilations   = BoolKey{"filler.acquisition.compilations"}

@@ -58,6 +58,17 @@ describe("readinessLabel", () => {
 });
 
 describe("SourceStatus", () => {
+  it.each([
+    [
+      "place" as const,
+      /because it covers TV stations near your location\. If you switch it off, it stays off\./,
+    ],
+    ["channels" as const, /because it suits your channels\. If you switch it off, it stays off\./],
+  ])("says why Loomarr switched a source on for the %s", (switchedOnFor, reason) => {
+    renderUi(<SourceStatus source={fillerSource({ switchedOnFor })} fetching={false} onFetch={vi.fn()} />);
+    expect(screen.getByText(reason)).toBeVisible();
+  });
+
   it("summarises the source and links held clips to Incoming", () => {
     renderUi(
       <SourceStatus
