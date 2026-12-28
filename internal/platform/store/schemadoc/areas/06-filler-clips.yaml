@@ -241,8 +241,9 @@ tables:
         While a check is running, the time its claim on the source expires, in Unix seconds; 0 means
         no check is running.
       scan_cursor: >
-        The provider's id for the last item examined in the sweep in progress, so a check resumes
-        where the previous one stopped. Empty when no sweep is in progress.
+        How far the sweep in progress has read, so a check resumes where the previous one stopped:
+        YouTube's id for the last item examined, or the date archive.org's last item was added and
+        its identifier. Empty when no sweep is in progress.
       scan_watermark: >
         The provider's id for the newest item seen by the last completed sweep.
       scan_pending_watermark: >

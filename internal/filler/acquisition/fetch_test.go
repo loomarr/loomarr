@@ -222,9 +222,9 @@ func discovered(items []source.Item) fetch.DiscoveryResult {
 	return res
 }
 
-func (c archiveCatalogOver) EnumerateCollection(_ context.Context, ref string, limit int) (fetch.DiscoveryResult, error) {
-	items, err := c.list(acquisition.FetchSource{Kind: "archive", URI: ref}, limit)
-	return discovered(items), err
+func (c archiveCatalogOver) WalkCollection(_ context.Context, ref, _ string, rows int) (fetch.CollectionPage, error) {
+	items, err := c.list(acquisition.FetchSource{Kind: "archive", URI: ref}, rows)
+	return fetch.CollectionPage{Items: discovered(items).Items}, err
 }
 
 func (c archiveCatalogOver) SearchCollection(_ context.Context, ref, query string, limit int) (fetch.DiscoveryResult, error) {

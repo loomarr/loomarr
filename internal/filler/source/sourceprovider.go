@@ -142,10 +142,11 @@ type Source struct {
 	Checkpoint Checkpoint
 }
 
-// Checkpoint resumes a bounded newest-first listing by stable item identity. Cursor is the last
-// item examined in the in-progress sweep; PendingWatermark is the newest item seen when that sweep
-// began; Watermark is the newest item committed by the prior completed sweep. A provider that does
-// not resume leaves it empty.
+// Checkpoint resumes a bounded newest-first listing. Cursor is how far the in-progress sweep has read,
+// in the provider's own terms, such as the last item examined. It is empty when the next check starts
+// a new sweep. PendingWatermark is the newest item seen when the sweep began and
+// Watermark the newest one committed by the prior completed sweep, for a provider that stops a sweep
+// at what the last one read.
 type Checkpoint struct {
 	Cursor           string
 	Watermark        string
@@ -211,8 +212,7 @@ type ListRequest struct {
 	// Take is the most items the caller will select from this listing.
 	Take int
 	// List is Take before the pool's shortfall cut it. A provider that over-lists sizes its read
-	// from List, because a short read of a source whose newest items are all known would report
-	// nothing new while the pool stays short.
+	// from List, so that a nearly met target still has several items to choose from.
 	List int
 	// Now is the check's time, for a provider that rotates its work by the hour.
 	Now time.Time
@@ -222,9 +222,9 @@ type ListRequest struct {
 	// MinDuration and MaxDuration are the clip envelope a provider whose listing carries an honest
 	// duration screens against. Zero is unbounded.
 	MinDuration, MaxDuration time.Duration
-	// Reject is the rejection every provider is held to. It is asked first of each item the
-	// provider reads, and reports the outcome that rules the item out. A provider counts the
-	// outcome in Listing.Outcomes and drops the item.
+	// Reject is the rejection every provider is held to. It is asked of each item the provider would
+	// offer, before the provider's own screens, and reports the outcome that rules the item out. A
+	// provider counts the outcome in Listing.Outcomes and drops the item.
 	Reject func(Item) (Outcome, bool)
 	// Known reports whether the caller already has the item: acquired, queued or declined. A
 	// provider that resumes a listing counts it against Take only when it is not known, so a page
