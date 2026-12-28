@@ -23,6 +23,7 @@ const LibrarySettings = ({
   hooks,
   details,
   needsYou,
+  channelsOff,
   checking,
   onCheckAgain,
   onRescan,
@@ -38,6 +39,7 @@ const LibrarySettings = ({
   <Stack alignSelf="center" gap="screen" maxWidth={880} width="100%">
     <Section title="Status">
       <LibraryStatus
+        channelsOff={channelsOff}
         checking={checking}
         folders={folders}
         health={health}

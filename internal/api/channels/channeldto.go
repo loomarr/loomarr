@@ -60,6 +60,9 @@ type ChannelDTO struct {
 	PendingCount int `json:"pendingCount" doc:"Lineup titles not yet available — awaiting acquisition (coming-soon gaps + pod-fill placeholders). Health keys on this: pendingCount==0 means every title is ready, even on a channel full of commercial breaks."`
 	BreakCount   int `json:"breakCount" doc:"Commercial-break gaps (§10) — NOT titles; a healthy break-heavy channel has a large breakCount and zero pendingCount"`
 	SlotCount    int `json:"slotCount" doc:"Total desired slots incl. breaks + placeholders. NOT a readiness signal — use programCount/pendingCount (a break gap inflates this without any title pending). Kept for diagnostics."`
+	// NothingToPlay is why the channel has no programme at all (#3357), one reason for the screens
+	// that show it off air. Findings lists each title's own.
+	NothingToPlay *schedule.NothingToPlay `json:"nothingToPlay,omitempty" doc:"Why the channel has no programme at all; absent when it has one, and on a paused, detached or building channel"`
 	// Policy is the channel's ChannelPolicy (programming-design §2): what an operator or a
 	// proposal decided about scope/audience/separation/ordering/seasonal and the rest — the UI
 	// renders these as policy chips. Empty ⇒ the channel runs on built-in defaults.
@@ -158,7 +161,8 @@ func channelToDTO(ch channelstore.Channel, entryState func(provision.Key) entryA
 		Decade:       schedule.WatermarkEraDecade(ch.Policy.Scope),
 		ProgramCount: d.ProgramCount(), PendingCount: d.PendingCount(),
 		BreakCount: d.BreakCount(), SlotCount: len(ch.Desired),
-		Policy: ch.Policy.WithAutomaticUnrated(), Findings: ch.Findings, Lineup: lineup,
+		NothingToPlay: schedule.WhyNothingToPlay(ch.Status, ch.Desired, ch.Findings),
+		Policy:        ch.Policy.WithAutomaticUnrated(), Findings: ch.Findings, Lineup: lineup,
 	}
 	if logoImage != nil && ch.Logo != "" {
 		out.LogoImage = logoImage(ch.Logo)

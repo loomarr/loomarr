@@ -182,6 +182,23 @@ describe("ChannelWall — every channel as a live tile (#2764)", () => {
     expect(tiles()).toHaveLength(3);
   });
 
+  it("says why a channel has nothing to play, even while its breaks are listed (#3357)", async () => {
+    const breaks: GuideChannelTimeline["airings"] = [
+      { kind: "filler", scheduleBlockId: "f1", title: "", startMs: 0, stopMs: 30 * MIN },
+    ];
+    await renderWall([
+      live("c1", 3, {
+        airings: [],
+        status: "empty",
+        nothingToPlay: { reason: "files_not_found", titles: 4 },
+      }),
+      live("c2", 4, { airings: breaks, nothingToPlay: { reason: "ruled_out", titles: 2 } }),
+    ]);
+    expect(tiles()[0]).toHaveTextContent("Its files haven't been found yet");
+    expect(tiles()[1]).toHaveTextContent("Nothing in its lineup fits its limits");
+    expect(screen.queryByText("No programme scheduled now")).not.toBeInTheDocument();
+  });
+
   // #2761: during a break the tile was titled "Commercials · <spot>", so a busy evening read as a
   // wall of ads. It names the programme the break leads back to and says it is an ad break.
   it("titles a channel in a break with the programme it leads back to", async () => {

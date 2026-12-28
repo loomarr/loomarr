@@ -1,6 +1,10 @@
 package schedule
 
-import "github.com/loomarr/loomarr/internal/library/provision"
+import (
+	"slices"
+
+	"github.com/loomarr/loomarr/internal/library/provision"
+)
 
 // ReconcileFindings is what the last reconcile found about a channel, as opposed to what anyone
 // decided (programming-design §2.1): the relaxations it applied and the lineup titles that cannot
@@ -21,22 +25,38 @@ func (d DesiredLineup) Findings() ReconcileFindings {
 	return ReconcileFindings{Applied: d.Applied, Unairable: d.Unairable}
 }
 
+// WithLostFiles is the findings with each title that is missing from the library although it was
+// downloaded recorded as UnairableFileNotFound. downloaded says whether a title was.
+func (f ReconcileFindings) WithLostFiles(downloaded func(provision.Key) bool) ReconcileFindings {
+	f.Unairable = slices.Clone(f.Unairable)
+	for i, t := range f.Unairable {
+		if t.Reason == UnairableNotInLibrary && downloaded(t.Key) {
+			f.Unairable[i].Reason = UnairableFileNotFound
+		}
+	}
+	return f
+}
+
 // UnairableTitle is one lineup title that contributes nothing to the channel's cycle, with why
 // (#4140 step 1). It answers "why has this never aired" on the channel page. A title the active
 // rule or the seasonal bench rests is not here: it airs at its time.
 type UnairableTitle struct {
 	Key    provision.Key   `json:"key"`
 	Title  string          `json:"title"`
-	Reason UnairableReason `json:"reason" enum:"not_in_library,no_episodes_in_seasons,over_ceiling,unrated,out_of_scope,no_episodes_selected"`
+	Reason UnairableReason `json:"reason" enum:"not_in_library,file_not_found,no_episodes_in_seasons,over_ceiling,unrated,out_of_scope,no_episodes_selected"`
 }
 
 // UnairableReason is why a lineup title cannot air.
 type UnairableReason string
 
 const (
-	// UnairableNotInLibrary: the library holds no file for the title (never downloaded, or the
-	// lineup points at an item the library no longer has).
+	// UnairableNotInLibrary: the title was never downloaded, so the library holds no file for it.
 	UnairableNotInLibrary UnairableReason = "not_in_library"
+	// UnairableFileNotFound: the title is downloaded, but the library holds no file for it (#3357):
+	// its folder isn't one Loomarr reads, or the scan hasn't found it yet. The scheduler sees only
+	// that nothing resolves, so the reconcile, which reads the title's record, tells it apart from
+	// UnairableNotInLibrary (WithLostFiles).
+	UnairableFileNotFound UnairableReason = "file_not_found"
 	// UnairableNoEpisodesInSeasons: the library holds episodes, but none in the seasons the
 	// lineup asks for.
 	UnairableNoEpisodesInSeasons UnairableReason = "no_episodes_in_seasons"

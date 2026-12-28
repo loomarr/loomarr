@@ -34,6 +34,7 @@ describe("needsYouItems", () => {
     expect(
       needsYouItems({
         approvals: 3,
+        channelsOff: 2,
         fillerChoices: 1,
         libraryTitles: 4,
         jobs: [
@@ -43,6 +44,13 @@ describe("needsYouItems", () => {
         ],
       }),
     ).toEqual([
+      {
+        id: "channels",
+        value: "2",
+        label: "channels waiting for their files",
+        short: "off the air",
+        to: "/settings/library",
+      },
       {
         id: "approvals",
         value: "3",
@@ -72,6 +80,7 @@ describe("needsYouItems", () => {
     expect(
       needsYouItems({
         approvals: 0,
+        channelsOff: 0,
         fillerChoices: 0,
         libraryTitles: 0,
         jobs: [],
@@ -81,6 +90,7 @@ describe("needsYouItems", () => {
     expect(
       needsYouItems({
         approvals: 0,
+        channelsOff: 0,
         fillerChoices: 0,
         libraryTitles: 0,
         jobs: [],
@@ -101,7 +111,7 @@ describe("needsYouItems", () => {
   it("counts a task late past twice its interval, not one seconds late on its tick", () => {
     const secondsAgo = (s: number) => new Date(Date.now() - s * 1000).toISOString();
     const items = (jobs: JobView[]) =>
-      needsYouItems({ approvals: 0, fillerChoices: 0, libraryTitles: 0, jobs });
+      needsYouItems({ approvals: 0, channelsOff: 0, fillerChoices: 0, libraryTitles: 0, jobs });
     expect(items([job({ nextRun: secondsAgo(5), overdue: false })])).toEqual([]);
     expect(items([job({ nextRun: secondsAgo(3 * 86_400), overdue: true })])).toMatchObject([
       { id: "tasks", value: "1", label: "task overdue" },
@@ -110,7 +120,9 @@ describe("needsYouItems", () => {
 
   // #3411: Library's own Needs you was missing from Home's line. One title reads in the singular.
   it("counts what Library's Needs you holds, and leads to it", () => {
-    expect(needsYouItems({ approvals: 0, fillerChoices: 0, libraryTitles: 1, jobs: [] })).toEqual([
+    expect(
+      needsYouItems({ approvals: 0, channelsOff: 0, fillerChoices: 0, libraryTitles: 1, jobs: [] }),
+    ).toEqual([
       {
         id: "library",
         value: "1",
@@ -122,6 +134,8 @@ describe("needsYouItems", () => {
   });
 
   it("is empty when nothing needs the admin", () => {
-    expect(needsYouItems({ approvals: 0, fillerChoices: 0, libraryTitles: 0, jobs: [job({})] })).toEqual([]);
+    expect(
+      needsYouItems({ approvals: 0, channelsOff: 0, fillerChoices: 0, libraryTitles: 0, jobs: [job({})] }),
+    ).toEqual([]);
   });
 });

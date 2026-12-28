@@ -1264,6 +1264,9 @@ components:
           examples:
             - Saturday Morning Cartoons
           type: string
+        nothingToPlay:
+          $ref: "#/components/schemas/NothingToPlay"
+          description: Why the channel has no programme at all; absent when it has one, and on a paused, detached or building channel
         number:
           description: Guide channel number
           examples:
@@ -5472,6 +5475,9 @@ components:
           type: string
         name:
           type: string
+        nothingToPlay:
+          $ref: "#/components/schemas/NothingToPlay"
+          description: Why the channel has no programme at all; absent when it has one, and on a paused, detached or building channel
         number:
           format: int64
           type: integer
@@ -8136,6 +8142,10 @@ components:
           format: uri
           readOnly: true
           type: string
+        channelsOff:
+          description: Channels with nothing to play because Loomarr hasn't found their titles' files
+          format: int64
+          type: integer
         details:
           $ref: "#/components/schemas/LibraryDetailsDTO"
           description: How the titles' details are getting on
@@ -8213,6 +8223,7 @@ components:
         - problems
         - skipped
         - needsYou
+        - channelsOff
         - held
         - unreadable
         - hooks
@@ -9103,6 +9114,25 @@ components:
       required:
         - favourites
         - recent
+      type: object
+    NothingToPlay:
+      additionalProperties: false
+      properties:
+        reason:
+          description: "files_not_found: titles are downloaded, but Loomarr has found no file for them; not_downloaded: the library doesn't hold what the lineup asks for yet; ruled_out: the channel's own limits leave out everything it has"
+          enum:
+            - files_not_found
+            - not_downloaded
+            - ruled_out
+          type: string
+        titles:
+          description: How many of the channel's titles the reason holds for
+          format: int64
+          minimum: 1
+          type: integer
+      required:
+        - reason
+        - titles
       type: object
     NotificationDestinationDeleteInputBody:
       additionalProperties: false
@@ -14356,6 +14386,7 @@ components:
         reason:
           enum:
             - not_in_library
+            - file_not_found
             - no_episodes_in_seasons
             - over_ceiling
             - unrated

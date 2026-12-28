@@ -3,7 +3,7 @@ import {
   type GuideHealthState,
   type GuideSelection,
   guideChannelState,
-  guideWaitingForTitles,
+  guideOffAirLabel,
 } from "@loomarr/core/guide";
 import { brandChroma, decadeFill, Surface, Text, type TextTone } from "@loomarr/design-system";
 import { memo, type ReactNode, type RefObject } from "react";
@@ -73,7 +73,7 @@ const GuideRow = memo(
   }) => {
     const { broadcast, health } = guideChannelState(channel.source);
     const chip = health ? healthChip[health] : undefined;
-    const waiting = guideWaitingForTitles(channel.source);
+    const waiting = guideOffAirLabel(channel.source);
     const inRow = channel.airings.some((airing) => airing.scheduleBlockId === tabStop);
     return (
       <Surface
@@ -152,7 +152,14 @@ const GuideRow = memo(
           <View style={{ alignItems: "center", width: 28 }}>{renderRowMenu?.(channel.source)}</View>
         </Surface>
         <View style={{ flex: 1, height: ROW, overflow: "hidden", position: "relative" }}>
-          {waiting ? (
+          {waiting && channel.airings.length === 0 ? (
+            // Not a block: a row with no airings has none for the keyboard to land on.
+            <View style={{ height: ROW, justifyContent: "center", paddingHorizontal: 12 }}>
+              <Text numberOfLines={1} textRole="cardLabel" tone="secondary">
+                {waiting}
+              </Text>
+            </View>
+          ) : waiting ? (
             <WaitingBlock
               airings={channel.airings}
               focusable={inRow}

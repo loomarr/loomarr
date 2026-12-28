@@ -126,6 +126,40 @@ const NoArtwork: Story = {
     },
   },
 };
+// Channels with nothing to play say why on their tile, and the admin's line counts the ones waiting
+// for their files (#3357).
+const reasons = ["files_not_found", "not_downloaded", "ruled_out"] as const;
+const NothingToPlay: Story = {
+  args: {
+    needs: [
+      {
+        id: "channels",
+        value: "1",
+        label: "channel waiting for its files",
+        short: "off the air",
+        link: <a href="/settings/library">Library settings</a>,
+      },
+    ],
+    layout: {
+      ...layout,
+      channels: layout.channels.map((channel, index) => {
+        const reason = reasons[index];
+        return reason
+          ? {
+              ...channel,
+              airings: [],
+              source: {
+                ...channel.source,
+                airings: [],
+                nothingToPlay: { reason, titles: 4 },
+                pendingCount: 0,
+              },
+            }
+          : channel;
+      }),
+    },
+  },
+};
 const PhoneWidth: Story = {
   args: { needs: [] },
   // The tabs stay on one line, in a row that scrolls where they do not fit.
@@ -157,6 +191,7 @@ export {
   LastWatchedFirst,
   Member,
   NoArtwork,
+  NothingToPlay,
   PhoneWidth,
   Recent,
 };

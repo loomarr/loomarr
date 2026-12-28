@@ -16,6 +16,7 @@ import (
 
 	"github.com/loomarr/loomarr/internal/api"
 	libraryapi "github.com/loomarr/loomarr/internal/api/library"
+	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/library/inventory"
 	"github.com/loomarr/loomarr/internal/library/mediaserver"
@@ -209,6 +210,27 @@ func TestLibraryRoots_HandEditsAndAccess(t *testing.T) {
 		if resp.StatusCode != http.StatusForbidden {
 			t.Fatalf("member %s: %d", route, resp.StatusCode)
 		}
+	}
+}
+
+// Settings → Library says how many channels wait on its folders (#3357): the ones off air because
+// their downloaded titles have no file here, not the ones off air for another reason.
+func TestLibraryStatus_CountsTheChannelsWaitingOnFiles(t *testing.T) {
+	h := newLibraryHarness(t, t.TempDir())
+	saveOffAirChannel(t, h.Store, "lost", 1, schedule.UnairableFileNotFound)
+	saveOffAirChannel(t, h.Store, "lost-too", 2, schedule.UnairableFileNotFound, schedule.UnairableUnrated)
+	saveOffAirChannel(t, h.Store, "coming", 3, schedule.UnairableNotInLibrary)
+
+	resp := h.Do(http.MethodGet, "/v1/library/status", adminToken, "")
+	defer func() { _ = resp.Body.Close() }()
+	var body struct {
+		ChannelsOff int `json:"channelsOff"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body.ChannelsOff != 2 {
+		t.Fatalf("channelsOff = %d, want 2", body.ChannelsOff)
 	}
 }
 

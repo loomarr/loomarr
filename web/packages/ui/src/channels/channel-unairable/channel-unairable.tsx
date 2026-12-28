@@ -4,6 +4,7 @@ import type { ChannelUnairableProps, UnairableReason } from "./channel-unairable
 
 // What each reason means, finishing a sentence that starts with the title.
 const because: Record<UnairableReason, string> = {
+  file_not_found: "is downloaded, but Loomarr hasn't found its file",
   no_episodes_in_seasons: "has no episodes in the seasons this channel asks for",
   no_episodes_selected: "has no episodes left after the episode choice",
   not_in_library: "isn't in your library",

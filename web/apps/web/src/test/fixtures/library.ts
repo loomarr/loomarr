@@ -16,6 +16,7 @@ const libraryStatus = (over: Partial<LibraryStatusOutputBody> = {}): LibraryStat
   headersPending: 0,
   problems: 0,
   needsYou: 0,
+  channelsOff: 0,
   held: [],
   unreadable: [],
   skipped: [],

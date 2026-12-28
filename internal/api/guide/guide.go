@@ -135,6 +135,9 @@ type GuideChannelTimeline struct {
 	// downloading channel can say "3 of 12 downloaded" in the guide and on Home (#2727). Absent
 	// means none ready yet.
 	ProgramCount int `json:"programCount,omitempty"`
+	// NothingToPlay is why the channel has no programme at all, ChannelDTO's own value, so the
+	// guide, Home and the player say the same reason (#3357).
+	NothingToPlay *schedule.NothingToPlay `json:"nothingToPlay,omitempty" doc:"Why the channel has no programme at all; absent when it has one, and on a paused, detached or building channel"`
 	// Decade is the decade the channel's era sits in (1980 for the 1980s), ChannelDTO's own value,
 	// so a number block can take its decade's colour in the guide rail and on Home (#2767). Absent
 	// when the channel has no single-decade era.
@@ -277,10 +280,11 @@ func (s *Handlers) channelGuide(ctx context.Context, in *guideInput) (*guideOutp
 			Status: string(ch.Status),
 			// The SAME derivation the channel list uses (DesiredLineup.PendingCount), so a
 			// channel cannot read "Filling in" on one surface and healthy on the other.
-			PendingCount: schedule.DesiredLineup{Slots: ch.Desired}.PendingCount(),
-			ProgramCount: schedule.DesiredLineup{Slots: ch.Desired}.ProgramCount(),
-			Decade:       schedule.WatermarkEraDecade(ch.Policy.Scope),
-			Airings:      []GuideAiring{},
+			PendingCount:  schedule.DesiredLineup{Slots: ch.Desired}.PendingCount(),
+			ProgramCount:  schedule.DesiredLineup{Slots: ch.Desired}.ProgramCount(),
+			NothingToPlay: schedule.WhyNothingToPlay(ch.Status, ch.Desired, ch.Findings),
+			Decade:        schedule.WatermarkEraDecade(ch.Policy.Scope),
+			Airings:       []GuideAiring{},
 		}
 
 		wg.Add(1)

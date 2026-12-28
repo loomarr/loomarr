@@ -520,6 +520,34 @@ describe("LibrarySettings", () => {
     cleanup();
   });
 
+  it("says how many channels wait for their files, and what brings them back (#3357)", () => {
+    const { host, props, button, cleanup } = render({
+      health: "ok",
+      folders: [TV_IN_USE],
+      channelsOff: 3,
+    });
+    expect(host.textContent).toContain("3 channels are waiting for their files");
+    expect(host.textContent).toContain("Add the folder that holds them.");
+    expect(host.textContent).not.toContain("All caught up");
+    act(() => button("Check files again").click());
+    expect(props.onRescan).toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("asks nothing for a waiting channel while files are still being added (#3357)", () => {
+    const { host, button, cleanup } = render({
+      health: "ok",
+      folders: [TV_IN_USE],
+      scan: READING,
+      channelsOff: 1,
+    });
+    expect(host.textContent).toContain("1 channel is waiting for its files");
+    expect(host.textContent).toContain("until Loomarr has added what's in your folders");
+    expect(host.textContent).not.toContain("Add the folder that holds them.");
+    expect(() => button("Check files again")).toThrow();
+    cleanup();
+  });
+
   it("asks for files whose names it can't read to be renamed", () => {
     const { host, props, button, cleanup } = render({
       health: "ok",

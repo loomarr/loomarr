@@ -28,6 +28,7 @@ const LibraryStatus = ({
   hooks,
   details,
   needsYou = 0,
+  channelsOff = 0,
   checking,
   onCheckAgain,
   onRescan,
@@ -46,6 +47,7 @@ const LibraryStatus = ({
   | "hooks"
   | "details"
   | "needsYou"
+  | "channelsOff"
   | "checking"
   | "onCheckAgain"
   | "onRescan"
@@ -64,7 +66,8 @@ const LibraryStatus = ({
     (health !== "ok" && health !== "folder_empty") ||
     held.length > 0 ||
     unreadable.length > 0 ||
-    skippedKinds.length > 0;
+    skippedKinds.length > 0 ||
+    channelsOff > 0;
   const importing = health !== "needs_folders" && scan.step !== "idle";
   // Titles stuck waiting for details are said under Keeping up to date, and keep "All caught up"
   // from being said too.
@@ -78,6 +81,27 @@ const LibraryStatus = ({
           scan={scan}
         />
       )}
+      {channelsOff > 0 ? (
+        // While files are still being added, the channels need nothing but time (#3357).
+        <Callout
+          actions={
+            importing || health === "needs_folders" ? undefined : (
+              <Action density={density} onPress={onRescan} tone="primary">
+                Check files again
+              </Action>
+            )
+          }
+          title={
+            channelsOff === 1
+              ? "1 channel is waiting for its files"
+              : `${channelsOff} channels are waiting for their files`
+          }
+        >
+          {importing
+            ? "There's nothing to play until Loomarr has added what's in your folders."
+            : "Loomarr can't find the downloaded files. Add the folder that holds them."}
+        </Callout>
+      ) : null}
       {held.map((removal) => (
         <Callout
           actions={

@@ -14,11 +14,12 @@ type NeedTo =
   | "/requests/needs-you"
   | "/filler/manage"
   | "/library/needs"
+  | "/settings/library"
   | "/settings/system/tasks"
   | "/filler/settings";
 
 interface NeedsYouItem {
-  id: "approvals" | "filler" | "library" | "tasks" | "quota";
+  id: "approvals" | "channels" | "filler" | "library" | "tasks" | "quota";
   value: string;
   label: string;
   short: string;
@@ -27,6 +28,8 @@ interface NeedsYouItem {
 }
 
 interface NeedsYouInput {
+  // Channels with nothing to play because Loomarr hasn't found their titles' files (#3357).
+  channelsOff: number;
   // Submitted proposals and pending filler pulls: the Requests → Needs you approvals.
   approvals: number;
   // Incoming clips waiting on a choice: Filler → Manage's "Need a choice".
@@ -41,10 +44,11 @@ interface NeedsYouInput {
 const count = (id: NeedsYouItem["id"], n: number, one: string, many: string, short: string, to: NeedTo) =>
   n > 0 ? [{ id, value: String(n), label: n === 1 ? one : many, short, to }] : [];
 
-// The counts above zero, in the mock's order. Filler space is a warning, not a to-do: it shows only
-// once space runs short, as the share of the allowance in use.
+// The counts above zero, in the mock's order after the channels that are off the air. Filler space
+// is a warning, not a to-do: it shows only once space runs short, as the share of the allowance in use.
 const needsYouItems = ({
   approvals,
+  channelsOff,
   fillerChoices,
   libraryTitles,
   jobs,
@@ -55,6 +59,14 @@ const needsYouItems = ({
     (fillerStorage?.state === "approaching" || fillerStorage?.state === "paused") &&
     fillerStorage.softBudgetBytes > 0;
   return [
+    ...count(
+      "channels",
+      channelsOff,
+      "channel waiting for its files",
+      "channels waiting for their files",
+      "off the air",
+      "/settings/library",
+    ),
     ...count(
       "approvals",
       approvals,
@@ -109,6 +121,7 @@ const useNeedsYou = (isAdmin: boolean): NeedsLineItem[] => {
 
   return needsYouItems({
     approvals: approvals.count,
+    channelsOff: library?.channelsOff ?? 0,
     fillerChoices: watch?.needsYou ?? 0,
     libraryTitles: library?.needsYou ?? 0,
     jobs,

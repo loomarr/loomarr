@@ -135,6 +135,33 @@ const WithHeader: Story = {
 // Off air until 10:00 PM, off air with nothing listed, and paused: no progress bar on any.
 const NothingOn: Story = { args: { layout: quiet } };
 
+// Nothing to play, and why (#3357): files not found, titles still to arrive, and limits that rule
+// the whole lineup out.
+const NothingToPlay: Story = {
+  args: {
+    layout: layoutGuide(
+      {
+        ...evening,
+        channels: [
+          {
+            ...channel(3, "Harbour Tales", "empty", []),
+            nothingToPlay: { reason: "files_not_found", titles: 4 },
+          },
+          {
+            ...channel(4, "Rainy Day Movies", "empty", []),
+            nothingToPlay: { reason: "not_downloaded", titles: 6 },
+          },
+          {
+            ...channel(6, "Tiny Matinee", "live", [commercials(20 * 60 + 30, 24 * 60)]),
+            nothingToPlay: { reason: "ruled_out", titles: 2 },
+          },
+        ],
+      },
+      now,
+    ),
+  },
+};
+
 // Sitcom Corner and Late Movies are favourites, so they lead; each group runs by channel number.
 const FavouritesFirst: Story = { args: { favouriteIds: ["ch9", "ch5"] } };
 
@@ -210,5 +237,6 @@ export {
   FavouritesFirst,
   LongNext,
   NothingOn,
+  NothingToPlay,
   WithHeader,
 };

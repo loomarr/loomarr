@@ -8,6 +8,7 @@ import {
   formatProgrammeTitle,
   guideBreakProgramme,
   guideChannelState,
+  guideOffAirLabel,
   guideWaitingForTitles,
 } from "@loomarr/core/guide";
 import { Action, decadeTint, SectionHeader, Stack, Surface, Text } from "@loomarr/design-system";
@@ -86,21 +87,21 @@ const minutesLeft = (stopMs: number, nowMs: number) => Math.max(1, Math.round((s
 
 // What a channel's tile says. Titles mean programmes, never filler: during a break the tile names
 // the programme the break leads back to and says it is an ad break (#2761), and a channel that is
-// all breaks while its titles download says so (#2727). A channel with nothing on says why.
+// all breaks while its titles download says so (#2727). A channel with nothing on says why (#3357).
 const wallEntry = (channel: GuideChannelLayout, nowMs: number, timezone?: string): WallEntry => {
   const data = surfChannelData(channel, nowMs, timezone);
   const identity = { channel, channelName: data.channelName };
   const airing = channel.airings.find((a) => a.source.startMs <= nowMs && a.source.stopMs > nowMs)?.source;
-  const waiting = guideWaitingForTitles(channel.source);
-  if (waiting) {
+  const offAir = guideOffAirLabel(channel.source);
+  if (offAir) {
     // "Commercials until titles arrive · 3 of 12 downloaded": the headline, then the count.
-    const [headline = waiting, ...count] = waiting.split(" · ");
+    const [headline = offAir, ...count] = offAir.split(" · ");
     return {
       ...identity,
       title: headline,
       ...(count.length > 0 ? { detail: count.join(" · ") } : {}),
       dim: true,
-      waiting: true,
+      waiting: offAir === guideWaitingForTitles(channel.source),
     };
   }
   if (!data.now || !airing) {

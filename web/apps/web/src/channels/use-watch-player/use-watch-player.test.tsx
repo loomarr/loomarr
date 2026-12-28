@@ -238,6 +238,19 @@ describe("useWatchPlayer", () => {
       expect(browser.controls.tuneChannel).not.toHaveBeenCalledWith("offline");
     });
 
+    it.each([
+      ["files_not_found", /hasn't found this channel's files.*Settings → Library/],
+      ["not_downloaded", /titles haven't arrived yet/],
+      ["ruled_out", /fits its limits/],
+    ] as const)("says why a channel is off for %s (#3357)", (reason, expected) => {
+      const off = channel("off", 40, { inAppPlayable: false, nothingToPlay: { reason, titles: 4 } });
+      browser.snapshot = snapshot("idle");
+      const { result } = render({ channelId: "off", channels: [...lineup, off] });
+
+      expect(result.current.status).toBe("error");
+      expect(result.current.error).toMatch(expected);
+    });
+
     it("keeps loading while the lineup is unknown", () => {
       const { result } = render({ channelId: "ten" });
       expect(result.current.status).toBe("loading");

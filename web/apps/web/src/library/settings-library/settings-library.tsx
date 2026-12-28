@@ -33,6 +33,7 @@ const SettingsLibrary = () => {
     <>
       {error ? <ErrorState error={error} /> : null}
       <LibrarySettings
+        channelsOff={current.channelsOff}
         checking={folders.checking}
         folders={body.roots}
         health={health}

@@ -1,6 +1,7 @@
 import type { GuideAiring } from "@loomarr/api/models/guideAiring";
 import type { GuideChannelTimeline } from "@loomarr/api/models/guideChannelTimeline";
 import type { GuideOutputBody } from "@loomarr/api/models/guideOutputBody";
+import type { NothingToPlayReason } from "@loomarr/api/models/nothingToPlayReason";
 import type { PodEntryDTO } from "@loomarr/api/models/podEntryDTO";
 import type {
   GuideAiringLayout,
@@ -238,6 +239,27 @@ const guideWaitingForTitles = (
   return `Commercials until titles arrive · ${ready} of ${ready + channel.pendingCount} downloaded`;
 };
 
+const NOTHING_TO_PLAY: Record<NothingToPlayReason, string> = {
+  files_not_found: "Its files haven't been found yet",
+  not_downloaded: "Its titles haven't arrived yet",
+  ruled_out: "Nothing in its lineup fits its limits",
+};
+
+/**
+ * What a channel with no programme says in place of one, the same on Home and in every guide: why
+ * it has nothing to play (#3357), or how its downloads are getting on while titles are on the way.
+ * Undefined for a channel with a programme to show, or one nothing is known about.
+ */
+const guideOffAirLabel = (
+  channel: Pick<GuideChannelTimeline, "airings" | "nothingToPlay" | "pendingCount" | "programCount">,
+): string | undefined => {
+  const why = channel.nothingToPlay?.reason;
+  if (!why || why === "not_downloaded") {
+    return guideWaitingForTitles(channel) ?? (why && NOTHING_TO_PLAY[why]);
+  }
+  return NOTHING_TO_PLAY[why];
+};
+
 /**
  * The programme a break leads back to: the next programme after it (#2761). A break is a badge on
  * that programme, never a title of its own. Undefined when no programme follows in the window.
@@ -463,6 +485,7 @@ export {
   guideFillerEntryLabel,
   guideFillerNowLabel,
   guideHourOf,
+  guideOffAirLabel,
   guideSelectionForChannel,
   guideTimeFormatter,
   guideWaitingForTitles,

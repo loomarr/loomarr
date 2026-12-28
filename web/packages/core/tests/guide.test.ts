@@ -1,5 +1,6 @@
 import type { GuideChannelTimeline } from "@loomarr/api/models/guideChannelTimeline";
 import type { GuideOutputBody } from "@loomarr/api/models/guideOutputBody";
+import type { NothingToPlayReason } from "@loomarr/api/models/nothingToPlayReason";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_WINDOW_MINUTES,
@@ -16,6 +17,7 @@ import {
   guideFillerEntryLabel,
   guideFillerNowLabel,
   guideHourOf,
+  guideOffAirLabel,
   guideSelectionForChannel,
   guideWaitingForTitles,
   guideWindow,
@@ -407,6 +409,33 @@ describe("breaks and downloading channels (#2727, #2761)", () => {
     ).toBeUndefined();
     const breaks = [block("filler", 0, 2)] as GuideChannelTimeline["airings"];
     expect(guideWaitingForTitles({ airings: breaks, pendingCount: 0, programCount: 4 })).toBeUndefined();
+  });
+});
+
+describe("guideOffAirLabel", () => {
+  const off = (reason: NothingToPlayReason, pendingCount: number) => ({
+    airings: [],
+    nothingToPlay: { reason, titles: 1 },
+    pendingCount,
+  });
+
+  it("says a missing file or a limit is why, even with titles still to come", () => {
+    expect(guideOffAirLabel(off("files_not_found", 3))).toBe("Its files haven't been found yet");
+    expect(guideOffAirLabel(off("ruled_out", 3))).toBe("Nothing in its lineup fits its limits");
+  });
+
+  it("counts the downloads while titles are on the way, and says so plainly when none is", () => {
+    expect(guideOffAirLabel(off("not_downloaded", 3))).toBe(
+      "Commercials until titles arrive · 0 of 3 downloaded",
+    );
+    expect(guideOffAirLabel(off("not_downloaded", 0))).toBe("Its titles haven't arrived yet");
+    expect(guideOffAirLabel({ airings: [], pendingCount: 2, programCount: 1 })).toBe(
+      "Commercials until titles arrive · 1 of 3 downloaded",
+    );
+  });
+
+  it("says nothing for a channel the server gave no reason for", () => {
+    expect(guideOffAirLabel({ airings: [], pendingCount: 0 })).toBeUndefined();
   });
 });
 

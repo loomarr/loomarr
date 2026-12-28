@@ -47,7 +47,10 @@ type guideBody struct {
 		ProgramCount int    `json:"programCount"`
 		PendingCount int    `json:"pendingCount"`
 		Decade       int    `json:"decade"`
-		Airings      []struct {
+
+		NothingToPlay *schedule.NothingToPlay `json:"nothingToPlay"`
+
+		Airings []struct {
 			Kind          string             `json:"kind"`
 			Title         string             `json:"title"`
 			Series        string             `json:"series"`
@@ -265,6 +268,63 @@ func TestGuide_RowCarriesReadyAndPendingTitleCounts(t *testing.T) {
 	}
 	if got := body.Channels[0]; got.ProgramCount != 1 || got.PendingCount != 2 {
 		t.Fatalf("counts = %d ready, %d pending; want 1 and 2", got.ProgramCount, got.PendingCount)
+	}
+}
+
+// #3357: a channel with nothing to play says why on its guide row, in the channel list's own words
+// for it, so a viewer isn't shown an empty row.
+func TestGuide_RowSaysWhyAChannelHasNothingToPlay(t *testing.T) {
+	harness := newGuideHarness(t, guideHarnessConfig{Guide: &fakeXMLTVGuide{}})
+	srv, st := harness.Server, harness.Store
+	saveOffAirChannel(t, st, "lost", 1, schedule.UnairableFileNotFound, schedule.UnairableNotInLibrary)
+	if _, err := st.SaveChannel(context.Background(), channelstore.Channel{
+		Channel:  schedule.Channel{ID: "on", Name: "on", Number: 2, Strategy: "sequential", Status: schedule.StatusLive},
+		Desired:  []schedule.Slot{{Kind: schedule.SlotProgram, Key: "movie:tmdb:90000101", Title: "Ready"}},
+		Findings: schedule.ReconcileFindings{Unairable: []schedule.UnairableTitle{{Key: "movie:tmdb:90000102", Reason: schedule.UnairableFileNotFound}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want := schedule.NothingToPlay{Reason: schedule.NothingToPlayFilesNotFound, Titles: 1}
+
+	rows := getGuide(t, srv, "").Channels
+	if len(rows) != 2 {
+		t.Fatalf("got %d channels, want 2", len(rows))
+	}
+	if got := rows[0].NothingToPlay; got == nil || *got != want {
+		t.Errorf("the off-air row says %+v, want %+v", got, want)
+	}
+	if got := rows[1].NothingToPlay; got != nil {
+		t.Errorf("a channel with a programme says %+v, want nothing", got)
+	}
+
+	resp := do(t, srv, http.MethodGet, "/v1/channels/lost", adminToken, "")
+	defer func() { _ = resp.Body.Close() }()
+	var channel struct {
+		NothingToPlay *schedule.NothingToPlay `json:"nothingToPlay"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&channel); err != nil {
+		t.Fatal(err)
+	}
+	if channel.NothingToPlay == nil || *channel.NothingToPlay != want {
+		t.Errorf("the channel says %+v, want the guide's %+v", channel.NothingToPlay, want)
+	}
+}
+
+// saveOffAirChannel stores a channel whose last reconcile found nothing to air, with one title for
+// each reason.
+func saveOffAirChannel(t *testing.T, st store.Store, id string, number int, reasons ...schedule.UnairableReason) {
+	t.Helper()
+	ch := channelstore.Channel{Channel: schedule.Channel{
+		ID: id, Name: id, Number: number, Strategy: "sequential", Status: schedule.StatusEmpty,
+	}}
+	ch.Policy.Playout = &schedule.PlayoutPolicy{Backend: schedule.PlayoutBackendInternal}
+	for i, reason := range reasons {
+		ch.Findings.Unairable = append(ch.Findings.Unairable, schedule.UnairableTitle{
+			Key: provision.Key("movie:tmdb:" + strconv.Itoa(90000100+i)), Title: "Title", Reason: reason,
+		})
+	}
+	if _, err := st.SaveChannel(context.Background(), ch); err != nil {
+		t.Fatal(err)
 	}
 }
 

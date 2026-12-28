@@ -175,6 +175,8 @@ interface LibrarySettingsProps {
   details?: LibraryDetails;
   /** How many titles are waiting in Needs you; absent reads as none. */
   needsYou?: number;
+  /** How many channels have nothing to play because their titles' files aren't found; absent reads as none. */
+  channelsOff?: number;
   /** A check of every folder is running. */
   checking: boolean;
   onCheckAgain: () => void;
