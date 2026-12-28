@@ -7,7 +7,23 @@ accepted main `b1d8d46c15768c4c9d7175fabaa79563c7dfc577`.
 `PROGRESS.md` owns current phase status; this document owns the release sequence and exit criteria.
 Existing design documents and issue acceptance criteria retain their authority.
 
-## Current release scope — 2026-10-02
+## Current release sequence — 2026-12-27
+
+Beta.9 was published on 2026-12-27. The maintainer agreed what follows it:
+
+1. **Beta.10, commercials that look after themselves**
+   ([milestone 8](https://github.com/loomarr/loomarr/milestone/8)). A full filler budget frees itself
+   again (#5126); then filler nobody can use is cleared out, each channel is fetched what it is short
+   of, and ads that have aired enough are retired (#3838, steps 3 to 5). With it go the faults a
+   viewer notices: #5123, #4509, #4432, #4567, #5127, #5128 and #3357.
+2. **Beta.11, client devices and the new Watch screen**
+   ([milestone 7](https://github.com/loomarr/loomarr/milestone/7)). The Cross (#4722) with the phone
+   and TV apps, once the maintainer has settled its design.
+3. **After that**, the rest of channel growth (#4140).
+
+General filler certification (#945) has no release assigned. It is parked, not waived.
+
+## Beta.8 release scope — 2026-10-02
 
 The maintainer-approved [beta.8 household contract](release/beta8-household-acceptance.md),
 tracked by [#1512](https://github.com/loomarr/loomarr/issues/1512), supersedes the older beta.8
@@ -16,9 +32,8 @@ household Arc deployment with one or two Web/Shield viewers. Safe deployment, ar
 and the bounded household check block the final tag. Strict cross-hardware performance,
 full-capacity churn and the 24-hour soak remain follow-up qualification with unchanged benchmarks.
 
-The current sequence is beta.8 on-demand playout, beta.9 shared client design, beta.10 client
-devices, and beta.11 general filler certification. Earlier references below assigning general
-filler certification to beta.8 are historical allocations, not additional beta.8 release gates.
+Earlier references below assigning general filler certification to beta.8 are historical
+allocations, not additional beta.8 release gates.
 `PROGRESS.md` owns qualification status; this scope decision is not a release or a passing report.
 
 ## Historical release baseline and intent
