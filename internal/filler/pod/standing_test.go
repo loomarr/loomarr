@@ -155,6 +155,180 @@ func TestStandingKeepsHolidayClipsThroughTheOffSeason(t *testing.T) {
 	}
 }
 
+// holidayAds is n ads of a holiday, <tag>00 up, each aired once more than the one before.
+func holidayAds(n, era int, tag string) []pod.Clip {
+	out := adsLike(tag, n, seasonAd("", era, tag))
+	for i := range out {
+		out[i].PlayCount = int64(i)
+	}
+	return out
+}
+
+func wantIdle(t *testing.T, got pod.Standing, why pod.FitReason, want ...string) {
+	t.Helper()
+	slices.Sort(got.Idle)
+	slices.Sort(want)
+	if !slices.Equal(got.Idle, want) || len(got.Surplus) != 0 {
+		t.Fatalf("idle = %v, surplus = %v; want only %v idle", got.Idle, got.Surplus, want)
+	}
+	for _, hash := range want {
+		if got.Why[hash] != why {
+			t.Errorf("%s is idle for %q, want %q", hash, got.Why[hash], why)
+		}
+	}
+}
+
+// Each holiday keeps an evening of ads, the default eighty, whatever the date. The rest are spare, the
+// most aired of them, and a fresh one beyond the eighty makes the most aired spare. Fewer than that all
+// stay, however often they have aired.
+func TestStandingKeepsAnEveningOfAdsForEachHoliday(t *testing.T) {
+	for name, now := range map[string]time.Time{"July": seasonJul14, "December": seasonDec20} {
+		t.Run(name, func(t *testing.T) {
+			standing := func(cat []pod.Clip) pod.Standing {
+				got, err := seasonAdapter(cat, nil, schedule.Calendar{Country: "US"}, now).
+					StandingFor(t.Context(), []pod.PoolChannel{nineties1}, nil, clips.Turnover{}, 4*time.Hour, now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return got
+			}
+			christmas := holidayAds(82, 1994, "christmas")
+			halloween := holidayAds(3, 1994, "halloween")
+			wantIdle(t, standing(slices.Concat(christmas, halloween)), pod.FitHoliday, christmas[80].Hash, christmas[81].Hash)
+
+			full := slices.Concat(christmas[1:81], halloween)
+			wantIdle(t, standing(full), "")
+			fresh := seasonAd("fresh", 1994, "christmas")
+			wantIdle(t, standing(append(full, fresh)), pod.FitHoliday, christmas[80].Hash)
+		})
+	}
+}
+
+// How much the household has watched of late changes nothing: a quiet summer lets no Christmas ad go,
+// and a busy one keeps no more.
+func TestStandingHolidayAdsDoNotFollowRecentEvenings(t *testing.T) {
+	cat := holidayAds(82, 1994, "christmas")
+	for name, perEvening := range map[string]int{"quiet": 1, "busy": 200} {
+		t.Run(name, func(t *testing.T) {
+			var airings []pod.Airing
+			for day := range 56 {
+				for i := range perEvening {
+					at := standingNow.Add(-time.Duration(day)*24*time.Hour - time.Duration(i)*time.Minute)
+					airings = append(airings, pod.Airing{ChannelID: "ch-a", ClipHash: "gone", AiredAt: at, RecordedAt: at})
+				}
+			}
+			wantIdle(t, standingOf(t, cat, []pod.PoolChannel{nineties1}, airings), pod.FitHoliday, cat[80].Hash, cat[81].Hash)
+		})
+	}
+}
+
+// What the count leaves alone: a pinned ad, a bumper, and an ad another holiday still needs.
+func TestStandingHolidayCountSparesWhatIsNeededOtherwise(t *testing.T) {
+	cat := holidayAds(84, 1994, "christmas")
+	cat[83].AssertedTags = []string{"christmas", "halloween"}
+	cat = append(cat, pod.Clip{Hash: "ident", Path: "ident.mp4", Role: pod.StationID, Era: 1994, Audience: pod.General,
+		DurationMs: 5_000, AssertedTags: []string{"christmas"}, PlayCount: 99})
+	channel := nineties1
+	channel.Selection.Pinned = []string{cat[82].Hash}
+	wantIdle(t, standingOf(t, cat, []pod.PoolChannel{channel}, nil), pod.FitHoliday, cat[80].Hash, cat[81].Hash)
+}
+
+// Each channel keeps the ads of its own years, before the ones either side of them, be those of
+// another decade or of the same one.
+func TestStandingHolidayAdsAreEachChannels(t *testing.T) {
+	lateNineties := channelOf("ch-a", pod.EraRange{From: 1995, To: 1999}, pod.General)
+	fifties := channelOf("ch-b", pod.EraRange{From: 1950, To: 1959}, pod.General)
+	cat := slices.Concat(holidayAds(81, 1997, "christmas"), adsLike("old", 81, seasonAd("", 1955, "christmas")),
+		[]pod.Clip{seasonAd("eighties", 1987, "christmas"), seasonAd("early-nineties", 1992, "christmas")})
+	got := standingOf(t, cat, []pod.PoolChannel{lateNineties, fifties}, nil)
+	wantIdle(t, got, pod.FitHoliday, cat[80].Hash, cat[161].Hash, "eighties", "early-nineties")
+}
+
+// A channel of several decades keeps each decade's part of the evening, so fresh ads of one never push
+// out the most aired of another. What a decade cannot fill goes to the others.
+func TestStandingHolidayAdsKeepEachDecadesPart(t *testing.T) {
+	channel := channelOf("ch-a", pod.EraRange{From: 1960, To: 1999}, pod.General)
+	sixties := adsLike("sixties", 25, seasonAd("", 1965, "christmas"))
+	for i := range sixties {
+		sixties[i].PlayCount = int64(100 + i)
+	}
+	nineties := holidayAds(70, 1994, "christmas")
+	// Twenty each of the four decades' eighty, and the forty nobody else fills go to the least aired.
+	got := standingOf(t, slices.Concat(sixties, nineties), []pod.PoolChannel{channel}, nil)
+	wantIdle(t, got, pod.FitHoliday, slices.Concat(hashesOf(sixties[20:]), hashesOf(nineties[60:]))...)
+
+	// A lineup mostly of the nineties leaves the sixties a tenth of it.
+	channel.Years = []int{1965, 1991, 1992, 1993, 1994, 1995, 1996, 1997, 1998, 1999}
+	nineties = append(nineties, adsLike("more", 10, seasonAd("", 1996, "christmas"))...)
+	got = standingOf(t, slices.Concat(sixties, nineties), []pod.PoolChannel{channel}, nil)
+	wantIdle(t, got, pod.FitHoliday, slices.Concat(hashesOf(sixties[8:]), hashesOf(nineties[62:70]))...)
+
+	// One of any year has the whole evening to fill from every decade.
+	got = standingOf(t, slices.Concat(sixties, nineties), []pod.PoolChannel{channelOf("ch-a", pod.EraRange{}, pod.General)}, nil)
+	wantIdle(t, got, pod.FitHoliday, hashesOf(sixties)...)
+}
+
+// A decade's part is for the channel's own years, so ads from just before a channel starts never take
+// it from the channel's own, even where it plays only a year of that decade.
+func TestStandingHolidayPartOfADecadeIsTheChannelsOwnYears(t *testing.T) {
+	own := adsLike("own", 80, seasonAd("", 1994, "christmas"))
+	for i := range own {
+		own[i].PlayCount = 5
+	}
+	before := adsLike("before", 80, seasonAd("", 1983, "christmas"))
+	got := standingOf(t, slices.Concat(before, own),
+		[]pod.PoolChannel{channelOf("ch-a", pod.EraRange{From: 1989, To: 1999}, pod.General)}, nil)
+	wantIdle(t, got, pod.FitHoliday, hashesOf(before)...)
+}
+
+// A part that is not a whole number is rounded up: a third of eighty is twenty-seven. Which of the ads
+// aired as often stay does not hang on the order the catalog lists them in, and a paused channel keeps
+// its ads.
+func TestStandingHolidayPartsRoundUpInAnyOrderForAPausedChannel(t *testing.T) {
+	channel := channelOf("ch-a", pod.EraRange{From: 1970, To: 1999}, pod.General)
+	channel.Paused = true
+	var cat []pod.Clip
+	var spare []string
+	for _, decade := range []int{1970, 1980, 1990} {
+		ads := adsLike(fmt.Sprint(decade, "s"), 30, seasonAd("", decade+4, "christmas"))
+		cat = append(cat, ads...)
+		spare = append(spare, hashesOf(ads[27:])...)
+	}
+	wantIdle(t, standingOf(t, cat, []pod.PoolChannel{channel}, nil), pod.FitHoliday, spare...)
+	slices.Reverse(cat)
+	wantIdle(t, standingOf(t, cat, []pod.PoolChannel{channel}, nil), pod.FitHoliday, spare...)
+}
+
+func hashesOf(cat []pod.Clip) []string {
+	var out []string
+	for _, c := range cat {
+		out = append(out, c.Hash)
+	}
+	return out
+}
+
+// What no channel can air goes before a holiday ad one still could, and of those the most aired goes
+// first by the clip's own count, not by the few airings kept from last season.
+func TestStandingListsHolidayAdsLastMostAiredFirst(t *testing.T) {
+	cat := append(holidayAds(83, 1994, "christmas"), seasonAd("wrong-years", 1955))
+	at := standingNow.Add(-24 * time.Hour)
+	got := standingOf(t, cat, []pod.PoolChannel{nineties1}, []pod.Airing{{ChannelID: "ch-a", ClipHash: cat[80].Hash, AiredAt: at, RecordedAt: at}})
+	if want := []string{"wrong-years", cat[82].Hash, cat[81].Hash, cat[80].Hash}; !slices.Equal(got.Idle, want) {
+		t.Fatalf("idle = %v, want %v", got.Idle, want)
+	}
+}
+
+// A holiday clip no channel could air even in its season is as idle in July as any other, and so is one
+// for a holiday the household's country does not keep.
+func TestStandingCallsAHolidayClipThatNeverFitsIdle(t *testing.T) {
+	late := seasonAd("late-night", 1994, "christmas")
+	late.Audience = pod.LateNight
+	wantIdle(t, standingOf(t, []pod.Clip{late, seasonAd("kept", 1994, "christmas")}, []pod.PoolChannel{nineties1}, nil),
+		pod.FitAudience, "late-night")
+	wantIdle(t, standingOf(t, []pod.Clip{seasonAd("bonfire", 1994, "bonfire-night")}, []pod.PoolChannel{nineties1}, nil),
+		pod.FitSeason, "bonfire")
+}
+
 // A clip any channel needs is kept: the channels' needs are taken together, so one that is surplus
 // to the 1990s channel is not surplus if a 1960s channel needs it.
 func TestStandingAClipAnyChannelNeedsIsKept(t *testing.T) {

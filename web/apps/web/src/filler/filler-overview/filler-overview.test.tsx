@@ -113,10 +113,37 @@ describe("FillerOverview", () => {
     );
   });
 
+  it("counts holiday commercials past what the season needs apart from clips that fit nowhere", async () => {
+    show(
+      readiness({
+        unused: [
+          { reason: "holiday", clips: 12 },
+          { reason: "season", clips: 1 },
+        ],
+      }),
+    );
+    expect(await screen.findByText(/fit any channel/)).toHaveTextContent(
+      "1 downloaded clip doesn’t fit any channel: 1 for a holiday your country doesn’t keep. " +
+        "Loomarr deletes a downloaded clip after a week without a channel that can play it.",
+    );
+    expect(screen.getByText(/for the season/)).toHaveTextContent(
+      "12 holiday commercials are more than your channels need for the season. " +
+        "Loomarr keeps the ones you’ve seen least and deletes the rest after a week.",
+    );
+  });
+
+  it("does not say a spare holiday commercial fits no channel", async () => {
+    show(readiness({ unused: [{ reason: "holiday", clips: 1 }] }));
+    expect(await screen.findByText(/for the season/)).toHaveTextContent(
+      "1 holiday commercial is more than your channels need for the season.",
+    );
+    expect(screen.queryByText(/fit any channel/)).not.toBeInTheDocument();
+  });
+
   it("says nothing about unused clips when every clip has a channel", async () => {
     show();
     expect(await screen.findByText("Filler is working on its own")).toBeInTheDocument();
-    expect(screen.queryByText(/fit any channel/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/fit any channel|for the season/)).not.toBeInTheDocument();
   });
 
   it("marks a coverage card's channel link so the channel filler page can offer a way back", async () => {

@@ -79,6 +79,9 @@ download settings.
 When your sources have nothing new to offer, a commercial that made way six months ago may be downloaded
 again. That is a year if commercials change slowly, and four months if they change quickly.
 
+Holiday commercials stay all year, ready for their season. One makes way only when its holiday has more
+than your channels need, starting with those you've seen most.
+
 New ones need room beside the old. If your storage limit is too small for what your channels need,
 commercials stay as they are until you raise it.
 

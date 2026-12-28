@@ -1,6 +1,12 @@
 package pod
 
-import "github.com/loomarr/loomarr/internal/channels/schedule"
+import (
+	"cmp"
+	"math"
+	"slices"
+
+	"github.com/loomarr/loomarr/internal/channels/schedule"
+)
 
 // Holidays in a break (§10, #2030 decision 5). A clip is seasonal when a tag names a holiday with
 // dates (Window.Season). Out of season it never airs, bookends included; in season at most half of
@@ -23,6 +29,57 @@ func seasonOf(c Clip, s schedule.HolidaySeason) (seasonal, inSeason bool) {
 		}
 	}
 	return seasonal, false
+}
+
+// holidaysOf is the holidays c names that have a season in s.
+func holidaysOf(c Clip, s schedule.HolidaySeason) []string {
+	var out []string
+	for _, tag := range c.AssertedTags {
+		if s.InSeason[tag] && !slices.Contains(out, tag) {
+			out = append(out, tag)
+		}
+	}
+	return out
+}
+
+// holidayAd is one ad of a holiday, as one channel sees it.
+type holidayAd struct {
+	hash  string
+	era   int
+	rung  int // 0 of the channel's own years, 1 of a decade either side
+	plays int64
+}
+
+// keptForHoliday is the ads of one holiday a channel keeps through the year (decision 9 of #3838): as
+// many as a default evening airs, nearest its era first, then least aired. Each decade the channel
+// plays has its share before the rest go to whichever comes next, or many new ads of one decade would
+// push out all of another's.
+//
+// ⚠ The number is not the household's own evening. That is measured over the past eight weeks, and
+// nothing seeks holiday ads, so one let go because July was quiet would not be back by December.
+func keptForHoliday(ads []holidayAd, split decadeSplit) []string {
+	slices.SortFunc(ads, func(x, y holidayAd) int {
+		return cmp.Or(cmp.Compare(x.rung, y.rung), cmp.Compare(x.plays, y.plays), cmp.Compare(x.hash, y.hash))
+	})
+	need := adsFor(defaultEvening)
+	share := make(map[int]int, len(split))
+	for decade, part := range split {
+		share[decade] = int(math.Ceil(float64(need)*part - 1e-9))
+	}
+	// A share is for the channel's own years: ads of 1983 would otherwise fill the eighties' share of a
+	// channel that starts in 1989. A channel of any year has no decade to give a share, so its ads are
+	// all taken in order.
+	var kept, rest []string
+	for _, ad := range ads {
+		decade := ad.era / 10 * 10
+		if ad.rung > 0 || share[decade] == 0 {
+			rest = append(rest, ad.hash)
+			continue
+		}
+		share[decade]--
+		kept = append(kept, ad.hash)
+	}
+	return append(kept, rest[:min(max(need-len(kept), 0), len(rest))]...)
 }
 
 // outOfSeason reports a clip that never airs at the window's instant.

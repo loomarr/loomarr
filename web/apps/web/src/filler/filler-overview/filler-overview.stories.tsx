@@ -134,7 +134,8 @@ export const SharedPool: Story = {
   ],
 };
 
-// Clips no channel can play are waiting out their week, and the page says how many and why (#5135).
+// Clips no channel can play are waiting out their week, and the page says how many and why (#5135). So
+// are holiday commercials past what their season needs (#5154).
 export const UnusedClips: Story = {
   decorators: [
     withReadiness({
@@ -142,6 +143,7 @@ export const UnusedClips: Story = {
       unused: [
         { reason: "era", clips: 124 },
         { reason: "facts", clips: 58 },
+        { reason: "holiday", clips: 12 },
         { reason: "audience", clips: 9 },
       ],
     }),

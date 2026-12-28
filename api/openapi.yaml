@@ -4701,7 +4701,7 @@ components:
         storage:
           $ref: "#/components/schemas/FillerStorageStatusDTO"
         unused:
-          description: Clips Loomarr downloaded that no channel can air, by reason, the commonest first. Each is deleted once no channel has been able to air it for seven days
+          description: Clips Loomarr downloaded that no channel can air, or that are more than a holiday needs, by reason, the commonest first. Each is deleted once that has been so for seven days
           items:
             $ref: "#/components/schemas/UnusedClipsDTO"
           type: array
@@ -14376,7 +14376,7 @@ components:
           format: int64
           type: integer
         reason:
-          description: Why most channels cannot air them
+          description: Why most channels cannot air them. For season it is for a holiday the household's country does not keep; for holiday, channels can air it, and have enough others for that holiday
           enum:
             - facts
             - era
@@ -14387,7 +14387,9 @@ components:
             - audience
             - geography
             - excluded
+            - season
             - language
+            - holiday
           type: string
       required:
         - reason

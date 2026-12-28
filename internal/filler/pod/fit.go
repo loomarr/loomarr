@@ -38,6 +38,10 @@ const (
 	FitExcluded  FitReason = "excluded"  // the operator excluded it from this channel
 	FitSeason    FitReason = "season"    // a holiday clip outside its season (season.go)
 	FitLanguage  FitReason = "language"  // not in the channel's commercial language (language_boundary.go)
+
+	// FitHoliday is never FitFor's answer: a channel could air the clip in its season, and only the
+	// clips together say it is one more than the holiday needs (Standing.Why).
+	FitHoliday FitReason = "holiday"
 )
 
 // Fit reports how one clip relates to one channel's selection.

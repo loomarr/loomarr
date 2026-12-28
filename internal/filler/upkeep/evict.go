@@ -16,9 +16,9 @@ import (
 // Standing is what the channels say about the clips on air, in the order they are let go
 // (pod.Standing).
 type Standing struct {
-	// Idle is the clips that fit no channel.
+	// Idle is the clips that fit no channel, and the holiday clips past what their holiday needs.
 	Idle []string
-	// Why is the reason each idle clip fits none, by hash (pod.FitReason).
+	// Why is the reason each idle clip has, by hash (pod.FitReason).
 	Why map[string]string
 	// Surplus is the clips some channel could air but no ad set or channel needs, most aired first.
 	Surplus []string
