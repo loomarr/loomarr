@@ -821,6 +821,36 @@ func TestFetch_OpenSearchRunsOnlyWhenTheSourcesLeaveThePassShort(t *testing.T) {
 	}
 }
 
+// Open search takes the hits there is room for and waits for the room of the others, until a pass has no
+// nearby station left to search for.
+func TestFetch_OpenSearchWaitsForRoomOnlyWhileItSearches(t *testing.T) {
+	open := &openSearchStub{hits: map[string][]source.Item{"WAAA": {
+		{ID: "waaa-1", URL: "https://archive.org/details/waaa-1", Title: "WAAA-TV station ID 1984"},
+		{ID: "waaa-2", URL: "https://archive.org/details/waaa-2", Title: "WAAA-TV commercial break 1986"},
+	}}}
+	gaps := acquisition.CoverageGaps{Needs: []pod.Need{ads(eighties, 9), others(eighties, 9), bookends(9)}, Stations: []string{"WAAA"}}
+	stub := &fetchStub{sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}}, room: 1}
+	now := time.Unix(1_800_000_000, 0).UTC()
+	fetcher := newFetcher(t, stub, limits(10, 2000)).WithClock(func() time.Time { return now }).WithOpenSearch(open).
+		WithCoverageGaps(func(context.Context) (acquisition.CoverageGaps, error) { return gaps, nil })
+	res, err := fetcher.Run(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stub.queued) != 1 || res.Queued != 1 || fetcher.WaitingForRoom() != 1 {
+		t.Fatalf("queued %v (counted %d) and waiting for the room of %d, want one queued and one waiting",
+			stub.queued, res.Queued, fetcher.WaitingForRoom())
+	}
+	gaps.Stations = nil
+	now = now.Add(24 * time.Hour)
+	if _, err := fetcher.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := fetcher.WaitingForRoom(); got != 0 {
+		t.Fatalf("still waiting for the room of %d hits with no station to search for", got)
+	}
+}
+
 // askedLister is a provider that offers the same items to every check and keeps each check's terms.
 type askedLister struct {
 	items []source.Item

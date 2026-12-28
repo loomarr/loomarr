@@ -36,7 +36,7 @@ describe("checkResultText", () => {
 
   it("says when there was room for only some of them", () => {
     expect(checkResultText(source, result({ stoppedBy: "room", queued: 2 }))).toBe(
-      "2 new clips were queued from /data/filler. There wasn’t room on the disk for the others it found.",
+      "2 new clips were queued from /data/filler. There wasn’t enough filler storage for the others it found.",
     );
   });
 

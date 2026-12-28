@@ -9,7 +9,11 @@ import (
 // searchOpen comes after the sources (#2059 decision 10): only an unattended pass the sources left
 // short asks the whole provider, and only for nearby stations in the eras it is short of.
 func (p *fetchPass) searchOpen(ctx context.Context) error {
-	if !p.gaps.Only || p.f.open == nil || p.gaps.Met() || len(p.gaps.Stations) == 0 || len(p.gaps.Eras()) == 0 {
+	if !p.gaps.Only || p.f.open == nil {
+		return nil
+	}
+	p.f.room.set(OpenSearchSourceID, 0) // this pass says again what its search lacks room for, if it searches
+	if p.gaps.Met() || len(p.gaps.Stations) == 0 || len(p.gaps.Eras()) == 0 {
 		return nil
 	}
 	provider := string(p.f.open.Provider())
@@ -39,7 +43,6 @@ func (f *Fetcher) sharedRejection(src FetchSource, item source.Item) (source.Out
 // queues at most count of the hits its listing gate admits, returning those it queued. A failed
 // search or gate costs only the open search; only a context error ends the pass.
 func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[string]ExistingRemoteState, count int) ([]Decision, error) {
-	f.room.set(OpenSearchSourceID, 0) // what an earlier search lacked room for is searched for again
 	gate, err := f.open.Gate(ctx)
 	if err != nil {
 		f.log.Warn("filler auto-fetch: open search skipped; its listing gate is unavailable", "err", err)

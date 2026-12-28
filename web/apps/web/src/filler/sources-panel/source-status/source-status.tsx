@@ -14,7 +14,7 @@ const checkResultText = (source: FillerSourceDTO, result: FetchFillerSourceOutpu
     return `Couldn’t add clips from ${source.target} because the clip limit is full.${limit}`;
   }
   if (result.stoppedBy === "room") {
-    return `${result.queued} new ${result.queued === 1 ? "clip was" : "clips were"} queued from ${source.target}. There wasn’t room on the disk for the others it found.`;
+    return `${result.queued} new ${result.queued === 1 ? "clip was" : "clips were"} queued from ${source.target}. There wasn’t enough filler storage for the others it found.`;
   }
   if (result.queued > 0) {
     return `${result.queued} new ${result.queued === 1 ? "clip was" : "clips were"} queued from ${source.target}.${limit}${skipped}`;

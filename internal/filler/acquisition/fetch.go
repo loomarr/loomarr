@@ -217,7 +217,7 @@ func (f *Fetcher) run(ctx context.Context, sourceID string, scheduled bool) (Fet
 	if err != nil {
 		return res, fmt.Errorf("list sources: %w", err)
 	}
-	f.room.keep(srcs)
+	f.room.keep(srcs, f.now())
 	p := &fetchPass{f: f, scheduled: scheduled, res: &res, providerQueued: map[string]int{}}
 	p.globalPerRun, p.providerLimit = f.passLimits()
 	if sourceID != "" {

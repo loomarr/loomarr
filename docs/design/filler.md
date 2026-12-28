@@ -773,9 +773,10 @@ A batch the disk has room for only part of is cut to that part, and the rest wai
 to be taken once there is room if a set still needs it (#5142). What the rest needs is what fetching
 remembers: each item as large as the one refused, up to 512 MiB in all. Without it a batch of ten
 with room for one would wait for good, since one item is short of nothing. A source's next check
-replaces what it asked for, and every ask ends once no ad set is short, so no ad is let go for work
-that is done or that nobody wants. A person's own check of a source asks for nothing: nothing
-fetches the rest of it later.
+replaces what it asked for, and all fetching asked for ends once no ad set is short or the source is
+no longer checked on its own, so a batch that is done or that nobody wants frees nothing. A person's
+own check of a source leaves no such ask, since nothing fetches the rest of it later; like any other
+work it can still leave the governor the one reservation it refused.
 
 The hourly `filler-upkeep` job reads the shortfall after its other steps and, while it is
 positive, frees room in this order, stopping at the first rung that is enough:

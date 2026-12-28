@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"sync"
+	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/source"
 )
@@ -68,12 +69,12 @@ func (r *roomAsks) clear() {
 	clear(r.bySource)
 }
 
-// keep forgets the asks of sources that are not on. Open search is no source of its own and goes with
-// the last of them.
-func (r *roomAsks) keep(srcs []FetchSource) {
+// keep forgets the asks of sources that have no automatic check to come, which nothing would replace.
+// Open search is no source of its own and goes with the last of them.
+func (r *roomAsks) keep(srcs []FetchSource, now time.Time) {
 	on := map[string]bool{}
 	for _, src := range srcs {
-		if src.Enabled {
+		if _, automatic := src.NextAutomaticCheck(now); automatic {
 			on[src.ID], on[OpenSearchSourceID] = true, true
 		}
 	}

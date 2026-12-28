@@ -562,6 +562,7 @@ func TestFetch_WaitsForRoomOnlyWhileASetNeedsIt(t *testing.T) {
 		"nothing suits any more":     func(s *fetchStub, _ *acquisition.CoverageGaps) { s.offers, s.waiting = nil, nil },
 		"no set is short":            func(_ *fetchStub, g *acquisition.CoverageGaps) { *g = gapsOf() },
 		"the source is switched off": func(s *fetchStub, _ *acquisition.CoverageGaps) { s.sources[0].Enabled = false },
+		"it is checked by hand only": func(s *fetchStub, _ *acquisition.CoverageGaps) { s.sources[0].NeverFetch = true },
 	} {
 		stub := &fetchStub{
 			sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}},
