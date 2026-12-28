@@ -451,9 +451,10 @@ An enabled source is checked on its effective policy and new items download with
   - **Clips on their way count** until they are Ready or dropped: what a queued run has still to
     download, a download waiting for intake (a day at most, since intake leaves some files in place),
     and a clip in the pipeline. Each is recorded with a gap key: the line and year its listing states
-    (`era:1994` for a commercial, `other:1994`, `role:bumper`), or `station:<CALL>`. It counts for
-    every set short of that line and year. One whose year is not known counts once, for the largest
-    need of its line. A clip waiting on a person does not count.
+    (`era:1994` for a commercial, `other:1994`, `role:bumper`), or `station:<CALL>` for a station
+    search's hit that states no role. It counts for every set short of that line and year. One whose
+    year is not known counts once, for the largest need of its line, and a station's for the largest
+    that is left. A clip waiting on a person does not count.
   - **An unattended pass takes only what a set is short of.** An item counts by what its listing
     states: its role token, a commercial when it has none, and its year. An item that states no year
     may be any era's. One whose stated role or year no short set needs is passed over
@@ -469,7 +470,7 @@ An enabled source is checked on its effective policy and new items download with
   - A short pass also **searches each enabled archive.org source for nearby stations** (#2066).
     The search covers the call signs of stations in a place's radius that were held during a short
     channel's era. A pass asks at most four of them, rotating hourly. Hits rank ahead of the
-    listing, with the gap key `station:<CALL>`. A hit that states no role may fill any line; one that
+    listing. A hit that states no role may fill any line; one that
     states a role or a year is held to it. A hit only says where to look: each clip's locality is
     still decided on arrival. Nearby call signs never make a target unmet. YouTube sources are
     not searched.

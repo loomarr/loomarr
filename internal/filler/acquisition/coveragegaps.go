@@ -27,26 +27,32 @@ type CoverageGaps struct {
 }
 
 // NewCoverageGaps are the gaps left once the clips on their way arrive. onTheWay counts them by the
-// gap key their download was recorded with, "" for a download no gap steered.
+// gap key their download was recorded with.
 func NewCoverageGaps(needs []pod.Need, onTheWay map[string]int) CoverageGaps {
 	gaps := CoverageGaps{Needs: slices.Clone(needs)}
-	// The dated clips first: one that states no year then counts toward what they leave.
-	undated := map[string]int{}
+	// The dated clips first, then those of a known line, then the rest: the less is known of a clip,
+	// the more it counts toward what the others leave.
+	undated, unknown := map[pod.Line]int{}, 0
 	for key, n := range onTheWay {
 		line, year := parseGapKey(key)
-		if year == 0 {
-			undated[key] = n
-			continue
-		}
-		for range n {
-			gaps.fill(func(need pod.Need) bool { return need.Line == line && need.Takes(year) })
+		switch {
+		case line == "":
+			unknown += n
+		case year == 0:
+			undated[line] += n
+		default:
+			for range n {
+				gaps.fill(func(need pod.Need) bool { return need.Line == line && need.Takes(year) })
+			}
 		}
 	}
-	for key, n := range undated {
-		line, _ := parseGapKey(key)
+	for line, n := range undated {
 		for range n {
-			gaps.fillLargest(func(need pod.Need) bool { return line == "" || need.Line == line })
+			gaps.fillLargest(func(need pod.Need) bool { return need.Line == line })
 		}
+	}
+	for range unknown {
+		gaps.fillLargest(func(pod.Need) bool { return true })
 	}
 	return gaps
 }
@@ -106,32 +112,33 @@ func (g CoverageGaps) knownToFill(c Candidate) bool {
 	})
 }
 
-// take counts a selected item toward the needs and returns the gap key to record on its download, ""
-// when it fills none or its listing says nothing beyond a commercial. An item whose line and year are
-// both known counts for every need that takes them; any other counts once, for the largest it may fill.
-func (g *CoverageGaps) take(c Candidate) string {
+// take counts a selected item toward the needs it may fill. One whose line and year are both known
+// counts for every need that takes them; any other counts once, for the largest.
+func (g *CoverageGaps) take(c Candidate) {
 	mayFill := func(need pod.Need) bool { return g.mayFill(c, need) }
-	first := slices.IndexFunc(g.Needs, mayFill)
-	if first < 0 {
-		return ""
-	}
-	line, station := g.Needs[first].Line, g.stationHit(c)
-	if lines := statedLines(c); c.ObservedYear > 0 && (len(lines) == 1 || (len(lines) == 0 && !station)) {
+	if lines := statedLines(c); c.ObservedYear > 0 && (len(lines) == 1 || (len(lines) == 0 && !g.stationHit(c))) {
 		g.fill(mayFill)
 	} else {
 		g.fillLargest(mayFill)
 	}
-	switch {
-	case station:
-		return StationGapKey(c.StationSearch)
-	case line == pod.LineBookends:
-		for _, role := range observedRoles(c) {
-			if pod.LineOf(role) == pod.LineBookends {
-				return RoleGapKey(role)
-			}
+}
+
+// keyOf is the gap key to record on an item's download: the line and year its listing states, whether
+// or not a need takes them, since that is what the clip will be. The station search that found it is
+// recorded only for an item that states no role.
+func (g CoverageGaps) keyOf(c Candidate) string {
+	for _, role := range observedRoles(c) {
+		switch line := pod.LineOf(role); line {
+		case pod.LineBookends:
+			return RoleGapKey(role)
+		case pod.LineCommercials, pod.LineOther:
+			return EraGapKey(line, c.ObservedYear)
 		}
 	}
-	return EraGapKey(line, c.ObservedYear)
+	if g.stationHit(c) {
+		return StationGapKey(c.StationSearch)
+	}
+	return EraGapKey(pod.LineCommercials, c.ObservedYear)
 }
 
 // fill counts one clip toward every need that takes it, and drops the filled needs.
@@ -199,8 +206,8 @@ func observedRoles(c Candidate) []clips.Role {
 	return nil
 }
 
-// The gap keys record what an acquisition was for, on its artifact. They are read back to count the
-// clips on their way, so a key's form is stored data.
+// The gap keys record which coverage gap an acquisition is for, on its artifact. They are read back to
+// count the clips on their way, so a key's form is stored data.
 const (
 	eraKeyPrefix     = "era:"
 	otherKeyPrefix   = "other:"
@@ -217,8 +224,8 @@ func StationGapKey(callSign string) string { return stationKeyPrefix + callSign 
 
 // EraGapKey is the stable record of the recipe line an acquisition was for and the year its listing
 // states: "era:1994" for a commercial (#749), "other:1994" for other break material and
-// "other:undated" when that states no year. An undated commercial is "", the same as an item nothing
-// steered. The year rather than the need's era, since the needs a clip fills are looked up afresh
+// "other:undated" when that states no year. An undated commercial is "", since it says nothing a gap
+// could be known by. The year rather than the need's era, since the needs a clip fills are looked up afresh
 // while it is on its way.
 func EraGapKey(line pod.Line, year int) string {
 	switch {
@@ -242,12 +249,12 @@ func parseGapKey(key string) (pod.Line, int) {
 	if role, ok := strings.CutPrefix(key, roleKeyPrefix); ok {
 		return pod.LineOf(clips.Role(role)), 0
 	}
-	if stated, ok := strings.CutPrefix(key, otherKeyPrefix); ok {
-		year, _ := strconv.Atoi(stated)
-		return pod.LineOther, year
+	line, stated := pod.LineCommercials, strings.TrimPrefix(key, eraKeyPrefix)
+	if other, ok := strings.CutPrefix(key, otherKeyPrefix); ok {
+		line, stated = pod.LineOther, other
 	}
-	year, _ := strconv.Atoi(strings.TrimPrefix(key, eraKeyPrefix))
-	return pod.LineCommercials, year
+	year, _ := strconv.Atoi(stated)
+	return line, max(year, 0)
 }
 
 // formatNeeds renders the short lines for a reason: "12 commercials from 1990-1999, 6 bookends".

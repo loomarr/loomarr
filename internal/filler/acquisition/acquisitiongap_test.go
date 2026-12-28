@@ -104,10 +104,17 @@ func TestPlanAcquisitionFor_AGapAloneNeverRejectsACandidate(t *testing.T) {
 	if len(plan.Selected) != 2 || len(plan.Rejected) != 0 {
 		t.Fatalf("selected %d rejected %+v, want both kept: a gap ranks, it does not filter", len(plan.Selected), plan.Rejected)
 	}
+	// What each will be is recorded all the same, so on its way it is not mistaken for a clip of the
+	// nineties.
+	onTheWay := map[string]int{}
 	for _, d := range plan.Selected {
-		if d.Gap != "" {
-			t.Fatalf("%s recorded gap %q, want none: it fills no gap", d.Candidate.Identity.RemoteID, d.Gap)
-		}
+		onTheWay[d.Gap]++
+	}
+	if want := map[string]int{"era:2015": 1, "": 1}; !reflect.DeepEqual(onTheWay, want) {
+		t.Fatalf("recorded gaps = %v, want %v", onTheWay, want)
+	}
+	if got := acquisition.NewCoverageGaps([]pod.Need{ads(nineties, 5)}, map[string]int{"era:2015": 1}); got.Short() != 5 {
+		t.Fatalf("a 2015 commercial on its way left the nineties %d short, want 5", got.Short())
 	}
 }
 
@@ -187,6 +194,10 @@ func TestPlanAcquisitionFor_AnItemNeverUsesUpANeedItCannotFill(t *testing.T) {
 			many("WAAA commercial 2015", 2015), []string{"WAAA"}, []pod.Need{bookends(6)}, 0, "",
 		},
 		"a station's unnamed clips": {many("WAAA 1994", 1994), []string{"WAAA"}, []pod.Need{others(nineties, 2), ads(eighties, 9)}, 2, "station:WAAA"},
+		"a station's idents":        {many("WAAA station ID", 0), []string{"WAAA"}, []pod.Need{ads(nineties, 65), bookends(6)}, 6, "role:station_id"},
+		"a station's commercials of a short era": {
+			many("WAAA commercial 1985", 1985), []string{"WAAA"}, []pod.Need{ads(nineties, 65), ads(eighties, 6)}, 6, "era:1985",
+		},
 	} {
 		for i := range tc.input {
 			if len(tc.stations) > 0 {
@@ -249,8 +260,14 @@ func TestNewCoverageGaps_CountsTheClipsOnTheirWay(t *testing.T) {
 		"unsteered and station finds": {
 			map[string]int{"": 1, "station:WAAA": 2}, []pod.Need{ads(nineties, 7), ads(lateDecade, 4), others(nineties, 3), ads(noughties, 2), bookends(2)},
 		},
-		"an era nothing is short of":            {map[string]int{"era:1955": 40}, needs},
-		"more undated commercials than lacked":  {map[string]int{"": 500}, []pod.Need{others(nineties, 3), bookends(2)}},
+		"an era nothing is short of":           {map[string]int{"era:1955": 40}, needs},
+		"more undated commercials than lacked": {map[string]int{"": 500}, []pod.Need{others(nineties, 3), bookends(2)}},
+		"commercials keyed by an older range": {
+			map[string]int{"era:-1979": 1, "era:1990-1999": 1}, []pod.Need{ads(nineties, 8), ads(lateDecade, 4), others(nineties, 3), ads(noughties, 2), bookends(2)},
+		},
+		"a station find after the undated commercials": {
+			map[string]int{"": 16, "station:WAAA": 1}, []pod.Need{others(nineties, 2), bookends(2)},
+		},
 		"more station finds than anything lack": {map[string]int{"station:WAAA": 500}, []pod.Need{}},
 	} {
 		got := acquisition.NewCoverageGaps(needs, tc.onTheWay)
@@ -434,7 +451,7 @@ func TestFetch_OpenSearchRunsOnlyWhenTheSourcesLeaveThePassShort(t *testing.T) {
 		t.Fatalf("searched %v, want the nearby call sign across the provider", open.searched)
 	}
 	if !reflect.DeepEqual(stub.queuedIDs, []string{"waaa-1984"}) || stub.sourceID != acquisition.OpenSearchSourceID ||
-		!reflect.DeepEqual(stub.queuedGaps, []string{"station:WAAA"}) {
+		!reflect.DeepEqual(stub.queuedGaps, []string{"role:station_id"}) {
 		t.Fatalf("queued %v from %q for %q, want only the dated nearby hit, under open search", stub.queuedIDs,
 			stub.sourceID, stub.queuedGaps)
 	}

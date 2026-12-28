@@ -41,8 +41,8 @@ type Artifact struct {
 	// ProviderArchiveCommitted becomes true only after that line is durable in the shared archive.
 	ProviderArchiveEntry     string
 	ProviderArchiveCommitted bool
-	// Gap is the channel coverage gap this download was acquired for (EraGapKey), "" when it was
-	// not steered by one (#749). Recorded once at download and carried through recovery.
+	// Gap is the channel coverage gap this download is for (AcquisitionTarget.Gap, #749). Recorded
+	// once at download and carried through recovery.
 	Gap          string
 	State        ArtifactState
 	RepairReason string

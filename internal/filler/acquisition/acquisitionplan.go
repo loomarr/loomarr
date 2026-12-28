@@ -64,16 +64,16 @@ func PlanAcquisitionFor(intent AcquisitionIntent, candidates []Candidate, existi
 		eligible = slices.Delete(eligible, next, next+1)
 		decision.Disposition = CandidateSelected
 		decision.Detail = "selected by deterministic quality, diversity, and identity ranking"
-		known := gaps.knownToFill(decision.Candidate)
-		decision.Gap = gaps.take(decision.Candidate)
-		if known {
+		decision.Gap = gaps.keyOf(decision.Candidate)
+		if gaps.knownToFill(decision.Candidate) {
 			decision.Detail = "selected first: it fills a channel coverage gap (" + decision.Gap + ")"
-			if strings.HasPrefix(decision.Gap, eraKeyPrefix) {
-				decision.Detail = fmt.Sprintf("selected first: its year %d falls in a channel coverage gap", decision.Candidate.ObservedYear)
-			} else if strings.HasPrefix(decision.Gap, stationKeyPrefix) {
+			if gaps.stationHit(decision.Candidate) {
 				decision.Detail = "selected first: a search for " + decision.Candidate.StationSearch + ", a station near a channel's place, found it"
+			} else if strings.HasPrefix(decision.Gap, eraKeyPrefix) {
+				decision.Detail = fmt.Sprintf("selected first: its year %d falls in a channel coverage gap", decision.Candidate.ObservedYear)
 			}
 		}
+		gaps.take(decision.Candidate)
 		plan.Selected = append(plan.Selected, decision)
 		usedSources[decision.Candidate.Identity.SourceID] = true
 		if decision.Candidate.ObservedYear > 0 {

@@ -1558,7 +1558,7 @@ One row per download run: a source check, an approved pull or URLs an admin type
 | `updated_at` | When the row last changed, in Unix seconds. | `INTEGER` |
 | `source_id` | The registered source every item came from, pointing at filler_sources. NULL when items came from several sources or none, or the source has since been deleted. | `TEXT` · may be empty · → `filler_sources.id` |
 | `pull_id` | The approved pull that started it, pointing at filler_pulls. NULL for other triggers, or once the pull is purged. | `TEXT` · may be empty · → `filler_pulls.id` |
-| `planned_json` | How many items the run was queued with for each channel coverage gap, such as {"era:1994": 3}; the empty key counts those not chosen for a gap. Fixed when the run is queued. Empty for runs older than the column. | `TEXT` |
+| `planned_json` | How many items the run was queued with for each channel coverage gap, such as {"era:1994": 3}; the empty key counts those whose listing states none. Fixed when the run is queued. Empty for runs older than the column. | `TEXT` |
 
 ### filler_acquisition_artifacts
 
@@ -1586,7 +1586,7 @@ One row per file a download produced, tracking it from download to the clip fold
 | `provider_archive_entry` | The line the downloader records so it never downloads this item again. Empty when the provider gives none. | `TEXT` |
 | `provider_archive_committed` | 1 once that line has been saved to the downloader's record. | `BOOLEAN` |
 | `remote_id` | The provider's id for the item. Empty for older downloads and typed URLs. | `TEXT` |
-| `gap` | The channel coverage gap the download was for, such as era:1994. Empty when it was not chosen for a gap. | `TEXT` |
+| `gap` | The channel coverage gap the download is for, by what its listing states: era:1994 (a commercial), other:1994, role:bumper or station:WPIX. Empty when the listing states none. | `TEXT` |
 | `files_gone_at` | When Loomarr let go of the clip this file became and moved its files to quarantine, in Unix seconds. The row still stops the item being downloaded again, but a file found with the same contents after this was added by somebody else. 0 while the files are kept. | `INTEGER` |
 
 ### filler_download_failures
@@ -1604,7 +1604,7 @@ One row per item whose download has not worked yet. A failed download is tried t
 | `url` | The address to download. | `TEXT` |
 | `duration_ms` | The length the listing gave, in milliseconds; 0 when it gave none. | `INTEGER` |
 | `height` | The picture height the listing gave, in pixels; 0 when it gave none. | `INTEGER` |
-| `gap` | The channel coverage gap the download was for, such as era:1994. Empty when it was not chosen for a gap. | `TEXT` |
+| `gap` | The channel coverage gap the download is for, by what its listing states: era:1994 (a commercial), other:1994, role:bumper or station:WPIX. Empty when the listing states none. | `TEXT` |
 | `failures` | How many attempts have failed. Waiting for room does not count. | `INTEGER` |
 | `first_failed_at` | When the first attempt failed, in Unix seconds; 0 if none has. | `INTEGER` |
 | `last_failed_at` | When the latest attempt failed, in Unix seconds; 0 if none has. | `INTEGER` |

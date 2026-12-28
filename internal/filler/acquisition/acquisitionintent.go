@@ -195,8 +195,8 @@ type Decision struct {
 	Candidate   Candidate            `json:"candidate"`
 	Disposition CandidateDisposition `json:"disposition"`
 	Detail      string               `json:"detail"`
-	// Gap is the channel coverage gap this candidate was selected for (EraGapKey), "" when it was
-	// selected on quality and diversity alone (#749).
+	// Gap is the channel coverage gap a selected candidate is for, by what its listing states
+	// (EraGapKey, #749), "" for an undated commercial.
 	Gap string `json:"gap,omitempty"`
 }
 

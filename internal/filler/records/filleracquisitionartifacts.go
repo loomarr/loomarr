@@ -192,8 +192,8 @@ func (s *sqlStore) listRecoverableAcquisitionArtifacts(ctx context.Context, afte
 const intakeWait = 24 * time.Hour
 
 // ClipsOnTheWay counts the clips that are neither Ready nor dropped yet, by the gap key their
-// download was recorded with ("" when none steered it), so fetching does not ask for the same
-// shortfall twice. A clip is on its way while its run has still to download it, while its download
+// download was recorded with (AcquisitionTarget.Gap), so fetching does not ask for the same shortfall
+// twice. A clip is on its way while its run has still to download it, while its download
 // waits for intake (intakeWait at most), and while the pipeline works on it; a reel counts once until
 // it is cut, and then each of its pieces counts for the reel's gap. A clip waiting on a person or on a
 // reel's cuts is not on its way: nothing says it will ever arrive.

@@ -53,8 +53,8 @@ type PullPlanRow struct {
 	Name string `json:"name"`
 	// Why is why THIS source is in the plan — the per-row half of the pull's reason.
 	Why string `json:"why"`
-	// Gap is the channel coverage gap this row was selected for (EraGapKey, #749), "" when it was
-	// selected on quality and diversity alone. Approval hands it to the download's record.
+	// Gap is the channel coverage gap this row is for (Decision.Gap, #749). Approval hands it to the
+	// download's record.
 	Gap string `json:"gap,omitempty"`
 	// EstimateClips is how many clips this row is expected to bring in.
 	//

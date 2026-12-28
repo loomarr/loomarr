@@ -49,8 +49,8 @@ type AcquisitionRun struct {
 	Failed    int
 	Empty     int
 	Error     string
-	// Planned counts the items the run was queued with by the gap key each was selected for, "" for
-	// one no gap steered. It is fixed when the run is queued.
+	// Planned counts the items the run was queued with by gap key (AcquisitionTarget.Gap). It is
+	// fixed when the run is queued.
 	Planned map[string]int
 
 	StartedAt   time.Time
@@ -59,8 +59,7 @@ type AcquisitionRun struct {
 
 	Outcome   Outcome
 	Artifacts ArtifactOutcome
-	// GapYield splits Outcome by the coverage gap each download was for (#749); nil when no
-	// download in the run was steered by a gap.
+	// GapYield splits Outcome by the gap key of each download (#749); nil when none has one.
 	GapYield []GapYield
 }
 
@@ -79,8 +78,8 @@ type AcquisitionTarget struct {
 	// size the storage reservation when the provider cannot report a size at download time.
 	DurationMS int64
 	Height     int
-	// Gap is the channel coverage gap this target was selected for (EraGapKey, #749), recorded
-	// on its downloaded artifact. "" when selection was not steered by a gap.
+	// Gap is the channel coverage gap this target is for, by what its listing states (EraGapKey,
+	// #749), recorded on its downloaded artifact. "" for an undated commercial or a one-off URL.
 	Gap string
 }
 

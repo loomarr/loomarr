@@ -68,7 +68,7 @@ type FillerAcquisitionRunDTO struct {
 	UpdatedAt   string                        `json:"updatedAt" format:"date-time"`
 	Outcome     AcquisitionOutcomeDTO         `json:"outcome"`
 	Artifacts   AcquisitionArtifactOutcomeDTO `json:"artifacts"`
-	GapYield    []AcquisitionGapYieldDTO      `json:"gapYield,omitempty" doc:"The outcome split by the channel coverage gap each download was for; absent when no download was steered by a gap"`
+	GapYield    []AcquisitionGapYieldDTO      `json:"gapYield,omitempty" doc:"The outcome split by the channel coverage gap each download is for, by what its listing states; absent when no listing states one"`
 }
 
 // AcquisitionGapYieldDTO is what a run's downloads for one coverage gap became (#749).
