@@ -9,6 +9,7 @@ import (
 
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/asset"
+	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/quarantine"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -59,6 +60,38 @@ func TestReadyFetchedClipsReleaseTheirOriginalAndNothingElseDoes(t *testing.T) {
 	}
 	if !sidecarMaster(t, cutA).Released() {
 		t.Error("a Ready cut's sidecar still names an original another clip keeps")
+	}
+}
+
+// An ad let go and downloaded again comes back under the hash it had, with a new original, which the
+// same process releases like the first.
+func TestTheOriginalOfAnAdDownloadedAgainIsReleased(t *testing.T) {
+	f := newFixture(t)
+	hash, at := hashOf("fetched"), t0
+	now := func() time.Time { return at }
+	job := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil)
+	run := func() Result {
+		t.Helper()
+		res, err := job.Run(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	f.ready(t, hash, "run-1", masterRel("first"))
+	if res := run(); res.Originals != 1 {
+		t.Fatalf("Run = %+v, want the original released", res)
+	}
+	row, clip := f.store.rows[hash], f.store.clips[hash]
+	row.Disposition, clip.Held = pipelinestate.DispositionRejected, true
+	f.store.rows[hash], f.store.clips[hash] = row, clip
+	at = t0.Add(RejectRest + time.Hour)
+	if res := run(); res.LetGo != 1 {
+		t.Fatalf("Run = %+v, want the clip let go", res)
+	}
+	full := f.ready(t, hash, "run-2", masterRel("second"))
+	if res := run(); res.Originals != 1 || !sidecarMaster(t, full).Released() {
+		t.Fatalf("Run = %+v, want the second original released too", res)
 	}
 }
 

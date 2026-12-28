@@ -492,13 +492,7 @@ func (p *Pipeline) enrolMissing(ctx context.Context) (int, error) {
 		if c.Hash == "" {
 			continue // not addressable; the scan will re-file it
 		}
-		row := pipelinestate.ClipPipeline{
-			ClipHash: c.Hash, Stage: pipelinestate.StageProbe, Status: pipelinestate.StatusQueued,
-			Disposition: pipelinestate.DispositionRunning, EnrolledAt: now, UpdatedAt: now,
-			PreparationAttempt: 1, PreparationStartedAt: now,
-			PreparationStartReason: pipelinestate.PreparationStartedByEnrollment, PreparationProgress: 0,
-			StageQueuedAt: now,
-		}
+		row := pipelinestate.Enrolled(c.Hash, "", now)
 		if p.clipDir != "" && c.Path != "" {
 			if tags, ok := asset.ReadSidecarTags(filepath.Join(p.clipDir, filepath.FromSlash(c.Path))); ok {
 				row.AcquisitionID = tags.AcquisitionID
@@ -609,14 +603,7 @@ func (p *Pipeline) Enrol(ctx context.Context, hash string) error {
 	if hash == "" {
 		return nil
 	}
-	now := p.now().UTC()
-	return p.store.UpsertClipPipeline(ctx, pipelinestate.ClipPipeline{
-		ClipHash: hash, Stage: pipelinestate.StageProbe, Status: pipelinestate.StatusQueued,
-		Disposition: pipelinestate.DispositionRunning, EnrolledAt: now, UpdatedAt: now,
-		PreparationAttempt: 1, PreparationStartedAt: now,
-		PreparationStartReason: pipelinestate.PreparationStartedByEnrollment, PreparationProgress: 0,
-		StageQueuedAt: now,
-	})
+	return p.store.UpsertClipPipeline(ctx, pipelinestate.Enrolled(hash, "", p.now().UTC()))
 }
 
 // ErrUnknownStage is returned by Rewind for a stage id that is not in StageOrder.

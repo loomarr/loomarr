@@ -61,7 +61,7 @@ func (j *Job) finishEvictions(ctx context.Context, res *Result) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if row.FilesDeletedAt.IsZero() || j.disposed[row.ClipHash] {
+		if !row.OwesFileMove() {
 			continue
 		}
 		if _, err := j.setAside(ctx, row.ClipHash, &referenced, res); err != nil {
@@ -121,7 +121,7 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if row.AcquisitionID == "" || !row.FilesDeletedAt.IsZero() || j.disposed[row.ClipHash] {
+		if row.AcquisitionID == "" || !row.FilesDeletedAt.IsZero() {
 			continue
 		}
 		retired, moved, err := j.letGo(ctx, row, now, &referenced, res)

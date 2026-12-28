@@ -378,6 +378,10 @@ tables:
       gap: >
         The channel coverage gap the download was for, such as era:1990-1999. Empty when it was not
         chosen for a gap.
+      files_gone_at: >
+        When Loomarr let go of the clip this file became and moved its files to quarantine, in Unix
+        seconds. The row still stops the item being downloaded again, but a file found with the same
+        contents after this was added by somebody else. 0 while the files are kept.
 
   - name: filler_download_failures
     about: >
@@ -459,8 +463,12 @@ tables:
       stage_queued_at: When the current step was queued, in Unix seconds.
       stage_started_at: When the current step started running, in Unix seconds.
       files_deleted_at: >
-        When Loomarr deleted the files of a clip it fetched and rejected a week earlier, in Unix
-        seconds; the row stays as the record of why. 0 while the files are kept.
+        When Loomarr let go of a clip it fetched, in Unix seconds: one it rejected a week earlier,
+        one evicted for room, or a split reel that is done with. The row stays as the record of why.
+        0 while the files are kept.
+      files_moved_at: >
+        When the files of a clip let go had all been moved to quarantine, in Unix seconds. 0 while
+        some may still be in place. A file found at the clip's path after this was added back.
 
   - name: filler_clip_variants
     about: >

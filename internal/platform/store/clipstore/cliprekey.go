@@ -2,7 +2,9 @@ package clipstore
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
@@ -87,6 +89,9 @@ func (s *Store) ReplaceAiringClip(ctx context.Context, oldHash string, c Clip, r
 }
 
 func (s *Store) replaceClipIdentityTx(ctx context.Context, tx storedb.Tx, oldHash string, c Clip) error {
+	if err := s.replaceLetGoClipTx(ctx, tx, oldHash, c); err != nil {
+		return err
+	}
 	restoreResearch, err := s.liftResearchAttemptsTx(ctx, tx, oldHash)
 	if err != nil {
 		return err
@@ -110,6 +115,49 @@ func (s *Store) replaceClipIdentityTx(ctx context.Context, tx storedb.Tx, oldHas
 		return err
 	}
 	return restoreResearch(c.Hash)
+}
+
+// replaceLetGoClipTx makes way for a re-key onto the hash of a clip Loomarr has let go (#5129). An ad
+// whose original is added again encodes to the bytes it aired as before, and that hash still belongs
+// to the row kept as the record of why it went. The live clip takes the hash: the old row and what
+// was kept about it go, its play counts carry over, and the records of its downloads and airings
+// stay, since they are about the same ad. Those downloads carry their own mark that their files are
+// gone, so none of them claims the live clip.
+//
+// It changes nothing when the hash is free. A clip whose own files are still to be moved keeps its
+// row, because upkeep would take the live clip's file with them, and so does a split reel, whose
+// pieces name it. The re-key then fails and leaves the clip under its old identity.
+func (s *Store) replaceLetGoClipTx(ctx context.Context, tx storedb.Tx, oldHash string, c Clip) error {
+	var movedAt int64
+	var composite bool
+	err := tx.QueryRowContext(ctx, s.h.Rebind(storedb.LockRows(s.h.Dialect(), `SELECT p.files_moved_at, c.is_composite
+		FROM clips c JOIN filler_clip_pipeline p ON p.clip_hash = c.hash
+		WHERE c.hash = ? AND p.files_deleted_at > 0`)), c.Hash).Scan(&movedAt, &composite)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("replace clip identity %s: find the clip let go as %s: %w", oldHash, c.Hash, err)
+	}
+	if composite {
+		return fmt.Errorf("replace clip identity %s: %s is a split reel that was let go", oldHash, c.Hash)
+	}
+	if movedAt == 0 {
+		return fmt.Errorf("replace clip identity %s: the files of %s, which was let go, are still to be moved", oldHash, c.Hash)
+	}
+	steps := []identityStep{playCountsMove(c.Hash, oldHash)}
+	for _, ref := range clipReferences {
+		if !ref.outlivesClip && (ref.rekey == rekeyMove || ref.rekey == rekeyDrop) {
+			steps = append(steps, identityStep{`DELETE FROM ` + ref.table + ` WHERE ` + ref.column + ` = ?`, []any{c.Hash}})
+		}
+	}
+	steps = append(steps, identityStep{`DELETE FROM clips WHERE hash = ?`, []any{c.Hash}})
+	for _, step := range steps {
+		if _, err := tx.ExecContext(ctx, s.h.Rebind(step.query), step.args...); err != nil {
+			return fmt.Errorf("replace clip identity %s: make way for it as %s: %w", oldHash, c.Hash, err)
+		}
+	}
+	return nil
 }
 
 // liftResearchAttemptsTx takes a clip's web-research attempts out of the table so its row can be
@@ -176,45 +224,48 @@ const (
 type clipReference struct {
 	table, column string
 	rekey         clipRekey
+	// outlivesClip keeps the row when a live clip takes the hash of one that was let go
+	// (replaceLetGoClipTx): it is about the ad, and any number of rows may name one clip.
+	outlivesClip bool
 }
 
 // clipReferences is every column that names a clip by its hash, outside clips.hash itself, and
 // what a re-key does with it. A schema test fails when a migration adds a clip_hash column this
 // list does not name, so a new table cannot silently stay behind on a retired identity.
 var clipReferences = []clipReference{
-	{"clip_tags", "clip_hash", rekeyMove},
-	{"clips", "parent_hash", rekeyMove},
-	{"filler_clip_pipeline", "clip_hash", rekeyMove},
-	{"filler_split_proposals", "clip_hash", rekeyMove},
+	{table: "clip_tags", column: "clip_hash", rekey: rekeyMove},
+	{table: "clips", column: "parent_hash", rekey: rekeyMove, outlivesClip: true},
+	{table: "filler_clip_pipeline", column: "clip_hash", rekey: rekeyMove},
+	{table: "filler_split_proposals", column: "clip_hash", rekey: rekeyMove},
 	// The manifest keeps the downloaded source bytes in media_sha256/media_path, but clip_hash is
 	// its binding to the current catalog identity. If that binding stays on the retired intake
 	// hash, the detail surface loses the exact public source URL after normalization.
-	{"filler_acquisition_artifacts", "clip_hash", rekeyMove},
+	{table: "filler_acquisition_artifacts", column: "clip_hash", rekey: rekeyMove, outlivesClip: true},
 	// Screening verdicts, enrichment, research and their cost ledgers judge the content. A Ready
 	// clip re-encoded from its master keeps them; its new evidence is screened again on its own.
-	{"filler_enrichment_axes", "clip_hash", rekeyMove},
-	{"filler_enrichment_passes", "clip_hash", rekeyMove},
-	{"filler_context_reports", "clip_hash", rekeyMove},
-	{"filler_inference_evaluations", "clip_hash", rekeyMove},
-	{"filler_ready_events", "clip_hash", rekeyMove},
+	{table: "filler_enrichment_axes", column: "clip_hash", rekey: rekeyMove},
+	{table: "filler_enrichment_passes", column: "clip_hash", rekey: rekeyMove},
+	{table: "filler_context_reports", column: "clip_hash", rekey: rekeyMove},
+	{table: "filler_inference_evaluations", column: "clip_hash", rekey: rekeyMove, outlivesClip: true},
+	{table: "filler_ready_events", column: "clip_hash", rekey: rekeyMove},
 	// Its foreign key to clips(hash) has no ON UPDATE, so replaceClipIdentityTx lifts these rows
 	// out before it re-keys the clip row in place.
-	{"filler_research_web_attempts", "clip_hash", rekeyMove},
+	{table: "filler_research_web_attempts", column: "clip_hash", rekey: rekeyMove},
 	// Fingerprints describe the OLD bytes. Never re-key derived evidence onto the new content
 	// identity; the first de-dup pass that sees the replacement computes it again.
-	{"filler_clip_fingerprints", "clip_hash", rekeyDrop},
+	{table: "filler_clip_fingerprints", column: "clip_hash", rekey: rekeyDrop},
 	// So does the defect record (#2034): the new bytes are measured on the next pass.
-	{"filler_clip_defects", "clip_hash", rekeyDrop},
+	{table: "filler_clip_defects", column: "clip_hash", rekey: rekeyDrop},
 	// Copied onto the new hash by its own step: a re-key in place moves them by ON UPDATE CASCADE
 	// first, but adopting a conditioned clip deletes the source row, which would cascade them away.
-	{"clip_images", "clip_hash", rekeyByCode},
-	{"filler_airings", "clip_hash", rekeyByCode},
-	{"filler_clip_variants", "a_hash", rekeyByCode},
-	{"filler_clip_variants", "b_hash", rekeyByCode},
-	{"filler_inferior_copies", "survivor_hash", rekeyByCode},
+	{table: "clip_images", column: "clip_hash", rekey: rekeyByCode},
+	{table: "filler_airings", column: "clip_hash", rekey: rekeyByCode},
+	{table: "filler_clip_variants", column: "a_hash", rekey: rekeyByCode},
+	{table: "filler_clip_variants", column: "b_hash", rekey: rekeyByCode},
+	{table: "filler_inferior_copies", column: "survivor_hash", rekey: rekeyByCode},
 	// The identities of a copy that lost a merge. Intake skips them so those bytes never return.
-	{"filler_inferior_copies", "clip_hash", rekeyKeep},
-	{"filler_inferior_copies", "source_hash", rekeyKeep},
+	{table: "filler_inferior_copies", column: "clip_hash", rekey: rekeyKeep},
+	{table: "filler_inferior_copies", column: "source_hash", rekey: rekeyKeep},
 }
 
 func (s *Store) rekeyClipReferencesTx(ctx context.Context, tx storedb.Tx, oldHash, newHash string) error {
@@ -267,6 +318,11 @@ func (s *Store) AdoptConditionedClip(ctx context.Context, sourceHash string, tar
 		return fmt.Errorf("commit conditioning publication %s: %w", target.Hash, err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	// A piece cut again from its reel encodes to the bytes it had before it was let go.
+	if err := s.replaceLetGoClipTx(ctx, tx, sourceHash, target); err != nil {
+		return err
+	}
 
 	type catalogState struct {
 		found       bool

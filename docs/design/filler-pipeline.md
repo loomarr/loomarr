@@ -47,6 +47,7 @@ ends with a completed terminal rung that the ready commit validates against.
   held before it reappears. A fetched reject a week old is let go
   ([upkeep](filler.md#filler-lets-go-on-its-own)): its row stays `rejected` with its failure code,
   records `files_deleted_at`, and offers no recovery action, since the bytes are gone.
+  Adding its file again starts the row over as a clip added by hand.
 
 State lives in **`filler_clip_pipeline`, a sibling of `clips`**, because `clips` is a synced cache
 that has been dropped and rebuilt; pipeline state records work already paid for. The finished ladder

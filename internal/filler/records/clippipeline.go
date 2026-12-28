@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler"
+	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 	"github.com/loomarr/loomarr/internal/platform/store/operationstore"
@@ -28,7 +29,8 @@ import (
 const clipPipelineSelect = `SELECT clip_hash, acquisition_id, stage, status, progress, disposition,
 	reject_reason, reject_detail, attempts, force_run, next_run,
 	preparation_attempt, preparation_started_at, preparation_start_reason, preparation_progress,
-	stage_queued_at, stage_started_at, stages_json, enrolled_at, updated_at, files_deleted_at
+	stage_queued_at, stage_started_at, stages_json, enrolled_at, updated_at, files_deleted_at,
+	files_moved_at
 	FROM filler_clip_pipeline`
 
 // scanClipPipeline reads one row, decoding the ladder.
@@ -53,11 +55,13 @@ func scanClipPipeline(sc scannable) (pipelinestate.ClipPipeline, error) {
 		enrolledAt             int64
 		updatedAt              int64
 		filesDeletedAt         int64
+		filesMovedAt           int64
 	)
 	if err := sc.Scan(&p.ClipHash, &acquisitionID, &stage, &status, &p.Progress, &dispo,
 		&reason, &p.RejectDetail, &p.Attempts, &p.ForceRun, &nextRun,
 		&p.PreparationAttempt, &preparationStartedAt, &preparationStartReason, &p.PreparationProgress,
-		&stageQueuedAt, &stageStartedAt, &raw, &enrolledAt, &updatedAt, &filesDeletedAt); err != nil {
+		&stageQueuedAt, &stageStartedAt, &raw, &enrolledAt, &updatedAt, &filesDeletedAt,
+		&filesMovedAt); err != nil {
 		return pipelinestate.ClipPipeline{}, err
 	}
 	p.AcquisitionID = string(acquisitionID)
@@ -73,6 +77,7 @@ func scanClipPipeline(sc scannable) (pipelinestate.ClipPipeline, error) {
 	p.EnrolledAt = fromEpoch(enrolledAt)
 	p.UpdatedAt = fromEpoch(updatedAt)
 	p.FilesDeletedAt = fromEpoch(filesDeletedAt)
+	p.FilesMovedAt = fromEpoch(filesMovedAt)
 	if raw != "" {
 		if err := json.Unmarshal([]byte(raw), &p.Stages); err != nil {
 			return pipelinestate.ClipPipeline{}, fmt.Errorf("pipeline ladder for %s is corrupt: %w", p.ClipHash, err)
@@ -86,9 +91,9 @@ func scanClipPipeline(sc scannable) (pipelinestate.ClipPipeline, error) {
 // ⚠ **This file is the ONLY writer of this table**, which is what keeps the state machine in one place. Unlike
 // `UpsertClip` there is no omission list to maintain here: the row is authored by exactly one
 // component (`filler.Pipeline`), so every column rides the update and none of them can be blanked
-// by a caller that did not know about them. The one exception is `files_deleted_at`, which only
-// `RetireRejectedClip` sets: a runner write carrying a row read before the files went must not
-// clear it.
+// by a caller that did not know about them. The exceptions are `files_deleted_at` and
+// `files_moved_at`, which only the Retire methods, `MarkFilesMoved` and `ReadmitClip` set: a runner
+// write carrying a row read before the files went must not clear them.
 func (s *sqlStore) UpsertClipPipeline(ctx context.Context, p pipelinestate.ClipPipeline) error {
 	if err := s.writeClipPipeline(ctx, s.db, p); err != nil {
 		return fmt.Errorf("upsert clip pipeline %s: %w", p.ClipHash, err)
@@ -436,6 +441,110 @@ func (s *sqlStore) retireReelTx(ctx context.Context, tx storedb.Tx, clipTx clips
 	if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET files_deleted_at = ? WHERE clip_hash = ?`),
 		epoch(at), hash); err != nil {
 		return false, fmt.Errorf("mark reel %s files deleted: %w", hash, err)
+	}
+	return true, nil
+}
+
+// filedMediaPath matches where intake files a clip (cliplibrary.ClipRelPath) and where its original is
+// kept: both name the file by a hash of its bytes, under two levels of its first characters.
+var filedMediaPath = "%__/__/" + strings.Repeat("_", 64) + ".%"
+
+// MarkFilesMoved records that the files of a clip let go have all gone to quarantine (#5129). The
+// first mark stands, and a clip that was not let go is left alone. The downloads that delivered those
+// files are marked in the same transaction, so they never claim a file somebody adds later, whatever
+// becomes of the clip's own row. One whose file is still outside the clip folder is not: it has yet
+// to deliver it, or is held there for repair. One that was filed and not yet consumed has delivered.
+func (s *sqlStore) MarkFilesMoved(ctx context.Context, hash string, at time.Time) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin mark clip %s files moved: %w", hash, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if marked, err := affectedOne(tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET files_moved_at = ?
+		WHERE clip_hash = ? AND files_deleted_at > 0 AND files_moved_at = 0`), epoch(at), hash)); err != nil {
+		return fmt.Errorf("mark clip %s files moved: %w", hash, err)
+	} else if !marked {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_acquisition_artifacts SET files_gone_at = ?,
+		state = CASE WHEN state = ? THEN ? ELSE state END
+		WHERE clip_hash = ? AND files_gone_at = 0 AND (state = ? OR media_path LIKE ?)`),
+		epoch(at), string(acquisition.ArtifactPublished), string(acquisition.ArtifactConsumed),
+		hash, string(acquisition.ArtifactConsumed), filedMediaPath); err != nil {
+		return fmt.Errorf("mark the downloads of clip %s: %w", hash, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit mark clip %s files moved: %w", hash, err)
+	}
+	return nil
+}
+
+// ListLetGoClips is where every clip Loomarr has let go stands, by hash.
+func (s *sqlStore) ListLetGoClips(ctx context.Context) (map[string]pipelinestate.LetGo, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT clip_hash, files_moved_at
+		FROM filler_clip_pipeline WHERE files_deleted_at > 0`)
+	if err != nil {
+		return nil, fmt.Errorf("list clips let go: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]pipelinestate.LetGo{}
+	for rows.Next() {
+		var hash string
+		var movedAt int64
+		if err := rows.Scan(&hash, &movedAt); err != nil {
+			return nil, fmt.Errorf("scan clip let go: %w", err)
+		}
+		out[hash] = pipelinestate.LetGoGone
+		if movedAt == 0 {
+			out[hash] = pipelinestate.LetGoMoving
+		}
+	}
+	return out, rows.Err()
+}
+
+// ReadmitClip takes back a clip Loomarr let go whose file is in the clip folder again (#5129). In
+// one transaction the clip is present and held once more and its row starts the ladder over, except
+// a split reel's, which stays off the belt with the outcome it had: its pieces are already in the
+// catalog, and only a person splits it again. acquisitionID is the download that brought the file
+// back. With none somebody added it, so the clip is theirs: its row names no acquisition, which is
+// what keeps upkeep from ever letting it go. It reports false, having written nothing, for a clip
+// that is not let go or whose own files are still to be moved.
+func (s *sqlStore) ReadmitClip(ctx context.Context, hash, acquisitionID string, at time.Time) (bool, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("begin readmit clip %s: %w", hash, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	clipTx := s.db.Clips(tx)
+	// The clip row is locked first, as every retire locks it.
+	pub, err := clipTx.LockPublication(ctx, hash)
+	if errors.Is(err, clipstore.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("lock clip %s to readmit: %w", hash, err)
+	}
+	if cleared, err := affectedOne(tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET
+		files_deleted_at = 0, files_moved_at = 0, updated_at = ?,
+		acquisition_id = (SELECT id FROM filler_acquisition_runs WHERE id = ?)
+		WHERE clip_hash = ? AND files_deleted_at > 0 AND files_moved_at > 0`),
+		epoch(at), storedb.OptionalID(acquisitionID), hash)); err != nil {
+		return false, fmt.Errorf("readmit clip %s pipeline row: %w", hash, err)
+	} else if !cleared {
+		return false, nil
+	}
+	if !pub.Composite {
+		if err := s.writeClipPipeline(ctx, tx, pipelinestate.Enrolled(hash, acquisitionID, at)); err != nil {
+			return false, fmt.Errorf("enrol readmitted clip %s: %w", hash, err)
+		}
+	}
+	if readmitted, err := clipTx.Readmit(ctx, hash, at); err != nil {
+		return false, fmt.Errorf("readmit clip %s: %w", hash, err)
+	} else if !readmitted {
+		return false, nil
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit readmit clip %s: %w", hash, err)
 	}
 	return true, nil
 }

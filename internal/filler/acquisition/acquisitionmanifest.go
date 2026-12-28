@@ -48,6 +48,10 @@ type Artifact struct {
 	RepairReason string
 	CompletedAt  time.Time
 	UpdatedAt    time.Time
+	// FilesGoneAt is when Loomarr let go of the clip this download became and its files had gone
+	// (#5129). The record still stops the item being downloaded again, but no file is its any more.
+	// Only the store sets it; an update carrying the artifact leaves it as it was.
+	FilesGoneAt time.Time
 }
 
 // ArtifactCursor is the stable ordering boundary for bounded recovery scans.

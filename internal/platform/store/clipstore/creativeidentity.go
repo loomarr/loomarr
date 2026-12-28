@@ -50,11 +50,7 @@ func (s *Store) MergeInferiorCopy(ctx context.Context, c InferiorCopy) error {
 	curated := string(clips.NameFromCurated)
 	steps := []identityStep{
 		// Every airing of either copy was an airing of the ad.
-		{`UPDATE clips SET
-		    play_count = play_count + (SELECT play_count FROM clips WHERE hash = ?),
-		    last_played_at = CASE WHEN (SELECT last_played_at FROM clips WHERE hash = ?) > last_played_at
-		      THEN (SELECT last_played_at FROM clips WHERE hash = ?) ELSE last_played_at END
-		  WHERE hash = ?`, []any{loser, loser, loser, survivor}},
+		playCountsMove(loser, survivor),
 		// A name a person wrote outranks whatever the survivor was called.
 		{`UPDATE clips SET name = (SELECT name FROM clips WHERE hash = ?), name_source = ?
 		  WHERE hash = ? AND name_source <> ?
@@ -92,6 +88,15 @@ func (s *Store) MergeInferiorCopy(ctx context.Context, c InferiorCopy) error {
 type identityStep struct {
 	query string
 	args  []any
+}
+
+// playCountsMove adds one clip's airing totals to another's, before the first row is deleted.
+func playCountsMove(from, to string) identityStep {
+	return identityStep{`UPDATE clips SET
+	    play_count = play_count + (SELECT play_count FROM clips WHERE hash = ?),
+	    last_played_at = CASE WHEN (SELECT last_played_at FROM clips WHERE hash = ?) > last_played_at
+	      THEN (SELECT last_played_at FROM clips WHERE hash = ?) ELSE last_played_at END
+	  WHERE hash = ?`, []any{from, from, from, to}}
 }
 
 // identityHistoryMoves carries what belongs to the ad rather than to its bytes from one hash to

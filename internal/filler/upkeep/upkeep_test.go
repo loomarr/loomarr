@@ -42,9 +42,24 @@ type fakeStore struct {
 	reaped, proposals map[string]bool
 	// splitSources is the file each waiting split is cut from.
 	splitSources []string
+	// markErr makes MarkFilesMoved fail, as a crash between the move and the mark would.
+	markErr error
 }
 
 func (f *fakeStore) ListSplitSources(context.Context) ([]string, error) { return f.splitSources, nil }
+
+// MarkFilesMoved applies the SQL store's rule: only a clip let go is marked, and only once.
+func (f *fakeStore) MarkFilesMoved(_ context.Context, hash string, at time.Time) error {
+	r := f.rows[hash]
+	if f.markErr != nil {
+		return f.markErr
+	}
+	if r.OwesFileMove() {
+		r.FilesMovedAt = at
+		f.rows[hash] = r
+	}
+	return nil
+}
 
 func (f *fakeStore) AcquisitionArtifactForClip(_ context.Context, _, clipHash string) (acquisition.Artifact, bool, error) {
 	a, ok := f.artifacts[clipHash]
@@ -379,6 +394,65 @@ func TestAPartlyMovedClipIsFinishedByTheNextPass(t *testing.T) {
 	if res.Quarantined != 1 || exists(tools.SidecarPathFor(old)) {
 		t.Fatalf("second pass = %+v, sidecar present=%v; want the sidecar moved", res, exists(tools.SidecarPathFor(old)))
 	}
+}
+
+// A clip's files are its own until its row says they have gone, in whichever process that was; what
+// is at its path after that belongs to somebody else (#5129).
+func TestAFileAtALetGoClipsPathGoesOnlyUntilItsOwnHaveGone(t *testing.T) {
+	for name, letGo := range map[string]func(*testing.T, *fixture) string{
+		"a reject": func(t *testing.T, f *fixture) string {
+			return f.reject(t, hashOf("gone"), "run-1", "", t0.Add(-RejectRest-time.Hour))
+		},
+		"a clip evicted from the air": func(t *testing.T, f *fixture) string {
+			return letGoReady(t, f, func(*clipstore.Clip, *pipelinestate.ClipPipeline) {})
+		},
+		"a split reel": func(t *testing.T, f *fixture) string {
+			return letGoReady(t, f, func(c *clipstore.Clip, r *pipelinestate.ClipPipeline) {
+				c.IsComposite, r.Disposition = true, pipelinestate.DispositionComplete
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			file := letGo(t, f)
+			now := func() time.Time { return t0 }
+			pass := func() (Result, error) {
+				return New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil).Run(context.Background())
+			}
+
+			f.store.markErr = errors.New("database is gone")
+			if _, err := pass(); err == nil {
+				t.Fatal("a pass that could not record the move reported success")
+			}
+			f.store.markErr = nil
+			if exists(file) || !f.store.rows[hashOf("gone")].OwesFileMove() {
+				t.Fatalf("after the crash: file present=%v; want it moved and not yet recorded", exists(file))
+			}
+			if _, err := pass(); err != nil {
+				t.Fatal(err)
+			}
+			if f.store.rows[hashOf("gone")].OwesFileMove() {
+				t.Fatal("the next pass did not record that the files have gone")
+			}
+
+			f.write(t, cliplibrary.ClipRelPath(hashOf("gone"), ".mp4"))
+			if res, err := pass(); err != nil || res.Quarantined != 0 || !exists(file) {
+				t.Fatalf("pass = %+v, %v, file present=%v; want a file added since left alone", res, err, exists(file))
+			}
+		})
+	}
+}
+
+// letGoReady adds a clip on air that has been let go and whose files are still in place.
+func letGoReady(t *testing.T, f *fixture, change func(*clipstore.Clip, *pipelinestate.ClipPipeline)) string {
+	t.Helper()
+	hash := hashOf("gone")
+	full := f.ready(t, hash, "run-1", "")
+	c, r := f.store.clips[hash], f.store.rows[hash]
+	r.FilesDeletedAt, c.RemovedAt = t0, t0
+	change(&c, &r)
+	f.store.clips[hash], f.store.rows[hash] = c, r
+	return full
 }
 
 func TestACrashAfterTheRetireIsFinishedByTheNextPass(t *testing.T) {

@@ -49,6 +49,8 @@ route:
 - A clip that fails to encode at air time three airings in a row is rejected as `unplayable` and
   taken out of rotation (`Pipeline.RejectAirFault`); its fetched files go with the other rejects
   after a week, and a clip added by hand is never deleted.
+- An arrival whose clip Loomarr has let go is taken back as one added by hand
+  ([below](#filler-lets-go-on-its-own)).
 - A completed download runs the ordinary catalog sync and nudges the pipeline before its terminal
   success event, so new held clips are already in Incoming. A sync failure is an ingest failure.
 - **The two paths are one layout, applied per application generation.** Changing either persists
@@ -156,7 +158,10 @@ the application persists it before the file is eligible for intake.
   repair, never a match. After intake the row binds the clip hash.
 - If durable acquisition state claims the bytes, the clip is held. A missing or damaged sidecar
   cannot weaken that; unprovable bytes stay quarantined with a repair reason and are never deleted
-  for it.
+  for it. Once Loomarr has let the clip go and moved its files, every manifest that delivered it
+  records `files_gone_at` and claims no file any more: the bytes it named are gone. The mark is on the
+  manifest because a clip's row can be replaced or pruned. A manifest whose own file is still outside
+  the clip folder, on its way in or held for repair, has delivered nothing and is not marked.
 - Operator drops keep their own policy: intake never claims unmanifested files, and a copied
   third-party sidecar cannot create a manifest.
 - Provider deduplication advances only after the manifests are durable. Startup recovery is
@@ -558,15 +563,41 @@ The hourly `filler-upkeep` job (#3855) has fixed numbers and no setting (decisio
   reason, so "why did this go?" stays answerable, and it is no longer offered for retry or restore.
   A clip added by hand is never let go, and the consumed acquisition still blocks a re-download.
 - **Its files go after the commit:** the playback file, the master and evidence copy only it names,
-  then the sidecar last, since the sidecar is what names the others. A crash between the commit and
-  the move leaves only bytes, and the next pass finishes the move.
+  then the sidecar last, since the sidecar is what names the others. Once all of them have gone the
+  row records `files_moved_at`. A crash between the commit and the move leaves only bytes, and the
+  next pass finishes the move of any row without that mark; one with it is never touched again, in
+  this process or a later one.
+- **A let-go clip whose file is added again is taken back** (#5129). After `files_moved_at` nothing of
+  Loomarr's is left at the clip's path, so a file with its identity, in the watch folder or anywhere
+  in the clip folder, is one somebody added. The next sync puts the clip back in the catalog, held,
+  and starts its preparation over, so it shows in Incoming and is checked like any new arrival. Its
+  row names no acquisition: it is a clip added by hand from then on, and is never let go, even if it
+  is refused again or its row is pruned and made afresh. A split reel comes back as it was, finished and with
+  its pieces untouched, for a person to split again. If a download brought the file instead, the clip
+  is Loomarr's as before. Clips let go before `files_moved_at` existed count as moved.
+  - A copy added to a watched folder before the clip's own files have moved waits where it was put
+    until they have, normally within the hour. If they cannot be moved, as when the clip's sidecar is
+    unreadable, it waits until that is fixed, and upkeep warns about the clip every pass. One put at
+    the clip's own path in the meantime counts as Loomarr's and goes to quarantine with the rest.
+  - A sidecar put back with the file stops naming the download. When the original or other copies it
+    lists are not all there, it forgets those too, and the file is prepared like one with no sidecar.
+    This is settled before the clip is catalogued, and a file whose sidecar cannot be settled waits
+    for a later sync. The same goes for a new file no manifest claims whose sidecar leads to a
+    download marked `files_gone_at`, found by the digest of the original: the original itself put back
+    with its sidecar, or an earlier encode of it. While the download's files are kept, such a file is
+    one Loomarr made or left behind. A file that comes from nothing the download fetched, such as
+    a copy somebody mended, is theirs too. A piece of a reel is not looked up.
+  - Most ads air as a re-encode with a hash of its own, so the original added back is a new clip until
+    it encodes to the bytes that were let go. The re-key then replaces the old row: play counts,
+    airings and download records carry over, and everything else is the new clip's. It is refused
+    while the old files are still to be moved, or when the old row is a split reel.
 - **Deleted files wait a day in quarantine** (`.loomarr-media/quarantine/<unix time>/`, keeping
   their path under the clip folder) before the bytes go, and the bytes count toward the budget
   until they are gone. A wrong delete is put back by moving its files from the batch to the same
-  path under the clip folder. A released original also needs its path written back into the
-  clip's sidecar (`mediaAssets.sourceMaster.path`, the master's path under the clip folder), with
-  its provenance sidecar moved back beside it; while the clip stays Ready and fetched, the next
-  pass releases it again.
+  path under the clip folder; the clip is then taken back as above. A released original also needs
+  its path written back into the clip's sidecar (`mediaAssets.sourceMaster.path`, the master's path
+  under the clip folder), with its provenance sidecar moved back beside it; while the clip stays
+  Ready and fetched, the next pass releases it again.
 - **A failed download retries on its own** (decision 12). `filler_download_failures` holds one row
   per item that has not downloaded, keyed by the provider's id for it (a typed URL by its address)
   and carrying what a retry needs, so an item no listing offers any more is still retried. Three
@@ -670,7 +701,7 @@ files go to quarantine after the commit, so they count toward the budget until t
 asked for is therefore the shortfall less what quarantine already holds and what the pass emptied
 from it (the governor re-measures every ten minutes): asking again every hour must not evict twice
 for one refusal. A crash between the commit and the move leaves bytes on disk, and every pass moves
-the files of any clip already let go, whether or not a fetch is refused.
+the files of any clip let go whose files have not all moved, whether or not a fetch is refused.
 
 **Two downloaders, two gates.** Archive.org needs only `ffmpeg`; YouTube needs `yt-dlp` and
 `ffmpeg`. Availability is reported per source, never as one blanket verdict, because a missing

@@ -1,12 +1,14 @@
 package asset
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"math"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -327,7 +329,61 @@ func WriteSidecarTags(mediaPath string, tags SidecarTags, fetched bool) error {
 		ours[k] = v
 	}
 	doc[loomarrKey] = ours
+	return writeSidecarDoc(path, doc)
+}
 
+// earlierCopyKeys are the sidecar fields that describe files kept beside a clip and the encodes that
+// made it: they hold only while those files exist.
+var earlierCopyKeys = []string{
+	"mezzanine", "mediaQuality", "mediaAssets", "conditioningLineage", "conditioning",
+	"conditioningPublication", "supersededByHash", "splitPublicationToken", "segmentScreening",
+}
+
+// DisownSidecar settles the sidecar of a clip Loomarr let go and somebody added back with its old
+// sidecar beside it (#5129). It names no download any more, because the clip is theirs. When the
+// original and other copies it lists are not all there as described, it forgets those too, so the
+// file is prepared as a new arrival instead of failing on an original that is gone. What it says
+// about the ad itself is kept.
+func DisownSidecar(ctx context.Context, clipDir, clipPath, clipHash string) error {
+	mediaPath := filepath.Join(clipDir, filepath.FromSlash(clipPath))
+	defer LockSidecar(mediaPath)()
+	path := tools.SidecarPathFor(mediaPath)
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read sidecar %s: %w", path, err)
+	}
+	tags, state, present := DecodeSidecarTags(raw)
+	if state != SidecarValid {
+		return fmt.Errorf("sidecar %s is not readable; leaving it untouched", path)
+	}
+	if !present {
+		return nil
+	}
+	forgetCopies := tags.MediaAssets != nil && tags.MediaAssets.ValidateReuseFiles(ctx, clipDir, clipPath, clipHash) != nil
+	if err := ctx.Err(); err != nil {
+		return err // a cancelled check says nothing about the copies
+	}
+	if tags.AcquisitionID == "" && !forgetCopies {
+		return nil
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return fmt.Errorf("read sidecar %s: %w", path, err)
+	}
+	ours, _ := doc[loomarrKey].(map[string]any)
+	delete(ours, "acquisitionId")
+	if forgetCopies {
+		for _, key := range earlierCopyKeys {
+			delete(ours, key)
+		}
+	}
+	return writeSidecarDoc(path, doc)
+}
+
+func writeSidecarDoc(path string, doc map[string]any) error {
 	out, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode sidecar %s: %w", path, err)

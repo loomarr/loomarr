@@ -128,7 +128,8 @@ func buildSyncer(stores syncerStores, roots libraryRootReader, set resolved, lay
 		WithEnabled(func() bool { return settings.FillerSourceFolderEnabled.Get(set) }).
 		WithAcquisitionManifests(stores.manifests).
 		WithStorageGovernor(governor).
-		WithInferiorCopies(stores.inferior)
+		WithInferiorCopies(stores.inferior).
+		WithLetGoClips(stores.letGo)
 
 	libScanner := cliplibrary.NewLibraryScanner(func(msg string, args ...any) { log.Warn(msg, args...) })
 	cutover := &fillerLibraryCutover{st: stores.sources, roots: roots, lib: lib, log: log, now: time.Now, warned: map[string]bool{}}

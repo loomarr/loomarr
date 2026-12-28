@@ -49,7 +49,7 @@ func (j *Job) finishReels(ctx context.Context, res *Result) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if row.FilesDeletedAt.IsZero() || j.disposed[row.ClipHash] {
+		if !row.OwesFileMove() {
 			continue
 		}
 		if _, err := j.setAside(ctx, row.ClipHash, &referenced, res); err != nil {
