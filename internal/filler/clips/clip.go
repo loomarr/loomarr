@@ -417,9 +417,23 @@ type Airing struct {
 	RecordedAt time.Time
 }
 
+// Wear is how much of an ad a household has before it is worn and makes way for a fresh one (#5154).
+// Either is enough, and a zero one never is.
+type Wear struct {
+	// Airings is how many times it was watched.
+	Airings int
+	// Listed is how long it was on a Tunarr channel's filler list, where Loomarr cannot see what airs.
+	Listed time.Duration
+}
+
+// Out reports whether an ad with this many airings and this long on a list is worn.
+func (w Wear) Out(airings int64, listed time.Duration) bool {
+	return w.Airings > 0 && airings >= int64(w.Airings) || w.Listed > 0 && listed >= w.Listed
+}
+
 // Turnover is what the ad sets go by to change the ads they hold (#5154).
 type Turnover struct {
-	// Worn is the clips that have aired enough to make way for a fresh one, by hash.
+	// Worn is the clips the household has had enough of (Wear), which make way for a fresh one, by hash.
 	Worn map[string]bool
 	// Fresh is the clips that have not taken a place in an ad set yet, by hash. Taking a worn clip's
 	// place lets that clip go, and a clip does so at most once.

@@ -71,7 +71,12 @@ func (f turnoverFixture) merge(loser, survivor string, at time.Time) {
 
 func (f turnoverFixture) want(airings int, worn, fresh []string) {
 	f.t.Helper()
-	got, err := f.ClipTurnover(f.t.Context(), airings)
+	f.wantWear(clips.Wear{Airings: airings}, worn, fresh)
+}
+
+func (f turnoverFixture) wantWear(wear clips.Wear, worn, fresh []string) {
+	f.t.Helper()
+	got, err := f.ClipTurnover(f.t.Context(), wear)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -83,8 +88,70 @@ func (f turnoverFixture) want(airings int, worn, fresh []string) {
 		want.Fresh[hash] = true
 	}
 	if !maps.Equal(got.Worn, want.Worn) || !maps.Equal(got.Fresh, want.Fresh) {
-		f.t.Fatalf("after %d airings the turnover is %+v, want %+v", airings, got, want)
+		f.t.Fatalf("worn by %+v the turnover is %+v, want %+v", wear, got, want)
 	}
+}
+
+// testListedClipsWear pins that an ad also wears out by its time on a Tunarr channel's filler list
+// (#5154): the time between two looks that both found it there, however often it leaves and returns, and
+// none of it from before it was let go. Its airings still count on their own.
+func testListedClipsWear(t *testing.T, newStore NewStoreFunc) {
+	f := newTurnoverFixture(t, newStore)
+	ready := pipelinestate.DispositionReady
+	listed, other := f.add("listed", "run-1", ready, 0), f.add("other", "run-1", ready, 0)
+	watched, byHand := f.add("watched", "run-1", ready, 5), f.add("by hand", "", ready, 0)
+	now := f.t0
+	look := func(after time.Duration, hashes ...string) {
+		t.Helper()
+		now = now.Add(after)
+		if err := f.MarkListedClips(t.Context(), hashes, now, 2*time.Hour); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wear := func(d time.Duration) clips.Wear { return clips.Wear{Airings: 5, Listed: d} }
+
+	look(0, listed, byHand, "no-such-clip")
+	f.wantWear(wear(time.Second), []string{watched}, []string{listed, other, byHand}) // no time has passed
+	look(time.Hour, listed, byHand)
+	look(2*time.Hour, listed, byHand) // as long as may lie between two looks
+	f.wantWear(wear(3*time.Hour), []string{watched, listed}, []string{other})
+	f.wantWear(wear(3*time.Hour+time.Second), []string{watched}, []string{listed, other, byHand})
+	f.wantWear(clips.Wear{Listed: 3 * time.Hour}, []string{listed}, []string{watched, other})
+	f.wantWear(clips.Wear{}, nil, []string{listed, other, watched, byHand})
+
+	// Nobody looked for too long, the clock went back, and it was off the lists for a while: none counts.
+	look(2*time.Hour+time.Second, listed)
+	look(-30*time.Minute, listed)
+	look(time.Hour)
+	look(time.Hour, listed)
+	f.wantWear(wear(3*time.Hour+time.Second), []string{watched}, []string{listed, other, byHand})
+	f.row(listed, "run-1", ready) // the pipeline writes its row
+	look(time.Hour, listed, other)
+	f.wantWear(wear(4*time.Hour), []string{watched, listed}, []string{other, byHand})
+
+	// Two copies of an ad are one ad, and its time is theirs together.
+	look(time.Hour, listed, other)
+	f.merge(listed, other, now)
+	f.wantWear(wear(6*time.Hour), []string{watched, other}, []string{byHand})
+	f.wantWear(wear(6*time.Hour+time.Second), []string{watched}, []string{byHand, other})
+
+	// Let go, it gains nothing, and it starts from none when it comes back.
+	if retired, err := f.RetireReadyClip(t.Context(), other, now); err != nil || !retired {
+		t.Fatalf("RetireReadyClip = %v, %v; want it retired", retired, err)
+	}
+	if err := f.MarkFilesMoved(t.Context(), other, now); err != nil {
+		t.Fatal(err)
+	}
+	look(time.Hour, other)
+	if back, err := f.ReadmitClip(t.Context(), other, "run-1", now); err != nil || !back {
+		t.Fatalf("ReadmitClip = %v, %v; want it back", back, err)
+	}
+	f.row(other, "run-1", ready)
+	f.compared(other)
+	look(time.Hour, other)
+	f.wantWear(wear(time.Second), []string{watched}, []string{other}) // the one added by hand had its time
+	look(time.Hour, other)
+	f.wantWear(wear(time.Hour), []string{watched, other}, nil)
 }
 
 // testClipTurnover pins which clips have aired enough to make way (#5154): the fetched ones on air, by

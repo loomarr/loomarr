@@ -11,9 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/channels"
 	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
@@ -32,6 +34,8 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 	"github.com/loomarr/loomarr/internal/playout/timeline"
+	"github.com/loomarr/loomarr/internal/playout/tunarr"
+	"github.com/loomarr/loomarr/internal/playout/tunarr/tunarrtest"
 	"github.com/loomarr/loomarr/internal/testkit"
 )
 
@@ -124,8 +128,12 @@ type month struct {
 	refused    int
 	runs       int
 	evenings   int
-	// wearsAfter is how many airings wear an ad out, 0 for never.
-	wearsAfter int
+	// wearsAfter is what wears an ad out, zero for never.
+	wearsAfter clips.Wear
+	// tunarr plays every channel when it is set. Nobody's viewing is seen then, and listed is how long
+	// each clip has been on some channel's list.
+	tunarr *tunarrtest.Tunarr
+	listed map[string]time.Duration
 	// rest is how long an ad that was let go stays away, and returned how often each clip that came back
 	// had aired by then.
 	rest     time.Duration
@@ -143,7 +151,7 @@ func newMonth(t *testing.T, budget int64, supply int, eras ...[2]int) *month {
 		t: t, st: testkit.MigratedSQLiteStore(t), dir: t.TempDir(), budget: budget,
 		now:   time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC),
 		items: map[string]*monthItem{}, downloads: map[string]int{},
-		rest: pod.FreshnessNormal.ReturnsAfter(), returned: map[string]int64{},
+		rest: pod.FreshnessNormal.ReturnsAfter(), returned: map[string]int64{}, listed: map[string]time.Duration{},
 	}
 	log := slog.New(slog.DiscardHandler)
 	clock := func() time.Time { return m.now }
@@ -172,7 +180,7 @@ func newMonth(t *testing.T, budget int64, supply int, eras ...[2]int) *month {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.pods = pod.NewAdapter(storeadapter.NewCatalog(m.st), monthAirings{m.st}, policy, log).WithClock(clock)
+	m.pods = pod.NewAdapter(storeadapter.NewCatalog(m.st), monthAirings{m.st}, policy, log).WithClock(clock).WithTurnover(m.st)
 	m.preview = operator.NewPodPreview(m.st, m.pods)
 	m.fetcher = acquisition.NewFetcher(
 		storeadapter.NewFetch(m.st, func() time.Duration { return monthTick }, func() pod.Geography { return policy().Geography }),
@@ -298,7 +306,7 @@ func (m *month) download(ctx context.Context, run acquisition.AcquisitionRun, ta
 	clip := clipstore.Clip{}
 	clip.Hash, clip.Path, clip.Name, clip.Role, clip.Placement = hash, rel, item.Title, item.role, clips.PlacementBreakBody
 	clip.Era, clip.Audience, clip.Brand = item.era, clips.General, item.brand
-	clip.Country, clip.GeographicScope = "US", clips.GeographicNational
+	clip.Country, clip.GeographicScope, clip.TunarrProgramID = "US", clips.GeographicNational, "tunarr:"+hash
 	clip.DurationMs, clip.Source, clip.Held, clip.UpdatedAt = int64(item.DurationMS), run.SourceID, true, m.now
 	if item.role == clips.Bumper {
 		clip.Placement = clips.PlacementBookend
@@ -454,11 +462,68 @@ func (m *month) measure() {
 	}
 }
 
-// tick runs the jobs once: the pipeline, fetching, then upkeep.
+// onLists is the clips on the channels' Tunarr lists, by hash.
+func (m *month) onLists(ctx context.Context) []string {
+	m.t.Helper()
+	programs, err := m.tunarr.FillerListPrograms(ctx, m.channels)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	slices.Sort(programs)
+	var out []string
+	for _, id := range slices.Compact(programs) {
+		out = append(out, strings.TrimPrefix(id, "tunarr:"))
+	}
+	return out
+}
+
+// reconcile gives every channel the list it is due, as the app's reconcile does, after adding a tick to
+// the time of each clip that was on one.
+func (m *month) reconcile(ctx context.Context) error {
+	for _, hash := range m.onLists(ctx) {
+		m.listed[hash] += monthTick
+	}
+	for _, id := range m.channels {
+		ch, err := m.st.GetChannel(ctx, id)
+		if err != nil {
+			return err
+		}
+		ids, _ := m.pods.BuildFillerList(ctx, id, channels.PodSeed(id), channels.SelectionForChannel(ch))
+		if err := m.tunarr.EnsureFillerList(ctx, ch.TunarrID, ids, tunarr.FillerListPolicy{}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// playThroughTunarr hands every channel to Tunarr, which has it under the channel's own id.
+func (m *month) playThroughTunarr() {
+	m.t.Helper()
+	m.tunarr = tunarrtest.NewTunarr()
+	for _, id := range m.channels {
+		ch, err := m.st.GetChannel(m.t.Context(), id)
+		if err != nil {
+			m.t.Fatal(err)
+		}
+		ch.TunarrID = id
+		if _, err := m.st.SaveChannel(m.t.Context(), ch); err != nil {
+			m.t.Fatal(err)
+		}
+	}
+}
+
+// tick runs the jobs once: the pipeline, reconcile where Tunarr plays the channels, fetching, then upkeep.
 func (m *month) tick(ctx context.Context) {
 	m.t.Helper()
 	if err := m.prepare(ctx); err != nil {
 		m.t.Fatal(err)
+	}
+	var lists Tunarr
+	if m.tunarr != nil {
+		if err := m.reconcile(ctx); err != nil {
+			m.t.Fatal(err)
+		}
+		lists = Tunarr{Lists: m.tunarr.FillerListPrograms, Backend: func(context.Context) (string, error) { return schedule.PlayoutBackendTunarr, nil }}
 	}
 	m.measure()
 	if !m.fetchingOff {
@@ -469,9 +534,17 @@ func (m *month) tick(ctx context.Context) {
 	clock := func() time.Time { return m.now }
 	bin := quarantine.New(m.dir, clock)
 	job := upkeep.New(storeadapter.NewUpkeep(m.st), bin, noStaging{}, m.dir, clock, slog.New(slog.DiscardHandler)).
-		WithRoom(New(m.governor, m.fetcher.WaitingForRoom, m.dir, m.st, m.preview, monthTimeline{}, func() time.Duration { return monthSpacing }, clock))
+		WithRoom(New(m.governor, m.fetcher.WaitingForRoom, m.dir, m.st, m.preview, monthTimeline{}, lists, func() time.Duration { return monthSpacing }, clock))
 	if _, err := job.Run(ctx); err != nil {
 		m.t.Fatal(err)
+	}
+	if m.tunarr != nil {
+		onAir := m.onAir(ctx)
+		for _, hash := range m.onLists(ctx) {
+			if _, ok := onAir[hash]; !ok {
+				m.t.Errorf("%v: %s was let go while Tunarr had it on a list", m.now, hash)
+			}
+		}
 	}
 	if err := m.identify(ctx); err != nil {
 		m.t.Fatal(err)
@@ -521,7 +594,7 @@ type monthDay struct {
 	got     int   // clips downloaded
 	refused int   // batches there was not room for all of
 	gone    int   // clips on air in the morning that were let go by the evening
-	early   int   // those of them that had not aired enough
+	early   int   // those of them that were not worn
 	short   int   // what the sets lack at the end of the day
 	due     int   // worn ads the sets still count, for want of a fresh one
 	used    int64 // clips' worth of disk in use, quarantine included
@@ -543,7 +616,7 @@ func (m *month) onAir(ctx context.Context) map[string]int64 {
 	return out
 }
 
-// day runs one day's jobs and then watches one channel for the evening.
+// day runs one day's jobs and then, unless Tunarr plays the channels, watches one for the evening.
 func (m *month) day(ctx context.Context) monthDay {
 	m.t.Helper()
 	morning := m.now
@@ -557,16 +630,18 @@ func (m *month) day(ctx context.Context) monthDay {
 	for hash, aired := range before {
 		if _, ok := after[hash]; !ok {
 			d.gone++
-			if aired < int64(m.wearsAfter) {
+			if !m.wearsAfter.Out(aired, m.listed[hash]) {
 				d.early++
 			}
 		}
 	}
 	m.now = m.now.Add(time.Hour)
 	m.evenings++
-	var err error
-	if d.repeats, d.ads, err = m.watch(ctx, m.channels[m.evenings%len(m.channels)], 4*time.Hour); err != nil {
-		m.t.Fatal(err)
+	if m.tunarr == nil {
+		var err error
+		if d.repeats, d.ads, err = m.watch(ctx, m.channels[m.evenings%len(m.channels)], 4*time.Hour); err != nil {
+			m.t.Fatal(err)
+		}
 	}
 	wanted, err := m.gaps(ctx)
 	if err != nil {
@@ -574,7 +649,7 @@ func (m *month) day(ctx context.Context) monthDay {
 	}
 	// Read as if nothing wore out, what is wanted is what the recipes lack.
 	wearsAfter := m.wearsAfter
-	m.wearsAfter = 0
+	m.wearsAfter = clips.Wear{}
 	lacking, err := m.gaps(ctx)
 	if err != nil {
 		m.t.Fatal(err)

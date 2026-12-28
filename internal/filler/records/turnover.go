@@ -3,6 +3,7 @@ package records
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -10,22 +11,22 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 )
 
-// ClipTurnover reads the clips on air that are worn or fresh (#5154). A worn one has been watched at
-// least airings times and may be let go: Ready, fetched, its files kept. It counts by play_count, since
-// filler_airings keeps only a clip's newest airings, less what the clip had aired before it was let go
-// and came back. A fresh one has not taken a place in an ad set
-// yet, nor aired enough to be worn; somebody may have added it by hand.
+// ClipTurnover reads the clips on air that are worn or fresh (#5154). A worn one has had all of wear and
+// may be let go: Ready, fetched, its files kept. Its airings are counted by play_count, since
+// filler_airings keeps only a clip's newest ones, less what the clip had aired before it was let go
+// and came back. A fresh one has not taken a place in an ad set yet, nor is it worn; somebody may have
+// added it by hand.
 //
 // ⚠ A clip is fresh only once the identity job has compared it with the others (MarkClipsCompared).
 // Until then it may be another copy of an ad the library holds. The job would merge the two, and the
 // worn ad it had let go would have been replaced by nothing. A fingerprint doesn't show it: the reel
 // splitter stores one for each clip it checks a reel against, and the job stores them before it compares.
-func (s *sqlStore) ClipTurnover(ctx context.Context, airings int) (clips.Turnover, error) {
-	rows, err := s.db.QueryContext(ctx, s.ph(`SELECT c.hash, c.play_count - p.plays_before FROM clips c
+func (s *sqlStore) ClipTurnover(ctx context.Context, wear clips.Wear) (clips.Turnover, error) {
+	rows, err := s.db.QueryContext(ctx, s.ph(`SELECT c.hash, c.play_count - p.plays_before, p.listed_seconds,
+		  p.acquisition_id IS NOT NULL, p.fresh AND p.compared FROM clips c
 		JOIN filler_clip_pipeline p ON p.clip_hash = c.hash
-		WHERE c.removed_at = 0 AND p.disposition = ? AND p.files_deleted_at = 0
-		  AND ((c.play_count - p.plays_before >= ? AND p.acquisition_id IS NOT NULL) OR (c.play_count - p.plays_before < ? AND p.fresh = ? AND p.compared = ?))`),
-		string(pipelinestate.DispositionReady), airings, airings, true, true)
+		WHERE c.removed_at = 0 AND p.disposition = ? AND p.files_deleted_at = 0`),
+		string(pipelinestate.DispositionReady))
 	if err != nil {
 		return clips.Turnover{}, fmt.Errorf("list worn and fresh clips: %w", err)
 	}
@@ -33,13 +34,15 @@ func (s *sqlStore) ClipTurnover(ctx context.Context, airings int) (clips.Turnove
 	t := clips.Turnover{Worn: map[string]bool{}, Fresh: map[string]bool{}}
 	for rows.Next() {
 		var hash string
-		var plays int64
-		if err := rows.Scan(&hash, &plays); err != nil {
+		var plays, listed int64
+		var fetched, fresh bool
+		if err := rows.Scan(&hash, &plays, &listed, &fetched, &fresh); err != nil {
 			return clips.Turnover{}, fmt.Errorf("scan worn or fresh clip: %w", err)
 		}
-		if plays >= int64(airings) {
+		switch out := wear.Out(plays, time.Duration(listed)*time.Second); {
+		case out && fetched:
 			t.Worn[hash] = true
-		} else {
+		case !out && fresh:
 			t.Fresh[hash] = true
 		}
 	}
@@ -87,6 +90,63 @@ func (s *sqlStore) CountUnplacedArrivals(ctx context.Context, since time.Time) (
 		return nil, fmt.Errorf("count filler arrivals without a place: %w", err)
 	}
 	return out, nil
+}
+
+// MarkListedClips records that these clips are on a Tunarr channel's filler list at that time, and that
+// no others are. Loomarr sees no airings there, so the time on a list is what wears an ad out (#5154).
+// Each clip gains the time since the last mark that found it on one. Marks more than gap apart add
+// nothing, nor does one from before the last: nobody looked in between, or the clock was moved. A clip
+// that leaves the lists keeps its time.
+func (s *sqlStore) MarkListedClips(ctx context.Context, hashes []string, at time.Time, gap time.Duration) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin mark listed clips: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	seen := map[string]int64{}
+	rows, err := tx.QueryContext(ctx, s.ph(`SELECT clip_hash, listed_seen FROM filler_clip_pipeline WHERE listed_seen > 0 AND files_deleted_at = 0`))
+	if err != nil {
+		return fmt.Errorf("read listed clips: %w", err)
+	}
+	for rows.Next() {
+		var hash string
+		var last int64
+		if err := rows.Scan(&hash, &last); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("scan listed clip: %w", err)
+		}
+		seen[hash] = last
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return fmt.Errorf("read listed clips: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("close listed clips: %w", err)
+	}
+	marks := make(map[string]int64, len(seen)+len(hashes))
+	for hash := range seen {
+		marks[hash] = 0
+	}
+	for _, hash := range hashes {
+		marks[hash] = epoch(at)
+	}
+	// By hash, the order updatePipelineRows locks rows in.
+	for _, hash := range slices.Sorted(maps.Keys(marks)) {
+		var more int64
+		if last := seen[hash]; last > 0 && marks[hash] > last && marks[hash]-last <= int64(gap/time.Second) {
+			more = marks[hash] - last
+		}
+		if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline
+			SET listed_seconds = listed_seconds + ?, listed_seen = ? WHERE clip_hash = ?`),
+			more, marks[hash], hash); err != nil {
+			return fmt.Errorf("mark clip %s listed: %w", hash, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit mark listed clips: %w", err)
+	}
+	return nil
 }
 
 // SettleClips records that these clips have taken places in their ad sets that stood empty, so none

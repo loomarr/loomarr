@@ -20,7 +20,7 @@ type PodStore interface {
 	ListChannels(ctx context.Context) ([]channelstore.Channel, error)
 	GetClip(ctx context.Context, id string) (clipstore.Clip, error)
 	CountClips(ctx context.Context, filter clipstore.ClipFilter) (int, error)
-	ClipTurnover(ctx context.Context, airings int) (clips.Turnover, error)
+	ClipTurnover(ctx context.Context, wear clips.Wear) (clips.Turnover, error)
 }
 
 // PodPreview bridges pod.Adapter → api.PodPreviewer (§12). It exists to
@@ -202,15 +202,15 @@ func (a PodPreview) Needs(ctx context.Context, airings []clips.Airing, spacing t
 	return a.pods.NeedsFor(ctx, live, airings, turnover, spacing, now)
 }
 
-// turnover is the clips the household has watched often enough to make way, and the fresh ones to take
+// turnover is the clips the household has had enough of (clips.Wear), and the fresh ones to take
 // their places (#5154). A clip some channel pins never wears out, whatever that channel's status: a
 // pin keeps the clip, so a replacement fetched for it would replace nothing.
 func (a PodPreview) turnover(ctx context.Context) (clips.Turnover, error) {
-	after := a.pods.WearsAfter()
-	if after <= 0 {
+	wear := a.pods.WearsAfter()
+	if wear == (clips.Wear{}) {
 		return clips.Turnover{}, nil
 	}
-	turnover, err := a.store.ClipTurnover(ctx, after)
+	turnover, err := a.store.ClipTurnover(ctx, wear)
 	if err != nil {
 		return clips.Turnover{}, err
 	}

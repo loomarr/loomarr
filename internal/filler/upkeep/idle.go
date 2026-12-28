@@ -2,6 +2,8 @@ package upkeep
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/identity"
@@ -26,6 +28,9 @@ const (
 // mark is kept to say it will.
 func (j *Job) letGoOfUnneeded(ctx context.Context, res *Result) error {
 	now := j.now().UTC()
+	if err := j.countListed(ctx, now); err != nil {
+		return err
+	}
 	if j.room.Standing == nil || j.room.InBreak == nil {
 		_, err := j.store.MarkIdleClips(ctx, nil, now, IdleGap)
 		return err
@@ -75,6 +80,21 @@ func (j *Job) letGoOfUnneeded(ctx context.Context, res *Result) error {
 		}
 	}
 	return nil
+}
+
+// countListed adds the time since the last pass to the clips on Tunarr channels' lists (#5154). While
+// Tunarr cannot be read nothing is added or cleared, and the first pass that reads it again adds the
+// time in between, unless that is more than IdleGap.
+func (j *Job) countListed(ctx context.Context, now time.Time) error {
+	if j.room.Listed == nil {
+		return nil
+	}
+	listed, err := j.room.Listed(ctx)
+	if err != nil {
+		j.warn("upkeep: the filler lists in Tunarr could not be read, so the time clips spend on them is not counted; the next pass tries again", "err", err)
+		return nil
+	}
+	return j.store.MarkListedClips(ctx, slices.Collect(maps.Keys(listed)), now, IdleGap)
 }
 
 // unneeded asks how the channels stand toward the clips on air. It marks the clips that fit none and

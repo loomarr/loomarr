@@ -32,7 +32,7 @@ func (standingStore) GetClip(context.Context, string) (clipstore.Clip, error) {
 	return clipstore.Clip{}, nil
 }
 func (standingStore) CountClips(context.Context, clipstore.ClipFilter) (int, error) { return 0, nil }
-func (s standingStore) ClipTurnover(context.Context, int) (clips.Turnover, error) {
+func (s standingStore) ClipTurnover(context.Context, clips.Wear) (clips.Turnover, error) {
 	return clips.Turnover{Worn: maps.Clone(s.turnover.Worn), Fresh: maps.Clone(s.turnover.Fresh)}, nil
 }
 
@@ -116,7 +116,7 @@ func TestAPinnedAdNeverWearsOut(t *testing.T) {
 		store := standingStore{chans: []channelstore.Channel{standingChannel("live", schedule.StatusLive), pinning}}
 		store.turnover = clips.Turnover{Worn: map[string]bool{"ad07": true}, Fresh: map[string]bool{"fresh": true}}
 		adapter := pod.NewAdapter(catalog, nil, func() pod.Policy {
-			return pod.Policy{PodMax: 4, BreakDurationMs: 120_000, Cooldown: time.Hour, WearsAfter: 5}
+			return pod.Policy{PodMax: 4, BreakDurationMs: 120_000, Cooldown: time.Hour, WearsAfter: clips.Wear{Airings: 5}}
 		}, slog.New(slog.DiscardHandler))
 		wanted := func() (int, []pod.Replacement) {
 			t.Helper()

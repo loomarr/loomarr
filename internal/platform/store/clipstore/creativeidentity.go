@@ -52,11 +52,13 @@ func (s *Store) MergeInferiorCopy(ctx context.Context, c InferiorCopy) error {
 	curated := string(clips.NameFromCurated)
 	steps := []identityStep{
 		// Every airing of either copy was an airing of the ad, and those from before it was let go and
-		// came back still wear nothing out (#5154).
+		// came back still wear nothing out (#5154). So was the time of either on a Tunarr filler list.
 		playCountsMove(loser, survivor),
 		{`UPDATE filler_clip_pipeline SET plays_before = plays_before +
-		    COALESCE((SELECT l.plays_before FROM filler_clip_pipeline l WHERE l.clip_hash = ?), 0)
-		  WHERE clip_hash = ?`, []any{loser, survivor}},
+		    COALESCE((SELECT l.plays_before FROM filler_clip_pipeline l WHERE l.clip_hash = ?), 0),
+		    listed_seconds = listed_seconds +
+		    COALESCE((SELECT l.listed_seconds FROM filler_clip_pipeline l WHERE l.clip_hash = ?), 0)
+		  WHERE clip_hash = ?`, []any{loser, loser, survivor}},
 		// A name a person wrote outranks whatever the survivor was called.
 		{`UPDATE clips SET name = (SELECT name FROM clips WHERE hash = ?), name_source = ?
 		  WHERE hash = ? AND name_source <> ?

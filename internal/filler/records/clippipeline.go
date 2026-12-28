@@ -94,7 +94,8 @@ func scanClipPipeline(sc scannable) (pipelinestate.ClipPipeline, error) {
 // by a caller that did not know about them. The exceptions are `files_deleted_at` and
 // `files_moved_at`, which only the Retire methods, `MarkFilesMoved` and `ReadmitClip` set: a runner
 // write carrying a row read before the files went must not clear them. The `idle_` columns
-// (`MarkIdleClips`, idleclips.go) and `fresh` (turnover.go) are upkeep's, and `compared` (turnover.go)
+// (`MarkIdleClips`, idleclips.go), the `listed_` columns (`MarkListedClips`, turnover.go) and `fresh`
+// (turnover.go) are upkeep's, and `compared` (turnover.go)
 // is the identity job's: a new row starts out fresh and not compared, and a runner write to one that
 // exists leaves them all alone. So it does `plays_before`, which `ReadmitClip`, a re-key and a merge set.
 func (s *sqlStore) UpsertClipPipeline(ctx context.Context, p pipelinestate.ClipPipeline) error {
@@ -551,7 +552,7 @@ func (s *sqlStore) ReadmitClip(ctx context.Context, hash, acquisitionID string, 
 	}
 	if cleared, err := affectedOne(tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET
 		files_deleted_at = 0, files_moved_at = 0, idle_since = 0, idle_seen = 0, idle_reason = '', updated_at = ?, enrolled_at = ?, fresh = ?, compared = ?,
-		plays_before = (SELECT play_count FROM clips WHERE hash = clip_hash),
+		plays_before = (SELECT play_count FROM clips WHERE hash = clip_hash), listed_seconds = 0, listed_seen = 0,
 		acquisition_id = (SELECT id FROM filler_acquisition_runs WHERE id = ?)
 		WHERE clip_hash = ? AND files_deleted_at > 0 AND files_moved_at > 0`),
 		epoch(at), epoch(at), true, false, storedb.OptionalID(acquisitionID), hash)); err != nil {

@@ -43,8 +43,10 @@ type Room struct {
 	// Standing reads how the channels stand toward the clips on air.
 	Standing func(ctx context.Context) (Standing, error)
 	// InBreak is the clips in a break inside the guide window: assembled for a channel's coming
-	// breaks, or airing now. They are never evicted.
+	// breaks, airing now, or on a Tunarr channel's filler list. They are never evicted.
 	InBreak func(ctx context.Context) (map[string]bool, error)
+	// Listed is the clips on a Tunarr channel's filler list, whose time there wears them out (#5154).
+	Listed func(ctx context.Context) (map[string]bool, error)
 }
 
 // held is how many bytes wait in quarantine, 0 when they cannot be measured.

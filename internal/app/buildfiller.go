@@ -516,7 +516,7 @@ func buildPodAdapter(st podStores, set resolved, calendar func() schedule.Calend
 			// in its season.
 			Calendar: calendar(),
 		}
-	}, log).WithBreaks(fillerBreakAdapter{st.breaks})
+	}, log).WithBreaks(fillerBreakAdapter{st.breaks}).WithTurnover(st.turnover)
 	return podAdapter
 }
 

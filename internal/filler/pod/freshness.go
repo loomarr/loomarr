@@ -1,6 +1,10 @@
 package pod
 
-import "time"
+import (
+	"time"
+
+	"github.com/loomarr/loomarr/internal/filler/clips"
+)
 
 // Freshness is how fast the household wants its ads to change (`filler.freshness`, decision 25 of
 // #3838).
@@ -12,16 +16,17 @@ const (
 	FreshnessFast   Freshness = "fast"
 )
 
-// WearsAfter is how many times the household watches an ad before it is worn and makes way for a fresh
-// one (#5154).
-func (f Freshness) WearsAfter() int {
+// WearsAfter is how much of an ad the household has before it is worn and makes way for a fresh one
+// (#5154). The time on a Tunarr channel's list is in proportion to the airings.
+func (f Freshness) WearsAfter() clips.Wear {
+	const day = 24 * time.Hour
 	switch f {
 	case FreshnessSlow:
-		return 10
+		return clips.Wear{Airings: 10, Listed: 56 * day}
 	case FreshnessFast:
-		return 3
+		return clips.Wear{Airings: 3, Listed: 17 * day}
 	default:
-		return 5
+		return clips.Wear{Airings: 5, Listed: 28 * day}
 	}
 }
 
@@ -39,5 +44,5 @@ func (f Freshness) ReturnsAfter() time.Duration {
 	}
 }
 
-// WearsAfter is the watched airings after which a clip is worn, 0 when none ever is.
-func (a *Adapter) WearsAfter() int { return a.pol().WearsAfter }
+// WearsAfter is what wears a clip out, zero when nothing does.
+func (a *Adapter) WearsAfter() clips.Wear { return a.pol().WearsAfter }

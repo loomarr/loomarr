@@ -73,6 +73,9 @@ type Store interface {
 	// SettleClips records that fresh clips have filled places that stood empty, so none of them lets a
 	// worn clip go.
 	SettleClips(ctx context.Context, hashes []string) error
+	// MarkListedClips records which clips are on a Tunarr channel's filler list. Each gains the time
+	// since the last call that said so, unless that was more than gap ago.
+	MarkListedClips(ctx context.Context, hashes []string, at time.Time, gap time.Duration) error
 	// MarkIdleClips records which fetched, unpinned Ready clips fit no channel, with why by hash, and
 	// returns every one marked, the longest idle first. A clip not in why is cleared, and one last
 	// marked more than gap ago, or after at, starts over.

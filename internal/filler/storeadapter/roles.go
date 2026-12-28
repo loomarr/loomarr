@@ -217,6 +217,7 @@ type upkeepRows interface {
 	RetireReadyClip(ctx context.Context, hash string, at time.Time) (bool, error)
 	RetireWornClip(ctx context.Context, hash, fresh string, at time.Time) (bool, error)
 	SettleClips(ctx context.Context, hashes []string) error
+	MarkListedClips(ctx context.Context, hashes []string, at time.Time, gap time.Duration) error
 	MarkIdleClips(ctx context.Context, why map[string]string, at time.Time, gap time.Duration) ([]pipelinestate.IdleClip, error)
 	ListSettledReels(ctx context.Context) ([]string, error)
 	RetireSettledReel(ctx context.Context, hash string, at time.Time) (bool, error)

@@ -206,6 +206,46 @@ func TestNothingOnAirGoesWhenTheChannelsCannotBeRead(t *testing.T) {
 	}
 }
 
+// Each pass adds up the time clips spend on Tunarr channels' lists before it asks which are worn, so an
+// ad goes the hour it is (#5154). A pass that cannot read the lists says nothing about them and does the
+// rest of its work, and one that cannot store the time fails.
+func TestAPassCountsTheTimeOnTunarrLists(t *testing.T) {
+	f := newIdleFixture(t)
+	var readErr error
+	f.job.room.Listed = func(context.Context) (map[string]bool, error) {
+		return map[string]bool{"ad-2": true, "ad-1": true}, readErr
+	}
+	standing := f.job.room.Standing
+	asked := 0
+	f.job.room.Standing = func(ctx context.Context) (Standing, error) {
+		if asked++; asked == 1 && len(f.store.listed) != 1 {
+			t.Error("the pass asked how the channels stand before it added the time up")
+		}
+		return standing(ctx)
+	}
+	f.runAt(t, 0)
+	if len(f.store.listed) != 1 {
+		t.Fatalf("%d marks, want one a pass", len(f.store.listed))
+	}
+	if got := f.store.listed[0]; !slices.Equal(got.hashes, []string{"ad-1", "ad-2"}) || !got.at.Equal(t0) || got.gap != IdleGap {
+		t.Fatalf("marked %+v, want both ads at %v", got, t0)
+	}
+
+	readErr = errors.New("Tunarr down")
+	f.runFrom(t, day/2, 7*day)
+	if len(f.store.listed) != 1 {
+		t.Errorf("a pass that could not read the lists marked %+v", f.store.listed[1:])
+	}
+	if gone := f.onAirGone(); len(gone) != 2 {
+		t.Errorf("%v went while the lists could not be read, want the week of both unused clips to run on", gone)
+	}
+
+	readErr, f.store.listErr = nil, errors.New("store down")
+	if _, err := f.job.Run(t.Context()); !errors.Is(err, f.store.listErr) {
+		t.Errorf("Run error = %v, want %v", err, f.store.listErr)
+	}
+}
+
 // With no way to tell which clips are in a coming break nothing on air can ever go, so no clip is
 // left marked as if it would.
 func TestNoClipIsMarkedWhenNoneCanGo(t *testing.T) {

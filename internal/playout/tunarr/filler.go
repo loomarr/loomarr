@@ -382,6 +382,36 @@ func (t *Tunarr) EnsureFillerList(ctx context.Context, tunarrID string, programI
 	return t.attachFillerList(ctx, tunarrID, listID, policy, listRuntimeMs)
 }
 
+// FillerListPrograms reads the program uuids on the Loomarr-owned filler lists of these channels, as
+// Tunarr holds them. A channel with no list adds none. A list that cannot be read fails the whole
+// answer, since its clips would otherwise read as on no list.
+func (t *Tunarr) FillerListPrograms(ctx context.Context, tunarrIDs []string) ([]string, error) {
+	if len(tunarrIDs) == 0 {
+		return nil, nil
+	}
+	ctx, _ = t.operation(ctx)
+	var lists []fillerListSummary
+	if err := t.doJSON(ctx, http.MethodGet, "/api/filler-lists", nil, &lists); err != nil {
+		return nil, fmt.Errorf("enumerate filler lists: %w", err)
+	}
+	owned := make(map[string]bool, len(tunarrIDs))
+	for _, id := range tunarrIDs {
+		owned[fillerListName(id)] = true
+	}
+	var out []string
+	for _, list := range lists {
+		if !owned[list.Name] {
+			continue
+		}
+		ids, err := t.existingProgramIDs(ctx, list.ID)
+		if err != nil {
+			return nil, fmt.Errorf("read filler list %s: %w", list.ID, err)
+		}
+		out = append(out, ids...)
+	}
+	return out, nil
+}
+
 // fillerProgram is the resolved program object + duration for a filler-list entry.
 type fillerProgram struct {
 	DurationMs int64

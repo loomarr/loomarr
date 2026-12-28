@@ -112,6 +112,7 @@ func buildFillerSubsystem(
 	playoutResolver *resolve.Resolver,
 	playoutHost *hostcapability.Host,
 	playoutGuide fillerroom.Timeline,
+	appliedBackend func(context.Context) (string, error),
 	channelService guideapi.ChannelService,
 	processDiagnostics *diagnostics.ProcessManager,
 	storageGovernor *storagegovernor.Governor,
@@ -435,7 +436,15 @@ func buildFillerSubsystem(
 		return settings.PlayoutEncoder.Get(set) != "" ||
 			playoutHost != nil && playoutHost.DetectReady() && !playoutHost.HardwareMissing()
 	}).WithRoom(fillerroom.New(storageGovernor, autoFetch.WaitingForRoom, layout.ClipDir(), st,
-		operator.NewPodPreview(st, pods), playoutGuide, spacing, time.Now))))
+		operator.NewPodPreview(st, pods), playoutGuide, fillerroom.Tunarr{
+			Backend: appliedBackend,
+			Lists: func(ctx context.Context, tunarrIDs []string) ([]string, error) {
+				if settings.TunarrURL.Get(set) == "" {
+					return nil, nil // disconnected: Loomarr fills no lists there
+				}
+				return fillerProgrammer.FillerListPrograms(ctx, tunarrIDs)
+			},
+		}, spacing, time.Now))))
 	adapter.autoFetch = autoFetch
 	result.roles = adapter.roles()
 	registry.Add(fillerFetchJob(autoFetch, routine.NewCuratedSources(st, placePolicy,

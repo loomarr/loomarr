@@ -53,6 +53,23 @@ type fakeStore struct {
 	onPaths func()
 	// fresh is the clips that have not taken a place in an ad set yet, by hash.
 	fresh map[string]bool
+	// listed is the clips each pass said are on a Tunarr channel's list, and when; listErr fails it.
+	listed  []listedMark
+	listErr error
+}
+
+type listedMark struct {
+	hashes []string
+	at     time.Time
+	gap    time.Duration
+}
+
+func (f *fakeStore) MarkListedClips(_ context.Context, hashes []string, at time.Time, gap time.Duration) error {
+	if f.listErr != nil {
+		return f.listErr
+	}
+	f.listed = append(f.listed, listedMark{hashes: slices.Sorted(slices.Values(hashes)), at: at, gap: gap})
+	return nil
 }
 
 // SettleClips applies the SQL store's rule: a settled clip is not fresh.
