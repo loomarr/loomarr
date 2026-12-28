@@ -18,14 +18,17 @@ import (
 type Standing struct {
 	// Idle is the clips that fit no channel.
 	Idle []string
+	// Why is the reason each idle clip fits none, by hash (pod.FitReason).
+	Why map[string]string
 	// Surplus is the clips some channel could air but none needs for its evening target, most
 	// aired first.
 	Surplus []string
 }
 
-// Room is what a pass reads to make room when a fetch was refused for library_limit (decision 13
-// of #3838). All three are required for a pass to evict a clip on air; without Standing and InBreak
-// it still lets go of rejects early and of uncut reels.
+// Room is what a pass reads about clips on air: to let go of those no channel has been able to air
+// for a week (idle.go), which needs Standing and InBreak, and to make room when a fetch was refused
+// for library_limit (decision 13 of #3838), which needs all three. Without Standing and InBreak it
+// still makes room from rejects and uncut reels.
 type Room struct {
 	// Shortfall is how many bytes the library budget is short of the room a refused reservation
 	// asked for; 0 when none was refused or the budget has since made room.
@@ -138,29 +141,9 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		return nil
 	}
 
-	// evict retires a clip and sets its files aside. A clip is lost the moment it is retired, off the
-	// air or with its cut list gone, so one whose files would then stay where they are is kept.
 	evict := func(hash string, retire func() (bool, error)) error {
-		// Quarantine that refused one file, a clip's evicted earlier included, will refuse the next,
-		// and each clip tried would be lost and free nothing.
-		if j.moveFailed {
-			return errors.New("evict clips for room: quarantine is not taking files, so no more are let go")
-		}
-		if referenced == nil {
-			refs, err := j.referencedAssets(ctx)
-			if err != nil {
-				return err
-			}
-			referenced = refs
-		}
-		if !j.movable(ctx, hash, referenced) {
-			return nil
-		}
-		if retired, err := retire(); err != nil || !retired {
-			return err
-		}
-		moved, err := j.setAside(ctx, hash, &referenced, res)
-		if err != nil {
+		retired, moved, err := j.takeOff(ctx, hash, &referenced, res, retire)
+		if err != nil || !retired {
 			return err
 		}
 		evicted(moved)
@@ -219,6 +202,33 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 	}
 	res.StillShort = max(need, 0)
 	return nil
+}
+
+// takeOff retires a clip and sets its files aside, reporting whether it retired the clip and how many
+// bytes went. A clip is lost the moment it is retired, off the air or with its cut list gone, so one
+// whose files would then stay where they are is kept. referenced is read once and shared across calls.
+func (j *Job) takeOff(ctx context.Context, hash string, referenced **identity.AssetRefs, res *Result,
+	retire func() (bool, error)) (retired bool, moved int64, err error) {
+	// Quarantine that refused one file, a clip's let go earlier included, will refuse the next, and
+	// each clip tried would be lost and free nothing.
+	if j.moveFailed {
+		return false, 0, errors.New("let go of clips: quarantine is not taking files, so no more are let go")
+	}
+	if *referenced == nil {
+		refs, err := j.referencedAssets(ctx)
+		if err != nil {
+			return false, 0, err
+		}
+		*referenced = refs
+	}
+	if !j.movable(ctx, hash, *referenced) {
+		return false, 0, nil
+	}
+	if retired, err := retire(); err != nil || !retired {
+		return false, 0, err
+	}
+	moved, err = j.setAside(ctx, hash, referenced, res)
+	return true, moved, err
 }
 
 // oldestFirst lists the pipeline rows in one state, the longest unchanged first.

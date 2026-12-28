@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,10 @@ type readinessStoreFuncs struct {
 }
 
 func (readinessStoreFuncs) CountReadySplitProposals(context.Context) (int, error) { return 0, nil }
+
+func (readinessStoreFuncs) CountIdleClips(context.Context) ([]pipelinestate.IdleCount, error) {
+	return []pipelinestate.IdleCount{{Reason: "era", Clips: 3}}, nil
+}
 
 func (s readinessStoreFuncs) PipelineOverview(ctx context.Context, at time.Time) (pipelinestate.PipelineOverview, error) {
 	return s.pipeline(ctx, at)
@@ -88,6 +93,9 @@ func TestFillerReadinessComposesAuthoritativeServerFacts(t *testing.T) {
 	if !got.Storage.Automatic || got.Storage.ManagedBytes != 256 ||
 		got.Storage.SoftBudgetBytes != storagegovernor.GiB || got.Storage.TotalBytes == 0 {
 		t.Fatalf("storage projection = %+v", got.Storage)
+	}
+	if want := []pipelinestate.IdleCount{{Reason: "era", Clips: 3}}; !slices.Equal(got.Unused, want) {
+		t.Fatalf("unused clips = %+v, want %+v", got.Unused, want)
 	}
 }
 

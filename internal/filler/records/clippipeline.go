@@ -93,7 +93,8 @@ func scanClipPipeline(sc scannable) (pipelinestate.ClipPipeline, error) {
 // component (`filler.Pipeline`), so every column rides the update and none of them can be blanked
 // by a caller that did not know about them. The exceptions are `files_deleted_at` and
 // `files_moved_at`, which only the Retire methods, `MarkFilesMoved` and `ReadmitClip` set: a runner
-// write carrying a row read before the files went must not clear them.
+// write carrying a row read before the files went must not clear them. `idle_since` and
+// `idle_reason` are upkeep's (`MarkIdleClips`, idleclips.go), and a runner write leaves them too.
 func (s *sqlStore) UpsertClipPipeline(ctx context.Context, p pipelinestate.ClipPipeline) error {
 	if err := s.writeClipPipeline(ctx, s.db, p); err != nil {
 		return fmt.Errorf("upsert clip pipeline %s: %w", p.ClipHash, err)
@@ -525,7 +526,7 @@ func (s *sqlStore) ReadmitClip(ctx context.Context, hash, acquisitionID string, 
 		return false, fmt.Errorf("lock clip %s to readmit: %w", hash, err)
 	}
 	if cleared, err := affectedOne(tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET
-		files_deleted_at = 0, files_moved_at = 0, updated_at = ?,
+		files_deleted_at = 0, files_moved_at = 0, idle_since = 0, idle_reason = '', updated_at = ?,
 		acquisition_id = (SELECT id FROM filler_acquisition_runs WHERE id = ?)
 		WHERE clip_hash = ? AND files_deleted_at > 0 AND files_moved_at > 0`),
 		epoch(at), storedb.OptionalID(acquisitionID), hash)); err != nil {

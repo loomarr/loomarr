@@ -8,7 +8,8 @@
 //     re-encode no longer needs it: the airing copy stays, the sidecar keeps the digest;
 //  4. removes leftover download staging whose run has ended;
 //  5. once a day, sets aside the originals and evidence copies nothing leads back to (leftovers.go);
-//  6. when a fetch was refused for library_limit, evicts clips in order until the room it asked for
+//  6. lets go of every fetched clip on air that has fitted no channel for a week (idle.go);
+//  7. when a fetch was refused for library_limit, evicts clips in order until the room it asked for
 //     is on its way (evict.go).
 //
 // A clip added by hand (no acquisition) is never let go and keeps its original; a clip pinned by
@@ -62,8 +63,12 @@ type Store interface {
 	// it predates the artifact manifest.
 	AcquisitionHasArtifacts(ctx context.Context, acquisitionID string) (bool, error)
 	// RetireReadyClip removes and reaps a fetched, unpinned Ready clip and marks its row's files
-	// deleted, so a full budget can evict it; false when it no longer qualifies.
+	// deleted, so it can go once no channel uses it or a full budget needs its room; false when it no
+	// longer qualifies.
 	RetireReadyClip(ctx context.Context, hash string, at time.Time) (bool, error)
+	// MarkIdleClips records which fetched, unpinned Ready clips fit no channel, with why by hash, and
+	// returns every one marked, the longest idle first. A clip not in why is cleared.
+	MarkIdleClips(ctx context.Context, why map[string]string, at time.Time) ([]pipelinestate.IdleClip, error)
 	// ListSettledReels lists the split reels Loomarr fetched whose every piece is settled (#4421).
 	ListSettledReels(ctx context.Context) ([]string, error)
 	// RetireSettledReel reaps a settled reel and marks its row's files deleted, in one transaction;
@@ -120,7 +125,8 @@ type Job struct {
 	room     Room
 }
 
-// WithRoom lets a pass evict clips for the room a refused fetch asked for.
+// WithRoom lets a pass let go of clips no channel uses, and evict clips for the room a refused fetch
+// asked for.
 func (j *Job) WithRoom(r Room) *Job {
 	j.room = r
 	return j
@@ -145,6 +151,9 @@ type Result struct {
 	LeftoverByte int64 // bytes those folders held
 	Unnamed      int   // originals and evidence copies set aside because nothing leads back to them (#5126)
 	UnnamedBytes int64 // bytes those files held
+	Idle         int   // clips on air let go this pass because no channel could air them for a week (#5135)
+	IdleBytes    int64 // bytes those clips' files put into quarantine
+	IdleWaiting  int   // clips on air that fit no channel and are still inside their week
 	Evicted      int   // clips taken off the catalog for room this pass: rejects, uncut reels and clips on air together
 	EvictedBytes int64 // bytes those clips' files put into quarantine
 	StillShort   int64 // bytes a refused fetch still lacks after everything that may go has gone; 0 when a step could not run
@@ -198,6 +207,10 @@ func (j *Job) Run(ctx context.Context) (Result, error) {
 		j.warn("upkeep: files nothing names could not be looked for; the next pass tries again", "err", err)
 		errs = append(errs, err)
 	}
+	// Before room is made: what goes here is in quarantine, and counts toward the room asked for.
+	if err := j.letGoOfIdle(ctx, &res); err != nil {
+		errs = append(errs, err)
+	}
 	roomErr := j.makeRoom(ctx, &res, emptied)
 	if roomErr != nil {
 		errs = append(errs, roomErr)
@@ -211,11 +224,12 @@ func (j *Job) Run(ctx context.Context) (Result, error) {
 	// held_back is what to read when rejects pile up and none go: a clip row something keeps
 	// rewriting is never "unchanged for a week".
 	if j.log != nil && (res.Emptied > 0 || res.LetGo > 0 || res.HeldBack > 0 || res.Quarantined > 0 || res.Originals > 0 ||
-		res.Reels > 0 || res.Leftovers > 0 || res.Unnamed > 0 || res.Evicted > 0) {
+		res.Reels > 0 || res.Leftovers > 0 || res.Unnamed > 0 || res.Idle > 0 || res.Evicted > 0) {
 		j.log.Info("upkeep: filler let go of what it no longer needs", "rejects", res.LetGo, "held_back", res.HeldBack,
 			"originals", res.Originals, "reels", res.Reels,
 			"quarantined", res.Quarantined, "emptied", res.Emptied, "leftovers", res.Leftovers,
 			"leftover_bytes", res.LeftoverByte, "unnamed", res.Unnamed, "unnamed_bytes", res.UnnamedBytes,
+			"unused", res.Idle, "unused_bytes", res.IdleBytes, "unused_waiting", res.IdleWaiting,
 			"evicted", res.Evicted, "evicted_bytes", res.EvictedBytes)
 	}
 	return res, errors.Join(errs...)

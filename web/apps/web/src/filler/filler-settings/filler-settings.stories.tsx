@@ -45,6 +45,7 @@ const readiness: FillerReadinessDTO = {
   },
   pool: { clips: 48, breakBody: 38, eligible: 42, untagged: 0, channels: [] },
   acquisitions: [],
+  unused: [],
 };
 
 const withSettings: Decorator = (Story, { parameters }) => {

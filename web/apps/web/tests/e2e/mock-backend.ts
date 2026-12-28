@@ -1355,6 +1355,7 @@ const installMockBackend = async (page: Page, opts: MockOptions = {}): Promise<M
           },
           pool: { clips: 0, commercials: 0, eligible: 0, untagged: 0, channels: [] },
           acquisitions: [],
+          unused: [],
         });
       }
       if (path === "/v1/filler") return json(route, { clips: [], total: 0 });

@@ -307,6 +307,7 @@ const appHandlers = (): RequestHandler[] => [
     },
     pool: { channels: [], clips: 0, breakBody: 0, eligible: 0, untagged: 0 },
     acquisitions: [],
+    unused: [],
   }),
   // The defect floor's report (#2034), read by the Manage hub's Quality row: nothing measured yet.
   getFillerDefectReportMockHandler({

@@ -1637,9 +1637,11 @@ Each clip's preparation: which step it is at, how that step is going, and the cl
 | `preparation_progress` | Percent done across the whole preparation attempt; -1 means unknown. | `INTEGER` |
 | `stage_queued_at` | When the current step was queued, in Unix seconds. | `INTEGER` |
 | `stage_started_at` | When the current step started running, in Unix seconds. | `INTEGER` |
-| `files_deleted_at` | When Loomarr let go of a clip it fetched, in Unix seconds: one it rejected a week earlier, one evicted for room, or a split reel that is done with. The row stays as the record of why. 0 while the files are kept. | `INTEGER` |
+| `files_deleted_at` | When Loomarr let go of a clip it fetched, in Unix seconds: one it rejected a week earlier, one no channel could air for a week, one evicted for room, or a split reel that is done with. The row stays as the record of why. 0 while the files are kept. | `INTEGER` |
 | `acquisition_id` | The download run that brought the clip in, pointing at filler_acquisition_runs, which is kept while this row names it. NULL for clips dropped into the folder by hand, and for a file whose sidecar names a run the database doesn't hold; checks that read this column don't count either as Loomarr's own download. | `TEXT` · may be empty · → `filler_acquisition_runs.id` |
 | `files_moved_at` | When the files of a clip let go had all been moved to quarantine, in Unix seconds. 0 while some may still be in place. A file found at the clip's path after this was added back. | `INTEGER` |
+| `idle_since` | When the hourly clean-up first found that no channel can air this ready clip Loomarr fetched, in Unix seconds. After a week the clip is let go. Goes back to 0 when a channel can air it; kept on a clip let go, as part of the record. | `INTEGER` |
+| `idle_reason` | Why most channels cannot air it, while idle_since is set: facts, era, role, duration, quality, category, audience, geography, excluded or language. Empty otherwise. | `TEXT` |
 
 ### filler_clip_variants
 

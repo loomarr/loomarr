@@ -42,6 +42,7 @@ const readiness = (over: Partial<FillerReadinessDTO> = {}): FillerReadinessDTO =
     },
     pool: { clips: 25, breakBody: 20, eligible: 18, untagged: 0, channels: [] },
     acquisitions: [],
+    unused: [],
     ...rest,
   };
 };

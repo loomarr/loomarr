@@ -186,6 +186,19 @@ type ClipPipeline struct {
 	FilesMovedAt time.Time
 }
 
+// IdleClip is a clip Loomarr fetched that is on air and fits no channel (#5135).
+type IdleClip struct {
+	Hash   string
+	Reason string    // why, as a pod.FitReason
+	Since  time.Time // when it was first found to fit none, with no channel able to air it since
+}
+
+// IdleCount is how many idle clips wait to be let go for one reason.
+type IdleCount struct {
+	Reason string
+	Clips  int
+}
+
 // Enrolled is the row of a clip starting its first run up the ladder, queued at the first rung.
 func Enrolled(hash, acquisitionID string, at time.Time) ClipPipeline {
 	return ClipPipeline{

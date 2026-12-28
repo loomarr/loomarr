@@ -225,6 +225,11 @@ type FillerPipelineStore interface {
 	MarkFilesMoved(ctx context.Context, hash string, at time.Time) error
 	ListLetGoClips(ctx context.Context) (map[string]pipelinestate.LetGo, error)
 	ReadmitClip(ctx context.Context, hash, acquisitionID string, at time.Time) (bool, error)
+	// MarkIdleClips records which fetched, unpinned Ready clips fit no channel, with why by hash, and
+	// returns every one marked, the longest idle first (#5135). A clip not in why is cleared.
+	// CountIdleClips counts the marked ones by reason, the commonest first.
+	MarkIdleClips(ctx context.Context, why map[string]string, at time.Time) ([]pipelinestate.IdleClip, error)
+	CountIdleClips(ctx context.Context) ([]pipelinestate.IdleCount, error)
 	// ListPipelineWork returns non-terminal rows due at or before `now`, oldest first, with a
 	// total order so one clip cannot starve while another is worked repeatedly.
 	ListPipelineWork(ctx context.Context, now time.Time, limit int) ([]pipelinestate.ClipPipeline, error)

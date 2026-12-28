@@ -65,6 +65,7 @@ const readinessFor = (scenario: StorageScenario) => ({
   },
   pool: { clips: 12, breakBody: 10, eligible: 10, untagged: 0, channels: [] },
   acquisitions: [],
+  unused: [],
 });
 
 const expectNoHorizontalOverflow = async (page: Page) => {

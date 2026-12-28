@@ -116,6 +116,7 @@ const stubFillerPage = (over: { clips?: ClipDTO[]; total?: number } = {}) => {
       },
       pool: { clips: 200, breakBody: 200, eligible: 200, untagged: 0, channels: [] },
       acquisitions: [],
+      unused: [],
     }),
     getListFillerSourcesMockHandler({ sources: [], total: 0 }),
     getSettingsListMockHandler({ settings: [], features: { filler: true } }),

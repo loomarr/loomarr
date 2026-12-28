@@ -2,6 +2,8 @@ import * as fillerApi from "@loomarr/api/endpoints/filler";
 import type { FillerReadinessDTO } from "@loomarr/api/models/fillerReadinessDTO";
 import type { PoolChannelDTO } from "@loomarr/api/models/poolChannelDTO";
 import type { PoolChannelDTOLevel } from "@loomarr/api/models/poolChannelDTOLevel";
+import type { UnusedClipsDTO } from "@loomarr/api/models/unusedClipsDTO";
+import type { UnusedClipsDTOReason } from "@loomarr/api/models/unusedClipsDTOReason";
 import { unwrap } from "@loomarr/api/unwrap";
 import { formatDuration, pluralize } from "@loomarr/core/format";
 import {
@@ -183,6 +185,35 @@ const CoverageCard = ({ coverage, title }: { coverage: PoolChannelDTO; title: Re
   );
 };
 
+// Why clips fit no channel, worded to follow a count: "3 from the wrong years". Keyed by the
+// generated union, so a new reason is a compile error here.
+const UNUSED_REASON: Record<UnusedClipsDTOReason, string> = {
+  facts: "with missing details",
+  era: "from the wrong years",
+  role: "of a kind no channel plays",
+  duration: "of the wrong length",
+  quality: "of too low quality",
+  category: "in categories no channel wants",
+  audience: "for the wrong audience",
+  geography: "from the wrong area",
+  excluded: "excluded by hand",
+  language: "in the wrong language",
+};
+
+// How many clips are due to be deleted because no channel can play them, and why (#5135). The week
+// each one gets is the server's; this says only that it has one.
+const UnusedClips = ({ unused }: { unused: UnusedClipsDTO[] }) => {
+  const total = unused.reduce((sum, { clips }) => sum + clips, 0);
+  if (total === 0) return null;
+  const reasons = unused.map(({ reason, clips }) => `${clips} ${UNUSED_REASON[reason]}`).join(", ");
+  return (
+    <Text as="p" textRole="compact" tone="secondary">
+      {total === 1 ? "1 clip doesn’t" : `${total} clips don’t`} fit any channel: {reasons}. Loomarr deletes a
+      clip after a week without a channel that can play it.
+    </Text>
+  );
+};
+
 const FillerOverview = () => {
   const { isAdmin } = useAuth();
   const readinessQuery = fillerApi.useFillerReadiness();
@@ -265,6 +296,8 @@ const FillerOverview = () => {
           </Stack>
         </Card>
       )}
+
+      <UnusedClips unused={readiness.unused} />
 
       <section aria-labelledby="coverage-heading">
         <Stack align="end" direction="row" gap="control" justify="between" marginBottom={12} wrap>

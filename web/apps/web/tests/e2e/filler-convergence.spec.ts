@@ -147,6 +147,7 @@ test("a fetched arrival becomes playable automatically after its checks complete
               ]
             : [],
         },
+        unused: [],
         acquisitions: fetched
           ? [
               {

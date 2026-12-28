@@ -3,6 +3,7 @@ package pod_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -95,6 +96,49 @@ func TestStandingIdleIsWhatFitsNoChannel(t *testing.T) {
 	got := standingOf(t, cat, []pod.PoolChannel{channel}, nil)
 	if !slices.Equal(got.Idle, []string{"late-night"}) || len(got.Surplus) != 0 {
 		t.Fatalf("standing = %+v, want only the late-night ad idle", got)
+	}
+}
+
+// An idle clip carries the reason most channels give, and on a tie the first channel's: a person is
+// told one thing to change, so it is the one that keeps the clip off the most channels. A clip some
+// channel can air has none, whatever another says about it.
+func TestStandingSaysWhyAClipIsIdle(t *testing.T) {
+	late := seasonAd("late-night-1962", 1962)
+	late.Audience = pod.LateNight
+	untold := seasonAd("untold", 1994)
+	untold.Era = 0
+	far := seasonAd("far", 1962)
+	cat := []pod.Clip{seasonAd("plain", 1994), late, untold, far}
+	channel := func(id string, era pod.EraRange, audience pod.Audience) pod.PoolChannel {
+		sel := seasonSel
+		sel.Era, sel.Audience = era, audience
+		return pod.PoolChannel{ChannelID: id, Selection: sel}
+	}
+	nineties, sixties := pod.EraRange{From: 1990, To: 1999}, pod.EraRange{From: 1960, To: 1969}
+
+	// The 1960s channel turns the late-night ad down on audience, as the 1990s one does first.
+	got := standingOf(t, cat, []pod.PoolChannel{
+		channel("ch-a", nineties, pod.General), channel("ch-b", sixties, pod.General),
+	}, nil)
+	want := map[string]pod.FitReason{"late-night-1962": pod.FitAudience, "untold": pod.FitFacts}
+	if !maps.Equal(got.Why, want) {
+		t.Fatalf("why = %v, want %v", got.Why, want)
+	}
+
+	// Two of three channels turn it down on era.
+	got = standingOf(t, cat, []pod.PoolChannel{
+		channel("ch-a", sixties, pod.General), channel("ch-b", nineties, pod.LateNight), channel("ch-c", nineties, pod.LateNight),
+	}, nil)
+	if got.Why["late-night-1962"] != pod.FitEra {
+		t.Fatalf("why = %v, want the late-night ad idle for its era, which two channels of three give", got.Why)
+	}
+
+	// One each: the first channel's.
+	got = standingOf(t, cat, []pod.PoolChannel{
+		channel("ch-a", sixties, pod.General), channel("ch-b", nineties, pod.LateNight),
+	}, nil)
+	if got.Why["late-night-1962"] != pod.FitAudience {
+		t.Fatalf("why = %v, want the first channel's reason on a tie", got.Why)
 	}
 }
 

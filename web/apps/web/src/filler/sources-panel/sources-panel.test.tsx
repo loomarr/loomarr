@@ -90,6 +90,7 @@ const stubSources = () => {
       },
       pool: { clips: 0, breakBody: 0, eligible: 0, untagged: 0, channels: [] },
       acquisitions: [],
+      unused: [],
     }),
     getAddFillerSourceMockHandler(async ({ request }) => {
       adds.push(await request.json());
@@ -320,6 +321,7 @@ describe("SourcesPanel", () => {
         },
         pool: { clips: 12, breakBody: 10, eligible: 10, untagged: 0, channels: [] },
         acquisitions: [],
+        unused: [],
       }),
     );
     renderPanel();
@@ -369,6 +371,7 @@ describe("SourcesPanel", () => {
         },
         pool: { clips: 12, breakBody: 10, eligible: 10, untagged: 0, channels: [] },
         acquisitions: [],
+        unused: [],
       }),
       getPreviewFillerStorageCleanupMockHandler({ items: 2, bytes: 2048 }),
       getCleanupFillerStorageMockHandler({

@@ -1,10 +1,12 @@
 package upkeep
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -44,6 +46,29 @@ type fakeStore struct {
 	splitSources []string
 	// markErr makes MarkFilesMoved fail, as a crash between the move and the mark would.
 	markErr error
+	// idle is the clips marked as fitting no channel, by hash.
+	idle map[string]pipelinestate.IdleClip
+}
+
+// MarkIdleClips applies the SQL store's rule: only a fetched, unpinned Ready clip not yet let go is
+// marked, it keeps its first mark while it stays idle, and every other mark is cleared.
+func (f *fakeStore) MarkIdleClips(_ context.Context, why map[string]string, at time.Time) ([]pipelinestate.IdleClip, error) {
+	marked := map[string]pipelinestate.IdleClip{}
+	for hash, reason := range why {
+		r, ok := f.rows[hash]
+		if !ok || r.Disposition != pipelinestate.DispositionReady || r.AcquisitionID == "" || !r.FilesDeletedAt.IsZero() || f.pinned[hash] {
+			continue
+		}
+		since := at
+		if was, ok := f.idle[hash]; ok {
+			since = was.Since
+		}
+		marked[hash] = pipelinestate.IdleClip{Hash: hash, Reason: reason, Since: since}
+	}
+	f.idle = marked
+	return slices.SortedFunc(maps.Values(marked), func(a, b pipelinestate.IdleClip) int {
+		return cmp.Or(a.Since.Compare(b.Since), cmp.Compare(a.Hash, b.Hash))
+	}), nil
 }
 
 func (f *fakeStore) ListSplitSources(context.Context) ([]string, error) { return f.splitSources, nil }

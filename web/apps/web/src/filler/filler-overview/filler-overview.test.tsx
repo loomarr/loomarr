@@ -97,6 +97,28 @@ describe("FillerOverview", () => {
     expect(screen.queryByText(/An admin can sort this out/)).not.toBeInTheDocument();
   });
 
+  it("says how many clips no channel can play, why, and that they go after a week", async () => {
+    show(
+      readiness({
+        unused: [
+          { reason: "era", clips: 124 },
+          { reason: "audience", clips: 9 },
+        ],
+      }),
+    );
+    const line = await screen.findByText(/fit any channel/);
+    expect(line).toHaveTextContent(
+      "133 clips don’t fit any channel: 124 from the wrong years, 9 for the wrong audience. " +
+        "Loomarr deletes a clip after a week without a channel that can play it.",
+    );
+  });
+
+  it("says nothing about unused clips when every clip has a channel", async () => {
+    show();
+    expect(await screen.findByText("Filler is working on its own")).toBeInTheDocument();
+    expect(screen.queryByText(/fit any channel/)).not.toBeInTheDocument();
+  });
+
   it("marks a coverage card's channel link so the channel filler page can offer a way back", async () => {
     show(
       readiness({

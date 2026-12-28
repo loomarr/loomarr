@@ -39,10 +39,11 @@ type fillerRoomTimeline interface {
 	BroadcastsWithPending(ctx context.Context, channelID string, from, to time.Time) ([]timeline.Broadcast, error)
 }
 
-// fillerRoom wires what a full budget evicts by (#3855, decision 13 of #3838): the governor's
-// shortfall, how the live channels stand toward each clip, and the clips in breaks inside the guide
-// window. A nil timeline (playout off) leaves InBreak unset, so no clip on air is evicted: without
-// it a clip in a coming break cannot be told apart from one that is not.
+// fillerRoom wires what clips on air are let go by, after a week without a channel (#5135) or for a
+// full budget (#3855, decision 13 of #3838): the governor's shortfall, how the channels stand toward
+// each clip, and the clips in breaks inside the guide window. A nil timeline (playout off) leaves
+// InBreak unset, so no clip on air goes: without it a clip in a coming break cannot be told apart
+// from one that is not.
 func fillerRoom(
 	governor *storagegovernor.Governor, clipDir string, st fillerRoomStore, pods fillerRoomPods,
 	timeline fillerRoomTimeline, spacing func() time.Duration, now func() time.Time,
@@ -60,7 +61,11 @@ func fillerRoom(
 				return upkeep.Standing{}, err
 			}
 			standing, err := pods.Standing(ctx, airings, spacing(), now())
-			return upkeep.Standing{Idle: standing.Idle, Surplus: standing.Surplus}, err
+			why := make(map[string]string, len(standing.Why))
+			for hash, reason := range standing.Why {
+				why[hash] = string(reason)
+			}
+			return upkeep.Standing{Idle: standing.Idle, Why: why, Surplus: standing.Surplus}, err
 		},
 	}
 	if timeline == nil {
