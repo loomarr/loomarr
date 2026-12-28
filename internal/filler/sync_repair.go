@@ -1,9 +1,13 @@
 package filler
 
 import (
-	"fmt"
+	"context"
+	"errors"
+	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/loomarr/loomarr/internal/filler/asset"
@@ -48,11 +52,41 @@ func (s *Syncer) repairOpaqueDisplayName(rc cliplibrary.RawClip, existing clipst
 	return rc, true, nil
 }
 
+// withoutLookalikes drops each scanned file that has a filed clip's identity but not its contents.
+// A clip's hash does not cover the middle of its file, and the catalog holds one row per hash, so a
+// lookalike lying elsewhere in the clip folder would take the filed clip's row. Its file stays.
+// shadowed is the identities of what it dropped: the filed clip's own file exists, so its row is not
+// pruned even when this scan could not list that file.
+func (s *Syncer) withoutLookalikes(ctx context.Context, raw []cliplibrary.RawClip) (listed []cliplibrary.RawClip, shadowed []string) {
+	listed = slices.DeleteFunc(raw, func(rc cliplibrary.RawClip) bool {
+		if !split.IsContentHash(rc.ID) {
+			return false
+		}
+		canonical := filepath.ToSlash(cliplibrary.ClipRelPath(rc.ID, filepath.Ext(rc.Path)))
+		if rc.Path == canonical {
+			return false
+		}
+		filed := filepath.Join(s.dir, filepath.FromSlash(canonical))
+		if _, err := os.Stat(filed); errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+		same, err := asset.ExactFileBytesEqual(ctx, filepath.Join(s.dir, filepath.FromSlash(rc.Path)), filed, math.MaxInt64)
+		if (err == nil && same) || errors.Is(err, fs.ErrNotExist) {
+			return false // a copy, or already moved to where it belongs
+		}
+		s.logAttrs("filler: a file is not catalogued, because it has a filed clip's hash but could not be shown to be its copy",
+			"file", rc.Path, "clip", canonical, "err", err)
+		shadowed = append(shadowed, rc.ID)
+		return true
+	})
+	return listed, shadowed
+}
+
 // repairLegacyContentPath recognises one old Loomarr state: a full hash-shaped filename whose
 // stem does not match the full hash-shaped identity computed from the bytes. Arbitrary operator
 // filenames are deliberately untouched. The canonical media and sidecar are published without
 // replacement before the stale links are removed, so interruption can only leave a duplicate.
-func (s *Syncer) repairLegacyContentPath(rc cliplibrary.RawClip, existing clipstore.Clip, found bool) (cliplibrary.RawClip, bool, error) {
+func (s *Syncer) repairLegacyContentPath(ctx context.Context, rc cliplibrary.RawClip, existing clipstore.Clip, found bool) (cliplibrary.RawClip, bool, error) {
 	stem := strings.TrimSuffix(filepath.Base(filepath.FromSlash(rc.Path)), filepath.Ext(rc.Path))
 	if !split.IsContentHash(rc.ID) || !cliplibrary.IsOpaqueHash(stem) || stem == rc.ID {
 		return rc, false, nil
@@ -98,9 +132,15 @@ func (s *Syncer) repairLegacyContentPath(rc cliplibrary.RawClip, existing clipst
 	}
 	targetExists := false
 	if _, err := os.Stat(newFull); err == nil {
-		id, hashErr := asset.ClipID(newFull)
-		if hashErr != nil || id != rc.ID {
-			return rc, false, fmt.Errorf("canonical target exists with different content")
+		// The old file is removed below, so its copy is compared in full and not by hash.
+		same, err := asset.ExactFileBytesEqual(ctx, oldFull, newFull, math.MaxInt64)
+		if errors.Is(err, fs.ErrNotExist) { // the old file has already moved, so there is none to remove
+			var id string
+			id, err = asset.ClipID(newFull)
+			same = id == rc.ID
+		}
+		if err != nil || !same {
+			return rc, false, errors.Join(errors.New("canonical target exists with different content"), err)
 		}
 		targetExists = true
 	} else if os.IsNotExist(err) {

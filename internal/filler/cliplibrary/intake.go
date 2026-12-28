@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,14 +45,15 @@ const WatchDirName = "_watch"
 type IntakeResult struct {
 	// Taken counts files moved into the clip folder.
 	Taken int
-	// Duplicates counts arrivals whose hash was already in the clip folder. The arriving copy is
+	// Duplicates counts arrivals already in the clip folder, byte for byte. The arriving copy is
 	// discarded — not catalogued twice, and not left in the watch folder to be re-examined on
 	// every pass.
 	Duplicates int
 	// Left counts files left in place because the caller asked for their identities to be.
 	Left int
-	// Skipped counts files that could not be hashed or moved. They stay in the watch folder, so
-	// a transient failure retries rather than losing the file.
+	// Skipped counts files that could not be hashed or moved, or whose hash names a filed clip with
+	// different contents. They stay in the watch folder, so a transient failure retries rather than
+	// losing the file.
 	Skipped int
 }
 
@@ -134,8 +136,8 @@ func TakeInFrom(ctx context.Context, watchDir, clipDir string, fetched bool, sou
 		}
 		if bind != nil {
 			previousPath, watched := pathWithin(watchDir, src)
-			filedPath, filed := pathWithin(clipDir, dst)
-			if watched && !filed {
+			filedPath, inClipDir := pathWithin(clipDir, dst)
+			if watched && !inClipDir {
 				res.Skipped++
 				continue
 			}
@@ -151,19 +153,24 @@ func TakeInFrom(ctx context.Context, watchDir, clipDir string, fetched bool, sou
 				}
 			}
 		}
-		if _, err := os.Stat(dst); err == nil {
-			// A path alias can make src and dst the SAME filesystem object even after every
-			// layout-level containment check (notably a bind mount changed between validation
-			// and intake). Duplicate cleanup must never unlink the canonical catalog file.
-			srcInfo, srcErr := os.Stat(src)
-			dstInfo, dstErr := os.Stat(dst)
-			if srcErr == nil && dstErr == nil && os.SameFile(srcInfo, dstInfo) {
-				continue
+		filed, err := alreadyFiled(ctx, src, dst)
+		if err != nil {
+			if log != nil {
+				log("filler intake: a file is left where it is, because it could not be shown to be a copy of the clip filed under its hash",
+					"file", src, "clip", dst, "err", err)
 			}
+			res.Skipped++
+			continue
+		}
+		switch filed {
+		case filedNowhere:
+		case filedItself:
+			continue
+		case filedCopy:
 			// ⚠ A duplicate. The arriving copy is REMOVED rather than left in place: leaving it
 			// would mean re-hashing the same file on every pass forever, and the operator would
-			// watch a folder that never drains. The clip itself is not lost — the copy already
-			// in the clip folder IS this file, byte for byte, which is what the hash asserts.
+			// watch a folder that never drains. The clip itself is not lost: alreadyFiled compared
+			// every byte of the copy in the clip folder.
 			_ = os.Remove(src)
 			_ = os.Remove(tools.SidecarPathFor(src))
 			res.Duplicates++
@@ -193,6 +200,45 @@ func TakeInFrom(ctx context.Context, watchDir, clipDir string, fetched bool, sou
 		res.Taken++
 	}
 	return res, nil
+}
+
+// filing is how an arrival stands to the path its hash names in the clip folder.
+type filing int
+
+const (
+	filedNowhere filing = iota // nothing is filed there
+	filedCopy                  // another file with exactly the same bytes is
+	filedItself                // the arrival itself is, through a path alias
+)
+
+// alreadyFiled reports whether src is filed at dst. The hash in dst covers the size and both ends of
+// a file and not its middle, so another file there is a copy only when every byte agrees; one that
+// differs, or cannot be compared, is an error, and src must then be left alone.
+func alreadyFiled(ctx context.Context, src, dst string) (filing, error) {
+	dstInfo, err := os.Stat(dst)
+	if errors.Is(err, fs.ErrNotExist) {
+		return filedNowhere, nil
+	}
+	if err != nil {
+		return filedNowhere, err
+	}
+	srcInfo, err := os.Stat(src)
+	if err != nil {
+		return filedNowhere, err
+	}
+	// Layout checks cannot rule out an alias (a bind mount can change between them and intake), and
+	// duplicate cleanup must never unlink the catalog's own file.
+	if os.SameFile(srcInfo, dstInfo) {
+		return filedItself, nil
+	}
+	same, err := asset.ExactFileBytesEqual(ctx, src, dst, math.MaxInt64)
+	if err != nil {
+		return filedNowhere, fmt.Errorf("compare with the filed clip: %w", err)
+	}
+	if !same {
+		return filedNowhere, errors.New("its hash matches the filed clip but its contents differ")
+	}
+	return filedCopy, nil
 }
 
 func pathWithin(root, path string) (string, bool) {

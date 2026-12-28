@@ -342,10 +342,26 @@ func qualityRank(q string) int {
 // merge folds loser into survivor durably, then deletes the loser's own files. The order is the
 // correctness story, as in SplitSweeper.retire: once the merge commits, Sync never catalogues the
 // loser again, so a failed unlink leaves only bytes, never a second copy on air.
+//
+// The catalog lists what the last sync found, so both files are read first. With the survivor's gone
+// or replaced, the loser holds the only copy of the ad. A file that has replaced the loser's is some
+// other clip's.
 func (ci *Job) merge(ctx context.Context, loser, survivor IdentityClip, referenced *AssetRefs) error {
+	kept, err := cliplibrary.ClipPath(ci.clipDir, survivor.Path, filepath.Ext(survivor.Path))
+	if err != nil {
+		return fmt.Errorf("survivor path: %w", err)
+	}
+	if onDisk, err := asset.ClipID(kept); err != nil {
+		return fmt.Errorf("the better copy cannot be read: %w", err)
+	} else if onDisk != survivor.Hash {
+		return errors.New("the better copy's file has been replaced")
+	}
 	full, err := cliplibrary.ClipPath(ci.clipDir, loser.Path, filepath.Ext(loser.Path))
 	if err != nil {
 		return fmt.Errorf("loser path: %w", err)
+	}
+	if onDisk, err := asset.ClipID(full); err == nil && onDisk != loser.Hash {
+		return errors.New("the inferior copy's file has been replaced")
 	}
 	tags, _ := asset.ReadSidecarTags(full)
 	source := loser.Hash

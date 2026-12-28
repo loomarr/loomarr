@@ -1,6 +1,7 @@
 package filler_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -1402,6 +1403,63 @@ func TestSync_RepairsLegacyStaleHashPathAndPreservesTitle(t *testing.T) {
 	}
 	if len(rescanned) != 1 || rescanned[0].NameSource != clips.NameFromGrounded {
 		t.Errorf("rescan after repair = %+v, want the grounded name still grounded", rescanned)
+	}
+}
+
+// A clip's hash covers both ends of its file and not the middle, so a different file can share it.
+// Lying in the clip folder under a person's name or an old machine name, such a file neither takes
+// the filed clip's row nor is deleted as its copy.
+func TestSync_ALookalikeInTheClipFolderIsNeitherCataloguedNorDeleted(t *testing.T) {
+	for name, rel := range map[string]string{
+		"a person's name":  "zz/lookalike.mp4",
+		"an old hash name": filepath.ToSlash(cliplibrary.ClipRelPath(strings.Repeat("f", 40), ".mp4")),
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			write := func(rel string, body []byte) string {
+				full := filepath.Join(dir, filepath.FromSlash(rel))
+				if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(full, body, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				return full
+			}
+			body := make([]byte, 4*asset.HashWindow)
+			body[0] = 1
+			tmp := write("tmp.mp4", body)
+			hash, err := asset.ClipID(tmp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			filedRel := filepath.ToSlash(cliplibrary.ClipRelPath(hash, ".mp4"))
+			write(filedRel, body)
+			if err := os.Remove(tmp); err != nil {
+				t.Fatal(err)
+			}
+			body[2*asset.HashWindow] ^= 0xff
+			lookalike := write(rel, body)
+
+			st := newMemStore()
+			var logged strings.Builder
+			log := slog.New(slog.NewTextHandler(&logged, nil))
+			sync := filler.NewSyncer(realScanSource{dir: dir}, st, testLayout(dir), time.Now, log)
+			for range 2 {
+				if _, err := sync.Sync(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(st.clips) != 1 || st.clips[hash].Path != filedRel {
+				t.Errorf("catalog = %+v, want the filed clip at %s alone", st.clips, filedRel)
+			}
+			if got, err := os.ReadFile(lookalike); err != nil || !bytes.Equal(got, body) {
+				t.Errorf("the lookalike was not left as it was: %v", err)
+			}
+			if n := strings.Count(logged.String(), "msg=\"filler: a file is not catalogued"); n != 1 {
+				t.Errorf("two passes warned %d times, want once:\n%s", n, logged.String())
+			}
+		})
 	}
 }
 

@@ -34,7 +34,8 @@ route:
 
 1. arrive in the watch folder;
 2. hash the file (the sparse content hash below);
-3. move it into the clip folder as `<hash>.<ext>`; if it is already present, discard the duplicate;
+3. move it into the clip folder as `<hash>.<ext>`; if the same bytes are already there, discard the
+   duplicate;
 4. write the sidecar;
 5. catalogue the clip.
 
@@ -72,7 +73,9 @@ A clip is identified by a hash of its bytes; its path is where it lives (decisio
   return with the same id and its tags intact.
 - **A sparse hash is a heuristic.** Two files that share size, head and tail but differ in the
   middle shadow each other. That is tolerable for a synced cache, and it is documented rather than
-  silent. Conditioning and reuse boundaries compare full byte streams (below).
+  silent. Conditioning and reuse boundaries compare full byte streams (below), and so does anything
+  that would delete a file as a copy of a filed clip (#5135). A file that only shares the filed
+  clip's hash stays where it is, is not catalogued, and the log says why.
 - **A file changed outside Loomarr is a new clip.** A transform Loomarr performs inside the
   pipeline files the new bytes at their own hash and atomically re-keys the row, tags, pipeline
   state and lineage. The old hash never names bytes it no longer identifies.
@@ -124,6 +127,8 @@ audio, which a gain change does not move.
   unshared source assets are deleted. The inferior hash and its source hash are recorded
   (`filler_inferior_copies`), so sync and intake skip those bytes instead of importing them again.
   The same bytes dropped again into a watched folder are left there, never imported or deleted.
+  Nothing merges while the survivor's file is missing, when the inferior copy is the only one, or
+  while either file has been replaced since the last sync (#5135).
 - **Variants stay separate clips, linked** (`filler_clip_variants`). A break never carries two
   versions of one ad, and an airing of any version rests them all in household rotation.
 - Split dedup uses the same `Same` verdict, so a reel's repeated spot is discarded by the same rule.

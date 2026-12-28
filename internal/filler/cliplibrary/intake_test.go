@@ -1,6 +1,7 @@
 package cliplibrary
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -130,6 +131,54 @@ func TestTakeIn_DeduplicatesByContentNotByName(t *testing.T) {
 	}
 	if left := clipsUnder(t, watch); len(left) != 0 {
 		t.Errorf("watch folder still holds %v — a duplicate left behind is re-hashed forever", left)
+	}
+}
+
+// The hash covers the size and both ends of a file, not its middle, so a file that differs only
+// there has a filed clip's identity without being its copy. Deleting it would lose the only copy.
+func TestTakeIn_KeepsAnArrivalThatOnlySharesAFiledClipsHash(t *testing.T) {
+	watch, clips := newIntakeDirs(t)
+	writeClip(t, watch, "first.mp4", 4*asset.HashWindow, 3)
+	if res, err := TakeIn(watch, clips, false, nil); err != nil || res.Taken != 1 {
+		t.Fatalf("TakeIn = %+v, %v, want the first clip filed", res, err)
+	}
+	filed := filepath.Join(clips, filepath.FromSlash(clipsUnder(t, clips)[0]))
+	filedBytes, err := os.ReadFile(filed)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lookalike := writeClip(t, watch, "lookalike.mp4", 4*asset.HashWindow, 3)
+	body := append([]byte(nil), filedBytes...)
+	body[2*asset.HashWindow] ^= 0xff
+	if err := os.WriteFile(lookalike, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sidecar := tools.SidecarPathFor(lookalike)
+	if err := os.WriteFile(sidecar, []byte(`{"title":"its own"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var logged []string
+	log := func(msg string, _ ...any) { logged = append(logged, msg) }
+	res, err := TakeIn(watch, clips, false, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Skipped != 1 || res.Duplicates != 0 || res.Taken != 0 {
+		t.Errorf("TakeIn = %+v, want the lookalike skipped", res)
+	}
+	if got, err := os.ReadFile(lookalike); err != nil || !bytes.Equal(got, body) {
+		t.Errorf("the lookalike was not left as it was: %v", err)
+	}
+	if _, err := os.Stat(sidecar); err != nil {
+		t.Errorf("the lookalike's sidecar is gone: %v", err)
+	}
+	if got, err := os.ReadFile(filed); err != nil || !bytes.Equal(got, filedBytes) {
+		t.Errorf("the filed clip changed: %v", err)
+	}
+	if len(logged) != 1 {
+		t.Errorf("logged %v, want one line saying why the file stays", logged)
 	}
 }
 
