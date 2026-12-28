@@ -54,7 +54,7 @@ func newFakeTMDB(t *testing.T) *fakeTMDB {
 				{"id":90000796,"show_id":90000701,"name":"Half Tide","order":0.5},
 				{"id":90000791,"show_id":90000701,"name":"First Light","order":0}]}]}`))
 	})
-	mux.HandleFunc("/collection/90000611",func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/collection/90000611", func(w http.ResponseWriter, _ *http.Request) {
 		serve(w, "provider_collection_90000611.json")
 	})
 	mux.HandleFunc("/find/90001201", func(w http.ResponseWriter, _ *http.Request) { serve(w, "provider_find_tvdb_episode_90001201.json") })
