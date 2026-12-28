@@ -130,6 +130,18 @@ func TestAWeekNobodyWatchedDoesNotCount(t *testing.T) {
 	}
 }
 
+// A machine switched on once a day, in the morning one day and late the next, still gets through a week.
+func TestAMachineOnOnceADayGetsThroughAWeek(t *testing.T) {
+	f := newIdleFixture(t)
+	for at := time.Duration(0); at < 7*day; at += 38 * time.Hour {
+		f.runAt(t, at)
+	}
+	f.runAt(t, 7*day+20*time.Hour)
+	if gone := f.onAirGone(); len(gone) != 2 {
+		t.Fatalf("%v went, want both clips once a week has passed", gone)
+	}
+}
+
 // A pinned clip and one in a coming break stay past their week. The one in a break goes once it is in
 // none; the pin holds.
 func TestAPinnedClipAndOneInABreakOutstayTheirWeek(t *testing.T) {

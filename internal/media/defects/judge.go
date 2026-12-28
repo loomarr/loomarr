@@ -99,6 +99,15 @@ func (r Record) Admits() bool {
 	return r.Verdict == VerdictPass || r.Verdict == VerdictUndecided
 }
 
+// Refuses reports a failing verdict that stands: the detectors' own, or the judge's ruling. A
+// borderline clip failed only because no judge could rule (none configured, or it abstained) is not
+// refused: with no judge it waits for one, and after an abstention a clip Loomarr found is rejected as
+// undecided while an operator's clip waits for the operator.
+func (r Record) Refuses() bool {
+	return r.Verdict == VerdictFail &&
+		(r.Assessment.Outcome == Fail || r.Judgement != nil && r.Judgement.Ruling == RulingFail)
+}
+
 // SameQuestion reports whether a ruling on one assessment still answers another: the same band
 // and the same borderline checks. A floor recalibration that moves no clip in or out of the band
 // costs no new look.

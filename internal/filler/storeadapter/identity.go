@@ -41,7 +41,7 @@ func (a Identity) ListIdentityClips(ctx context.Context) ([]identity.IdentityCli
 	for i, c := range clips {
 		out[i] = identity.IdentityClip{Clip: c, AcquisitionID: fetchedBy[c.Hash]}
 		if r, ok := records[c.Hash]; ok {
-			out[i].Defects = &r.Assessment
+			out[i].Defects = &r
 		}
 	}
 	return out, nil

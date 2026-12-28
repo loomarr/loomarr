@@ -314,7 +314,7 @@ func (d *DefectFloor) dropEvidence(ctx context.Context, c DefectClip, full strin
 func (d *DefectFloor) retireFailures(ctx context.Context, clips []DefectClip, final map[string]defects.Record, res *DefectFloorResult) error {
 	var failing []DefectClip
 	for _, c := range clips {
-		if rec, ok := final[c.Hash]; ok && !c.Held && definitiveFail(rec) {
+		if rec, ok := final[c.Hash]; ok && !c.Held && rec.Refuses() {
 			failing = append(failing, c)
 		}
 	}

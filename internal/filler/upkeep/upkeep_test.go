@@ -49,6 +49,8 @@ type fakeStore struct {
 	// idle is the clips marked as fitting no channel, by hash, and idleSeen when they last were.
 	idle     map[string]pipelinestate.IdleClip
 	idleSeen time.Time
+	// onPaths, when set, runs as the clips' paths are listed to count what their sidecars name.
+	onPaths func()
 }
 
 // MarkIdleClips applies the SQL store's rule: only a fetched, unpinned Ready clip not yet let go is
@@ -218,6 +220,9 @@ func (f *fakeStore) GetClipPipeline(_ context.Context, hash string) (pipelinesta
 }
 
 func (f *fakeStore) ListClipPaths(context.Context) ([]string, error) {
+	if f.onPaths != nil {
+		f.onPaths()
+	}
 	var out []string
 	for _, c := range f.clips {
 		out = append(out, c.Path)

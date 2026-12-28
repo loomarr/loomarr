@@ -228,21 +228,34 @@ func TestNothingProtectedIsEvictedWhateverTheShortfall(t *testing.T) {
 	}
 }
 
-// Somebody who changes a channel while a pass assembles the coming breaks, so that a channel needs a
-// clip that fitted none, keeps the clip however short the room.
+// Somebody who changes a channel during the slow reads of a pass, so that a channel needs a clip that
+// fitted none, keeps the clip however short the room.
 func TestAChannelChangedWhileRoomIsMadeKeepsItsClip(t *testing.T) {
-	r := newRoomFixture(t)
-	job := r.job(1<<40, func() time.Time { return t0 })
-	inBreak := job.room.InBreak
-	job.room.InBreak = func(ctx context.Context) (map[string]bool, error) {
-		r.idle = []string{hashOf("idle, less aired")}
-		return inBreak(ctx)
-	}
-	if _, err := job.Run(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if gone := r.gone(); gone["idle, most aired"] || !gone["idle, less aired"] {
-		t.Fatalf("%v went, want the clip a channel needs again kept", gone)
+	for name, during := range map[string]func(r *roomFixture, change func()){
+		"while the coming breaks are assembled": func(_ *roomFixture, change func()) { change() },
+		"while the sidecars are read":           func(r *roomFixture, change func()) { r.store.onPaths = change },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRoomFixture(t)
+			// With a reject or a reel to let go first, the sidecars are read before the breaks are.
+			for hash, row := range r.store.rows {
+				if row.Disposition != pipelinestate.DispositionReady {
+					delete(r.store.rows, hash)
+				}
+			}
+			job := r.job(1<<40, func() time.Time { return t0 })
+			inBreak := job.room.InBreak
+			job.room.InBreak = func(ctx context.Context) (map[string]bool, error) {
+				during(r, func() { r.idle = []string{hashOf("idle, less aired")} })
+				return inBreak(ctx)
+			}
+			if _, err := job.Run(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if gone := r.gone(); gone["idle, most aired"] || !gone["idle, less aired"] {
+				t.Fatalf("%v went, want the clip a channel needs again kept", gone)
+			}
+		})
 	}
 }
 
