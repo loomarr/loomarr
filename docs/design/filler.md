@@ -159,7 +159,8 @@ the application persists it before the file is eligible for intake.
 - If durable acquisition state claims the bytes, the clip is held. A missing or damaged sidecar
   cannot weaken that; unprovable bytes stay quarantined with a repair reason and are never deleted
   for it. Once the clip has been let go, a consumed or repair manifest no longer claims a file with
-  its identity: the bytes it named are gone, and only a staged or published one can be on its way in.
+  its identity: the bytes it named are gone. One that is staged or published, or that finished
+  downloading after the clip went, still does.
 - Operator drops keep their own policy: intake never claims unmanifested files, and a copied
   third-party sidecar cannot create a manifest.
 - Provider deduplication advances only after the manifests are durable. Startup recovery is
@@ -572,15 +573,25 @@ The hourly `filler-upkeep` job (#3855) has fixed numbers and no setting (decisio
   row names no acquisition and records `added_back_at`: it is a clip added by hand from then on, and
   is never let go, even if it is refused again. A split reel comes back as it was, finished and with
   its pieces untouched, for a person to split again. If a download brought the file instead, the clip
-  is Loomarr's as before. A copy added before the clip's own files have moved waits where it was put
-  until they have, normally within the hour. Clips let go before `files_moved_at` existed count as moved.
+  is Loomarr's as before. Clips let go before `files_moved_at` existed count as moved.
+  - A copy added to a watched folder before the clip's own files have moved waits where it was put
+    until they have, normally within the hour. If they cannot be moved, as when the clip's sidecar is
+    unreadable, it waits until that is fixed, and upkeep warns about the clip every pass. One put at
+    the clip's own path in the meantime counts as Loomarr's and goes to quarantine with the rest.
+  - A sidecar put back with the file stops naming the download. When the original or other copies it
+    lists are not all there, it forgets those too, and the file is prepared like one with no sidecar.
+  - Most ads air as a re-encode with a hash of its own, so the original added back is a new clip until
+    it encodes to the bytes that were let go. The re-key then replaces the old row: play counts,
+    airings and download records carry over, everything else is the new clip's, and a clip nobody
+    downloaded records `added_back_at`. It is refused while the old files are still to be moved, or
+    when the old row is a split reel.
 - **Deleted files wait a day in quarantine** (`.loomarr-media/quarantine/<unix time>/`, keeping
   their path under the clip folder) before the bytes go, and the bytes count toward the budget
   until they are gone. A wrong delete is put back by moving its files from the batch to the same
-  path under the clip folder; the clip is then taken back as above. A released original also needs its path written back into the
-  clip's sidecar (`mediaAssets.sourceMaster.path`, the master's path under the clip folder), with
-  its provenance sidecar moved back beside it; while the clip stays Ready and fetched, the next
-  pass releases it again.
+  path under the clip folder; the clip is then taken back as above. A released original also needs
+  its path written back into the clip's sidecar (`mediaAssets.sourceMaster.path`, the master's path
+  under the clip folder), with its provenance sidecar moved back beside it; while the clip stays
+  Ready and fetched, the next pass releases it again.
 - **A failed download retries on its own** (decision 12). `filler_download_failures` holds one row
   per item that has not downloaded, keyed by the provider's id for it (a typed URL by its address)
   and carrying what a retry needs, so an item no listing offers any more is still retried. Three

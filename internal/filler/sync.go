@@ -326,8 +326,8 @@ func leftInPlace(inferior map[string]bool, letGo map[string]pipelinestate.LetGo)
 	if leave == nil {
 		leave = map[string]bool{}
 	}
-	for hash, state := range letGo {
-		if state == pipelinestate.LetGoMoving {
+	for hash, standing := range letGo {
+		if standing.State == pipelinestate.LetGoMoving {
 			leave[hash] = true
 		}
 	}
@@ -335,15 +335,24 @@ func leftInPlace(inferior map[string]bool, letGo map[string]pipelinestate.LetGo)
 }
 
 // claimsArrival reports whether a download is what brought in a file with a let-go clip's identity.
-// Only one on its way in can be: a consumed download already delivered the file Loomarr let go, and
-// one in repair is waiting for that same file. Holding the new file to either would refuse a copy
-// somebody added, whose bytes need not be the download's.
-func claimsArrival(artifact acquisition.Artifact) bool {
-	return artifact.State == acquisition.ArtifactStaged || artifact.State == acquisition.ArtifactPublished
+// Only one on its way in can be, or one that finished after the clip went: startup recovery marks a
+// download consumed when a crash came between filing it and cataloguing it. An earlier consumed
+// download already delivered the file Loomarr let go, and one in repair is waiting for that same
+// file. Holding the new file to either would refuse a copy somebody added, whose bytes need not be
+// the download's.
+func claimsArrival(artifact acquisition.Artifact, standing pipelinestate.LetGo) bool {
+	switch artifact.State {
+	case acquisition.ArtifactStaged, acquisition.ArtifactPublished:
+		return true
+	case acquisition.ArtifactConsumed:
+		return artifact.CompletedAt.After(standing.At)
+	default:
+		return false
+	}
 }
 
 // arrivalClaimed reports whether a file with a let-go clip's identity came from a download.
-func (s *Syncer) arrivalClaimed(ctx context.Context, rc cliplibrary.RawClip) (bool, error) {
+func (s *Syncer) arrivalClaimed(ctx context.Context, rc cliplibrary.RawClip, standing pipelinestate.LetGo) (bool, error) {
 	if s.acquisitions == nil {
 		return false, nil
 	}
@@ -351,7 +360,32 @@ func (s *Syncer) arrivalClaimed(ctx context.Context, rc cliplibrary.RawClip) (bo
 	if err != nil {
 		return false, fmt.Errorf("look up what brought back clip %s: %w", rc.ID, err)
 	}
-	return found && claimsArrival(artifact), nil
+	return found && claimsArrival(artifact, standing), nil
+}
+
+// encodedFrom is the clip whose original the file at rc was encoded from, by its sidecar. It is empty
+// for a file that is its own original or whose sidecar does not say.
+func (s *Syncer) encodedFrom(rc cliplibrary.RawClip) string {
+	tags, _ := asset.ReadSidecarTags(filepath.Join(s.dir, filepath.FromSlash(rc.Path)))
+	if tags.MediaAssets == nil || tags.MediaAssets.SourceMaster.ClipHash == rc.ID {
+		return ""
+	}
+	return tags.MediaAssets.SourceMaster.ClipHash
+}
+
+// disown settles what the sidecar of a clip somebody added back still says about its first time in
+// the catalog, and returns rc without what the scan read from the part that was forgotten. A sidecar
+// that cannot be settled is reported and left: the clip is back either way.
+func (s *Syncer) disown(ctx context.Context, rc cliplibrary.RawClip) cliplibrary.RawClip {
+	forgot, err := asset.DisownSidecar(ctx, s.dir, rc.Path, rc.ID)
+	if err != nil && s.log != nil {
+		s.log.Warn("filler: the sidecar of a clip added back still describes its earlier copies",
+			"clip", rc.ID, "err", err)
+	}
+	if err == nil && forgot {
+		rc.ParentHash, rc.LineageInvalid, rc.ConditioningHold = "", false, false
+	}
+	return rc
 }
 
 // SyncResult reports what a sync did (for the API + logs).
@@ -483,14 +517,21 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 			return res, fmt.Errorf("get clip %s: %w", rc.ID, err)
 		}
 		standing, wasLetGo := letGo[rc.ID]
-		if standing == pipelinestate.LetGoMoving {
-			// Its own file, which upkeep has still to move.
+		if standing.State == pipelinestate.LetGoMoving {
+			// Its own file, which upkeep has still to move. A download of the same ad waits for its own.
 			keep = append(keep, rc.ID)
 			continue
 		}
+		if standing.State == pipelinestate.LetGoGone {
+			if _, encoding := rawByID[s.encodedFrom(rc)]; encoding {
+				// Nobody added this one: the clip it was encoded from is about to take its identity.
+				keep = append(keep, rc.ID)
+				continue
+			}
+		}
 		claimed := true
 		if wasLetGo {
-			if claimed, err = s.arrivalClaimed(ctx, rc); err != nil {
+			if claimed, err = s.arrivalClaimed(ctx, rc, standing); err != nil {
 				return res, err
 			}
 		}
@@ -509,7 +550,7 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 			continue
 		}
 		readmitted := false
-		if standing == pipelinestate.LetGoGone {
+		if standing.State == pipelinestate.LetGoGone {
 			// Loomarr's own files for this clip are gone, so somebody added this one, unless a
 			// download on its way in did (#5129).
 			readmitted, err = s.letGo.ReadmitClip(ctx, rc.ID, artifact.AcquisitionID, s.now().UTC())
@@ -537,6 +578,9 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 		rc, pathRepaired, err := s.repairLegacyContentPath(rc, existing, found)
 		if err != nil {
 			return res, fmt.Errorf("repair clip %s path: %w", rc.ID, err)
+		}
+		if readmitted && !acquired {
+			rc = s.disown(ctx, rc)
 		}
 		rc, named, err := s.repairPlaceholderDisplayName(rc, existing, found)
 		if err != nil {
@@ -756,7 +800,7 @@ func (s *Syncer) bindAcquisitionArtifact(ctx context.Context, letGo map[string]p
 		if err != nil || !found {
 			return err
 		}
-		if _, wasLetGo := letGo[clipHash]; wasLetGo && !claimsArrival(artifact) {
+		if standing, wasLetGo := letGo[clipHash]; wasLetGo && !claimsArrival(artifact, standing) {
 			return nil
 		}
 		fail := func(reason string) error {

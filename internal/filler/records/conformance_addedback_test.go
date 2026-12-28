@@ -75,7 +75,7 @@ func testClipPipelineReadmit(t *testing.T, newStore NewStoreFunc) {
 			t.Fatalf("ListLetGoClips = %v, want %v", got, want)
 		}
 		for hash, w := range want {
-			if got[hash] != w {
+			if got[hash].State != w.State || !got[hash].At.Equal(w.At) {
 				t.Fatalf("ListLetGoClips = %v, want %v", got, want)
 			}
 		}
@@ -90,7 +90,8 @@ func testClipPipelineReadmit(t *testing.T, newStore NewStoreFunc) {
 	all := []string{reject, evicted, fetchedAgain, reel}
 	moving, gone := map[string]pipelinestate.LetGo{}, map[string]pipelinestate.LetGo{}
 	for _, hash := range all {
-		moving[hash], gone[hash] = pipelinestate.LetGoMoving, pipelinestate.LetGoGone
+		moving[hash] = pipelinestate.LetGo{State: pipelinestate.LetGoMoving, At: now}
+		gone[hash] = pipelinestate.LetGo{State: pipelinestate.LetGoGone, At: now}
 	}
 
 	standing(moving)
@@ -128,9 +129,8 @@ func testClipPipelineReadmit(t *testing.T, newStore NewStoreFunc) {
 	readmit(reel, "", true)
 	readmit(reject, "", false)
 	// The one a download brought back is Loomarr's as before, so it is not listed at all.
-	standing(map[string]pipelinestate.LetGo{
-		reject: pipelinestate.LetGoAddedBack, evicted: pipelinestate.LetGoAddedBack, reel: pipelinestate.LetGoAddedBack,
-	})
+	back := pipelinestate.LetGo{State: pipelinestate.LetGoAddedBack, At: later}
+	standing(map[string]pipelinestate.LetGo{reject: back, evicted: back, reel: back})
 
 	live, err := s.LiveClipPaths(ctx)
 	if err != nil {

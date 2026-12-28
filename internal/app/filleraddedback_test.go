@@ -14,6 +14,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
+	"github.com/loomarr/loomarr/internal/filler/fetch"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/quarantine"
 	"github.com/loomarr/loomarr/internal/filler/records"
@@ -66,7 +67,13 @@ func newAddedBack(t *testing.T) *addedBack {
 // download publishes the clip's bytes into the watch folder as a download run does.
 func (f *addedBack) download(t *testing.T, run, id string) {
 	t.Helper()
-	published := f.drop(t, filepath.Join(f.layout.WatchDir(), id+".mp4"))
+	f.downloadAs(t, run, id, id)
+}
+
+// downloadAs is download with the published file named apart from the listing it came from.
+func (f *addedBack) downloadAs(t *testing.T, run, id, name string) {
+	t.Helper()
+	published := f.drop(t, filepath.Join(f.layout.WatchDir(), name+".mp4"))
 	hash, err := asset.ClipID(published)
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +91,7 @@ func (f *addedBack) download(t *testing.T, run, id string) {
 	if err := f.st.UpsertAcquisitionArtifacts(t.Context(), []acquisition.Artifact{{
 		ID: id, AcquisitionID: run, SourceID: "archive:classic", Provider: "archive",
 		SourceURL: "https://archive.example/details/" + id, RemoteID: id,
-		MediaPath: id + ".mp4", SidecarPath: id + ".info.json",
+		MediaPath: name + ".mp4", SidecarPath: name + ".info.json",
 		MediaSHA256: digest, MediaBytes: size, ClipHash: hash,
 		State: acquisition.ArtifactPublished, CompletedAt: f.now, UpdatedAt: f.now,
 	}}); err != nil {
@@ -269,13 +276,84 @@ func TestAnAdAddedBeforeTheOldFilesAreGoneWaits(t *testing.T) {
 // A second download with the same bytes, as from another listing of the same ad, is still Loomarr's:
 // the clip comes back as fetched, its download is consumed, and it may be let go again.
 func TestADownloadOfALetGoClipStaysLoomarrs(t *testing.T) {
+	for name, arrive := range map[string]func(*testing.T, *addedBack){
+		"under its own name": func(t *testing.T, f *addedBack) { f.download(t, "run-2", "artifact-2") },
+		// Nothing the scan reads tells it from the clip let go.
+		"under the first download's name": func(t *testing.T, f *addedBack) {
+			f.downloadAs(t, "run-2", "artifact-2", "artifact-1")
+		},
+		"found by recovery after a crash": func(t *testing.T, f *addedBack) {
+			f.download(t, "run-2", "artifact-2")
+			f.crashAfterIntake(t)
+			if res, err := fetch.RecoverAcquisitionArtifacts(t.Context(), f.layout.WatchDir(), f.layout.ClipDir(), f.st,
+				func() time.Time { return f.now }); err != nil || res.Repair != 0 {
+				t.Fatalf("recovery = %+v, %v", res, err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newAddedBack(t)
+			f.upkeep(t)
+			f.now = f.now.Add(time.Hour)
+			arrive(t, f)
+			if res := f.sync(t); res.AddedBack != 1 {
+				t.Fatalf("sync = %+v; want the clip back", res)
+			}
+			f.wantFetchedAgain(t)
+		})
+	}
+}
+
+// A download that arrives before the clip's own files have moved waits with its file: the clip's old
+// file has the same bytes, and must not be taken for the one the download brought.
+func TestADownloadWaitsForTheOldFilesToGo(t *testing.T) {
 	f := newAddedBack(t)
-	f.upkeep(t)
-	f.now = f.now.Add(time.Hour)
+	if retired, err := f.st.RetireRejectedClip(t.Context(), f.hash, f.now, f.now); err != nil || !retired {
+		t.Fatalf("RetireRejectedClip = %v, %v", retired, err)
+	}
+	f.now = f.now.Add(time.Minute)
 	f.download(t, "run-2", "artifact-2")
+	if res := f.sync(t); res.AddedBack != 0 {
+		t.Fatalf("sync = %+v; want nothing taken back yet", res)
+	}
+	artifact, found, err := f.st.AcquisitionArtifactForClip(t.Context(), "", f.hash)
+	if err != nil || !found || artifact.ID != "artifact-2" || artifact.State != acquisition.ArtifactPublished {
+		t.Fatalf("artifact = %+v found=%v err=%v; want artifact-2 still on its way in", artifact, found, err)
+	}
+	if tags, _ := asset.ReadSidecarTags(f.path); tags.AcquisitionID != "run-1" {
+		t.Fatalf("the old file's sidecar names acquisition %q; want the run-1 that fetched it", tags.AcquisitionID)
+	}
+	f.upkeep(t)
 	if res := f.sync(t); res.AddedBack != 1 {
 		t.Fatalf("sync = %+v; want the clip back", res)
 	}
+	f.wantFetchedAgain(t)
+}
+
+// crashAfterIntake files what is in the watch folder as a sync does, and stops there.
+func (f *addedBack) crashAfterIntake(t *testing.T) {
+	t.Helper()
+	artifact, found, err := f.st.AcquisitionArtifactForClip(t.Context(), "", f.hash)
+	if err != nil || !found {
+		t.Fatalf("artifact: found=%v err=%v", found, err)
+	}
+	if err := asset.WriteSidecarTags(filepath.Join(f.layout.WatchDir(), artifact.MediaPath), asset.SidecarTags{
+		SourceID: artifact.SourceID, AcquisitionID: artifact.AcquisitionID,
+	}, true); err != nil {
+		t.Fatal(err)
+	}
+	bind := func(_, _, _, filed, _ string) error {
+		artifact.MediaPath, artifact.UpdatedAt = filed, f.now
+		return f.st.UpsertAcquisitionArtifacts(t.Context(), []acquisition.Artifact{artifact})
+	}
+	if res, err := cliplibrary.TakeInFrom(t.Context(), f.layout.WatchDir(), f.layout.ClipDir(), false, "", nil, bind, nil, nil); err != nil || res.Taken != 1 {
+		t.Fatalf("intake = %+v, %v", res, err)
+	}
+}
+
+// wantFetchedAgain asserts the clip is back as one fetched by run-2, and is let go like any other.
+func (f *addedBack) wantFetchedAgain(t *testing.T) {
+	t.Helper()
 	row := f.row(t)
 	if row.AcquisitionID != "run-2" || row.Disposition != pipelinestate.DispositionRunning {
 		t.Fatalf("pipeline row = %+v; want a fresh start fetched by run-2", row)

@@ -457,7 +457,7 @@ func (s *sqlStore) MarkFilesMoved(ctx context.Context, hash string, at time.Time
 // ListLetGoClips is where every clip Loomarr has let go stands, by hash, including the ones somebody
 // has added back since.
 func (s *sqlStore) ListLetGoClips(ctx context.Context) (map[string]pipelinestate.LetGo, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT clip_hash, files_deleted_at, files_moved_at
+	rows, err := s.db.QueryContext(ctx, `SELECT clip_hash, files_deleted_at, files_moved_at, added_back_at
 		FROM filler_clip_pipeline WHERE files_deleted_at > 0 OR added_back_at > 0`)
 	if err != nil {
 		return nil, fmt.Errorf("list clips let go: %w", err)
@@ -466,17 +466,17 @@ func (s *sqlStore) ListLetGoClips(ctx context.Context) (map[string]pipelinestate
 	out := map[string]pipelinestate.LetGo{}
 	for rows.Next() {
 		var hash string
-		var deletedAt, movedAt int64
-		if err := rows.Scan(&hash, &deletedAt, &movedAt); err != nil {
+		var deletedAt, movedAt, addedBackAt int64
+		if err := rows.Scan(&hash, &deletedAt, &movedAt, &addedBackAt); err != nil {
 			return nil, fmt.Errorf("scan clip let go: %w", err)
 		}
 		switch {
 		case deletedAt == 0:
-			out[hash] = pipelinestate.LetGoAddedBack
+			out[hash] = pipelinestate.LetGo{State: pipelinestate.LetGoAddedBack, At: fromEpoch(addedBackAt)}
 		case movedAt == 0:
-			out[hash] = pipelinestate.LetGoMoving
+			out[hash] = pipelinestate.LetGo{State: pipelinestate.LetGoMoving, At: fromEpoch(deletedAt)}
 		default:
-			out[hash] = pipelinestate.LetGoGone
+			out[hash] = pipelinestate.LetGo{State: pipelinestate.LetGoGone, At: fromEpoch(deletedAt)}
 		}
 	}
 	return out, rows.Err()
