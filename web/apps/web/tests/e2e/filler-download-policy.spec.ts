@@ -66,13 +66,13 @@ test("automatic downloads expose simple defaults with optional per-source contro
   await page.getByRole("textbox", { name: "Clips per source check" }).fill("3");
   await page.getByRole("button", { name: "Save automatic downloads" }).click();
 
+  // The schedule is sent alone: naming the switch would make it the operator's choice (#5142).
   await expect
     .poll(() => backend.state.fillerSourcePatches)
     .toEqual([
       {
         id: "archive:long",
         body: {
-          enabled: true,
           automaticDownloads: { mode: "custom", everySeconds: 7200, maxPerCheck: 3 },
         },
       },
