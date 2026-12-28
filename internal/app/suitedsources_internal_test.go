@@ -52,7 +52,7 @@ func TestSuitedSourcesFollowTheHouseholdsSwitch(t *testing.T) {
 	preview := operator.NewPodPreview(st, pod.NewAdapter(noClips{}, nil, policy, log))
 	enabledAfterPass := func(automatic bool) map[string]bool {
 		t.Helper()
-		routine.NewCuratedSources(st, policy, suitedSources(automaticSetting(automatic), preview), log).Run(ctx)
+		routine.NewCuratedSources(st, policy, suitedSources(automaticSetting(automatic), st, preview), log).Run(ctx)
 		sources, err := st.ListFillerSources(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -76,6 +76,13 @@ func TestSuitedSourcesFollowTheHouseholdsSwitch(t *testing.T) {
 	const agency = "archive:adviews" // the one shipped source of the fifties
 	if before[agency] || !chosen[agency] {
 		t.Errorf("%s on = %v before and %v while Loomarr chooses, want it switched on by the setting", agency, before[agency], chosen[agency])
+	}
+	// A source the operator marks as another country's is not fetched for this household, so it goes off.
+	if err := st.SetFillerSourceGeography(ctx, agency, pod.Geography{Country: "GB"}); err != nil {
+		t.Fatal(err)
+	}
+	if enabledAfterPass(true)[agency] {
+		t.Errorf("%s stays on though the operator marked it British", agency)
 	}
 	for id, on := range enabledAfterPass(false) {
 		if on != before[id] {

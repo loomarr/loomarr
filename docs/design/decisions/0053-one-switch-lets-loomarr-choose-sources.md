@@ -27,8 +27,8 @@ setting's own text says so.
   is not ruled out by them. Paused channels count and detached ones don't.
 - It switches one back off when no channel can use it any more, and all of them when the setting is
   turned off.
-- **The operator's switch wins.** A source they switch on or off, or delete, is theirs from then on,
-  whatever the setting says.
+- **The operator's switch wins.** A source they switch on or off, add by hand or delete is theirs from
+  then on, whatever the setting says.
 - Only the vetted list is eligible. Loomarr never adds a source it found itself.
 
 ## Alternatives
@@ -45,5 +45,7 @@ setting's own text says so.
 - Suiting is about years and country only. A source whose material turns out poor for a household is
   still limited by the per-check caps, the defect floor and the storage allowance, and the operator
   can switch it off for good.
-- An install that upgrades keeps every switch as it was. A curated source that is off but has been
-  checked before counts as the operator's choice, since someone most likely switched it off.
+- An install that upgrades keeps every switch as it was. A curated source is Loomarr's to switch only
+  when it is plainly untouched: off, never checked, and first added by the list. Any other counts as
+  the operator's choice. That includes a nearby station's source Loomarr itself switched off after a
+  move, because the old record can't tell the two apart.

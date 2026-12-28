@@ -35,18 +35,22 @@ func testOffersSwitchReasonMigration(t *testing.T, db *sql.DB, dialect storedb.D
 	}
 	for _, stmt := range []string{
 		`INSERT INTO filler_sources (id, kind, uri, created_at, enabled, last_checked_at) VALUES
-			('nearby', 'archive', 'nearby', 1, TRUE, 5),
-			('nearby-off', 'archive', 'nearby-off', 1, FALSE, 5),
-			('theirs', 'archive', 'theirs', 1, TRUE, 5),
-			('stays-off', 'archive', 'stays-off', 1, FALSE, 5),
-			('tried', 'archive', 'tried', 1, FALSE, 5),
-			('untouched', 'archive', 'untouched', 1, FALSE, 0)`,
+			('nearby', 'archive', 'nearby', 7, TRUE, 5),
+			('nearby-off', 'archive', 'nearby-off', 7, FALSE, 5),
+			('theirs', 'archive', 'theirs', 7, TRUE, 5),
+			('stays-off', 'archive', 'stays-off', 7, FALSE, 5),
+			('tried', 'archive', 'tried', 7, FALSE, 5),
+			('switched-on', 'archive', 'switched-on', 7, TRUE, 0),
+			('added-first', 'archive', 'added-first', 1, FALSE, 0),
+			('untouched', 'archive', 'untouched', 7, FALSE, 0)`,
 		`INSERT INTO filler_curated_offers (source_id, list_version, offered_at, stations, local_state) VALUES
 			('nearby', 'v1', 7, 'fcc:1,fcc:2', 'on'),
 			('nearby-off', 'v1', 7, 'fcc:1', 'on'),
 			('theirs', 'v1', 7, 'fcc:1', 'operator'),
 			('stays-off', 'v1', 7, 'fcc:1', 'off'),
 			('tried', 'v1', 7, '', ''),
+			('switched-on', 'v1', 7, '', ''),
+			('added-first', 'v1', 7, '', ''),
 			('untouched', 'v1', 7, '', ''),
 			('deleted', 'v1', 7, '', ''),
 			('deleted-on', 'v1', 7, 'fcc:1', 'on')`,
@@ -61,7 +65,8 @@ func testOffersSwitchReasonMigration(t *testing.T, db *sql.DB, dialect storedb.D
 
 	want := map[string]string{
 		"nearby": "place", "nearby-off": "operator", "theirs": "operator", "stays-off": "operator",
-		"tried": "operator", "untouched": "", "deleted": "", "deleted-on": "operator",
+		"tried": "operator", "switched-on": "operator", "added-first": "operator", "untouched": "",
+		"deleted": "operator", "deleted-on": "operator",
 	}
 	rows, err := db.QueryContext(ctx, `SELECT source_id, switch_reason, list_version, offered_at FROM filler_curated_offers`)
 	if err != nil {

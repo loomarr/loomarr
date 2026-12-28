@@ -152,12 +152,18 @@ func testSuitedCuratedSources(t *testing.T, newStore NewStoreFunc) {
 		return filler.CuratedSource{Kind: "archive", Target: target, Label: target, Notes: "n", Stations: stations}
 	}
 	harbor, nineties, seventies := entry("harbor_airchecks", "fcc:1"), entry("nineties_ads"), entry("seventies_ads")
-	byHand := entry("by_hand")
-	if err := s.UpsertFillerSource(ctx, NewFillerSource(byHand.SourceID(), "archive", "by_hand", "Mine", at)); err != nil {
+	// Two the operator added before the list had them: one on, and one they switched off.
+	byHand, byHandOff := entry("by_hand"), entry("by_hand_off")
+	for _, c := range []filler.CuratedSource{byHand, byHandOff} {
+		if err := s.UpsertFillerSource(ctx, NewFillerSource(c.SourceID(), "archive", c.Target, "Mine", at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SetFillerSourceEnabled(ctx, byHandOff.SourceID(), false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.OfferCuratedSources(ctx, filler.CuratedList{Version: "v1",
-		Sources: []filler.CuratedSource{harbor, nineties, seventies, byHand}}, at); err != nil {
+		Sources: []filler.CuratedSource{harbor, nineties, seventies, byHand, byHandOff}}, at); err != nil {
 		t.Fatal(err)
 	}
 	type state struct {
@@ -186,13 +192,13 @@ func testSuitedCuratedSources(t *testing.T, newStore NewStoreFunc) {
 		return on, off
 	}
 
-	on, off := pass("fcc:1", harbor, nineties, byHand)
+	on, off := pass("fcc:1", harbor, nineties, byHand, byHandOff)
 	if !slices.Equal(on, []string{harbor.SourceID(), nineties.SourceID()}) || len(off) != 0 {
 		t.Fatalf("first pass: on %v off %v, want harbor and the nineties switched on", on, off)
 	}
 	expect("first pass", map[string]state{
 		harbor.SourceID(): {true, SwitchedForPlace}, nineties.SourceID(): {true, SwitchedForChannels},
-		seventies.SourceID(): {false, ""}, byHand.SourceID(): {true, ""},
+		seventies.SourceID(): {false, ""}, byHand.SourceID(): {true, ""}, byHandOff.SourceID(): {false, ""},
 	})
 
 	// The household moves: harbor still suits its channels, so it stays on for that reason alone.
@@ -204,14 +210,15 @@ func testSuitedCuratedSources(t *testing.T, newStore NewStoreFunc) {
 		seventies.SourceID(): {true, SwitchedForChannels}, byHand.SourceID(): {true, ""},
 	})
 
-	// An edit that leaves the switch alone leaves the source Loomarr's. Moving it makes it theirs.
-	if err := s.ChangeFillerSource(ctx, harbor.SourceID(), FillerSourceChange{Enabled: true, Geography: &pod.Geography{Country: "CA"}}); err != nil {
+	// An edit that doesn't name the switch leaves the source Loomarr's. Setting it makes it theirs.
+	if err := s.ChangeFillerSource(ctx, harbor.SourceID(), FillerSourceChange{Geography: &pod.Geography{Country: "CA"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ChangeFillerSource(ctx, seventies.SourceID(), FillerSourceChange{Enabled: false}); err != nil {
+	yes, no := true, false
+	if err := s.ChangeFillerSource(ctx, seventies.SourceID(), FillerSourceChange{Enabled: &no}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ChangeFillerSource(ctx, nineties.SourceID(), FillerSourceChange{Enabled: true}); err != nil {
+	if err := s.ChangeFillerSource(ctx, nineties.SourceID(), FillerSourceChange{Enabled: &yes}); err != nil {
 		t.Fatal(err)
 	}
 	if on, off = pass("fcc:9", seventies); len(on) != 0 || !slices.Equal(off, []string{harbor.SourceID()}) {
@@ -222,7 +229,7 @@ func testSuitedCuratedSources(t *testing.T, newStore NewStoreFunc) {
 	})
 
 	// One they delete and add again by hand is theirs, though Loomarr had it on when it went.
-	if on, _ = pass("fcc:9", harbor); !slices.Equal(on, []string{harbor.SourceID()}) {
+	if on, _ = pass("fcc:1", harbor); !slices.Equal(on, []string{harbor.SourceID()}) {
 		t.Fatalf("harbor suits again: on %v, want it switched on", on)
 	}
 	if err := s.DeleteFillerSource(ctx, harbor.SourceID()); err != nil {

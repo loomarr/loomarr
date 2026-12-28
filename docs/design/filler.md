@@ -496,7 +496,8 @@ An enabled source is checked on its effective policy and new items download with
     finds it, since that search vouches for it. A source reports how many items it has `waiting`.
   - **A listing does not say everything a set needs.** It rarely states an audience, and an undated
     item can turn out to be of any era, so a set no source can fill keeps taking up to the limits
-    below on every pass. The automatic sources of #5142 are what narrow that.
+    below on every pass. More sources that suit the channels, which `filler.source.automatic`
+    switches on, make that rarer.
   - To serve this, airings are kept whole for eight weeks (`clips.AiringHistoryAge`), not
     one day; beyond that a clip keeps its newest four.
   - A short pass also **searches each enabled archive.org source for nearby stations** (#2066).

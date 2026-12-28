@@ -14,6 +14,7 @@ import (
 	"github.com/loomarr/loomarr/internal/api"
 	fillerapi "github.com/loomarr/loomarr/internal/api/filler"
 	setupapi "github.com/loomarr/loomarr/internal/api/setup"
+	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/records"
 )
@@ -274,6 +275,59 @@ func TestSetFillerSourceEnabled_DisablingKeepsTheClips(t *testing.T) {
 	}
 	if _, err := st.GetClip(ctx, "classic/ad.mp4"); err != nil {
 		t.Errorf("disabling a source removed its clip: %v — the switch is not a delete", err)
+	}
+}
+
+// #5142: a source Loomarr switched on stays Loomarr's through an edit that doesn't name the switch,
+// and becomes the operator's when they add it themselves. An edit that names nothing is refused.
+func TestSetFillerSourceEnabled_OnlyNamingTheSwitchTakesItFromLoomarr(t *testing.T) {
+	srv, st, _ := newFillerServer(t)
+	ctx := context.Background()
+	offered := filler.CuratedSource{Kind: "archive", Target: "classic_tv_commercials", Label: "Classic", Notes: "n"}
+	id := offered.SourceID()
+	if _, err := st.OfferCuratedSources(ctx, filler.CuratedList{Version: "v1", Sources: []filler.CuratedSource{offered}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.SwitchCuratedSources(ctx, nil, map[string]bool{id: true}); err != nil {
+		t.Fatal(err)
+	}
+	expect := func(when string, reason records.SwitchReason, country string) {
+		t.Helper()
+		got := registeredSources(t, st)
+		if len(got) != 1 || !got[0].Enabled || got[0].SwitchedOnFor != reason || got[0].Geography.Country != country {
+			t.Fatalf("%s: sources = %+v, want one on, switched on for %q, covering %q", when, got, reason, country)
+		}
+	}
+
+	if res := sourceReq(t, http.MethodPatch, srv.URL+"/v1/filler/sources/"+id, `{"geography":{"country":"CA"}}`, adminToken); res.StatusCode != http.StatusOK {
+		t.Fatalf("change the area: status = %d, want 200", res.StatusCode)
+	}
+	expect("after an area-only edit", records.SwitchedForChannels, "CA")
+
+	if res := sourceReq(t, http.MethodPatch, srv.URL+"/v1/filler/sources/"+id, `{}`, adminToken); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("change nothing: status = %d, want 422", res.StatusCode)
+	}
+
+	if res := sourceReq(t, http.MethodPost, srv.URL+"/v1/filler/sources",
+		`{"kind":"archive","uri":"https://archive.org/details/classic_tv_commercials","country":"us"}`, adminToken); res.StatusCode != http.StatusOK {
+		t.Fatalf("add it by hand: status = %d, want 200", res.StatusCode)
+	}
+	expect("after adding it by hand", "", "US")
+}
+
+// A curated source arrives switched off. Adding it by hand is asking for it, so it is switched on.
+func TestAddFillerSource_SwitchesOnOneAlreadyOffered(t *testing.T) {
+	srv, st, _ := newFillerServer(t)
+	offered := filler.CuratedSource{Kind: "archive", Target: "classic_tv_commercials", Label: "Classic", Notes: "n"}
+	if _, err := st.OfferCuratedSources(context.Background(), filler.CuratedList{Version: "v1", Sources: []filler.CuratedSource{offered}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if res := sourceReq(t, http.MethodPost, srv.URL+"/v1/filler/sources",
+		`{"kind":"archive","uri":"https://archive.org/details/classic_tv_commercials"}`, adminToken); res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", res.StatusCode)
+	}
+	if got := registeredSources(t, st); len(got) != 1 || !got[0].Enabled {
+		t.Fatalf("sources = %+v, want the added one on", got)
 	}
 }
 

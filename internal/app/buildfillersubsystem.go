@@ -424,7 +424,7 @@ func buildFillerSubsystem(
 	adapter.autoFetch = autoFetch
 	result.roles = adapter.roles()
 	registry.Add(fillerFetchJob(autoFetch, routine.NewCuratedSources(st, placePolicy,
-		suitedSources(set, operator.NewPodPreview(st, pods)), log)))
+		suitedSources(set, st, operator.NewPodPreview(st, pods)), log)))
 	log.Info("filler auto-fetch registered", "every", settings.FillerFetchEvery.Get(set),
 		"max_per_run", settings.FillerFetchMaxPerRun.Get(set))
 	return result

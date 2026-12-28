@@ -12252,12 +12252,11 @@ components:
         automaticDownloads:
           $ref: "#/components/schemas/SourceAutomaticDownloadsInput"
         enabled:
+          description: Sets the switch, and keeps Loomarr from changing it afterwards. Omit it to leave the switch as it is.
           type: boolean
         geography:
           $ref: "#/components/schemas/SourceGeographyDTO"
           description: Complete source coverage replacement; country-only means country-wide
-      required:
-        - enabled
       type: object
     SetFillerSourceEnabledOutputBody:
       additionalProperties: false
@@ -12279,7 +12278,6 @@ components:
           type: string
       required:
         - id
-        - enabled
       type: object
     SetLibraryPathMappingInputBody:
       additionalProperties: false

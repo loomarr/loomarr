@@ -312,8 +312,8 @@ type FillerSourceStore interface {
 	// catalog. It only withdraws the source from future searching and downloading.
 	SetFillerSourceEnabled(ctx context.Context, id string, enabled bool) error
 	// ChangeFillerSource applies one operator edit (switch, coverage, fetch tuning) whole, so a PATCH
-	// that names several of them cannot half-apply. An edit that moves a curated source's switch makes
-	// the switch the operator's, and Loomarr leaves it there. store.ErrNotFound for an unknown id.
+	// that names several of them cannot half-apply. An edit that names a curated source's switch makes
+	// it the operator's, and Loomarr leaves it there. store.ErrNotFound for an unknown id.
 	ChangeFillerSource(ctx context.Context, id string, change FillerSourceChange) error
 }
 

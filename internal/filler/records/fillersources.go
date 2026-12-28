@@ -13,6 +13,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/source"
 	"github.com/loomarr/loomarr/internal/platform/store"
+	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 )
 
 const fillerSourceSelect = `SELECT s.id, s.kind, s.uri, s.label, s.license, s.last_fetched_at, s.last_checked_at,
@@ -231,10 +232,18 @@ func (s *sqlStore) OfferCuratedSources(ctx context.Context, list filler.CuratedL
 		if err != nil {
 			return 0, fmt.Errorf("add curated source %s: %w", c.SourceID(), err)
 		}
-		if n, err := res.RowsAffected(); err != nil {
+		n, err = res.RowsAffected()
+		if err != nil {
 			return 0, fmt.Errorf("add curated source %s: %w", c.SourceID(), err)
-		} else {
-			added += int(n)
+		}
+		added += int(n)
+		if n > 0 {
+			continue
+		}
+		// The operator had the source before the list did, so its switch is theirs, on or off.
+		if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_curated_offers SET switch_reason = ? WHERE source_id = ?`),
+			switchedByOperator, c.SourceID()); err != nil {
+			return 0, fmt.Errorf("record why curated source %s is switched: %w", c.SourceID(), err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
@@ -247,19 +256,17 @@ func (s *sqlStore) OfferCuratedSources(ctx context.Context, list filler.CuratedL
 // (#2059 decision 10: setting a place is the consent for its local sources) and for the channels
 // they suit (#5142: the household's setting is the consent), and returns the ids it switched on and
 // off. It records why a source is on, so one that is no longer nearby stays on while it suits the
-// channels.
-//
-// An offer nobody has acted on whose source is already on belongs to an operator who added the
-// source by hand before the list offered it. That one becomes theirs, like any switch they set.
+// channels. The rows stay locked for the whole pass, so an operator's edit lands wholly before it or
+// wholly after it.
 func (s *sqlStore) SwitchCuratedSources(ctx context.Context, near, suited map[string]bool) (on, off []string, err error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("switch curated sources: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	rows, err := tx.QueryContext(ctx, s.ph(`SELECT o.source_id, o.stations, o.switch_reason, s.enabled
+	rows, err := tx.QueryContext(ctx, s.ph(storedb.LockRows(s.dialect, `SELECT o.source_id, o.stations, o.switch_reason, s.enabled
 		FROM filler_curated_offers o JOIN filler_sources s ON s.id = o.source_id
-		WHERE o.switch_reason <> ? ORDER BY o.source_id`), switchedByOperator)
+		WHERE o.switch_reason <> ? ORDER BY o.source_id`)), switchedByOperator)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list curated sources: %w", err)
 	}
@@ -283,8 +290,6 @@ func (s *sqlStore) SwitchCuratedSources(ctx context.Context, near, suited map[st
 	for _, o := range offers {
 		var reason SwitchReason
 		switch {
-		case o.reason == "" && o.enabled:
-			reason = switchedByOperator
 		case slices.ContainsFunc(strings.Split(o.stations, ","), func(id string) bool { return near[id] }):
 			reason = SwitchedForPlace
 		case suited[o.id]:

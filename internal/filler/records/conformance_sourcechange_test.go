@@ -18,9 +18,10 @@ func testChangeFillerSource(t *testing.T, newStore NewStoreFunc) {
 		t.Fatal(err)
 	}
 	canada, every, perRun := pod.Geography{Country: "ca"}, 900, 5
+	yes, no := true, false
 
 	if err := s.ChangeFillerSource(ctx, "chg-1", FillerSourceChange{
-		Enabled: false, Geography: &canada, FetchPolicy: &FillerFetchPolicy{EverySeconds: &every, MaxPerRun: &perRun},
+		Enabled: &no, Geography: &canada, FetchPolicy: &FillerFetchPolicy{EverySeconds: &every, MaxPerRun: &perRun},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +33,7 @@ func testChangeFillerSource(t *testing.T, newStore NewStoreFunc) {
 	}
 
 	// A switch-only edit leaves the coverage and the tuning exactly as they were.
-	if err := s.ChangeFillerSource(ctx, "chg-1", FillerSourceChange{Enabled: true}); err != nil {
+	if err := s.ChangeFillerSource(ctx, "chg-1", FillerSourceChange{Enabled: &yes}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = findSource(t, s, "chg-1")
@@ -41,17 +42,17 @@ func testChangeFillerSource(t *testing.T, newStore NewStoreFunc) {
 		t.Fatalf("after the switch-only edit = %+v, want the coverage and tuning kept", got)
 	}
 
-	// An empty policy is "defaults": both overrides go back to inherit.
-	if err := s.ChangeFillerSource(ctx, "chg-1", FillerSourceChange{Enabled: true, FetchPolicy: &FillerFetchPolicy{}}); err != nil {
+	// An empty policy is "defaults": both overrides go back to inherit. It names no switch, so that stays.
+	if err := s.ChangeFillerSource(ctx, "chg-1", FillerSourceChange{FetchPolicy: &FillerFetchPolicy{}}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = findSource(t, s, "chg-1")
-	if got.FetchEverySeconds != nil || got.FetchMaxPerRun != nil {
-		t.Fatalf("after clearing the policy = %+v, want both overrides back to inherit", got)
+	if !got.Enabled || got.FetchEverySeconds != nil || got.FetchMaxPerRun != nil {
+		t.Fatalf("after clearing the policy = %+v, want it still on and both overrides back to inherit", got)
 	}
 
 	// An unknown id is refused rather than believed recorded.
-	if err := s.ChangeFillerSource(ctx, "nope", FillerSourceChange{Enabled: false}); !errors.Is(err, ErrNotFound) {
+	if err := s.ChangeFillerSource(ctx, "nope", FillerSourceChange{Enabled: &no}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown source error = %v, want ErrNotFound", err)
 	}
 }

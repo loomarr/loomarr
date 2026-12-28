@@ -8,6 +8,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/defectfloor"
 	"github.com/loomarr/loomarr/internal/filler/identity"
 	"github.com/loomarr/loomarr/internal/filler/operator"
+	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/routine"
 	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/upkeep"
@@ -74,7 +75,12 @@ func fillerFetchJob(f *acquisition.Fetcher, curated routine.CuratedSources) jobs
 // suitedSources reads which shipped curated sources suit the channels, and none unless the household
 // lets Loomarr choose (decision 0053). It reads the setting each time, so turning it off withdraws
 // the consent at the next pass.
-func suitedSources(set settings.Reader, channels operator.PodPreview) func(context.Context) (map[string]bool, error) {
+//
+// A source's country is the registered one, which the operator can correct, because the fetcher
+// goes by it: judged by the list's, a corrected source would be switched on and never fetched from.
+func suitedSources(set settings.Reader, registered interface {
+	ListFillerSources(ctx context.Context) ([]records.FillerSource, error)
+}, channels operator.PodPreview) func(context.Context) (map[string]bool, error) {
 	return func(ctx context.Context) (map[string]bool, error) {
 		if !settings.FillerSourceAutomatic.Get(set) {
 			return nil, nil
@@ -82,6 +88,17 @@ func suitedSources(set settings.Reader, channels operator.PodPreview) func(conte
 		list, err := filler.CuratedSources()
 		if err != nil {
 			return nil, err
+		}
+		rows, err := registered.ListFillerSources(ctx)
+		if err != nil {
+			return nil, err
+		}
+		country := make(map[string]string, len(rows))
+		for _, row := range rows {
+			country[row.ID] = row.Geography.Country
+		}
+		for i := range list.Sources {
+			list.Sources[i].Country = country[list.Sources[i].SourceID()]
 		}
 		return channels.Suited(ctx, list.Sources)
 	}
