@@ -36,6 +36,22 @@ func TestSeasonAtNamesDatedAndInSeasonHolidays(t *testing.T) {
 	}
 }
 
+// Over a year a household has every holiday its country keeps, and none that only others do.
+func TestEverySeasonIsWhatTheCountryKeeps(t *testing.T) {
+	for country, keeps := range map[string]bool{"US": false, "GB": true} {
+		s := schedule.Calendar{Country: country}.EverySeason()
+		for _, id := range []string{"christmas", "easter", schedule.GenericHolidayTag} {
+			if !s.InSeason[id] {
+				t.Errorf("%s: %s has no season", country, id)
+			}
+		}
+		if !s.Dated["bonfire-night"] || s.InSeason["bonfire-night"] != keeps {
+			t.Errorf("%s: Bonfire Night dated=%v in season=%v, want it in season only where it is kept",
+				country, s.Dated["bonfire-night"], s.InSeason["bonfire-night"])
+		}
+	}
+}
+
 // An undated holiday (an operator's seasonal tag with no dates yet) is not seasonal: its clips air
 // year-round. A zero instant is no date, so nothing is in season.
 func TestSeasonAtUndatedAndZeroInstant(t *testing.T) {

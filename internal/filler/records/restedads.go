@@ -15,10 +15,12 @@ import (
 
 // idleForGood are the reasons no channel could air a clip that a source's listing would not show, so
 // bringing the clip back for a set it seems to suit would only fetch it to let it go once more. A clip
-// let go for its years, role or language is matched against the set by them.
+// let go for its years, role or language is matched against the set by them. No set counts a holiday
+// clip, so one let go for its holiday fills none.
 var idleForGood = []string{
 	string(pod.FitFacts), string(pod.FitDuration), string(pod.FitQuality), string(pod.FitCategory),
-	string(pod.FitAudience), string(pod.FitGeography), string(pod.FitExcluded),
+	string(pod.FitAudience), string(pod.FitGeography), string(pod.FitExcluded), string(pod.FitSeason),
+	string(pod.FitHoliday),
 }
 
 // ListRestedAds is the ads Loomarr let go before then that may be fetched again, the longest gone first

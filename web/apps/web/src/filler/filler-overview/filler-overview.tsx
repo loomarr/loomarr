@@ -187,7 +187,7 @@ const CoverageCard = ({ coverage, title }: { coverage: PoolChannelDTO; title: Re
 
 // Why clips fit no channel, worded to follow a count: "3 from the wrong years". Keyed by the
 // generated union, so a new reason is a compile error here.
-const UNUSED_REASON: Record<UnusedClipsDTOReason, string> = {
+const UNUSED_REASON: Record<Exclude<UnusedClipsDTOReason, "holiday">, string> = {
   facts: "with missing details",
   era: "from the wrong years",
   role: "of the wrong kind",
@@ -197,20 +197,42 @@ const UNUSED_REASON: Record<UnusedClipsDTOReason, string> = {
   audience: "for the wrong audience",
   geography: "from the wrong area",
   excluded: "excluded by hand",
+  season: "for a holiday your country doesn’t keep",
   language: "in the wrong language",
 };
 
-// How many clips are due to be deleted because no channel can play them, and why (#5135). The week
-// each one gets is the server's; this says only that it has one.
+// How many clips are due to be deleted because no channel can play them, and why (#5135), and how many
+// because their holiday has enough others (#5154). The week each one gets is the server's; this says
+// only that it has one.
 const UnusedClips = ({ unused }: { unused: UnusedClipsDTO[] }) => {
-  const total = unused.reduce((sum, { clips }) => sum + clips, 0);
-  if (total === 0) return null;
-  const reasons = unused.map(({ reason, clips }) => `${clips} ${UNUSED_REASON[reason]}`).join(", ");
+  let unfit = 0;
+  let spare = 0;
+  const reasons: string[] = [];
+  for (const { reason, clips } of unused) {
+    if (reason === "holiday") {
+      spare += clips;
+      continue;
+    }
+    unfit += clips;
+    reasons.push(`${clips} ${UNUSED_REASON[reason]}`);
+  }
   return (
-    <Text as="p" textRole="compact" tone="secondary">
-      {total === 1 ? "1 downloaded clip doesn’t" : `${total} downloaded clips don’t`} fit any channel:{" "}
-      {reasons}. Loomarr deletes a downloaded clip after a week without a channel that can play it.
-    </Text>
+    <>
+      {unfit > 0 && (
+        <Text as="p" textRole="compact" tone="secondary">
+          {unfit === 1 ? "1 downloaded clip doesn’t" : `${unfit} downloaded clips don’t`} fit any channel:{" "}
+          {reasons.join(", ")}. Loomarr deletes a downloaded clip after a week without a channel that can play
+          it.
+        </Text>
+      )}
+      {spare > 0 && (
+        <Text as="p" textRole="compact" tone="secondary">
+          {spare === 1 ? "1 holiday commercial is" : `${spare} holiday commercials are`} more than your
+          channels need for the season. Loomarr keeps the ones you’ve seen least and deletes the rest after a
+          week.
+        </Text>
+      )}
+    </>
   );
 };
 

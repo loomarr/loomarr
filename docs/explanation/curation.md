@@ -127,7 +127,9 @@ likely era and place in public sources; [Privacy](privacy.md) lists what that se
 
 A clip tagged with a holiday, such as Christmas or Halloween, plays only in that holiday's season
 as your country keeps it, on your guide's time zone. Out of season it stays in the library but
-never plays, bumpers and station IDs included. In season, a break includes a holiday
+never plays, bumpers and station IDs included. Loomarr keeps enough commercials for each holiday to
+fill its evenings on every channel. Past that, the ones it downloaded that you've seen most are deleted
+after a week. In season, a break includes a holiday
 commercial when one that fits hasn't aired recently, and holiday commercials fill at most half of
 a break while other commercials can fill the rest, so the season doesn't crowd out everything else.
 When nothing else fits, holiday commercials fill the break rather than leaving it to the channel's

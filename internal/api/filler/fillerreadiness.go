@@ -90,12 +90,12 @@ type FillerReadinessDTO struct {
 	Pool         PoolDTO                     `json:"pool"`
 	Acquisitions []FillerAcquisitionRunDTO   `json:"acquisitions"`
 	Repairs      AcquisitionRepairSummaryDTO `json:"repairs"`
-	Unused       []UnusedClipsDTO            `json:"unused" doc:"Clips Loomarr downloaded that no channel can air, by reason, the commonest first. Each is deleted once no channel has been able to air it for seven days"`
+	Unused       []UnusedClipsDTO            `json:"unused" doc:"Clips Loomarr downloaded that no channel can air, or that are more than a holiday needs, by reason, the commonest first. Each is deleted once that has been so for seven days"`
 }
 
-// UnusedClipsDTO is how many clips no channel can air for one reason (#5135).
+// UnusedClipsDTO is how many clips the channels have no use for, for one reason (#5135, #5154).
 type UnusedClipsDTO struct {
-	Reason string `json:"reason" enum:"facts,era,role,duration,quality,category,audience,geography,excluded,language" doc:"Why most channels cannot air them"`
+	Reason string `json:"reason" enum:"facts,era,role,duration,quality,category,audience,geography,excluded,season,language,holiday" doc:"Why most channels cannot air them. For season it is for a holiday the household's country does not keep; for holiday, channels can air it, and have enough others for that holiday"`
 	Clips  int    `json:"clips"`
 }
 

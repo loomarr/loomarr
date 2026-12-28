@@ -14,8 +14,9 @@ import (
 // #3838). Each list is ordered most-aired first, ties by hash, so the clip a household has seen most
 // goes first and the order is the same on every read.
 type Standing struct {
-	// Idle is the clips that fit no channel. A holiday clip out of season is not idle: it is
-	// kept through the off-season (decision 9), so it is in neither list.
+	// Idle is the clips that fit no channel. A holiday clip is judged as in its season, whatever the
+	// date, so one is kept through the off-season (decision 9). It is idle when no channel could air
+	// it even then, or when it is one more than its holiday needs (FitHoliday).
 	Idle []string
 	// Why is the reason most channels give for each idle clip, by hash; the first channel's wins a tie.
 	Why map[string]FitReason
@@ -26,7 +27,8 @@ type Standing struct {
 	// channel can air are never surplus.
 	Surplus []string
 	// Replaced is the surplus clips that have aired enough, each with the fresh clip that lets it go
-	// (#5154).
+	// (#5154). No set counts a holiday clip, so none is here: a fresh one turns another over by pushing
+	// it past what its holiday needs.
 	Replaced []Replacement
 	// Placed is the fresh clips that have filled places in their ad sets that stood empty, so none of
 	// them lets a worn clip go.
@@ -48,9 +50,10 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 	played := timesAired(airings)
 	draws, sets := a.adSets(catalog, channels, airings, turnover, spacing, now)
 
-	fits := map[string]bool{}            // some channel can air it
+	everySeason := pol.Calendar.EverySeason()
+	fits := map[string]bool{}            // some channel can air it, a holiday clip in its season
 	kept := map[string]bool{}            // some channel needs it
-	offSeason := map[string]bool{}       // a holiday clip out of season on a channel
+	holidays := map[string]bool{}        // the holiday clips among the commercials
 	refusals := map[string][]FitReason{} // why each channel that cannot air it cannot, in channel order
 	keepPicks := func(sets []*adSet) {
 		for _, set := range sets {
@@ -75,13 +78,12 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 		}
 		have := 0
 		var spare []candidate
+		byHoliday := map[string][]candidate{}
+		w := d.w
+		w.Season = everySeason
 		for _, c := range catalog {
-			fit := FitFor(c, d.w, pol)
-			switch {
-			case fit.Reason == FitSeason:
-				offSeason[c.ID()] = true
-				continue
-			case fit.Reason != "":
+			fit := FitFor(c, w, pol)
+			if fit.Reason != "" {
 				refusals[c.ID()] = append(refusals[c.ID()], fit.Reason)
 				continue
 			}
@@ -90,8 +92,7 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 				have++ // a pinned one too, or each pin would keep a surplus clip in its stead
 				continue
 			}
-			seasonal, _ := seasonOf(c, d.w.Season)
-			if fit.Pinned || seasonal || c.EffectivePlacement() != PlacementBreakBody {
+			if fit.Pinned || c.EffectivePlacement() != PlacementBreakBody {
 				kept[c.ID()] = true // a pin is the operator's word; a bookend is not drawn from the commercial ladder
 				continue
 			}
@@ -99,13 +100,28 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 			if fit.Level == MatchExact {
 				rung = 0
 			}
+			if tags := holidaysOf(c, everySeason); len(tags) > 0 {
+				holidays[c.ID()] = true
+				for _, tag := range tags {
+					// Its own count: of airings older than eight weeks a clip keeps only the newest four, so by
+					// summer the household's airings no longer tell the Christmas ads apart.
+					byHoliday[tag] = append(byHoliday[tag], candidate{hash: c.ID(), rung: rung, plays: int(c.PlayCount)})
+				}
+				continue
+			}
 			spare = append(spare, candidate{hash: c.ID(), rung: rung, plays: played[c.ID()]})
 		}
-		slices.SortFunc(spare, func(x, y candidate) int {
-			return cmp.Or(cmp.Compare(x.rung, y.rung), cmp.Compare(x.plays, y.plays), cmp.Compare(x.hash, y.hash))
-		})
-		for _, c := range spare[:min(max(d.need-have, 0), len(spare))] {
-			kept[c.hash] = true
+		keep := func(from []candidate, n int) {
+			slices.SortFunc(from, func(x, y candidate) int {
+				return cmp.Or(cmp.Compare(x.rung, y.rung), cmp.Compare(x.plays, y.plays), cmp.Compare(x.hash, y.hash))
+			})
+			for _, c := range from[:min(max(n, 0), len(from))] {
+				kept[c.hash] = true
+			}
+		}
+		keep(spare, d.need-have)
+		for _, from := range byHoliday {
+			keep(from, holidayNeed(d.need))
 		}
 	}
 
@@ -113,11 +129,14 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 	for _, c := range catalog {
 		hash := c.ID()
 		switch {
-		case offSeason[hash] && !fits[hash]:
 		case !fits[hash]:
 			out.Idle = append(out.Idle, hash)
 			out.Why[hash] = mostGiven(refusals[hash])
-		case !kept[hash]:
+		case kept[hash]:
+		case holidays[hash]:
+			out.Idle = append(out.Idle, hash)
+			out.Why[hash] = FitHoliday
+		default:
 			out.Surplus = append(out.Surplus, hash)
 		}
 	}

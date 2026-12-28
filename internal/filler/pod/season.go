@@ -1,6 +1,10 @@
 package pod
 
-import "github.com/loomarr/loomarr/internal/channels/schedule"
+import (
+	"slices"
+
+	"github.com/loomarr/loomarr/internal/channels/schedule"
+)
 
 // Holidays in a break (§10, #2030 decision 5). A clip is seasonal when a tag names a holiday with
 // dates (Window.Season). Out of season it never airs, bookends included; in season at most half of
@@ -23,6 +27,25 @@ func seasonOf(c Clip, s schedule.HolidaySeason) (seasonal, inSeason bool) {
 		}
 	}
 	return seasonal, false
+}
+
+// holidaysOf is the holidays c names that have a season in s.
+func holidaysOf(c Clip, s schedule.HolidaySeason) []string {
+	var out []string
+	for _, tag := range c.AssertedTags {
+		if s.InSeason[tag] && !slices.Contains(out, tag) {
+			out = append(out, tag)
+		}
+	}
+	return out
+}
+
+// holidayNeed is how many ads of one holiday a channel keeps through the year (decision 9 of #3838):
+// what an evening of its season airs, which is half the evening's ads. The evening is never shorter
+// than the one a household with no history is sized for. Nothing seeks holiday ads, so one let go
+// because the household watched little in July would not be back by December.
+func holidayNeed(evening int) int {
+	return (max(evening, adsFor(defaultEvening)) + 1) / 2
 }
 
 // outOfSeason reports a clip that never airs at the window's instant.

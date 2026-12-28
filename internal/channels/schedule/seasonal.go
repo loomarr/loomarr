@@ -118,6 +118,19 @@ func (c Calendar) SeasonAt(t time.Time) HolidaySeason {
 	return s
 }
 
+// EverySeason is SeasonAt with every holiday the household's country keeps in season at once: what a
+// clip could air in over a year, not on any one day. A holiday only other countries keep stays out.
+func (c Calendar) EverySeason() HolidaySeason {
+	s := c.SeasonAt(time.Time{})
+	v := c.Vocab()
+	for id := range s.Dated {
+		if v.KeptIn(id, c.Country) {
+			s.InSeason[id] = true
+		}
+	}
+	return s
+}
+
 // civilNoon is noon UTC of `now`'s calendar date on zone's wall clock (nil = UTC): the instant a
 // holiday window, which is a run of whole dates, is evaluated at. Evaluating the instant itself
 // would end Halloween at 8 pm on Oct 31 in New York.
