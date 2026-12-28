@@ -103,19 +103,18 @@ func (s *sqlStore) MarkListedClips(ctx context.Context, hashes []string, at time
 		return fmt.Errorf("begin mark listed clips: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	seen := map[string]int64{}
-	rows, err := tx.QueryContext(ctx, s.ph(`SELECT clip_hash, listed_seen FROM filler_clip_pipeline WHERE listed_seen > 0 AND files_deleted_at = 0`))
+	listed := map[string]bool{}
+	rows, err := tx.QueryContext(ctx, s.ph(`SELECT clip_hash FROM filler_clip_pipeline WHERE listed_seen > 0 AND files_deleted_at = 0`))
 	if err != nil {
 		return fmt.Errorf("read listed clips: %w", err)
 	}
 	for rows.Next() {
 		var hash string
-		var last int64
-		if err := rows.Scan(&hash, &last); err != nil {
+		if err := rows.Scan(&hash); err != nil {
 			_ = rows.Close()
 			return fmt.Errorf("scan listed clip: %w", err)
 		}
-		seen[hash] = last
+		listed[hash] = false
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()
@@ -124,22 +123,21 @@ func (s *sqlStore) MarkListedClips(ctx context.Context, hashes []string, at time
 	if err := rows.Close(); err != nil {
 		return fmt.Errorf("close listed clips: %w", err)
 	}
-	marks := make(map[string]int64, len(seen)+len(hashes))
-	for hash := range seen {
-		marks[hash] = 0
-	}
 	for _, hash := range hashes {
-		marks[hash] = epoch(at)
+		listed[hash] = true
 	}
-	// By hash, the order updatePipelineRows locks rows in.
-	for _, hash := range slices.Sorted(maps.Keys(marks)) {
-		var more int64
-		if last := seen[hash]; last > 0 && marks[hash] > last && marks[hash]-last <= int64(gap/time.Second) {
-			more = marks[hash] - last
+	// By hash, the order updatePipelineRows locks rows in. The time is worked out in the statement, from
+	// the row as it is once locked, so two passes that overlap don't both add the same hour.
+	now := epoch(at)
+	for _, hash := range slices.Sorted(maps.Keys(listed)) {
+		query, args := `UPDATE filler_clip_pipeline SET listed_seen = 0 WHERE clip_hash = ?`, []any{hash}
+		if listed[hash] {
+			query = `UPDATE filler_clip_pipeline SET listed_seconds = listed_seconds +
+				CASE WHEN listed_seen BETWEEN ? AND ? THEN ? - listed_seen ELSE 0 END,
+				listed_seen = ? WHERE clip_hash = ?`
+			args = []any{now - int64(gap/time.Second), now, now, now, hash}
 		}
-		if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline
-			SET listed_seconds = listed_seconds + ?, listed_seen = ? WHERE clip_hash = ?`),
-			more, marks[hash], hash); err != nil {
+		if _, err := tx.ExecContext(ctx, s.ph(query), args...); err != nil {
 			return fmt.Errorf("mark clip %s listed: %w", hash, err)
 		}
 	}
@@ -185,8 +183,8 @@ func (s *sqlStore) updatePipelineRows(ctx context.Context, what string, hashes [
 	return nil
 }
 
-// RetireWornClip is RetireReadyClip for a clip that has aired enough and whose place in its ad set the
-// clip fresh has taken (#5154). The same transaction settles fresh, so it lets no other clip go. With
+// RetireWornClip is RetireReadyClip for a worn clip whose place in its ad set the clip fresh has taken
+// (#5154). The same transaction settles fresh, so it lets no other clip go. With
 // fresh off air or settled already nothing is written.
 func (s *sqlStore) RetireWornClip(ctx context.Context, hash, fresh string, at time.Time) (bool, error) {
 	if fresh == "" {

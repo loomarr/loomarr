@@ -52,7 +52,7 @@ type Adapter struct {
 	turnover TurnoverReader
 }
 
-// TurnoverReader reads the clips the household has had enough of (#5154).
+// TurnoverReader reads the clips the household has had enough of (operator.Turnover).
 type TurnoverReader interface {
 	ClipTurnover(ctx context.Context, wear clips.Wear) (clips.Turnover, error)
 }
@@ -217,8 +217,9 @@ func (a *Adapter) PlayableDurationMs(ctx context.Context, channelID string, seed
 // return the clips' Tunarr program uuids for its filler-list, station material included: the fill
 // ladder airs it before the offline card, so a break never goes to dead air (§10). ok=false on any
 // error or an empty/all-fallback pool, so the reconcile skips the attach and the channel's flex
-// falls back to the bumper card. The pool is seed-deterministic (same catalog + seed → same
-// uuids), so a re-reconcile produces the same list (idempotency at the EnsureFillerList layer, §9).
+// falls back to the bumper card. The same catalog, seed, season and worn clips give the same uuids, so
+// a re-reconcile writes a list only when one of them has changed (idempotency at the EnsureFillerList
+// layer, §9).
 func (a *Adapter) BuildFillerList(ctx context.Context, channelID string, seed int64, sel Selection) ([]string, bool) {
 	pod, err := a.Preview(ctx, channelID, seed, sel)
 	if err != nil {

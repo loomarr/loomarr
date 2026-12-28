@@ -202,28 +202,9 @@ func (a PodPreview) Needs(ctx context.Context, airings []clips.Airing, spacing t
 	return a.pods.NeedsFor(ctx, live, airings, turnover, spacing, now)
 }
 
-// turnover is the clips the household has had enough of (clips.Wear), and the fresh ones to take
-// their places (#5154). A clip some channel pins never wears out, whatever that channel's status: a
-// pin keeps the clip, so a replacement fetched for it would replace nothing.
+// turnover is the clips that are worn by the household's setting, and the fresh ones (Turnover).
 func (a PodPreview) turnover(ctx context.Context) (clips.Turnover, error) {
-	wear := a.pods.WearsAfter()
-	if wear == (clips.Wear{}) {
-		return clips.Turnover{}, nil
-	}
-	turnover, err := a.store.ClipTurnover(ctx, wear)
-	if err != nil {
-		return clips.Turnover{}, err
-	}
-	every, err := a.channelsWhere(ctx, func(schedule.ChannelStatus) bool { return true })
-	if err != nil {
-		return clips.Turnover{}, err
-	}
-	for _, ch := range every {
-		for _, hash := range ch.Selection.Pinned {
-			delete(turnover.Worn, hash)
-		}
-	}
-	return turnover, nil
+	return NewTurnover(a.store).ClipTurnover(ctx, a.pods.WearsAfter())
 }
 
 // Standing reads how the channels stand toward the clips on air, for a full budget to evict by

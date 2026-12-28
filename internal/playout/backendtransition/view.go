@@ -69,3 +69,12 @@ func (s Snapshot) ReconcileBackend() string {
 	}
 	return s.Applied
 }
+
+// Backends is every backend a channel that names none may have content on: the published one, and
+// during a switch the one being prepared as well.
+func (s Snapshot) Backends() []string {
+	if s.Prepared != "" && s.Prepared != s.Applied {
+		return []string{s.Applied, s.Prepared}
+	}
+	return []string{s.Applied}
+}

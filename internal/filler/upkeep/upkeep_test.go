@@ -420,6 +420,36 @@ func TestRejectsLetGoAfterAWeekAndNothingElseDoes(t *testing.T) {
 	}
 }
 
+// A reject that a Tunarr channel still has on its list waits until it is off, and every reject waits while
+// the lists cannot be read. One let go by an earlier pass still has its files moved.
+func TestARejectOnATunarrListWaits(t *testing.T) {
+	f := newFixture(t)
+	old := t0.Add(-RejectRest - time.Hour)
+	listed, unlisted := f.reject(t, hashOf("listed"), "run-1", "", old), f.reject(t, hashOf("unlisted"), "run-1", "", old)
+	owed := f.reject(t, hashOf("owed"), "run-1", "", old)
+	if gone, err := f.store.RetireRejectedClip(t.Context(), hashOf("owed"), t0, t0); err != nil || !gone {
+		t.Fatalf("setup: RetireRejectedClip = %v, %v", gone, err)
+	}
+	now := func() time.Time { return t0 }
+	lists, down := map[string]bool{hashOf("listed"): true}, errors.New("Tunarr down")
+	readErr := down
+	job := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil).
+		WithRoom(Room{Listed: func(context.Context) (map[string]bool, error) { return lists, readErr }})
+
+	res, err := job.Run(t.Context())
+	if !errors.Is(err, down) || res.LetGo != 0 || res.HeldBack != 2 || !exists(listed) || !exists(unlisted) || exists(owed) {
+		t.Fatalf("with the lists unread: Run = %+v, %v; want both rejects held back, the owed files moved and %v", res, err, down)
+	}
+	readErr = nil
+	if res, err := job.Run(t.Context()); err != nil || res.LetGo != 1 || res.HeldBack != 1 || !exists(listed) || exists(unlisted) {
+		t.Fatalf("with one on a list: Run = %+v, %v; want only the other let go", res, err)
+	}
+	lists = nil
+	if res, err := job.Run(t.Context()); err != nil || res.LetGo != 1 || exists(listed) {
+		t.Fatalf("once it is off the list: Run = %+v, %v; want it let go", res, err)
+	}
+}
+
 // failingBin injects a failure at the destructive step after the retire has committed.
 type failingBin struct{ quarantine.Bin }
 

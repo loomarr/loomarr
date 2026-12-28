@@ -9,12 +9,12 @@
 //  4. removes leftover download staging whose run has ended;
 //  5. once a day, sets aside the originals and evidence copies nothing leads back to (leftovers.go);
 //  6. lets go of every fetched clip on air that has fitted no channel for a week, and of every one that
-//     has aired enough and whose place a fresh clip has taken (idle.go);
+//     is worn and whose place a fresh clip has taken (idle.go);
 //  7. when a fetch was refused for library_limit, evicts clips in order until the room it asked for
 //     is on its way (evict.go).
 //
 // A clip added by hand (no acquisition) is never let go and keeps its original; a clip pinned by
-// a channel is never let go.
+// a channel, or on a Tunarr channel's filler list, is never let go.
 package upkeep
 
 import (
@@ -131,6 +131,11 @@ type Job struct {
 	loggedUnreadable bool
 	// moveFailed is whether quarantine has refused a file this pass.
 	moveFailed bool
+	// lists is the clips on Tunarr channels' lists as this pass began, or listsErr why they could not be
+	// read. A rejected clip joins no list, so that answer holds for one all pass; a clip on air can, so
+	// it needs readLists.
+	lists    map[string]bool
+	listsErr error
 	// shortage keeps a shortage nobody has acted on to one warning a day.
 	shortage *logchange.Throttle
 	room     Room
@@ -154,7 +159,7 @@ func (j *Job) WithReencode(needsReencode func(clipstore.Clip) bool, settled func
 type Result struct {
 	Emptied      int   // quarantine batches deleted
 	LetGo        int   // rejected clips taken off the catalog this pass
-	HeldBack     int   // fetched rejects past their rest that stayed: pinned, or the clip changed within the week
+	HeldBack     int   // fetched rejects past their rest that stayed: pinned, on a Tunarr channel's list, or the clip changed within the week
 	Quarantined  int   // clips whose files went to quarantine this pass
 	Originals    int   // Ready clips whose original download was released this pass
 	Reels        int   // split reels let go this pass, every piece cut from them settled (#4421)
@@ -165,7 +170,7 @@ type Result struct {
 	Idle         int   // clips on air let go this pass because no channel could air them for a week (#5135)
 	IdleBytes    int64 // bytes those clips' files put into quarantine
 	IdleWaiting  int   // clips on air that fit no channel and are still inside their week
-	Worn         int   // clips on air let go this pass because they aired enough and fresh ones took their place (#5154)
+	Worn         int   // clips on air let go this pass because they were worn and fresh ones took their place (#5154)
 	WornBytes    int64 // bytes those clips' files put into quarantine
 	Evicted      int   // clips taken off the catalog for room this pass: rejects, uncut reels and clips on air together
 	EvictedBytes int64 // bytes those clips' files put into quarantine
@@ -195,6 +200,7 @@ func (j *Job) Run(ctx context.Context) (Result, error) {
 	// The governor counts what a quarantine batch held until its next measurement, so bytes this
 	// pass just deleted are room that has not yet shown (see makeRoom).
 	emptied := max(heldBefore-j.held(), 0)
+	j.lists, j.listsErr = j.readLists(ctx)
 	if err := j.letGoOfRejects(ctx, &res); err != nil {
 		errs = append(errs, err)
 	}
@@ -243,7 +249,7 @@ func (j *Job) Run(ctx context.Context) (Result, error) {
 			"quarantined", res.Quarantined, "emptied", res.Emptied, "leftovers", res.Leftovers,
 			"leftover_bytes", res.LeftoverByte, "unnamed", res.Unnamed, "unnamed_bytes", res.UnnamedBytes,
 			"unused", res.Idle, "unused_bytes", res.IdleBytes, "unused_waiting", res.IdleWaiting,
-			"aired_enough", res.Worn, "aired_enough_bytes", res.WornBytes,
+			"worn", res.Worn, "worn_bytes", res.WornBytes,
 			"evicted", res.Evicted, "evicted_bytes", res.EvictedBytes)
 	}
 	return res, errors.Join(errs...)
@@ -252,6 +258,9 @@ func (j *Job) Run(ctx context.Context) (Result, error) {
 // letGoOfRejects retires every fetched reject past its rest, then moves the files of every retired
 // reject still on disk into quarantine. The retire commits before any file moves, so a crash
 // between the two leaves bytes on disk for the next pass, never a rejected clip back in play.
+//
+// A reject still on a Tunarr channel's list waits until reconcile has taken it off, and every reject
+// waits while the lists cannot be read.
 func (j *Job) letGoOfRejects(ctx context.Context, res *Result) error {
 	rows, err := j.store.ListClipPipelines(ctx, pipelinestate.PipelineFilter{
 		Dispositions: []pipelinestate.Disposition{pipelinestate.DispositionRejected},
@@ -261,6 +270,7 @@ func (j *Job) letGoOfRejects(ctx context.Context, res *Result) error {
 	}
 	rejectedBy := j.now().UTC().Add(-RejectRest)
 	var referenced *identity.AssetRefs
+	var waits error
 	for _, row := range rows {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -269,6 +279,11 @@ func (j *Job) letGoOfRejects(ctx context.Context, res *Result) error {
 			continue
 		}
 		if !row.OwesFileMove() && row.UpdatedAt.After(rejectedBy) {
+			continue
+		}
+		if row.FilesDeletedAt.IsZero() && (j.listsErr != nil || j.lists[row.ClipHash]) {
+			res.HeldBack++
+			waits = j.listsErr
 			continue
 		}
 		retired, _, err := j.letGo(ctx, row, rejectedBy, &referenced, res)
@@ -284,7 +299,7 @@ func (j *Job) letGoOfRejects(ctx context.Context, res *Result) error {
 		}
 		res.LetGo++
 	}
-	return nil
+	return waits
 }
 
 // letGo retires a fetched reject untouched since rejectedBy, unless an earlier pass already did, and

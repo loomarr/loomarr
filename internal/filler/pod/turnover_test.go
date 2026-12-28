@@ -349,6 +349,43 @@ func TestATunarrListTakesWornAdsLast(t *testing.T) {
 	}
 }
 
+// A holiday ad never wears out: in its season a Tunarr channel's list has the same ones, worn or not.
+func TestAHolidayAdKeepsItsPlaceOnATunarrList(t *testing.T) {
+	cat := seasonCatalog(12, 6)
+	for i := range cat {
+		cat[i].TunarrProgramID = cat[i].Hash
+	}
+	worn := &wornClips{t: t, limit: clips.Wear{Airings: 5}, worn: map[string]bool{}}
+	adapter := pod.NewAdapter(stubCatalog{clips: cat}, nil, func() pod.Policy {
+		return pod.Policy{PodMax: 4, BreakDurationMs: 120_000, Calendar: schedule.Calendar{Country: "US"}, WearsAfter: worn.limit}
+	}, discardLogger()).WithClock(func() time.Time { return seasonDec20 }).WithTurnover(worn)
+	xmas := christmasHashes(cat)
+	list := func() (holiday []string) {
+		t.Helper()
+		ids, ok := adapter.BuildFillerList(t.Context(), "ch-1", 7, seasonSel)
+		if !ok {
+			t.Fatal("no list was built")
+		}
+		for _, id := range ids {
+			if xmas[id] {
+				holiday = append(holiday, id)
+			}
+		}
+		slices.Sort(holiday)
+		return holiday
+	}
+	before := list()
+	if len(before) == 0 {
+		t.Fatal("setup: no holiday ad on the list")
+	}
+	for _, hash := range before {
+		worn.worn[hash] = true
+	}
+	if after := list(); !slices.Equal(after, before) {
+		t.Errorf("holiday ads on the list = %v once they had been on it for long, want %v as before", after, before)
+	}
+}
+
 // Slow keeps an ad longer than normal, and fast not as long. A value nobody knows is normal.
 func TestFreshnessSetsHowOftenAnAdAirsFirst(t *testing.T) {
 	const day = 24 * time.Hour

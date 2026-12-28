@@ -235,7 +235,7 @@ func buildHandler(
 	watermarks.withOriginals(suggestions.images)
 	subtitleDecoder.bind(suggestions.imageWorker)
 	fillers := buildFillerSubsystem(
-		st, set, fillerLayout, log, libraryClient, eventBus, emitter, jobReg, playoutRes, channelsBuilt.playoutHost, channelsBuilt.playoutGuide, appliedBackendContext, channelSvc,
+		st, set, fillerLayout, log, libraryClient, eventBus, emitter, jobReg, playoutRes, channelsBuilt.playoutHost, channelsBuilt.playoutGuide, channelsBuilt.checkpoint, channelSvc,
 		foundation.processDiagnostics, foundation.storageGovernor, foundation.metrics, suggestions.images,
 		playbackHeadroomFor(channelsBuilt.resourceBudget), owner, foundation.reloadHolidays,
 		interactiveLLM, pods,

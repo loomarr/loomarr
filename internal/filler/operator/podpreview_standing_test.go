@@ -95,6 +95,15 @@ func TestStandingCountsAPausedChannelButNotADetachedOne(t *testing.T) {
 	}
 }
 
+// Where nothing wears out nothing is replaced either, so no clip is worn and none is fresh.
+func TestNothingIsWornWithoutALimit(t *testing.T) {
+	store := standingStore{turnover: clips.Turnover{Fresh: map[string]bool{"fresh": true}}}
+	got, err := NewTurnover(store).ClipTurnover(t.Context(), clips.Wear{})
+	if err != nil || len(got.Worn) != 0 || len(got.Fresh) != 0 {
+		t.Errorf("turnover = %+v, %v; want none", got, err)
+	}
+}
+
 // An ad some channel pins never wears out, whatever that channel's status: nothing is fetched to
 // replace it, and a fresh ad lets another go.
 func TestAPinnedAdNeverWearsOut(t *testing.T) {

@@ -3,6 +3,7 @@ package backendtransition
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/loomarr/loomarr/internal/platform/store"
@@ -18,7 +19,7 @@ func TestDurableViewObservesExternalCheckpointWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := NewDurableView(st)
-	if got, err := view.Snapshot(ctx); err != nil || got.ReconcileBackend() != BackendTunarr {
+	if got, err := view.Snapshot(ctx); err != nil || got.ReconcileBackend() != BackendTunarr || !slices.Equal(got.Backends(), []string{BackendTunarr}) {
 		t.Fatalf("initial snapshot = (%+v, %v)", got, err)
 	}
 
@@ -36,6 +37,9 @@ func TestDurableViewObservesExternalCheckpointWrites(t *testing.T) {
 	assertSnapshot(t, got, BackendTunarr, BackendInternal, true)
 	if got.ReconcileBackend() != BackendInternal {
 		t.Fatalf("reconcile backend = %q, want internal", got.ReconcileBackend())
+	}
+	if want := []string{BackendTunarr, BackendInternal}; !slices.Equal(got.Backends(), want) {
+		t.Fatalf("backends during the switch = %v, want %v", got.Backends(), want)
 	}
 }
 

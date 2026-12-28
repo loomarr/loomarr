@@ -8,11 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/platform/holidayvocab"
+	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 	"github.com/loomarr/loomarr/internal/testkit"
 )
@@ -65,6 +67,17 @@ func TestPodAdapter_AWornAdLeavesTheTunarrList(t *testing.T) {
 		if slices.Contains(first, id) {
 			t.Errorf("%s is on the list again after its four weeks, with others to be had", id)
 		}
+	}
+
+	// One that any channel pins never wears out, so it has its old place back.
+	pinning := channelstore.Channel{Channel: schedule.Channel{ID: "ch-2", Name: "Pinning", Number: 2,
+		Strategy: schedule.Sequential, Status: schedule.StatusPaused}}
+	pinning.Policy.Filler = &schedule.FillerSelection{Pinned: first[:1]}
+	if _, err := st.SaveChannel(ctx, pinning); err != nil {
+		t.Fatal(err)
+	}
+	if again := list(); again[0] != first[0] {
+		t.Errorf("list = %v with %s pinned on another channel, want that one first as before it wore out", again, first[0])
 	}
 }
 

@@ -455,7 +455,7 @@ A break is an **ad pod**: intro bumper, 2–4 matched commercials, return bumper
   On Tunarr channels Loomarr sees no airings, so an ad there wears out by its time on the channel's list.
   Tunarr repeats the few clips on that list, so the list ranks worn ads behind the others of their rung:
   a worn one leaves it at the next reconcile when another ad of its rung fits. That also lets it go,
-  since no clip on a list is let go.
+  since no clip on a list is let go. Holiday ads, and ads any channel pins, never rank behind for wear.
 - **Fallback ladder:** exact era → era widened by a decade either side → the channel's station
   material (bumpers and idents, resting or not,
   #2036) → the channel's bumper card. Never dead air. A pod fills from the

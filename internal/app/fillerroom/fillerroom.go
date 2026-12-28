@@ -5,7 +5,6 @@ package fillerroom
 import (
 	"context"
 	"fmt"
-	"maps"
 	"slices"
 	"time"
 
@@ -39,13 +38,15 @@ type Store interface {
 type Tunarr struct {
 	// Lists reads the program ids on these Tunarr channels' lists (tunarr.Tunarr.FillerListPrograms).
 	Lists func(ctx context.Context, tunarrIDs []string) ([]string, error)
-	// Backend is the playout backend of a channel that names none.
-	Backend func(ctx context.Context) (string, error)
+	// Backends is the playout backends of a channel that names none: the one that airs it, and while
+	// the household switches, the one it moves to as well (backendtransition.Snapshot.Backends).
+	Backends func(ctx context.Context) ([]string, error)
 }
 
 // listed is every clip on the list of a channel Tunarr plays, by hash. A paused channel counts, since
-// Tunarr goes on airing it, and a detached one is no longer Loomarr's. Two clips with one file name can
-// have the same program id, and then both are listed.
+// Tunarr goes on airing it, and a detached one is no longer Loomarr's. A clip taken off the air stays on
+// the list until reconcile writes it again, so held and removed clips count. Two clips with one file
+// name can have the same program id, and then both are listed.
 func (t Tunarr) listed(ctx context.Context, st Store) (map[string]bool, error) {
 	if t.Lists == nil {
 		return nil, nil
@@ -60,13 +61,13 @@ func (t Tunarr) listed(ctx context.Context, st Store) (map[string]bool, error) {
 	if len(chans) == 0 {
 		return nil, nil
 	}
-	backend, err := t.Backend(ctx)
+	backends, err := t.Backends(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read the playout backend: %w", err)
 	}
 	var ids []string
 	for _, ch := range chans {
-		if !schedule.PlaysInternally(ch.Policy, backend) {
+		if slices.ContainsFunc(backends, func(backend string) bool { return !schedule.PlaysInternally(ch.Policy, backend) }) {
 			ids = append(ids, ch.TunarrID)
 		}
 	}
@@ -81,7 +82,7 @@ func (t Tunarr) listed(ctx context.Context, st Store) (map[string]bool, error) {
 	for _, id := range programs {
 		onList[id] = true
 	}
-	all, err := st.ListClips(ctx, clipstore.ClipFilter{})
+	all, err := st.ListClips(ctx, clipstore.ClipFilter{IncludeHeld: true, IncludeRemoved: true})
 	if err != nil {
 		return nil, err
 	}
@@ -130,13 +131,12 @@ type Timeline interface {
 	BroadcastsWithPending(ctx context.Context, channelID string, from, to time.Time) ([]timeline.Broadcast, error)
 }
 
-// New wires what clips on air are let go by, after a week without a channel (#5135), once they have
-// aired enough (#5154), or for a full budget (#3855, decision 13 of #3838): what the library is short
+// New wires what clips on air are let go by, after a week without a channel (#5135), once they are worn
+// and replaced (#5154), or for a full budget (#3855, decision 13 of #3838): what the library is short
 // of, how the channels stand toward each clip, the clips in breaks inside the guide window, and those on
-// Tunarr channels' lists, which may be in any break. While Tunarr cannot be read InBreak fails. waiting
-// is the room fetching waits for (acquisition.Fetcher.WaitingForRoom). A nil timeline (playout off)
-// leaves InBreak unset, so no clip on air goes: without it a clip in a coming break cannot be told
-// apart from one that is not.
+// Tunarr channels' lists. waiting is the room fetching waits for (acquisition.Fetcher.WaitingForRoom). A
+// nil timeline (playout off) leaves InBreak unset, so no clip on air goes: without it a clip in a coming
+// break cannot be told apart from one that is not.
 func New(
 	governor *storagegovernor.Governor, waiting func() int64, clipDir string, st Store, pods Pods,
 	timeline Timeline, tunarr Tunarr, spacing func() time.Duration, now func() time.Time,
@@ -180,16 +180,7 @@ func New(
 		return room
 	}
 	room.InBreak = func(ctx context.Context) (map[string]bool, error) {
-		listed, err := tunarr.listed(ctx, st)
-		if err != nil {
-			return nil, err
-		}
-		in, err := clipsInBreaks(ctx, st, pods, timeline, now())
-		if err != nil {
-			return nil, err
-		}
-		maps.Copy(in, listed)
-		return in, nil
+		return clipsInBreaks(ctx, st, pods, timeline, now())
 	}
 	return room
 }

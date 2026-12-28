@@ -18,14 +18,14 @@ const (
 )
 
 // letGoOfUnneeded lets go of the clips on air the channels can do without: every one that has fitted
-// no channel for IdleRest (#5135), and every one that has aired enough and whose place a fresh clip has
-// taken (#5154). The mark of a clip that fits none is kept on its row, so the week runs through a
-// restart, and it is cleared by the first look that finds a channel able to air the clip.
+// no channel for IdleRest (#5135), and every one that is worn and whose place a fresh clip has taken
+// (#5154). The mark of a clip that fits none is kept on its row, so the week runs through a restart,
+// and it is cleared by the first look that finds a channel able to air the clip.
 //
 // Nothing is marked or let go when the channels cannot be read: a failed read is no evidence that a
-// clip fits none. A clip in a coming break waits for a pass that finds it in none, and when the
-// coming breaks cannot be read every clip waits. Without either read wired no clip can ever go, so no
-// mark is kept to say it will.
+// clip fits none. A clip in a coming break or on a Tunarr channel's list waits for a pass that finds it
+// in none, and when the coming breaks or the lists cannot be read every clip waits. Without the
+// channels or the breaks wired no clip can ever go, so no mark is kept to say it will.
 func (j *Job) letGoOfUnneeded(ctx context.Context, res *Result) error {
 	now := j.now().UTC()
 	if err := j.countListed(ctx, now); err != nil {
@@ -55,11 +55,16 @@ func (j *Job) letGoOfUnneeded(ctx context.Context, res *Result) error {
 	if due, replaced, err = j.unneeded(ctx, now, res); err != nil {
 		return err
 	}
+	// The lists last of all: reconcile may have put one of these clips on a list while the rest was read.
+	lists, err := j.readLists(ctx)
+	if err != nil {
+		return err
+	}
 	letGo := func(hash string, retire func() (bool, error), count *int, bytes *int64) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if inBreak[hash] {
+		if inBreak[hash] || lists[hash] {
 			return nil
 		}
 		retired, moved, err := j.takeOff(ctx, hash, &referenced, res, retire)
@@ -86,15 +91,26 @@ func (j *Job) letGoOfUnneeded(ctx context.Context, res *Result) error {
 // Tunarr cannot be read nothing is added or cleared, and the first pass that reads it again adds the
 // time in between, unless that is more than IdleGap.
 func (j *Job) countListed(ctx context.Context, now time.Time) error {
+	if j.room.Listed == nil || j.listsErr != nil {
+		return nil
+	}
+	return j.store.MarkListedClips(ctx, slices.Collect(maps.Keys(j.lists)), now, IdleGap)
+}
+
+// readLists reads the clips on Tunarr channels' lists, any of which Tunarr may air next. The caller lets
+// no clip go when that fails.
+//
+// ⚠ A list reconcile has assembled and not sent yet is not in the answer, so a clip on it can still go.
+// Its files stay in quarantine for a day, and the next reconcile takes it off the list.
+func (j *Job) readLists(ctx context.Context) (map[string]bool, error) {
 	if j.room.Listed == nil {
-		return nil
+		return nil, nil
 	}
-	listed, err := j.room.Listed(ctx)
+	lists, err := j.room.Listed(ctx)
 	if err != nil {
-		j.warn("upkeep: the filler lists in Tunarr could not be read, so the time clips spend on them is not counted; the next pass tries again", "err", err)
-		return nil
+		j.warn("upkeep: the filler lists in Tunarr could not be read, so no clip that may be on one is let go and the time clips spend on them is not counted; the next pass tries again", "err", err)
 	}
-	return j.store.MarkListedClips(ctx, slices.Collect(maps.Keys(listed)), now, IdleGap)
+	return lists, err
 }
 
 // unneeded asks how the channels stand toward the clips on air. It marks the clips that fit none and

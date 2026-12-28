@@ -42,6 +42,7 @@ func newIdleFixture(t *testing.T) *idleFixture {
 			f.duringBreaks()
 			return f.inBreak, f.inBreakErr
 		},
+		Listed: f.listed,
 	})
 	return f
 }
@@ -178,12 +179,37 @@ func TestAChannelChangedDuringThePassKeepsItsClip(t *testing.T) {
 	}
 }
 
-// What cannot be read is no evidence: a pass that cannot read the channels or the coming breaks lets
-// nothing on air go and says so, and one bad pass does not start anybody's week over.
+// A clip that joins a Tunarr channel's list while a pass is under way, during its last slow read too,
+// stays past its week, and goes once it has left the list.
+func TestAClipListedDuringThePassStays(t *testing.T) {
+	f := newIdleFixture(t)
+	f.runFrom(t, 0, 7*day-time.Hour)
+	standing, asked := f.job.room.Standing, 0
+	f.job.room.Standing = func(ctx context.Context) (Standing, error) {
+		if asked++; asked == 2 {
+			f.lists = map[string]bool{hashOf("idle, most aired"): true}
+		}
+		return standing(ctx)
+	}
+	f.runAt(t, 7*day)
+	if gone := f.onAirGone(); !slices.Equal(gone, []string{"idle, less aired"}) {
+		t.Fatalf("%v went, want only the clip on no list", gone)
+	}
+	f.lists = nil
+	f.runAt(t, 7*day+time.Hour)
+	if gone := f.onAirGone(); len(gone) != 2 {
+		t.Fatalf("%v went, want both once neither is on a list", gone)
+	}
+}
+
+// What cannot be read is no evidence: a pass that cannot read the channels, the coming breaks or the
+// Tunarr channels' lists lets nothing on air go and says so, and one bad pass does not start anybody's
+// week over.
 func TestNothingOnAirGoesWhenTheChannelsCannotBeRead(t *testing.T) {
 	for name, fail := range map[string]func(*idleFixture, error){
 		"channels": func(f *idleFixture, err error) { f.standingErr = err },
 		"breaks":   func(f *idleFixture, err error) { f.inBreakErr = err },
+		"lists":    func(f *idleFixture, err error) { f.listsErr = err },
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newIdleFixture(t)
@@ -207,14 +233,11 @@ func TestNothingOnAirGoesWhenTheChannelsCannotBeRead(t *testing.T) {
 }
 
 // Each pass adds up the time clips spend on Tunarr channels' lists before it asks which are worn, so an
-// ad goes the hour it is (#5154). A pass that cannot read the lists says nothing about them and does the
-// rest of its work, and one that cannot store the time fails.
+// ad goes the hour it is (#5154). A pass that cannot read the lists says nothing about them and succeeds
+// while no clip waits on the answer, and one that cannot store the time fails.
 func TestAPassCountsTheTimeOnTunarrLists(t *testing.T) {
 	f := newIdleFixture(t)
-	var readErr error
-	f.job.room.Listed = func(context.Context) (map[string]bool, error) {
-		return map[string]bool{"ad-2": true, "ad-1": true}, readErr
-	}
+	f.lists = map[string]bool{"ad-2": true, "ad-1": true}
 	standing := f.job.room.Standing
 	asked := 0
 	f.job.room.Standing = func(ctx context.Context) (Standing, error) {
@@ -231,16 +254,12 @@ func TestAPassCountsTheTimeOnTunarrLists(t *testing.T) {
 		t.Fatalf("marked %+v, want both ads at %v", got, t0)
 	}
 
-	readErr = errors.New("Tunarr down")
-	f.runFrom(t, day/2, 7*day)
-	if len(f.store.listed) != 1 {
+	f.listsErr = errors.New("Tunarr down")
+	if f.runAt(t, time.Hour); len(f.store.listed) != 1 {
 		t.Errorf("a pass that could not read the lists marked %+v", f.store.listed[1:])
 	}
-	if gone := f.onAirGone(); len(gone) != 2 {
-		t.Errorf("%v went while the lists could not be read, want the week of both unused clips to run on", gone)
-	}
 
-	readErr, f.store.listErr = nil, errors.New("store down")
+	f.listsErr, f.store.listErr = nil, errors.New("store down")
 	if _, err := f.job.Run(t.Context()); !errors.Is(err, f.store.listErr) {
 		t.Errorf("Run error = %v, want %v", err, f.store.listErr)
 	}

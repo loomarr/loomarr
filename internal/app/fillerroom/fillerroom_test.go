@@ -25,8 +25,11 @@ type roomStore struct {
 	clips    []clipstore.Clip
 }
 
-func (s roomStore) ListClips(context.Context, clipstore.ClipFilter) ([]clipstore.Clip, error) {
-	return s.clips, nil
+// ListClips leaves out held and removed clips unless they are asked for, as the store does.
+func (s roomStore) ListClips(_ context.Context, f clipstore.ClipFilter) ([]clipstore.Clip, error) {
+	return slices.DeleteFunc(slices.Clone(s.clips), func(c clipstore.Clip) bool {
+		return c.Held && !f.IncludeHeld || !c.RemovedAt.IsZero() && !f.IncludeRemoved
+	}), nil
 }
 
 func (s roomStore) ListChannels(context.Context) ([]channelstore.Channel, error) {
@@ -236,11 +239,11 @@ func TestClipsInBreaksAreThoseOfEveryLiveChannelsGuideWindow(t *testing.T) {
 	}
 }
 
-// Tunarr may pick any clip on a channel's list for its next break, so each is held back like one in a
-// coming break, on every channel Tunarr plays: a paused one too, which it goes on airing, but not a
-// detached one, nor one Loomarr plays that Tunarr has an old list of. While Tunarr or the backend cannot
-// be read there is no answer (#5154).
-func TestClipsOnTunarrListsAreHeldBackAsInABreak(t *testing.T) {
+// The room names every clip Tunarr may pick for a break (#5154): those on the list of each channel it
+// plays, a paused one included, which it goes on airing, but not a detached one, nor one Loomarr plays
+// that Tunarr has an old list of. A rejected clip is named until its list is written again. While Tunarr
+// or the backend cannot be read there is no answer.
+func TestTheRoomNamesTheClipsOnTunarrLists(t *testing.T) {
 	ctx := t.Context()
 	server := tunarrtest.NewTunarr()
 	st := roomStore{}
@@ -258,7 +261,7 @@ func TestClipsOnTunarrListsAreHeldBackAsInABreak(t *testing.T) {
 			}
 		}
 	}
-	add("live", "t-1", schedule.StatusLive, "", "p-live", "p-twins", "p-unknown")
+	add("live", "t-1", schedule.StatusLive, "", "p-live", "p-twins", "p-unknown", "p-review", "p-rejected")
 	add("paused", "t-2", schedule.StatusPaused, "", "p-paused")
 	add("detached", "t-3", schedule.StatusDetached, "", "p-detached")
 	add("own", "t-4", schedule.StatusLive, schedule.PlayoutBackendInternal, "p-own")
@@ -266,9 +269,14 @@ func TestClipsOnTunarrListsAreHeldBackAsInABreak(t *testing.T) {
 	for hash, program := range map[string]string{
 		"live": "p-live", "twin-1": "p-twins", "twin-2": "p-twins", "paused": "p-paused",
 		"detached": "p-detached", "own": "p-own", "elsewhere": "p-elsewhere", "no program": "",
+		"in review": "p-review", "rejected": "p-rejected",
 	} {
 		var c clipstore.Clip
 		c.Hash, c.TunarrProgramID = hash, program
+		c.Held = hash == "in review" || hash == "rejected"
+		if hash == "rejected" {
+			c.RemovedAt = time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
+		}
 		st.clips = append(st.clips, c)
 	}
 	governor, err := storagegovernor.NewFilesystem(
@@ -277,47 +285,37 @@ func TestClipsOnTunarrListsAreHeldBackAsInABreak(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	backend := schedule.PlayoutBackendTunarr
+	const own, theirs = schedule.PlayoutBackendInternal, schedule.PlayoutBackendTunarr
+	var backends []string
 	var backendErr error
-	now := time.Date(2026, 11, 14, 20, 0, 0, 0, time.UTC)
-	pods := roomPods{slots: map[string][]pod.BreakSlot{}, pods: map[string][]pod.Pod{"own": {podOf("in a break")}}}
-	airs := &roomTimeline{byChannel: map[string][]timeline.Broadcast{
-		"own": {{Kind: schedule.SlotFiller, Start: now, Stop: now.Add(time.Minute)}},
-	}}
-	room := New(governor, func() int64 { return 0 }, "", st, pods, airs, Tunarr{
-		Lists: server.FillerListPrograms, Backend: func(context.Context) (string, error) { return backend, backendErr },
-	}, func() time.Duration { return time.Hour }, func() time.Time { return now })
-	want := func(what string, read func(context.Context) (map[string]bool, error), want ...string) {
-		t.Helper()
-		got, err := read(ctx)
+	room := New(governor, func() int64 { return 0 }, "", st, roomPods{}, nil, Tunarr{
+		Lists: server.FillerListPrograms, Backends: func(context.Context) ([]string, error) { return backends, backendErr },
+	}, func() time.Duration { return time.Hour }, time.Now)
+	// A switch of the household from one player to the other has channels on both until it is done.
+	for _, backends = range [][]string{{theirs}, {own, theirs}, {theirs, own}} {
+		got, err := room.Listed(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if hashes := slices.Sorted(maps.Keys(got)); !slices.Equal(hashes, want) {
-			t.Errorf("%s = %v, want %v", what, hashes, want)
+		if hashes, want := slices.Sorted(maps.Keys(got)), []string{"in review", "live", "paused", "rejected", "twin-1", "twin-2"}; !slices.Equal(hashes, want) {
+			t.Errorf("played by %v: on a list = %v, want %v", backends, hashes, want)
 		}
 	}
-	want("listed", room.Listed, "live", "paused", "twin-1", "twin-2")
-	want("in a break", room.InBreak, "in a break", "live", "paused", "twin-1", "twin-2")
 
-	fails := func(what string, cause error) {
-		t.Helper()
-		if got, err := room.Listed(ctx); !errors.Is(err, cause) {
-			t.Errorf("%s: listed = %v, %v; want %v", what, got, err, cause)
-		}
-		if got, err := room.InBreak(ctx); !errors.Is(err, cause) {
-			t.Errorf("%s: in a break = %v, %v; want %v", what, got, err, cause)
-		}
-	}
 	backendErr = errors.New("no checkpoint")
-	fails("the backend unread", backendErr)
+	if got, err := room.Listed(ctx); !errors.Is(err, backendErr) {
+		t.Errorf("the backend unread: on a list = %v, %v; want %v", got, err, backendErr)
+	}
 	backendErr, server.FillerListsErr = nil, errors.New("Tunarr down")
-	fails("Tunarr down", server.FillerListsErr)
+	if got, err := room.Listed(ctx); !errors.Is(err, server.FillerListsErr) {
+		t.Errorf("Tunarr down: on a list = %v, %v; want %v", got, err, server.FillerListsErr)
+	}
 
 	// Tunarr is not asked where Loomarr plays every channel.
-	backend = schedule.PlayoutBackendInternal
-	want("listed with Loomarr playing", room.Listed)
-	want("in a break with Loomarr playing", room.InBreak, "in a break")
+	backends = []string{own}
+	if got, err := room.Listed(ctx); err != nil || len(got) != 0 {
+		t.Errorf("Loomarr plays every channel: on a list = %v, %v; want none", got, err)
+	}
 }
 
 // A channel whose timeline or breaks cannot be read fails the whole answer: a clip is only evictable

@@ -744,7 +744,7 @@ says how often an ad airs before it makes way (decision 25 of #3838):
   - The Filler overview says how many clips are waiting out their week, and why (decision 20), with
     the holiday commercials past their holiday's need counted apart. This is
     also the one-time clean-out of an existing library: its clips get the same week.
-- **An ad that has aired enough is let go once a fresh one has its place** (#5154, decision 2 of
+- **A worn ad is let go once a fresh one has its place** (#5154, decision 2 of
   #3838). It is a worn clip that is [surplus](#a-full-budget-evicts-instead-of-stopping-filler), so no
   ad set counts it and no channel keeps it. It goes whether or not the disk is full, retired as an
   eviction is, with the same refusals and the same care: not while it is in a break inside the guide
@@ -765,12 +765,18 @@ says how often an ad airs before it makes way (decision 25 of #3838):
     of any decade take their places, and a nineties channel added after that finds those gone.
   - The clips a library holds when it is upgraded are not fresh, so the upgrade itself lets none go.
   - Any other surplus ad stays while there is room, worn or not.
-- **A clip on a Tunarr channel's list counts as in a coming break**, here and for
-  [eviction](#a-full-budget-evicts-instead-of-stopping-filler), since Tunarr may pick it for any break.
-  Loomarr asks Tunarr what is on the lists, not what it would put on them, so a clip stays until
-  reconcile has taken it off. A paused channel's list counts, since Tunarr goes on airing it. A detached
-  channel's does not. While Tunarr cannot be read, no clip on air goes. Where no channel plays through
-  Tunarr it is not asked.
+- **A clip on a Tunarr channel's list is not let go**, here or for
+  [room](#a-full-budget-evicts-instead-of-stopping-filler), since Tunarr may pick it for any break. That
+  goes for a rejected one too: it waits until reconcile has taken it off.
+  - Loomarr asks Tunarr what is on the lists, not what it would put on them. A paused channel's list
+    counts, since Tunarr goes on airing it. A detached channel's does not. While the household switches
+    between Loomarr and Tunarr, a channel that follows it counts until the switch is done.
+  - The lists are read again right before a clip on air goes, after every slower read, so one that joined
+    a list during the pass stays. A list that reconcile has assembled and not sent yet is not seen. The
+    files of a clip on it are in quarantine for a day, and the next reconcile takes the clip off.
+  - While Tunarr cannot be read, no rejected clip and no clip on air goes. Where no channel plays through
+    Tunarr it is not asked.
+  - Merging copies and the defect floor don't look at the lists (#5169).
 - **Its files go after the commit:** the playback file, the master and evidence copy only it names,
   then the sidecar last, since the sidecar is what names the others. Once all of them have gone the
   row records `files_moved_at`. A crash between the commit and the move leaves only bytes, and the
@@ -908,10 +914,11 @@ positive, frees room in this order, stopping at the first rung that is enough:
 
 Never evicted, however large the shortfall: a clip a channel keeps, a bumper or
 station ID a channel can air, a clip in a break on a channel's timeline from just before now to the
-end of the four-hour guide window (assembled as the guide assembles it), a pinned clip, and a clip
+end of the four-hour guide window (assembled as the guide assembles it), a clip on a Tunarr channel's
+list, rejected ones included, a pinned clip, and a clip
 added by hand (decision 15). With no channel nothing is called idle, and with no timeline
 wired or no read of the coming breaks, no clip on air is evicted: only the rejects and the uncut
-reels still go. While the channels cannot be read nothing goes for room, since they size the
+reels still go. While Tunarr's lists cannot be read only the uncut reels do. While the channels cannot be read nothing goes for room, since they size the
 allowance. Nor is a reel or a clip on air whose files could not be moved, because
 its sidecar or one that might share its files cannot be read: it would be lost for no room. When every rung
 has run and room is still missing, the pass warns once a day with the bytes still short: only a higher

@@ -22,8 +22,8 @@ func newWornFixture(t *testing.T) *idleFixture {
 	return f
 }
 
-// A clip that has aired enough and has been replaced goes at the next pass, room or no room. One that
-// is pinned or in a coming break stays.
+// A worn clip that has been replaced goes at the next pass, room or no room. One that is pinned or in a
+// coming break stays.
 func TestAWornClipGoesOnceItIsReplaced(t *testing.T) {
 	f := newWornFixture(t)
 	res := f.runAt(t, 0)
@@ -73,12 +73,26 @@ func TestAWornClipNeededDuringThePassStays(t *testing.T) {
 	}
 }
 
-// When the channels or the coming breaks cannot be read, no worn clip goes.
+// A worn clip stays while a Tunarr channel has it on its list.
+func TestAWornClipOnATunarrListStays(t *testing.T) {
+	f := newWornFixture(t)
+	f.lists = map[string]bool{hashOf("surplus, most aired"): true}
+	if f.runAt(t, 0); !slices.Equal(f.onAirGone(), []string{"surplus, less aired"}) {
+		t.Fatalf("%v went, want only the clip on no list", f.onAirGone())
+	}
+	f.lists = nil
+	if f.runAt(t, time.Hour); len(f.onAirGone()) != 2 {
+		t.Fatalf("%v went, want both once neither is on a list", f.onAirGone())
+	}
+}
+
+// When the channels, the coming breaks or the Tunarr channels' lists cannot be read, no worn clip goes.
 func TestNoWornClipGoesWhenTheChannelsCannotBeRead(t *testing.T) {
 	down := errors.New("unavailable")
 	for name, fail := range map[string]func(*idleFixture){
 		"channels": func(f *idleFixture) { f.standingErr = down },
 		"breaks":   func(f *idleFixture) { f.inBreakErr = down },
+		"lists":    func(f *idleFixture) { f.listsErr = down },
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newWornFixture(t)

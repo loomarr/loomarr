@@ -3,8 +3,10 @@ package upkeep
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -92,7 +94,12 @@ type roomFixture struct {
 	idle     []string          // Standing.Idle
 	surplus  []string          // Standing.Surplus
 	inBreak  map[string]bool
+	lists    map[string]bool // the clips on Tunarr channels' lists
+	listsErr error
 }
+
+// listed is what the room says is on Tunarr channels' lists.
+func (r *roomFixture) listed(context.Context) (map[string]bool, error) { return r.lists, r.listsErr }
 
 func newRoomFixture(t *testing.T) *roomFixture {
 	t.Helper()
@@ -153,6 +160,7 @@ func (r *roomFixture) job(short int64, now func() time.Time) *Job {
 		Shortfall: func(context.Context) (int64, error) { return short, nil },
 		Standing:  func(context.Context) (Standing, error) { return Standing{Idle: r.idle, Surplus: r.surplus}, nil },
 		InBreak:   func(context.Context) (map[string]bool, error) { return r.inBreak, nil },
+		Listed:    r.listed,
 	})
 }
 
@@ -256,6 +264,71 @@ func TestAChannelChangedWhileRoomIsMadeKeepsItsClip(t *testing.T) {
 				t.Fatalf("%v went, want the clip a channel needs again kept", gone)
 			}
 		})
+	}
+}
+
+// A clip on a Tunarr channel's list is not evicted, a rejected one included, however short the room. One
+// on air may join a list while the pass runs, during its last slow read too.
+func TestAClipOnATunarrListIsNotEvicted(t *testing.T) {
+	r := newRoomFixture(t)
+	reject, idle, surplus := hashOf("reject, older"), hashOf("idle, most aired"), hashOf("surplus, most aired")
+	r.lists = map[string]bool{reject: true}
+	job := r.job(1<<40, func() time.Time { return t0 })
+	standing := job.room.Standing
+	job.room.Standing = func(ctx context.Context) (Standing, error) {
+		if len(r.gone()) > 0 { // the rejects and the reels have gone, so this is the read that evicts
+			r.lists = map[string]bool{reject: true, idle: true, surplus: true}
+		}
+		return standing(ctx)
+	}
+	if _, err := job.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"idle, less aired", "reject, newer", "surplus, less aired", "uncut reel, newer", "uncut reel, older"}
+	if gone := slices.Sorted(maps.Keys(r.gone())); !slices.Equal(gone, want) {
+		t.Fatalf("%v went, want %v", gone, want)
+	}
+}
+
+// While the lists cannot be read only the reels no split could be made of go: no channel airs one, and
+// any other clip may be on a list. The pass doesn't say that nothing else may go, and with the lists read
+// again the rest does.
+func TestOnlyReelsAreEvictedWhileTheListsCannotBeRead(t *testing.T) {
+	r := newRoomFixture(t)
+	r.listsErr = errors.New("Tunarr down")
+	job := r.job(1<<40, func() time.Time { return t0 })
+	reels := []string{"uncut reel, newer", "uncut reel, older"}
+	check := func(what string) {
+		t.Helper()
+		res, err := job.Run(t.Context())
+		if !errors.Is(err, r.listsErr) || res.StillShort != 0 {
+			t.Errorf("%s: Run = %+v, %v; want %v and nothing said of being short", what, res, err, r.listsErr)
+		}
+		if gone := slices.Sorted(maps.Keys(r.gone())); !slices.Equal(gone, reels) {
+			t.Errorf("%s: %v went, want %v", what, gone, reels)
+		}
+	}
+	check("with rejects")
+	rows := maps.Clone(r.store.rows)
+	maps.DeleteFunc(r.store.rows, func(_ string, row pipelinestate.ClipPipeline) bool {
+		return row.Disposition == pipelinestate.DispositionRejected
+	})
+	check("with only clips on air")
+
+	// Tunarr answers again halfway through a pass: the rejects still go first, so the pass takes nothing.
+	r.store.rows = rows
+	reads := 0
+	job.room.Listed = func(context.Context) (map[string]bool, error) {
+		if reads++; reads > 1 {
+			return nil, nil
+		}
+		return nil, r.listsErr
+	}
+	check("with Tunarr back during the pass")
+
+	r.listsErr = nil
+	if _, err := job.Run(t.Context()); err != nil || len(r.gone()) != 8 {
+		t.Fatalf("%v went, %v; want all eight that may once the lists are read", r.gone(), err)
 	}
 }
 

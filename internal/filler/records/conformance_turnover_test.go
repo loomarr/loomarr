@@ -154,8 +154,8 @@ func testListedClipsWear(t *testing.T, newStore NewStoreFunc) {
 	f.wantWear(wear(time.Hour), []string{watched, other}, nil)
 }
 
-// testClipTurnover pins which clips have aired enough to make way (#5154): the fetched ones on air, by
-// every airing the household watched on any channel, long ago ones included. The rest are fresh from
+// testClipTurnover pins which clips wear out by their airings (#5154): the fetched ones on air, by every
+// airing the household watched on any channel, long ago ones included. The rest are fresh from
 // the day they arrive until they are settled, whoever added them and whatever the pipeline writes.
 func testClipTurnover(t *testing.T, newStore NewStoreFunc) {
 	f := newTurnoverFixture(t, newStore)

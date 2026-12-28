@@ -239,8 +239,8 @@ type Window struct {
 	// on any channel (#3838 decision 1).
 	EveningStart time.Time
 	// Worn is the clips the household has had enough of, by hash, for a Tunarr channel's list: it takes
-	// them only once their rung has no other (ladderBand). Nil for a break Loomarr plays, where rotation
-	// alone decides.
+	// them only once their rung has no other, holiday clips apart (ladderBand). Nil for a break Loomarr
+	// plays, where rotation alone decides.
 	Worn map[string]bool
 	// Season is the household calendar at the break's start (season.go). The zero value names no
 	// holiday, so every clip is year-round.

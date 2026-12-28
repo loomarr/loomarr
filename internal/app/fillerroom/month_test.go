@@ -180,7 +180,7 @@ func newMonth(t *testing.T, budget int64, supply int, eras ...[2]int) *month {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.pods = pod.NewAdapter(storeadapter.NewCatalog(m.st), monthAirings{m.st}, policy, log).WithClock(clock).WithTurnover(m.st)
+	m.pods = pod.NewAdapter(storeadapter.NewCatalog(m.st), monthAirings{m.st}, policy, log).WithClock(clock).WithTurnover(operator.NewTurnover(m.st))
 	m.preview = operator.NewPodPreview(m.st, m.pods)
 	m.fetcher = acquisition.NewFetcher(
 		storeadapter.NewFetch(m.st, func() time.Duration { return monthTick }, func() pod.Geography { return policy().Geography }),
@@ -523,7 +523,7 @@ func (m *month) tick(ctx context.Context) {
 		if err := m.reconcile(ctx); err != nil {
 			m.t.Fatal(err)
 		}
-		lists = Tunarr{Lists: m.tunarr.FillerListPrograms, Backend: func(context.Context) (string, error) { return schedule.PlayoutBackendTunarr, nil }}
+		lists = Tunarr{Lists: m.tunarr.FillerListPrograms, Backends: func(context.Context) ([]string, error) { return []string{schedule.PlayoutBackendTunarr}, nil }}
 	}
 	m.measure()
 	if !m.fetchingOff {

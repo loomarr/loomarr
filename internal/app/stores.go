@@ -8,6 +8,7 @@ import (
 	"github.com/loomarr/loomarr/internal/channels"
 	"github.com/loomarr/loomarr/internal/channels/approval"
 	"github.com/loomarr/loomarr/internal/filler"
+	"github.com/loomarr/loomarr/internal/filler/operator"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/splitstage"
@@ -275,7 +276,7 @@ func newPodStores(st records.Combined) podStores {
 	if st == nil {
 		return podStores{}
 	}
-	return podStores{breaks: st, clips: st, airings: st, turnover: st}
+	return podStores{breaks: st, clips: st, airings: st, turnover: operator.NewTurnover(st)}
 }
 
 // databaseHandle is what boot and operations need from the database itself rather than from a role.
