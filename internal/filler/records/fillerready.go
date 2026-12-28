@@ -140,14 +140,17 @@ func (s *sqlStore) CommitFillerReady(ctx context.Context, commit filler.ReadyCom
 	// A clip published again on the same authority keeps its first event. Published on another, in
 	// another place in the break, or put back by hand after a download brought it, it is a new
 	// publication, and there is one event per clip (#5136). A clip re-keyed away from this hash still
-	// holds its event under the hash's id, so that event takes the id of the hash its clip has.
+	// holds its event under the hash's id, so that event takes the id of the hash its clip has. If a
+	// third clip holds that id in turn, the event goes: a record nothing reads must not keep this clip
+	// off the air.
 	if !sameEvent {
 		if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_ready_events SET id = 'ready:' || clip_hash
-			WHERE id = ? AND clip_hash <> ?`), e.ID, e.ClipHash); err != nil {
+			WHERE id = ? AND clip_hash <> ? AND NOT EXISTS (SELECT 1 FROM filler_ready_events other
+				WHERE other.id = 'ready:' || filler_ready_events.clip_hash)`), e.ID, e.ClipHash); err != nil {
 			return fmt.Errorf("free filler ready event id %s: %w", e.ID, err)
 		}
-		if _, err := tx.ExecContext(ctx, s.ph(`DELETE FROM filler_ready_events WHERE clip_hash = ?`),
-			e.ClipHash); err != nil {
+		if _, err := tx.ExecContext(ctx, s.ph(`DELETE FROM filler_ready_events WHERE clip_hash = ? OR id = ?`),
+			e.ClipHash, e.ID); err != nil {
 			return fmt.Errorf("replace filler ready event %s: %w", e.ID, err)
 		}
 		if _, err := tx.ExecContext(ctx, s.ph(`INSERT INTO filler_ready_events

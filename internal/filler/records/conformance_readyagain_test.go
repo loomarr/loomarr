@@ -23,13 +23,15 @@ func testFillerReadyAgain(t *testing.T, newStore NewStoreFunc) {
 		run       string // the download the clip's row names the second time
 		placement clips.Placement
 		reencoded bool
+		chained   bool // whether a third clip was published under the re-encode's hash and has left it
 		onAir     bool
 	}{
-		"put back by hand after a download":   {run: "", placement: clips.PlacementBreakBody},
-		"cut from a reel found to be fetched": {run: "run-2", placement: clips.PlacementBreakBody},
-		"in another place in the break":       {run: "run-1", placement: clips.PlacementBookend},
-		"as a re-encode with a new hash":      {run: "run-1", placement: clips.PlacementBreakBody, reencoded: true},
-		"still on air":                        {run: "", placement: clips.PlacementBreakBody, onAir: true},
+		"put back by hand after a download":            {run: "", placement: clips.PlacementBreakBody},
+		"cut from a reel found to be fetched":          {run: "run-2", placement: clips.PlacementBreakBody},
+		"in another place in the break":                {run: "run-1", placement: clips.PlacementBookend},
+		"as a re-encode with a new hash":               {run: "run-1", placement: clips.PlacementBreakBody, reencoded: true},
+		"as a re-encode onto a hash another clip left": {run: "run-1", placement: clips.PlacementBreakBody, reencoded: true, chained: true},
+		"still on air": {run: "", placement: clips.PlacementBreakBody, onAir: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, s := context.Background(), newStore(t)
@@ -59,25 +61,37 @@ func testFillerReadyAgain(t *testing.T, newStore NewStoreFunc) {
 				return s.CommitFillerReady(ctx, filler.ReadyCommit{Event: event, Pipeline: row})
 			}
 
-			clip := Clip{Clip: clipAt("ready-again/clip.mp4", "clip", clips.Commercial, 30_000), UpdatedAt: at}
-			clip.Source, clip.Held = source, true
-			if err := s.UpsertClip(ctx, clip); err != nil {
-				t.Fatal(err)
+			// published files a clip at path and publishes it.
+			published := func(path string) Clip {
+				t.Helper()
+				c := Clip{Clip: clipAt(path, "clip", clips.Commercial, 30_000), UpdatedAt: at}
+				c.Source, c.Held = source, true
+				if err := s.UpsertClip(ctx, c); err != nil {
+					t.Fatal(err)
+				}
+				if err := publish(c.Hash, "run-1", clips.PlacementBreakBody, at); err != nil {
+					t.Fatal(err)
+				}
+				return c
 			}
-			if err := publish(clip.Hash, "run-1", clips.PlacementBreakBody, at); err != nil {
-				t.Fatal(err)
-			}
-			if tc.reencoded {
-				encoded, err := s.GetClip(ctx, clip.Hash)
+			reencode := func(hash, path string) Clip {
+				t.Helper()
+				encoded, err := s.GetClip(ctx, hash)
 				if err != nil {
 					t.Fatal(err)
 				}
-				encoded.Clip.Hash = clipAt("ready-again/encoded.mp4", "clip", clips.Commercial, 30_000).Hash
-				encoded.Path = "ready-again/encoded.mp4"
-				if err := s.ReplaceClipIdentity(ctx, clip.Hash, encoded); err != nil {
+				encoded.Clip.Hash, encoded.Path = clipAt(path, "clip", clips.Commercial, 30_000).Hash, path
+				if err := s.ReplaceClipIdentity(ctx, hash, encoded); err != nil {
 					t.Fatal(err)
 				}
-				clip = encoded
+				return encoded
+			}
+			if tc.chained {
+				reencode(published("ready-again/encoded.mp4").Hash, "ready-again/third.mp4")
+			}
+			clip := published("ready-again/clip.mp4")
+			if tc.reencoded {
+				clip = reencode(clip.Hash, "ready-again/encoded.mp4")
 			}
 			if !tc.onAir {
 				if n, err := s.HoldClips(ctx, []string{clip.Path}, later); err != nil || n != 1 {
@@ -117,7 +131,11 @@ func testFillerReadyAgain(t *testing.T, newStore NewStoreFunc) {
 			if err := publish(original.Hash, "run-2", clips.PlacementBreakBody, later); err != nil {
 				t.Fatalf("publish the original beside its re-encode: %v", err)
 			}
-			for hash, run := range map[string]string{clip.Hash: tc.run, original.Hash: "run-2"} {
+			events := map[string]string{original.Hash: "run-2"}
+			if !tc.chained {
+				events[clip.Hash] = tc.run // its event takes its own hash's id, which nothing else holds
+			}
+			for hash, run := range events {
 				if event, found, err := s.GetFillerReadyEvent(ctx, hash); err != nil || !found || event.AcquisitionID != run {
 					t.Errorf("ready event of %s = %+v, %v, %v; want it kept and naming %q", hash, event, found, err, run)
 				}

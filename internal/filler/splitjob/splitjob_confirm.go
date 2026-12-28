@@ -523,19 +523,22 @@ func (sp *Splitter) publishConfirmedSegments(ctx context.Context, proposalID str
 }
 
 // pieceAcquisition is the download a piece's row names (#5136). A piece is whoever's its reel is, so
-// it names the reel's, which is none for a reel a person added. A piece already in the catalog keeps
-// what its row says: one a person put back is theirs, whatever brought the reel.
+// it names the reel's, which is none for a reel a person added. A piece that already has a row under
+// this hash keeps what the row says, so one that names no download stays a person's.
 func (sp *Splitter) pieceAcquisition(ctx context.Context, reelHash, pieceHash string) (string, error) {
+	reel, _, err := sp.store.GetClipPipeline(ctx, reelHash)
+	if err != nil {
+		return "", fmt.Errorf("split confirm: read the row of reel %s: %w", reelHash, err)
+	}
+	if reel.AcquisitionID == "" {
+		return "", nil
+	}
 	piece, found, err := sp.store.GetClipPipeline(ctx, pieceHash)
 	if err != nil {
 		return "", fmt.Errorf("split confirm: read the row of piece %s: %w", pieceHash, err)
 	}
 	if found {
 		return piece.AcquisitionID, nil
-	}
-	reel, _, err := sp.store.GetClipPipeline(ctx, reelHash)
-	if err != nil {
-		return "", fmt.Errorf("split confirm: read the row of reel %s: %w", reelHash, err)
 	}
 	return reel.AcquisitionID, nil
 }

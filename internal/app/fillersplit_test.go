@@ -293,11 +293,19 @@ func TestConfirmSplit_FilesParentAfterOperatorAcceptsTheProposal(t *testing.T) {
 }
 
 // The pieces of a reel are whoever's the reel is (#5136): cut by a person from one Loomarr fetched,
-// they name its download, so they are let go like any downloaded ad. A piece a person put back is
-// theirs, and cutting the reel again does not take it from them.
+// they name its download, so they are let go like any downloaded ad. Cut again, a piece names one
+// only if its reel still does and its own row did.
 func TestConfirmSplit_PiecesNameTheReelsDownload(t *testing.T) {
 	t.Parallel()
-	for name, download := range map[string]string{"a fetched reel": "run-1", "a reel added by hand": ""} {
+	for name, tc := range map[string]struct {
+		first, again string // the download the reel's row names at each cut
+		theirs       bool   // whether one piece's row stops naming a download in between
+	}{
+		"a fetched reel":                             {first: "run-1", again: "run-1"},
+		"a reel added by hand":                       {},
+		"a fetched reel a person then added":         {first: "run-1"},
+		"a fetched reel with a piece that is theirs": {first: "run-1", again: "run-1", theirs: true},
+	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, now := context.Background(), time.Now().UTC()
 			a, st := newSplitAdapter(t, events.NewBus(), true)
@@ -307,7 +315,7 @@ func TestConfirmSplit_PiecesNameTheReelsDownload(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			cut := func() []pipelinestate.ClipPipeline {
+			cut := func(download string) []pipelinestate.ClipPipeline {
 				t.Helper()
 				if _, err := st.HoldClips(ctx, []string{compPath}, now); err != nil {
 					t.Fatal(err)
@@ -337,21 +345,23 @@ func TestConfirmSplit_PiecesNameTheReelsDownload(t *testing.T) {
 				return pieces
 			}
 
-			pieces := cut()
+			pieces := cut(tc.first)
 			for _, piece := range pieces {
-				if piece.AcquisitionID != download {
-					t.Errorf("a piece names download %q, want its reel's %q", piece.AcquisitionID, download)
+				if piece.AcquisitionID != tc.first {
+					t.Errorf("a piece names download %q, want its reel's %q", piece.AcquisitionID, tc.first)
 				}
 			}
 
 			theirs := pieces[0]
-			theirs.AcquisitionID = ""
-			if err := st.UpsertClipPipeline(ctx, theirs); err != nil {
-				t.Fatal(err)
+			if tc.theirs {
+				theirs.AcquisitionID = ""
+				if err := st.UpsertClipPipeline(ctx, theirs); err != nil {
+					t.Fatal(err)
+				}
 			}
-			for _, piece := range cut() {
-				want := download
-				if piece.ClipHash == theirs.ClipHash {
+			for _, piece := range cut(tc.again) {
+				want := tc.again
+				if tc.theirs && piece.ClipHash == theirs.ClipHash {
 					want = ""
 				}
 				if piece.AcquisitionID != want {

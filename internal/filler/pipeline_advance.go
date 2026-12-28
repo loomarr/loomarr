@@ -229,8 +229,8 @@ func (p *Pipeline) adoptOutput(ctx context.Context, row *pipelinestate.ClipPipel
 }
 
 // enrolSpawned gives a clip a stage made its row. A split writes its pieces' rows with the cut and
-// they stand as written: a piece a person put back names no download, whatever brought the reel
-// (#5136). A clip without a row carries its parent's download.
+// they stand as written, since a piece's can name no download although its reel's does (#5136). A clip
+// without a row carries its parent's download.
 func (p *Pipeline) enrolSpawned(ctx context.Context, hash, acquisitionID string) error {
 	if _, found, err := p.store.GetClipPipeline(ctx, hash); err != nil || found {
 		return err
