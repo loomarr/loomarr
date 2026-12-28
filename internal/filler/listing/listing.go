@@ -31,6 +31,8 @@ type Text struct {
 type Facts struct {
 	// Role is what the item is, clips.Unclassified when unknown. "" is a listing that wasn't read.
 	Role clips.Role
+	// Programme is whether the title is for a programme or an event rather than something a break airs.
+	Programme bool
 	// Era is the years the item may be from: one year, or the range its words give.
 	Era pod.EraRange
 	// Country is the one the item is from.
@@ -44,6 +46,7 @@ type Facts struct {
 // Read reads a listing.
 func Read(t Text) Facts {
 	f := Facts{Role: role(t), Era: era(t), Languages: append(namedLanguages(t.Title), scriptLanguages(t.Title)...)}
+	f.Programme = isProgramme(t, f.Role)
 	// A listing that names two countries says neither.
 	switch named := countries(t); {
 	case len(named) == 1:
@@ -66,6 +69,21 @@ func (f Facts) Suits(countries, languages []string) bool {
 	return (len(countries) == 0 || slices.ContainsFunc(countries, from)) && spoken(f.Languages, languages)
 }
 
+// Words that say what an item is when nothing else in its listing does. "Promo commercial" and "full
+// episode with commercials" are what their other words say.
+var (
+	newsWords = regexp.MustCompile(`(?i)\bnewscasts?\b`)
+	// stationWords are a station's own material between programmes, filed as an interstitial: its promos,
+	// and the pieces that open, close and join its day.
+	stationWords = regexp.MustCompile(`(?i)\b(?:promos?|continuity|sign[- ]?(?:on|off)s?)\b`)
+	// programmeWords are a programme or an event, which no break airs.
+	programmeWords = regexp.MustCompile(`(?i)\b(?:episodes?|full (?:movie|show|broadcast|game)|(?:pre|post)[- ]?game|telethon|parade)\b`)
+)
+
+func isProgramme(t Text, r clips.Role) bool {
+	return r == clips.Unclassified && programmeWords.MatchString(t.Title)
+}
+
 func role(t Text) clips.Role {
 	stated := clips.RoleFromName(t.Title)
 	signals := enrichment.Signals{Kind: string(stated), Title: t.Title, Description: t.Description}
@@ -74,7 +92,14 @@ func role(t Text) clips.Role {
 			return clips.Role(state.Value.Text)
 		}
 	}
-	return clips.Unclassified
+	switch {
+	case newsWords.MatchString(t.Title):
+		return clips.News
+	case stationWords.MatchString(t.Title):
+		return clips.Interstitial
+	default:
+		return clips.Unclassified
+	}
 }
 
 var (

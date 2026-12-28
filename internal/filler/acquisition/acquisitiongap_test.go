@@ -357,6 +357,9 @@ func TestPlanAcquisitionFor_AnUnattendedPlanReadsWhatTheListingStates(t *testing
 		"Soda commercial 1994 in Spanish":       {false, false, false},
 		"Soda commercial from the 1980s":        {false, false, true},
 		"Soda commercial":                       {true, false, true},
+		"Fizzo 1994":                            {true, false, false},
+		"Fizzo promo 1994":                      {false, false, false},
+		"Fizzo Show episode 3 1994":             {false, false, false},
 		"Smith for Governor political ad, 1994": {false, true, false},
 	} {
 		for i, need := range []pod.Need{american, campaign, eightiesAds} {

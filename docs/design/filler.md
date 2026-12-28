@@ -462,7 +462,9 @@ An enabled source is checked on its effective policy and new items download with
     applies on arrival, so an item is chosen as what it will be filed as. A word that only might state
     a fact is ignored, since an item wrongly passed over is not offered again until its whole
     collection has been walked.
-    - **Role**, from the title, then the description.
+    - **Role**, from the title, then the description. A title that states none is an interstitial when
+      it says promo, continuity or sign-off, and news when it says newscast. One for an episode, a
+      full film or show, a parade or a game's coverage is a programme, which no set needs.
     - **Years**, from the title, then a year in the description, then the provider's own year field,
       then a decade in the description. A decade ("1980s") is a range; "60s spot" is a length.
       Years more than ten apart are a history, not a date.

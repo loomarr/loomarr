@@ -83,8 +83,11 @@ func (g CoverageGaps) Eras() []pod.EraRange {
 // mayFill reports whether an item could count toward a need, going by what its listing states: its
 // role, its years, and the country and language it is for. A fact it doesn't state rules nothing out,
 // except that an item of no stated role is taken for a commercial, or for any line when a station
-// search found it, since that search is what vouches for it.
+// search found it, since that search is what vouches for it. A programme fills nothing.
 func (g CoverageGaps) mayFill(c Candidate, need pod.Need) bool {
+	if c.Facts.Programme {
+		return false
+	}
 	if role := g.roleOf(c); role != "" && !takesRole(need, role) {
 		return false
 	}

@@ -27,10 +27,33 @@ func TestRead_TheRoleOfAnItem(t *testing.T) {
 		{"Fizzwell ad", "I'm Pat Brambly and I approve this message.", clips.Political},
 		{"WAAA Eyewitness News 1984", "", clips.News},
 		{"Fizzwell Cola 1987", "", clips.Unclassified},
+		// A station's own pieces are filed as interstitials, as a cut promo is.
+		{"WAAA Halloween Promo (1979)", "", clips.Interstitial},
+		{"WAAA Sign-Off 1985", "", clips.Interstitial},
+		{"WAAA 6pm Newscast (June 7, 1997)", "", clips.News},
+		// The words of an ad outrank them.
+		{"Brambly Movie promo commercial 1987", "", clips.Commercial},
+		{"Brambly Show full episode with commercials", "", clips.Commercial},
 	} {
 		got := listing.Read(listing.Text{Title: c.title, Description: c.description})
 		if got.Role != c.want || got.StatesRole() != (c.want != clips.Unclassified) {
 			t.Errorf("%q / %q reads as %q (stated %v), want %q", c.title, c.description, got.Role, got.StatesRole(), c.want)
+		}
+	}
+}
+
+func TestRead_WhetherAnItemIsAProgramme(t *testing.T) {
+	for title, want := range map[string]bool{
+		"The Brambly Show Episode 26 (1986)":         true,
+		"Brambly full movie":                         true,
+		"WAAA Postgame coverage 1984":                true,
+		"1994 Brambly Santa Claus Parade":            true,
+		"Brambly Show full episode with commercials": false,
+		"Promo for the 1st episode of Brambly":       false,
+		"Fizzwell Cola 1987":                         false,
+	} {
+		if got := listing.Read(listing.Text{Title: title}).Programme; got != want {
+			t.Errorf("%q is a programme = %v, want %v", title, got, want)
 		}
 	}
 }
