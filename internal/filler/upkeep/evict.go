@@ -22,14 +22,20 @@ type Standing struct {
 	Why map[string]string
 	// Surplus is the clips some channel could air but no ad set or channel needs, most aired first.
 	Surplus []string
-	// Worn is the surplus clips that have aired enough, most aired first.
-	Worn []string
+	// Replaced is the surplus clips that have aired enough, each with the fresh clip that has its
+	// place, most aired first.
+	Replaced []Replacement
+	// Placed is the fresh clips that have filled places that stood empty.
+	Placed []string
 }
 
+// Replacement is a worn clip and the fresh one that has taken its place (pod.Replacement).
+type Replacement struct{ Worn, Fresh string }
+
 // Room is what a pass reads about clips on air: to let go of those no channel has been able to air
-// for a week and those that have aired enough (idle.go), which needs Standing and InBreak, and to make room when a fetch was refused
-// for library_limit (decision 13 of #3838), which needs all three. Without Standing and InBreak it
-// still makes room from rejects and uncut reels.
+// for a week and those a fresh clip has replaced (idle.go), which needs Standing and InBreak, and to
+// make room when a fetch was refused for library_limit (decision 13 of #3838), which needs all three.
+// Without Standing and InBreak it still makes room from rejects and uncut reels.
 type Room struct {
 	// Shortfall is how many bytes the library budget is short of the room a refused reservation
 	// asked for; 0 when none was refused or the budget has since made room.

@@ -125,7 +125,7 @@ type remoteStateReader interface {
 
 // FetchStore is what NewFetch reaches.
 type FetchStore interface {
-	clipLister
+	CountClips(ctx context.Context, filter clipstore.ClipFilter) (int, error)
 	remoteStateReader
 	ListFillerSources(ctx context.Context) ([]records.FillerSource, error)
 	MarkFillerSourceFetched(ctx context.Context, id string, at time.Time) error
@@ -214,6 +214,8 @@ type upkeepRows interface {
 	GetClipPipeline(ctx context.Context, hash string) (pipelinestate.ClipPipeline, bool, error)
 	RetireRejectedClip(ctx context.Context, hash string, rejectedBy, at time.Time) (bool, error)
 	RetireReadyClip(ctx context.Context, hash string, at time.Time) (bool, error)
+	RetireWornClip(ctx context.Context, hash, fresh string, at time.Time) (bool, error)
+	SettleClips(ctx context.Context, hashes []string) error
 	MarkIdleClips(ctx context.Context, why map[string]string, at time.Time, gap time.Duration) ([]pipelinestate.IdleClip, error)
 	ListSettledReels(ctx context.Context) ([]string, error)
 	RetireSettledReel(ctx context.Context, hash string, at time.Time) (bool, error)

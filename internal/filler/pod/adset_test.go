@@ -9,13 +9,14 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
+	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 )
 
 func needsOf(t *testing.T, cat []pod.Clip, channels []pod.PoolChannel, airings []pod.Airing) []pod.Need {
 	t.Helper()
 	got, err := seasonAdapter(cat, nil, schedule.Calendar{Country: "US"}, standingNow).
-		NeedsFor(context.Background(), channels, airings, nil, 4*time.Hour, standingNow)
+		NeedsFor(context.Background(), channels, airings, clips.Turnover{}, 4*time.Hour, standingNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +133,7 @@ func TestNeedsCountLocalNewsWhereAStationIsNear(t *testing.T) {
 		channel.Selection.Roles = tc.roles
 		needs, err := pod.NewAdapter(stubCatalog{}, nil, func() pod.Policy {
 			return pod.Policy{Geography: pod.Geography{Country: "US", Place: tc.place}, LocalStations: localStations}
-		}, discardLogger()).NeedsFor(t.Context(), []pod.PoolChannel{channel}, nil, nil, 4*time.Hour, standingNow)
+		}, discardLogger()).NeedsFor(t.Context(), []pod.PoolChannel{channel}, nil, clips.Turnover{}, 4*time.Hour, standingNow)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -208,7 +209,7 @@ func TestNeedsAreApartByCountryAndLanguage(t *testing.T) {
 		"language": {func(s *pod.Selection) { s.Language = "es" }, []pod.Need{short("en", "US", "CA"), short("es", "US", "CA")}},
 		"audience": {func(s *pod.Selection) { s.Audience = pod.Kids }, []pod.Need{short("en", "US", "CA")}},
 	} {
-		got, err := adapter.NeedsFor(t.Context(), channels(tc.change), nil, nil, 4*time.Hour, standingNow)
+		got, err := adapter.NeedsFor(t.Context(), channels(tc.change), nil, clips.Turnover{}, 4*time.Hour, standingNow)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -349,7 +350,7 @@ func TestNeedsLeaveHolidayClipsOut(t *testing.T) {
 	cat := append(plainAds(60), adsLike("xmas", 20, seasonAd("", 1994, "christmas"))...)
 	for name, now := range map[string]time.Time{"July": seasonJul14, "December": seasonDec20} {
 		got, err := seasonAdapter(cat, nil, schedule.Calendar{Country: "US"}, now).
-			NeedsFor(context.Background(), []pod.PoolChannel{nineties1}, nil, nil, 4*time.Hour, now)
+			NeedsFor(context.Background(), []pod.PoolChannel{nineties1}, nil, clips.Turnover{}, 4*time.Hour, now)
 		if err != nil {
 			t.Fatal(err)
 		}

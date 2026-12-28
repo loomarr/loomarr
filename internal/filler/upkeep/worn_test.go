@@ -8,12 +8,17 @@ import (
 	"time"
 )
 
-// newWornFixture is a library with room in which every surplus clip has aired enough, and nothing is
-// idle.
+// newWornFixture is a library with room in which a fresh clip has the place of every surplus one, and
+// nothing is idle.
 func newWornFixture(t *testing.T) *idleFixture {
 	t.Helper()
 	f := newIdleFixture(t)
-	f.idle, f.worn = nil, f.surplus
+	f.idle, f.store.fresh = nil, map[string]bool{}
+	for _, hash := range f.surplus {
+		fresh := hashOf("fresh for " + hash)
+		f.store.fresh[fresh] = true
+		f.replaced = append(f.replaced, Replacement{Worn: hash, Fresh: fresh})
+	}
 	return f
 }
 
@@ -35,19 +40,34 @@ func TestAWornClipGoesOnceItIsReplaced(t *testing.T) {
 	}
 }
 
-// A surplus clip that has not aired enough costs nothing to keep while there is room.
-func TestASurplusClipThatIsNotWornStays(t *testing.T) {
+// A surplus clip that nothing has replaced costs nothing to keep while there is room.
+func TestASurplusClipThatIsNotReplacedStays(t *testing.T) {
 	f := newWornFixture(t)
-	f.worn = nil
+	f.replaced = nil
 	if res := f.runAt(t, 0); res.Worn != 0 || len(f.onAirGone()) != 0 {
 		t.Fatalf("Run = %+v, gone %v; want nothing let go", res, f.onAirGone())
+	}
+}
+
+// A fresh clip that filled an empty place lets no worn clip go, then or later.
+func TestAClipThatFilledAnEmptyPlaceLetsNoneGo(t *testing.T) {
+	f := newWornFixture(t)
+	replaced := f.replaced
+	f.replaced = nil
+	for _, r := range replaced {
+		f.placed = append(f.placed, r.Fresh)
+	}
+	f.runAt(t, 0)
+	f.replaced, f.placed = replaced, nil
+	if f.runAt(t, time.Hour); len(f.onAirGone()) != 0 {
+		t.Fatalf("%v went for clips that had filled empty places", f.onAirGone())
 	}
 }
 
 // A worn clip its set comes to need again while the pass runs stays.
 func TestAWornClipNeededDuringThePassStays(t *testing.T) {
 	f := newWornFixture(t)
-	f.duringBreaks = func() { f.worn = nil }
+	f.duringBreaks = func() { f.replaced = nil }
 	if f.runAt(t, 0); len(f.onAirGone()) != 0 {
 		t.Fatalf("%v went, want both kept", f.onAirGone())
 	}

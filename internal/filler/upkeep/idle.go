@@ -30,8 +30,8 @@ func (j *Job) letGoOfUnneeded(ctx context.Context, res *Result) error {
 		_, err := j.store.MarkIdleClips(ctx, nil, now, IdleGap)
 		return err
 	}
-	due, worn, err := j.unneeded(ctx, now, res)
-	if err != nil || len(due)+len(worn) == 0 {
+	due, replaced, err := j.unneeded(ctx, now, res)
+	if err != nil || len(due)+len(replaced) == 0 {
 		return err
 	}
 	inBreak, err := j.room.InBreak(ctx)
@@ -46,40 +46,41 @@ func (j *Job) letGoOfUnneeded(ctx context.Context, res *Result) error {
 	// Assembling the breaks and reading the sidecars takes a while on a large library, long enough for
 	// somebody to change a channel or correct a clip, so the channels are asked again last. A clip one
 	// can air after all loses its mark here, and its week starts over like any other's. A worn clip whose
-	// set needs it again is no longer in worn.
-	if due, worn, err = j.unneeded(ctx, now, res); err != nil {
+	// set needs it again is not in replaced.
+	if due, replaced, err = j.unneeded(ctx, now, res); err != nil {
 		return err
 	}
-	letGo := func(hashes []string, count *int, bytes *int64) error {
-		for _, hash := range hashes {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			if inBreak[hash] {
-				continue
-			}
-			retired, moved, err := j.takeOff(ctx, hash, &referenced, res, func() (bool, error) {
-				return j.store.RetireReadyClip(ctx, hash, now)
-			})
-			if err != nil {
-				return err
-			}
-			if retired {
-				*count++
-				*bytes += moved
-			}
+	letGo := func(hash string, retire func() (bool, error), count *int, bytes *int64) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
-		return nil
-	}
-	if err := letGo(due, &res.Idle, &res.IdleBytes); err != nil {
+		if inBreak[hash] {
+			return nil
+		}
+		retired, moved, err := j.takeOff(ctx, hash, &referenced, res, retire)
+		if retired {
+			*count++
+			*bytes += moved
+		}
 		return err
 	}
-	return letGo(worn, &res.Worn, &res.WornBytes)
+	for _, hash := range due {
+		if err := letGo(hash, func() (bool, error) { return j.store.RetireReadyClip(ctx, hash, now) }, &res.Idle, &res.IdleBytes); err != nil {
+			return err
+		}
+	}
+	for _, r := range replaced {
+		if err := letGo(r.Worn, func() (bool, error) { return j.store.RetireWornClip(ctx, r.Worn, r.Fresh, now) }, &res.Worn, &res.WornBytes); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-// unneeded asks how the channels stand toward the clips on air, marks the clips that fit none and
-// clears the rest. It returns the ones whose week is up, and the worn ones whose place is taken.
-func (j *Job) unneeded(ctx context.Context, now time.Time, res *Result) (due, worn []string, err error) {
+// unneeded asks how the channels stand toward the clips on air. It marks the clips that fit none and
+// clears the rest, and records which fresh clips have filled an empty place. It returns the clips
+// whose week is up, and the worn ones whose place is taken.
+func (j *Job) unneeded(ctx context.Context, now time.Time, res *Result) (due []string, replaced []Replacement, err error) {
 	standing, err := j.room.Standing(ctx)
 	if err != nil {
 		j.warn("upkeep: how the channels stand could not be read, so no unused or worn clip is let go; the next pass tries again", "err", err)
@@ -99,5 +100,8 @@ func (j *Job) unneeded(ctx context.Context, now time.Time, res *Result) (due, wo
 		}
 	}
 	res.IdleWaiting = len(idle) - len(due)
-	return due, standing.Worn, nil
+	if err := j.store.SettleClips(ctx, standing.Placed); err != nil {
+		return nil, nil, err
+	}
+	return due, standing.Replaced, nil
 }

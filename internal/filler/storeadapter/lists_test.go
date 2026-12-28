@@ -120,10 +120,10 @@ func TestCatalogViewsDifferInWhatTheyCount(t *testing.T) {
 	if got := sorted(storeadapter.NewUpkeep(st).ListClipPaths(ctx)); !slices.Equal(got, every) {
 		t.Errorf("upkeep paths = %v", got)
 	}
-	// Auto-fetch must see held and removed clips, or it downloads them again.
-	noReels := []string{"held.mp4", "ready.mp4", "removed.mp4"}
-	if got := sorted(storeadapter.NewFetch(st, nil, nil).CatalogPaths(ctx)); !slices.Equal(got, noReels) {
-		t.Errorf("fetch paths = %v", got)
+	// The held clip counts toward the catalog limit beside the one on air. The removed one does not, or
+	// a library whose ads turn over would fill up with ads it let go.
+	if got, err := storeadapter.NewFetch(st, nil, nil).CatalogSize(ctx); err != nil || got != 2 {
+		t.Errorf("catalog size = %d, %v; want 2", got, err)
 	}
 	ready, err := storeadapter.NewUpkeep(st).ListReadyClips(ctx)
 	if got := hashes(t, ready, err); !slices.Equal(got, []string{"ready"}) {

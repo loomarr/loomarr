@@ -67,10 +67,11 @@ type Timeline interface {
 }
 
 // New wires what clips on air are let go by, after a week without a channel (#5135), once they have
-// aired enough (#5154), or for a full budget (#3855, decision 13 of #3838): what the library is short of, how the channels stand toward
-// each clip, and the clips in breaks inside the guide window. waiting is the room fetching waits for
-// (acquisition.Fetcher.WaitingForRoom). A nil timeline (playout off) leaves InBreak unset, so no clip
-// on air goes: without it a clip in a coming break cannot be told apart from one that is not.
+// aired enough (#5154), or for a full budget (#3855, decision 13 of #3838): what the library is short
+// of, how the channels stand toward each clip, and the clips in breaks inside the guide window. waiting
+// is the room fetching waits for (acquisition.Fetcher.WaitingForRoom). A nil timeline (playout off)
+// leaves InBreak unset, so no clip on air goes: without it a clip in a coming break cannot be told
+// apart from one that is not.
 func New(
 	governor *storagegovernor.Governor, waiting func() int64, clipDir string, st Store, pods Pods,
 	timeline Timeline, spacing func() time.Duration, now func() time.Time,
@@ -96,11 +97,17 @@ func New(
 				return upkeep.Standing{}, err
 			}
 			standing, err := pods.Standing(ctx, airings, spacing(), now())
-			why := make(map[string]string, len(standing.Why))
-			for hash, reason := range standing.Why {
-				why[hash] = string(reason)
+			if err != nil {
+				return upkeep.Standing{}, err
 			}
-			return upkeep.Standing{Idle: standing.Idle, Why: why, Surplus: standing.Surplus, Worn: standing.Worn}, err
+			out := upkeep.Standing{Idle: standing.Idle, Why: map[string]string{}, Surplus: standing.Surplus, Placed: standing.Placed}
+			for hash, reason := range standing.Why {
+				out.Why[hash] = string(reason)
+			}
+			for _, r := range standing.Replaced {
+				out.Replaced = append(out.Replaced, upkeep.Replacement(r))
+			}
+			return out, nil
 		},
 	}
 	if timeline == nil {

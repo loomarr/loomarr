@@ -325,7 +325,7 @@ func declaredChannelsAndFiller() []Setting {
 			Kind: KindEnum, Default: "normal",
 			Enum:   []EnumOption{opt("slow", "Slowly"), opt("normal", "Normally"), opt("fast", "Quickly")},
 			Doc:    "How soon a commercial you've seen several times makes way for a new one.",
-			Detail: "Normally that is after you've watched it about 5 times, slowly after 10 and quickly after 3. A commercial goes only once a new one of the same kind is ready, and then its file is deleted. Commercials you pinned or added yourself always stay.",
+			Detail: "Normally that is after you've watched it about 5 times, slowly after 10 and quickly after 3. A commercial goes only once a new one of the same kind is ready, and then its file is deleted. Commercials you pinned, or whose files you added yourself, always stay.",
 		},
 		{
 			// ⚠ OFF until automatic splitting is certified (#952, #963; #1773). Every filler item

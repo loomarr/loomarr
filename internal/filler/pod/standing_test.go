@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
+	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 )
 
@@ -39,7 +40,7 @@ func airedTimes(n int) []pod.Airing {
 func standingOf(t *testing.T, cat []pod.Clip, channels []pod.PoolChannel, airings []pod.Airing) pod.Standing {
 	t.Helper()
 	adapter := seasonAdapter(cat, nil, schedule.Calendar{Country: "US"}, standingNow)
-	got, err := adapter.StandingFor(context.Background(), channels, airings, nil, 4*time.Hour, standingNow)
+	got, err := adapter.StandingFor(context.Background(), channels, airings, clips.Turnover{}, 4*time.Hour, standingNow)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,8 @@
 //     re-encode no longer needs it: the airing copy stays, the sidecar keeps the digest;
 //  4. removes leftover download staging whose run has ended;
 //  5. once a day, sets aside the originals and evidence copies nothing leads back to (leftovers.go);
-//  6. lets go of every fetched clip on air that has fitted no channel for a week (idle.go);
+//  6. lets go of every fetched clip on air that has fitted no channel for a week, and of every one that
+//     has aired enough and whose place a fresh clip has taken (idle.go);
 //  7. when a fetch was refused for library_limit, evicts clips in order until the room it asked for
 //     is on its way (evict.go).
 //
@@ -66,6 +67,12 @@ type Store interface {
 	// deleted, so it can go once no channel uses it or a full budget needs its room; false when it no
 	// longer qualifies.
 	RetireReadyClip(ctx context.Context, hash string, at time.Time) (bool, error)
+	// RetireWornClip is RetireReadyClip for a clip whose place the clip fresh has taken, and settles
+	// fresh with it, so that one lets no other clip go; false when either no longer qualifies.
+	RetireWornClip(ctx context.Context, hash, fresh string, at time.Time) (bool, error)
+	// SettleClips records that fresh clips have filled places that stood empty, so none of them lets a
+	// worn clip go.
+	SettleClips(ctx context.Context, hashes []string) error
 	// MarkIdleClips records which fetched, unpinned Ready clips fit no channel, with why by hash, and
 	// returns every one marked, the longest idle first. A clip not in why is cleared, and one last
 	// marked more than gap ago, or after at, starts over.

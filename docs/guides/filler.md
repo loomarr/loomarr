@@ -72,8 +72,12 @@ Removing a clip from the library stops it being scheduled, but never deletes the
 
 A commercial Loomarr downloaded makes way for a new one after you've watched it about 5 times. It
 goes only once a new one of the same kind is ready, so your breaks stay full, and then its file is
-deleted. Commercials you pinned to a channel or added yourself always stay. To change how fast this
-happens, use **How often commercials change** in the automatic download settings.
+deleted. Commercials you pinned to a channel always stay, and so do those whose files you added
+yourself. To change how fast this happens, use **How often commercials change** in the automatic
+download settings.
+
+New ones need room beside the old. If your storage limit is too small for what your channels need,
+commercials stay as they are until you raise it.
 
 ## Limits
 

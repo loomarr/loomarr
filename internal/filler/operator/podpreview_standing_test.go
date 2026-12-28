@@ -2,19 +2,25 @@ package operator
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/filler"
+	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
-type standingStore struct{ chans []channelstore.Channel }
+type standingStore struct {
+	chans    []channelstore.Channel
+	turnover clips.Turnover
+}
 
 func (s standingStore) GetChannel(context.Context, string) (channelstore.Channel, error) {
 	return channelstore.Channel{}, nil
@@ -26,7 +32,9 @@ func (standingStore) GetClip(context.Context, string) (clipstore.Clip, error) {
 	return clipstore.Clip{}, nil
 }
 func (standingStore) CountClips(context.Context, clipstore.ClipFilter) (int, error) { return 0, nil }
-func (standingStore) WornClips(context.Context, int) (map[string]bool, error)       { return nil, nil }
+func (s standingStore) ClipTurnover(context.Context, int) (clips.Turnover, error) {
+	return clips.Turnover{Worn: maps.Clone(s.turnover.Worn), Fresh: maps.Clone(s.turnover.Fresh)}, nil
+}
 
 type standingCatalog []pod.Clip
 
@@ -84,5 +92,56 @@ func TestStandingCountsAPausedChannelButNotADetachedOne(t *testing.T) {
 	pool, err := preview.liveChannels(context.Background())
 	if err != nil || len(pool) != 1 || pool[0].ChannelID != "live" {
 		t.Fatalf("live channels = %+v, %v; want the live channel only", pool, err)
+	}
+}
+
+// An ad some channel pins never wears out, whatever that channel's status: nothing is fetched to
+// replace it, and a fresh ad lets another go.
+func TestAPinnedAdNeverWearsOut(t *testing.T) {
+	now := time.Date(2026, 11, 14, 20, 0, 0, 0, time.UTC)
+	ad := func(hash string, role pod.Role) pod.Clip {
+		return pod.Clip{Hash: hash, Path: hash + ".mp4", Role: role, Era: 1994, Audience: pod.General, DurationMs: 30_000}
+	}
+	var catalog standingCatalog
+	for i := range 65 {
+		catalog = append(catalog, ad(fmt.Sprintf("ad%02d", i), pod.Commercial))
+	}
+	for i := range 15 {
+		catalog = append(catalog, ad(fmt.Sprintf("psa%02d", i), pod.PSA))
+	}
+	catalog = append(catalog, ad("fresh", pod.Commercial))
+	for _, status := range []schedule.ChannelStatus{schedule.StatusLive, schedule.StatusPaused, schedule.StatusDetached} {
+		pinning := standingChannel("pinning", status)
+		pinning.Policy.Filler.Pinned = []string{"ad07"}
+		store := standingStore{chans: []channelstore.Channel{standingChannel("live", schedule.StatusLive), pinning}}
+		store.turnover = clips.Turnover{Worn: map[string]bool{"ad07": true}, Fresh: map[string]time.Time{"fresh": now}}
+		adapter := pod.NewAdapter(catalog, nil, func() pod.Policy {
+			return pod.Policy{PodMax: 4, BreakDurationMs: 120_000, Cooldown: time.Hour, WearsAfter: 5}
+		}, slog.New(slog.DiscardHandler))
+		wanted := func() (int, []pod.Replacement) {
+			t.Helper()
+			preview := NewPodPreview(store, adapter)
+			needs, err := preview.Needs(t.Context(), nil, time.Hour, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			standing, err := preview.Standing(t.Context(), nil, time.Hour, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, n := range needs {
+				if n.Line == pod.LineCommercials {
+					return n.Short, standing.Replaced
+				}
+			}
+			return 0, standing.Replaced
+		}
+		if short, replaced := wanted(); short != 0 || len(replaced) != 0 {
+			t.Errorf("pinned on a %s channel: %d ads are wanted and %v make way, want neither", status, short, replaced)
+		}
+		store.turnover.Worn["ad08"], store.turnover.Worn["ad09"] = true, true
+		if short, replaced := wanted(); short != 1 || !slices.Equal(replaced, []pod.Replacement{{Worn: "ad08", Fresh: "fresh"}}) && !slices.Equal(replaced, []pod.Replacement{{Worn: "ad09", Fresh: "fresh"}}) {
+			t.Errorf("pinned on a %s channel: %d ads are wanted and %v make way, want one of each", status, short, replaced)
+		}
 	}
 }

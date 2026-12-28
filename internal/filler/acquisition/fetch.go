@@ -37,12 +37,10 @@ type FetchStore interface {
 	// ListAcquisitionRemoteStates is the typed, durable authority for remote-item identity.
 	// Paths cannot prove which provider/source produced a filename.
 	ListAcquisitionRemoteStates(ctx context.Context) (map[string]ExistingRemoteState, error)
-	// CatalogPaths returns every clip path, including HELD ones.
-	//
-	// ⚠ Held clips must be included or the job re-downloads what is already sitting in the
-	// review queue: a held clip is not in the catalog by the ListClips default, but it is very
-	// much already on disk. That is the bug this comment exists to prevent.
-	CatalogPaths(ctx context.Context) ([]string, error)
+	// CatalogSize is how many clips count toward the catalog limit: those on air and those held, which
+	// are on disk as well. A removed clip does not, so one that Loomarr lets go makes room for its
+	// replacement.
+	CatalogSize(ctx context.Context) (int, error)
 	ClaimCheck(ctx context.Context, id string, observedLastCheck, now, leaseUntil time.Time) (bool, error)
 	CompleteCheck(ctx context.Context, id string, leaseUntil time.Time, completion SourceCheckCompletion) error
 	// ListWaiting returns the items earlier checks of a source left (SourceCheckCompletion.Waiting).
@@ -173,11 +171,9 @@ func (f *Fetcher) Status(ctx context.Context) (FetchStatus, error) {
 			break
 		}
 	}
-	paths, err := f.store.CatalogPaths(ctx)
-	if err != nil {
-		return status, fmt.Errorf("read catalog: %w", err)
+	if status.CatalogClips, err = f.store.CatalogSize(ctx); err != nil {
+		return status, fmt.Errorf("count catalog: %w", err)
 	}
-	status.CatalogClips = len(paths)
 	status.MaxCatalog = f.limits.MaxCatalogClips()
 	if status.Enabled && status.MaxCatalog > 0 && status.CatalogClips >= status.MaxCatalog {
 		status.StoppedBy = "catalog"

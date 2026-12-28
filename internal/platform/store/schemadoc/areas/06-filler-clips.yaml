@@ -500,6 +500,9 @@ tables:
       idle_reason: >
         Why most channels cannot air it, while idle_since is set: facts, era, role, duration, quality,
         category, audience, geography, excluded or language. Empty otherwise.
+      fresh: >
+        True from the clip's arrival until it takes a place in an ad set: an empty one, or that of a
+        clip that has aired enough, which is then let go. So each arrival lets at most one clip go.
 
   - name: filler_clip_variants
     about: >

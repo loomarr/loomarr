@@ -44,21 +44,10 @@ func (a Fetch) ListFetchSources(ctx context.Context) ([]acquisition.FetchSource,
 	return out, nil
 }
 
-// CatalogPaths returns every clip path.
-//
-// ⚠ `IncludeHeld` is REQUIRED. A held clip is not in the catalog by the default filter, but it is
-// very much already on disk — omitting it would make auto-fetch re-download everything sitting in
-// the review queue, on every pass, forever.
-func (a Fetch) CatalogPaths(ctx context.Context) ([]string, error) {
-	clips, err := a.st.ListClips(ctx, clipstore.ClipFilter{IncludeHeld: true, IncludeRemoved: true})
-	if err != nil {
-		return nil, err
-	}
-	paths := make([]string, len(clips))
-	for i, c := range clips {
-		paths[i] = c.Path
-	}
-	return paths, nil
+// CatalogSize counts the clips on air and those held. What keeps a clip that is held, or let go, from
+// being downloaded again is ListAcquisitionRemoteStates, not this count.
+func (a Fetch) CatalogSize(ctx context.Context) (int, error) {
+	return a.st.CountClips(ctx, clipstore.ClipFilter{IncludeHeld: true})
 }
 
 func (a Fetch) MarkFetched(ctx context.Context, id string, at time.Time) error {

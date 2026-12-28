@@ -55,9 +55,9 @@ type fetchStub struct {
 func (f *fetchStub) ListFetchSources(context.Context) ([]acquisition.FetchSource, error) {
 	return f.sources, nil
 }
-func (f *fetchStub) CatalogPaths(context.Context) ([]string, error) {
+func (f *fetchStub) CatalogSize(context.Context) (int, error) {
 	f.catalogCalls++
-	return f.paths, nil
+	return len(f.paths), nil
 }
 
 // list is the raw listing the stub's providers read: what the source offers, however its provider

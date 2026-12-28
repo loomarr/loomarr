@@ -51,6 +51,29 @@ type fakeStore struct {
 	idleSeen time.Time
 	// onPaths, when set, runs as the clips' paths are listed to count what their sidecars name.
 	onPaths func()
+	// fresh is the clips that have not taken a place in an ad set yet, by hash.
+	fresh map[string]bool
+}
+
+// SettleClips applies the SQL store's rule: a settled clip is not fresh.
+func (f *fakeStore) SettleClips(_ context.Context, hashes []string) error {
+	for _, hash := range hashes {
+		delete(f.fresh, hash)
+	}
+	return nil
+}
+
+// RetireWornClip applies the SQL store's rule: the clip goes only for one that is still fresh, which it
+// settles.
+func (f *fakeStore) RetireWornClip(ctx context.Context, hash, fresh string, at time.Time) (bool, error) {
+	if !f.fresh[fresh] {
+		return false, nil
+	}
+	retired, err := f.RetireReadyClip(ctx, hash, at)
+	if retired {
+		delete(f.fresh, fresh)
+	}
+	return retired, err
 }
 
 // MarkIdleClips applies the SQL store's rule: only a fetched, unpinned Ready clip not yet let go is

@@ -120,6 +120,10 @@ type month struct {
 	evenings  int
 	// wearsAfter is how many airings wear an ad out, 0 for never.
 	wearsAfter int
+	// catalogLimit is filler.fetch.max_catalog_clips, 0 for none.
+	catalogLimit int
+	// fetchingOff is whether nothing is fetched, as when every source is switched off.
+	fetchingOff bool
 }
 
 func newMonth(t *testing.T, budget int64, supply int, eras ...[2]int) *month {
@@ -162,7 +166,7 @@ func newMonth(t *testing.T, budget int64, supply int, eras ...[2]int) *month {
 	m.fetcher = acquisition.NewFetcher(
 		storeadapter.NewFetch(m.st, func() time.Duration { return monthTick }, func() pod.Geography { return policy().Geography }),
 		registry, m, acquisition.FetchLimits{
-			MaxPerRun: func() int { return 10 }, MaxCatalogClips: func() int { return 0 },
+			MaxPerRun: func() int { return 10 }, MaxCatalogClips: func() int { return m.catalogLimit },
 		}, log,
 	).WithClock(clock).WithCoverageGaps(m.gaps)
 	return m
@@ -411,8 +415,10 @@ func (m *month) tick(ctx context.Context) {
 		m.t.Fatal(err)
 	}
 	m.measure()
-	if _, err := m.fetcher.Run(ctx); err != nil {
-		m.t.Fatal(err)
+	if !m.fetchingOff {
+		if _, err := m.fetcher.Run(ctx); err != nil {
+			m.t.Fatal(err)
+		}
 	}
 	clock := func() time.Time { return m.now }
 	bin := quarantine.New(m.dir, clock)

@@ -1662,6 +1662,7 @@ Each clip's preparation: which step it is at, how that step is going, and the cl
 | `idle_since` | When the hourly clean-up first found that no channel can air this ready clip Loomarr fetched, in Unix seconds. After a week the clip is let go. Goes back to 0 when a channel can air it; kept on a clip let go, as part of the record. | `INTEGER` |
 | `idle_seen` | When the clean-up last found that no channel can air it, in Unix seconds. More than two days without a look starts the week over. 0 while idle_since is 0. | `INTEGER` |
 | `idle_reason` | Why most channels cannot air it, while idle_since is set: facts, era, role, duration, quality, category, audience, geography, excluded or language. Empty otherwise. | `TEXT` |
+| `fresh` | True from the clip's arrival until it takes a place in an ad set: an empty one, or that of a clip that has aired enough, which is then let go. So each arrival lets at most one clip go. | `INTEGER` |
 
 ### filler_clip_variants
 
