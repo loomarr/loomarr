@@ -159,8 +159,8 @@ const FillerPage = ({ tab, settingsSection, sourceID }: FillerPageProps) => {
                 <Text as="p" textRole="compact" tone="secondary">
                   {watch.autoFetch.catalogClips.toLocaleString()} of{" "}
                   {(watch.autoFetch.maxCatalog ?? 0).toLocaleString()} catalog clips are in use. Your channels
-                  need more, and too few clips have made way. Raise this limit, or remove clips you don't want.
-                  You can still add clips yourself.
+                  need more, and too few clips have made way. Raise this limit, or remove clips you don't
+                  want. You can still add clips yourself.
                 </Text>
               </Stack>
             </Stack>
