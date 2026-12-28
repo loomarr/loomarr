@@ -29,6 +29,14 @@ type roomPods struct {
 	err         error
 	standing    pod.Standing
 	standingErr error
+	clips       *int // how many the ad sets take, nil for a read that fails
+}
+
+func (p roomPods) Clips(context.Context, []clips.Airing, time.Duration, time.Time) (int, error) {
+	if p.clips == nil {
+		return 0, errors.New("channels down")
+	}
+	return *p.clips, nil
 }
 
 func (p roomPods) Standing(context.Context, []clips.Airing, time.Duration, time.Time) (pod.Standing, error) {
@@ -103,6 +111,48 @@ func TestTheRoomIsShortOfWhatFetchingWaitsFor(t *testing.T) {
 	if got := short(); got != 80 {
 		t.Fatalf("short of %d MiB, want the 80 the larger, refused reservation lacks", got)
 	}
+}
+
+// Asking what the library is short of sizes an automatic allowance for the channels as they are, so
+// one more channel makes room rather than costing another its clips. A read that fails leaves the
+// last size.
+func TestTheRoomGrowsWithTheChannels(t *testing.T) {
+	const gib = storagegovernor.GiB
+	governor := storagegovernor.New(roomDisk{}, func(storagegovernor.Domain) storagegovernor.Policy {
+		return storagegovernor.Policy{AutomaticBudget: true}
+	})
+	pods := roomPods{clips: new(int)}
+	room := func(pods roomPods) upkeep.Room {
+		return New(governor, func() int64 { return 30 * gib }, "/clips", roomStore{}, pods, nil,
+			func() time.Duration { return time.Hour }, time.Now)
+	}
+	if got := room(pods).Shortfall(t.Context()); got != 10*gib {
+		t.Fatalf("short of %d GiB with no channel, want the 10 past the starting 20", got/gib)
+	}
+	*pods.clips = 400
+	if got := room(pods).Shortfall(t.Context()); got != 0 {
+		t.Fatalf("short of %d GiB with channels that need 400 clips, want 0", got/gib)
+	}
+	allowance := func() int64 { return governor.Snapshot(t.Context(), "/clips").Snapshot.SoftBudgetBytes }
+	sized := allowance()
+	if want := 400 * int64(clipBytes) * 3 / 2; sized != want {
+		t.Fatalf("allowance = %d, want %d: 400 clips and half as much again", sized, want)
+	}
+	room(roomPods{}).Shortfall(t.Context())
+	if got := allowance(); got != sized {
+		t.Fatalf("allowance = %d after the channels could not be read, want the last size, %d", got, sized)
+	}
+}
+
+// roomDisk is an empty disk of 1000 GiB.
+type roomDisk struct{}
+
+func (roomDisk) Measure(context.Context, string) (storagegovernor.Measurement, error) {
+	return storagegovernor.Measurement{ID: "disk", TotalBytes: 1000 * storagegovernor.GiB, FreeBytes: 1000 * storagegovernor.GiB}, nil
+}
+
+func (roomDisk) ManagedBytes(context.Context, string, storagegovernor.Domain) (int64, error) {
+	return 0, nil
 }
 
 func (p roomPods) PreviewAtMany(_ context.Context, channelID string, slots []pod.BreakSlot) ([]pod.Pod, error) {

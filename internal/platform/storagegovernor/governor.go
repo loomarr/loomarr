@@ -130,6 +130,8 @@ type Governor struct {
 	// refused is the largest reservation each domain was turned away for library_limit since a
 	// reservation that size last succeeded (see LibraryShortfall).
 	refused map[Domain]int64
+	// needed is the bytes each domain last said it needs, which sizes an automatic allowance.
+	needed map[Domain]int64
 }
 
 var errManagedInvalid = errors.New("managed storage measurement is invalid")
@@ -152,7 +154,15 @@ func New(meter Meter, policy func(Domain) Policy) *Governor {
 		}
 	}
 	return &Governor{meter: meter, policy: policy, reservations: make(map[uint64]reservation), usage: make(map[usageKey]*usage),
-		now: time.Now, refused: make(map[Domain]int64)}
+		now: time.Now, refused: make(map[Domain]int64), needed: make(map[Domain]int64)}
+}
+
+// Need records how many bytes a domain needs to hold all it is meant to. An automatic allowance
+// follows it (AutomaticBudgetBytes); one an operator set does not.
+func (g *Governor) Need(domain Domain, bytes int64) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.needed[normalizeDomain(domain)] = bytes
 }
 
 // LibraryShortfall is how many bytes the domain's library allowance is short of the largest
@@ -349,7 +359,7 @@ func (g *Governor) snapshotLocked(ctx context.Context, path string, domain Domai
 	}
 	managed := entry.bytes
 	filesystemReserved, domainReserved := g.reservedLocked(measurement.ID, domain, excludedLease)
-	softBudget, softLimit := g.policy(domain).budget(measurement.TotalBytes)
+	softBudget, softLimit := g.policy(domain).budget(measurement.TotalBytes, g.needed[domain])
 	snapshot := Snapshot{
 		Domain: domain, FilesystemID: measurement.ID, TotalBytes: measurement.TotalBytes,
 		FreeBytes: measurement.FreeBytes, ManagedBytes: managed, ReservedBytes: domainReserved,

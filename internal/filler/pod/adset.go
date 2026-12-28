@@ -175,6 +175,23 @@ func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings 
 	return needs, nil
 }
 
+// ClipsFor is how many clips the channels' sets and bookends take when nothing is missing: the size of
+// a library that meets every target NeedsFor reads. Channels that share a set count it once.
+func (a *Adapter) ClipsFor(channels []PoolChannel, airings []clips.Airing, spacing time.Duration, now time.Time) int {
+	// An empty catalog is short of all of it.
+	draws, sets := a.adSets(nil, channels, airings, spacing, now)
+	total := 0
+	for _, set := range sets {
+		for _, short := range set.short {
+			total += short
+		}
+	}
+	for _, d := range draws {
+		total += a.bookendsShort(nil, d.w)
+	}
+	return total
+}
+
 // airedCountries is the countries whose ads a channel airs, its own first. Nil is any: neither it nor
 // the household has a country.
 func airedCountries(w Window, pol Policy) []string {

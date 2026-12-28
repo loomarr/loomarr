@@ -6,7 +6,9 @@ const (
 
 	minimumHostReserve = 2 * GiB
 	maximumHostReserve = 20 * GiB
-	maximumAutoBudget  = 20 * GiB
+	maximumBaseBudget  = 20 * GiB
+	// automaticDiskShare is the most of a filesystem an automatic allowance takes, as a divisor.
+	automaticDiskShare = 4
 )
 
 // Domain names the managed owner of bytes. Domains share the hard host reserve
@@ -18,8 +20,8 @@ const (
 	DomainDiagnostics Domain = "diagnostics"
 )
 
-// Policy is hot-applied to new reservations. AutomaticBudget selects the
-// filesystem-derived allowance when SoftBudgetBytes is zero. With both unset,
+// Policy is hot-applied to new reservations. AutomaticBudget selects
+// AutomaticBudgetBytes when SoftBudgetBytes is zero. With both unset,
 // the domain has no governor-owned soft limit and only the host reserve applies.
 type Policy struct {
 	SoftBudgetBytes int64
@@ -42,25 +44,25 @@ func HardReserveBytes(totalBytes int64) int64 {
 	return reserve
 }
 
-// AutomaticBudgetBytes gives filler at most ten percent of its filesystem and
-// caps that automatic allowance at twenty GiB.
-func AutomaticBudgetBytes(totalBytes int64) int64 {
+// AutomaticBudgetBytes is the allowance a domain gets when nobody set one: the
+// bytes it needs (Governor.Need), up to a quarter of the filesystem. A domain that needs
+// little still gets ten percent, at most twenty GiB, so there is room to start with.
+//
+// The quarter keeps the allowance the limit met first. Letting go of what is not
+// needed makes room under a full allowance, and nothing does on a full disk.
+func AutomaticBudgetBytes(totalBytes, neededBytes int64) int64 {
 	if totalBytes <= 0 {
 		return 0
 	}
-	budget := totalBytes / 10
-	if budget > maximumAutoBudget {
-		return maximumAutoBudget
-	}
-	return budget
+	return max(min(totalBytes/10, maximumBaseBudget), min(neededBytes, totalBytes/automaticDiskShare))
 }
 
-func (p Policy) budget(totalBytes int64) (int64, bool) {
+func (p Policy) budget(totalBytes, neededBytes int64) (int64, bool) {
 	if p.SoftBudgetBytes > 0 {
 		return p.SoftBudgetBytes, true
 	}
 	if p.AutomaticBudget {
-		return AutomaticBudgetBytes(totalBytes), true
+		return AutomaticBudgetBytes(totalBytes, neededBytes), true
 	}
 	return 0, false
 }

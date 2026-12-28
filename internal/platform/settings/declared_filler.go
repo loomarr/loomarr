@@ -342,8 +342,8 @@ func declaredChannelsAndFiller() []Setting {
 		{
 			Key: "filler.storage.library_budget_gb", Label: "Filler storage allowance", EnvVar: "FILLER_STORAGE_LIBRARY_BUDGET_GB", Group: GroupFiller,
 			Kind: KindInt, Unit: UnitGiB, Default: 0, Validate: nonNegativeWholeNumber,
-			Doc:    "How much disk space Loomarr may use for filler, or 0 to choose a safe amount.",
-			Detail: "In GiB. Leave at 0 to choose a safe allowance automatically. Loomarr always keeps a protected amount of free space for the rest of the system.",
+			Doc:    "How much disk space Loomarr may use for filler, or 0 to let Loomarr decide.",
+			Detail: "In GiB. At 0, Loomarr sets aside what your channels need, up to a quarter of the disk. Loomarr always keeps a protected amount of free space for the rest of the system.",
 		},
 		{
 			Key: "filler.research.enabled", Label: "Find missing details automatically", EnvVar: "FILLER_RESEARCH_ENABLED", Group: GroupFiller,

@@ -72,11 +72,40 @@ func TestRepresentativeVolumePolicy(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := storagegovernor.AutomaticBudgetBytes(tc.total); got != tc.wantBudget {
+			if got := storagegovernor.AutomaticBudgetBytes(tc.total, 0); got != tc.wantBudget {
 				t.Fatalf("automatic budget = %d, want %d", got, tc.wantBudget)
 			}
 			if got := storagegovernor.HardReserveBytes(tc.total); got != tc.wantReserve {
 				t.Fatalf("hard reserve = %d, want %d", got, tc.wantReserve)
+			}
+		})
+	}
+}
+
+// An automatic allowance follows what the domain needs, never below what it gets for needing nothing
+// and never past a quarter of the disk. One the operator set does not move.
+func TestAutomaticAllowanceFollowsTheNeed(t *testing.T) {
+	t.Parallel()
+	const gib = storagegovernor.GiB
+	for _, tc := range []struct {
+		name                string
+		total, set          int64
+		need, wantAllowance int64
+	}{
+		{name: "needs nothing", total: 400 * gib, wantAllowance: 20 * gib},
+		{name: "needs less than it starts with", total: 400 * gib, need: 5 * gib, wantAllowance: 20 * gib},
+		{name: "needs more", total: 400 * gib, need: 70 * gib, wantAllowance: 70 * gib},
+		{name: "needs more than a quarter of the disk", total: 100 * gib, need: 70 * gib, wantAllowance: 25 * gib},
+		{name: "set by the operator", total: 400 * gib, set: 8 * gib, need: 70 * gib, wantAllowance: 8 * gib},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			m := &meter{byPath: map[string]storagegovernor.Measurement{}, managed: map[string]map[storagegovernor.Domain]int64{}}
+			m.update("/clips", storagegovernor.Measurement{ID: "disk", TotalBytes: tc.total, FreeBytes: tc.total}, 0)
+			governor := storagegovernor.New(m, fillerPolicy(tc.set))
+			governor.Need(storagegovernor.DomainFiller, tc.need)
+			if got := governor.Snapshot(t.Context(), "/clips").Snapshot.SoftBudgetBytes; got != tc.wantAllowance {
+				t.Fatalf("allowance = %d GiB, want %d", got/gib, tc.wantAllowance/gib)
 			}
 		})
 	}

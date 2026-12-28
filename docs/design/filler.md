@@ -601,13 +601,18 @@ conservative estimate; the governor owns filesystem identity, capacity, managed 
 reservations and the operator-facing decision.
 
 - **Hard free-space reserve:** `clamp(10% of filesystem capacity, 2 GiB, 20 GiB)`.
-- **Automatic filler allowance:** `min(10% of capacity, 20 GiB)`; a positive
-  `filler.storage.library_budget_gb` replaces it. Availability is the smaller of the remaining
-  allowance and free bytes above the hard reserve, less active reservations on that filesystem.
-  Lowering the allowance pauses new automatic work and deletes nothing itself; a reservation it
-  refuses is then answered by [eviction](#a-full-budget-evicts-instead-of-stopping-filler). The
-  allowance stays the operator's number, or the automatic one, until per-set targets size it
-  (step 4 of #3838).
+- **Automatic filler allowance:** what the channels' ad sets need, up to a quarter of the disk, and
+  never less than `min(10% of capacity, 20 GiB)` (decision 13 of #3838). A positive
+  `filler.storage.library_budget_gb` replaces it. The need is every clip the
+  [sets](#automatic-fetching) and the channels' bookends take, paused channels included, at 64 MiB
+  each, the average measured over a household's library. Half as much again covers downloads, reels
+  waiting to be cut, and files in quarantine. It is sized at start and by each hourly `filler-upkeep`
+  pass, so it grows and shrinks with the channels. The quarter keeps the allowance the limit met
+  first: eviction makes room under a full allowance and cannot under a full disk.
+- Availability is the smaller of the remaining allowance and free bytes above the hard reserve, less
+  active reservations on that filesystem. A smaller allowance pauses new automatic work and deletes
+  nothing itself; a reservation it refuses is then answered by
+  [eviction](#a-full-budget-evicts-instead-of-stopping-filler).
 - A confirmed manual import may exceed the soft allowance, never the hard reserve. An unknown
   estimate or capacity is never permission to write.
 - `Reserve(estimate)` is atomic per filesystem and returns a lease or one pause reason:

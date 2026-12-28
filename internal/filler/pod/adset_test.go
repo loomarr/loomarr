@@ -284,6 +284,30 @@ func TestNeedsSplitAChannelsEveningOverItsLineupsDecades(t *testing.T) {
 		need(pod.LineCommercials, 1975, 1979, 27), need(pod.LineCommercials, 1980, 1989, 27), need(pod.LineCommercials, 1990, 1999, 27))
 }
 
+// A library meets every target with each set once, however many channels share it, and six bookends
+// for each channel that airs them. What the catalog already holds does not change its size.
+func TestClipsForCountsEachSetOnceAndEachChannelsBookends(t *testing.T) {
+	nineties, eighties := pod.EraRange{From: 1990, To: 1999}, pod.EraRange{From: 1980, To: 1989}
+	adsOnly := channelOf("d", nineties, pod.Family)
+	adsOnly.Selection.Roles = []string{"commercial"}
+	for _, tc := range []struct {
+		name     string
+		channels []pod.PoolChannel
+		want     int
+	}{
+		{"no channel", nil, 0},
+		{"one channel", []pod.PoolChannel{channelOf("a", nineties, pod.Family)}, 80 + 6},
+		{"two that share a set", []pod.PoolChannel{channelOf("a", nineties, pod.Family), channelOf("b", nineties, pod.Family)}, 80 + 2*6},
+		{"two decades", []pod.PoolChannel{channelOf("a", nineties, pod.Family), channelOf("c", eighties, pod.Family)}, 2*80 + 2*6},
+		{"one that airs commercials alone", []pod.PoolChannel{adsOnly}, 80},
+	} {
+		adapter := seasonAdapter(plainAds(50), nil, schedule.Calendar{Country: "US"}, standingNow)
+		if got := adapter.ClipsFor(tc.channels, nil, 4*time.Hour, standingNow); got != tc.want {
+			t.Errorf("%s: %d clips, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
 // Each channel needs six bumpers or station IDs its own audience ceiling admits, so a catalog full of
 // late-night idents leaves a kids channel short.
 func TestNeedsCountTheBookendsOfTheChannelWithTheFewest(t *testing.T) {

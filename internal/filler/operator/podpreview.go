@@ -211,6 +211,16 @@ func (a PodPreview) Standing(ctx context.Context, airings []clips.Airing, spacin
 	return a.pods.StandingFor(ctx, kept, airings, spacing, now)
 }
 
+// Clips is how many clips the channels' ad sets take when nothing is missing, for the library's
+// storage allowance to be sized by. A paused channel counts, as in Standing.
+func (a PodPreview) Clips(ctx context.Context, airings []clips.Airing, spacing time.Duration, now time.Time) (int, error) {
+	kept, err := a.managedChannels(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return a.pods.ClipsFor(kept, airings, spacing, now), nil
+}
+
 // managedChannels is every channel Loomarr keeps, the paused ones included.
 func (a PodPreview) managedChannels(ctx context.Context) ([]pod.PoolChannel, error) {
 	return a.channelsWhere(ctx, func(s schedule.ChannelStatus) bool { return s != schedule.StatusDetached })

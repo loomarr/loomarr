@@ -358,6 +358,7 @@ func buildFillerSubsystem(
 		}, time.Now, log,
 	)))
 	registry.Add(fillerDefectsJob(defectFloor))
+	spacing := func() time.Duration { return time.Duration(settings.FillerCooldownSeconds.Get(set)) * time.Second }
 	autoFetch := acquisition.NewFetcher(
 		storeadapter.NewFetch(
 			st,
@@ -381,8 +382,7 @@ func buildFillerSubsystem(
 			return acquisition.CoverageGaps{}, err
 		}
 		now := time.Now()
-		spacing := time.Duration(settings.FillerCooldownSeconds.Get(set)) * time.Second
-		needs, err := operator.NewPodPreview(st, pods).Needs(ctx, airings, spacing, now)
+		needs, err := operator.NewPodPreview(st, pods).Needs(ctx, airings, spacing(), now)
 		if err != nil {
 			return acquisition.CoverageGaps{}, err
 		}
@@ -410,6 +410,13 @@ func buildFillerSubsystem(
 		placePolicy, stations, result.intakeLanguages))
 	// The scheduled pass skips an item that failed and rests, and retries one whose time has come.
 	autoFetch.WithDownloads(st)
+	// Upkeep sizes the allowance every hour. Before the first pass it is sized here, so a library
+	// that fits its channels' sets is not refused room after a start.
+	sizeCtx, sizeCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	if err := fillerroom.Size(sizeCtx, storageGovernor, st, operator.NewPodPreview(st, pods), spacing(), time.Now()); err != nil {
+		log.Warn("could not size the filler storage allowance for the channels; the next upkeep pass tries again", "err", err)
+	}
+	sizeCancel()
 	bin := quarantine.New(layout.ClipDir(), time.Now)
 	registry.Add(fillerUpkeepJob(upkeep.New(storeadapter.NewUpkeep(st),
 		bin, fetch.NewAcquisitionCleaner(layout.WatchDir(), st, time.Now).WithDisposal(bin.Dispose),
@@ -420,9 +427,7 @@ func buildFillerSubsystem(
 		return settings.PlayoutEncoder.Get(set) != "" ||
 			playoutHost != nil && playoutHost.DetectReady() && !playoutHost.HardwareMissing()
 	}).WithRoom(fillerroom.New(storageGovernor, autoFetch.WaitingForRoom, layout.ClipDir(), st,
-		operator.NewPodPreview(st, pods), playoutGuide,
-		func() time.Duration { return time.Duration(settings.FillerCooldownSeconds.Get(set)) * time.Second },
-		time.Now))))
+		operator.NewPodPreview(st, pods), playoutGuide, spacing, time.Now))))
 	adapter.autoFetch = autoFetch
 	result.roles = adapter.roles()
 	registry.Add(fillerFetchJob(autoFetch, routine.NewCuratedSources(st, placePolicy,
