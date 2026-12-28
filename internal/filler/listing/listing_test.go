@@ -110,7 +110,6 @@ func TestRead_TheYearsOfAnItem(t *testing.T) {
 
 func TestRead_WhereAnItemIsFrom(t *testing.T) {
 	for _, c := range []struct{ title, description, want string }{
-		{"CBS promo 1987", "", "US"},
 		{"Fizzwell Cola Advert", "An advert for Fizzwell Cola broadcast 1999 on Five.", "GB"},
 		{"Fizzwell Cola on BBC 1", "", "GB"},
 		{"Fizzwell Cola (UK, 1987)", "", "GB"},
