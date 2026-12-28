@@ -7,8 +7,6 @@ const (
 	minimumHostReserve = 2 * GiB
 	maximumHostReserve = 20 * GiB
 	maximumBaseBudget  = 20 * GiB
-	// automaticDiskShare is the most of a filesystem an automatic allowance takes, as a divisor.
-	automaticDiskShare = 4
 )
 
 // Domain names the managed owner of bytes. Domains share the hard host reserve
@@ -45,24 +43,23 @@ func HardReserveBytes(totalBytes int64) int64 {
 }
 
 // AutomaticBudgetBytes is the allowance a domain gets when nobody set one: the
-// bytes it needs (Governor.Need), up to a quarter of the filesystem. A domain that needs
-// little still gets ten percent, at most twenty GiB, so there is room to start with.
+// bytes it needs (Governor.Need), or ten percent of the filesystem up to twenty GiB when it needs
+// less, so there is room to start with. It is never more than half of spareBytes, what the domain
+// holds and what is free above the hard reserve together.
 //
-// The quarter keeps the allowance the limit met first. Letting go of what is not
-// needed makes room under a full allowance, and nothing does on a full disk.
-func AutomaticBudgetBytes(totalBytes, neededBytes int64) int64 {
-	if totalBytes <= 0 {
-		return 0
-	}
-	return max(min(totalBytes/10, maximumBaseBudget), min(neededBytes, totalBytes/automaticDiskShare))
+// The half keeps the allowance the limit met first, however full other files make the disk.
+// Letting go of what is not needed makes room under a full allowance, and nothing does on a full
+// disk. What the domain writes moves between the two parts of spareBytes and leaves it as it was.
+func AutomaticBudgetBytes(totalBytes, spareBytes, neededBytes int64) int64 {
+	return max(min(max(neededBytes, min(totalBytes/10, maximumBaseBudget)), spareBytes/2), 0)
 }
 
-func (p Policy) budget(totalBytes, neededBytes int64) (int64, bool) {
+func (p Policy) budget(totalBytes, spareBytes, neededBytes int64) (int64, bool) {
 	if p.SoftBudgetBytes > 0 {
 		return p.SoftBudgetBytes, true
 	}
 	if p.AutomaticBudget {
-		return AutomaticBudgetBytes(totalBytes, neededBytes), true
+		return AutomaticBudgetBytes(totalBytes, spareBytes, neededBytes), true
 	}
 	return 0, false
 }

@@ -41,9 +41,9 @@ type Pods interface {
 // broadcast-era ads: 268 clips in 18 GiB.
 const clipBytes = 64 << 20
 
-// Size tells the governor how much room the channels' ad sets need (decision 13 of #3838): every clip
-// they take, and half as much again for what is on the way to being one or on the way out, such as
-// downloads, reels waiting to be cut, and files in their day of quarantine. It sizes the automatic
+// Size tells the governor how much room the channels' ad sets need (decision 13 of #3838): the most
+// clips they take, and half as much again for what is on the way to being one or on the way out, such
+// as downloads, reels waiting to be cut, and files in their day of quarantine. It sizes the automatic
 // allowance, and changes nothing where the operator set one.
 func Size(ctx context.Context, governor *storagegovernor.Governor, st Store, pods Pods, spacing time.Duration, now time.Time) error {
 	if governor == nil {
@@ -80,9 +80,11 @@ func New(
 	}
 	room := upkeep.Room{
 		Shortfall: func(ctx context.Context) int64 {
-			// Sized again first, since the channels change. After a failed read the last size stands, and
-			// Standing, which reads the same, reports it.
-			_ = Size(ctx, governor, st, pods, spacing(), now())
+			// Sized again first, since the channels change. While they cannot be read nothing is let go for
+			// room: against an allowance sized for no channel, a library that fits its channels reads as over.
+			if err := Size(ctx, governor, st, pods, spacing(), now()); err != nil {
+				return 0
+			}
 			// The governor knows only the largest single reservation it refused, and with room for one item
 			// it reads short of nothing though the rest of a batch still waits (#5142).
 			return max(governor.LibraryShortfall(ctx, clipDir, storagegovernor.DomainFiller),

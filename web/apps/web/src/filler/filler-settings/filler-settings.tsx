@@ -222,7 +222,8 @@ const FillerSettings = ({ section = "downloads" }: { section?: FillerSettingsSec
       section: "storage",
       group: "filler",
       title: "Storage",
-      description: "Loomarr sets aside what your channels need. Choose your own limit only if you want one.",
+      description:
+        "Loomarr limits filler to what your channels need, with some room to spare. Set your own limit only if you want one.",
       keys: [SettingKey.FillerStorageLibraryBudgetGb, SettingKey.FillerFetchMaxCatalogClips],
       footer: <StorageSummary storage={storage} />,
     },

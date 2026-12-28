@@ -88,7 +88,7 @@ func TestTheRoomIsShortOfWhatFetchingWaitsFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	var waiting int64
-	room := New(governor, func() int64 { return waiting }, dir, roomStore{}, roomPods{}, nil,
+	room := New(governor, func() int64 { return waiting }, dir, roomStore{}, roomPods{clips: new(int)}, nil,
 		func() time.Duration { return time.Hour }, time.Now)
 	short := func() int64 { return room.Shortfall(t.Context()) / mib }
 
@@ -114,8 +114,8 @@ func TestTheRoomIsShortOfWhatFetchingWaitsFor(t *testing.T) {
 }
 
 // Asking what the library is short of sizes an automatic allowance for the channels as they are, so
-// one more channel makes room rather than costing another its clips. A read that fails leaves the
-// last size.
+// one more channel makes room rather than costing another its clips. While the channels cannot be
+// read nothing is short, since the allowance may be sized for none of them.
 func TestTheRoomGrowsWithTheChannels(t *testing.T) {
 	const gib = storagegovernor.GiB
 	governor := storagegovernor.New(roomDisk{}, func(storagegovernor.Domain) storagegovernor.Policy {
@@ -126,6 +126,9 @@ func TestTheRoomGrowsWithTheChannels(t *testing.T) {
 		return New(governor, func() int64 { return 30 * gib }, "/clips", roomStore{}, pods, nil,
 			func() time.Duration { return time.Hour }, time.Now)
 	}
+	if got := room(roomPods{}).Shortfall(t.Context()); got != 0 {
+		t.Fatalf("short of %d GiB with the channels unread, want 0", got/gib)
+	}
 	if got := room(pods).Shortfall(t.Context()); got != 10*gib {
 		t.Fatalf("short of %d GiB with no channel, want the 10 past the starting 20", got/gib)
 	}
@@ -133,14 +136,9 @@ func TestTheRoomGrowsWithTheChannels(t *testing.T) {
 	if got := room(pods).Shortfall(t.Context()); got != 0 {
 		t.Fatalf("short of %d GiB with channels that need 400 clips, want 0", got/gib)
 	}
-	allowance := func() int64 { return governor.Snapshot(t.Context(), "/clips").Snapshot.SoftBudgetBytes }
-	sized := allowance()
-	if want := 400 * int64(clipBytes) * 3 / 2; sized != want {
-		t.Fatalf("allowance = %d, want %d: 400 clips and half as much again", sized, want)
-	}
-	room(roomPods{}).Shortfall(t.Context())
-	if got := allowance(); got != sized {
-		t.Fatalf("allowance = %d after the channels could not be read, want the last size, %d", got, sized)
+	got := governor.Snapshot(t.Context(), "/clips").Snapshot.SoftBudgetBytes
+	if want := 400 * int64(clipBytes) * 3 / 2; got != want {
+		t.Fatalf("allowance = %d, want %d: 400 clips and half as much again", got, want)
 	}
 }
 

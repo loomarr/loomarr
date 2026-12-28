@@ -72,7 +72,7 @@ func TestRepresentativeVolumePolicy(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := storagegovernor.AutomaticBudgetBytes(tc.total, 0); got != tc.wantBudget {
+			if got := storagegovernor.AutomaticBudgetBytes(tc.total, tc.total, 0); got != tc.wantBudget {
 				t.Fatalf("automatic budget = %d, want %d", got, tc.wantBudget)
 			}
 			if got := storagegovernor.HardReserveBytes(tc.total); got != tc.wantReserve {
@@ -82,32 +82,55 @@ func TestRepresentativeVolumePolicy(t *testing.T) {
 	}
 }
 
-// An automatic allowance follows what the domain needs, never below what it gets for needing nothing
-// and never past a quarter of the disk. One the operator set does not move.
+// An automatic allowance follows what the domain needs, not below what it gets for needing nothing,
+// and never past half of what the disk can give it. One the operator set does not move.
 func TestAutomaticAllowanceFollowsTheNeed(t *testing.T) {
 	t.Parallel()
 	const gib = storagegovernor.GiB
 	for _, tc := range []struct {
-		name                string
-		total, set          int64
-		need, wantAllowance int64
+		name                       string
+		free, managed              int64 // of a 1000 GiB disk, 20 of it held in reserve
+		set, need, wantAllowanceGB int64
 	}{
-		{name: "needs nothing", total: 400 * gib, wantAllowance: 20 * gib},
-		{name: "needs less than it starts with", total: 400 * gib, need: 5 * gib, wantAllowance: 20 * gib},
-		{name: "needs more", total: 400 * gib, need: 70 * gib, wantAllowance: 70 * gib},
-		{name: "needs more than a quarter of the disk", total: 100 * gib, need: 70 * gib, wantAllowance: 25 * gib},
-		{name: "set by the operator", total: 400 * gib, set: 8 * gib, need: 70 * gib, wantAllowance: 8 * gib},
+		{name: "needs nothing", free: 900, wantAllowanceGB: 20},
+		{name: "needs less than it starts with", free: 900, need: 5, wantAllowanceGB: 20},
+		{name: "needs more", free: 900, need: 70, wantAllowanceGB: 70},
+		{name: "needs more than half the room there is", free: 60, need: 70, wantAllowanceGB: 20},
+		{name: "keeps its half once it has filled some", free: 45, managed: 15, need: 70, wantAllowanceGB: 20},
+		{name: "a disk others have nearly filled", free: 30, wantAllowanceGB: 5},
+		{name: "a disk others have filled", free: 10, need: 70, wantAllowanceGB: 0},
+		{name: "set by the operator", free: 60, set: 200, need: 70, wantAllowanceGB: 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			m := &meter{byPath: map[string]storagegovernor.Measurement{}, managed: map[string]map[storagegovernor.Domain]int64{}}
-			m.update("/clips", storagegovernor.Measurement{ID: "disk", TotalBytes: tc.total, FreeBytes: tc.total}, 0)
-			governor := storagegovernor.New(m, fillerPolicy(tc.set))
-			governor.Need(storagegovernor.DomainFiller, tc.need)
-			if got := governor.Snapshot(t.Context(), "/clips").Snapshot.SoftBudgetBytes; got != tc.wantAllowance {
-				t.Fatalf("allowance = %d GiB, want %d", got/gib, tc.wantAllowance/gib)
+			m.update("/clips", storagegovernor.Measurement{ID: "disk", TotalBytes: 1000 * gib, FreeBytes: tc.free * gib}, tc.managed*gib)
+			governor := storagegovernor.New(m, fillerPolicy(tc.set*gib))
+			governor.Need(storagegovernor.DomainFiller, tc.need*gib)
+			if got := governor.Snapshot(t.Context(), "/clips").Snapshot.SoftBudgetBytes / gib; got != tc.wantAllowanceGB {
+				t.Fatalf("allowance = %d GiB, want %d", got, tc.wantAllowanceGB)
 			}
 		})
+	}
+}
+
+// On a disk other files have mostly filled, a library near its automatic allowance is refused by the
+// allowance and not the disk, even for more than the disk could take, so letting go of clips answers it.
+func TestAFullAutomaticAllowanceIsMetBeforeTheDisk(t *testing.T) {
+	t.Parallel()
+	const gib = storagegovernor.GiB
+	for _, ask := range []int64{2 * gib, 100 * gib} {
+		m := &meter{byPath: map[string]storagegovernor.Measurement{}, managed: map[string]map[storagegovernor.Domain]int64{}}
+		m.update("/clips", storagegovernor.Measurement{ID: "disk", TotalBytes: 1000 * gib, FreeBytes: 41 * gib}, 19*gib)
+		governor := storagegovernor.New(m, nil)
+		governor.Need(storagegovernor.DomainFiller, 75*gib)
+		if lease, d := governor.Reserve(t.Context(), storagegovernor.Request{Path: "/clips", EstimatedBytes: ask}); lease != nil ||
+			d.Snapshot.Reason != storagegovernor.ReasonLibraryLimit {
+			t.Fatalf("asking for %d: lease %v, %+v; want library_limit", ask, lease, d)
+		}
+		if got := governor.LibraryShortfall(t.Context(), "/clips", storagegovernor.DomainFiller); got != ask-gib {
+			t.Fatalf("shortfall = %d, want the %d asked for less the 1 GiB there is", got, ask)
+		}
 	}
 }
 

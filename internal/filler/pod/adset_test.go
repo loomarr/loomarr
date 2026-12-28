@@ -284,8 +284,8 @@ func TestNeedsSplitAChannelsEveningOverItsLineupsDecades(t *testing.T) {
 		need(pod.LineCommercials, 1975, 1979, 27), need(pod.LineCommercials, 1980, 1989, 27), need(pod.LineCommercials, 1990, 1999, 27))
 }
 
-// A library meets every target with each set once, however many channels share it, and six bookends
-// for each channel that airs them. What the catalog already holds does not change its size.
+// Each set counts once, however many channels share it, and each channel that airs bookends adds six.
+// What the catalog already holds does not change the count.
 func TestClipsForCountsEachSetOnceAndEachChannelsBookends(t *testing.T) {
 	nineties, eighties := pod.EraRange{From: 1990, To: 1999}, pod.EraRange{From: 1980, To: 1989}
 	adsOnly := channelOf("d", nineties, pod.Family)

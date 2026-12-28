@@ -19,6 +19,7 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/diagnostics"
 	"github.com/loomarr/loomarr/internal/platform/llm"
 	"github.com/loomarr/loomarr/internal/platform/settings"
+	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 	hostcapability "github.com/loomarr/loomarr/internal/playout/capability"
@@ -45,6 +46,9 @@ type Overrides struct {
 	// harness's in-process double, or the demo library's via LOOMARR_TMDB_BASE_URL (#1941).
 	// The credential still comes from live settings, so composition stays the same.
 	TMDBBaseURL string // empty ⇒ https://api.themoviedb.org/3
+	// StorageMeter stands in for the host's disks in composition tests, whose own disk has any
+	// amount of room. nil measures the real ones.
+	StorageMeter storagegovernor.Meter
 	// DevLogin mounts POST /v1/auth/dev-login (§11). run() sets it from
 	// LOOMARR_DEV_LOGIN; it rides Overrides so the §19 negative tests can build a
 	// handler BOTH ways through the real composition root, rather than asserting

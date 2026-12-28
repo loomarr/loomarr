@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -14,6 +15,17 @@ import (
 	"github.com/loomarr/loomarr/internal/testkit"
 )
 
+// emptyDisk is a disk of 1000 GiB with nothing on it.
+type emptyDisk struct{}
+
+func (emptyDisk) Measure(context.Context, string) (storagegovernor.Measurement, error) {
+	return storagegovernor.Measurement{ID: "disk", TotalBytes: 1000 * storagegovernor.GiB, FreeBytes: 1000 * storagegovernor.GiB}, nil
+}
+
+func (emptyDisk) ManagedBytes(context.Context, string, storagegovernor.Domain) (int64, error) {
+	return 0, nil
+}
+
 // The automatic allowance is sized for the channels by the time the app answers, so a library that
 // fits them is not reported full after a start.
 func TestTheAutomaticFillerAllowanceIsSizedForTheChannelsAtStart(t *testing.T) {
@@ -22,27 +34,22 @@ func TestTheAutomaticFillerAllowanceIsSizedForTheChannelsAtStart(t *testing.T) {
 	t.Setenv("FILLER_DIR", filepath.Join(dir, "filler"))
 	t.Setenv("FILLER_WATCH_DIR", filepath.Join(dir, "filler", "_watch"))
 
-	// Ten channels, a decade each, on each of four audiences: 40 ad sets, far more than the base allowance holds
-	// on any disk.
 	st := testkit.MigratedSQLiteStore(t)
-	number := 0
-	for _, audience := range []string{"kids", "family", "general", "late_night"} {
-		for decade := 1920; decade < 2020; decade += 10 {
-			number++
-			if _, err := st.SaveChannel(t.Context(), channelstore.Channel{
-				Channel: schedule.Channel{
-					ID: fmt.Sprintf("ch-%d", number), Name: fmt.Sprintf("Channel %d", number), Number: number,
-					Strategy: schedule.Sequential, Status: schedule.StatusLive,
-				},
-				Policy: schedule.ChannelPolicy{Filler: &schedule.FillerSelection{
-					Era: &schedule.Range{From: decade, To: decade + 9}, Audience: audience,
-				}},
-			}); err != nil {
-				t.Fatal(err)
-			}
+	// Five channels of a decade each, with 80 ads and six bookends apiece, at 96 MiB with headroom.
+	const want = 5 * 86 * 96 << 20
+	for i := range 5 {
+		from := 1950 + 10*i
+		if _, err := st.SaveChannel(t.Context(), channelstore.Channel{
+			Channel: schedule.Channel{
+				ID: fmt.Sprintf("ch-%d", i), Name: fmt.Sprintf("Channel %d", i), Number: i + 1,
+				Strategy: schedule.Sequential, Status: schedule.StatusLive,
+			},
+			Policy: schedule.ChannelPolicy{Filler: &schedule.FillerSelection{Era: &schedule.Range{From: from, To: from + 9}}},
+		}); err != nil {
+			t.Fatal(err)
 		}
 	}
-	application := buildTestApplication(t, st, Overrides{})
+	application := buildTestApplication(t, st, Overrides{StorageMeter: emptyDisk{}})
 
 	request := httptest.NewRequest(http.MethodGet, "/v1/filler/readiness", nil)
 	request.Header.Set("Authorization", "Bearer allowance-token")
@@ -51,15 +58,13 @@ func TestTheAutomaticFillerAllowanceIsSizedForTheChannelsAtStart(t *testing.T) {
 	var got struct {
 		Storage struct {
 			Automatic       bool  `json:"automatic"`
-			TotalBytes      int64 `json:"totalBytes"`
 			SoftBudgetBytes int64 `json:"softBudgetBytes"`
 		} `json:"storage"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil || response.Code != http.StatusOK {
 		t.Fatalf("readiness = %d %v: %s", response.Code, err, response.Body)
 	}
-	base := storagegovernor.AutomaticBudgetBytes(got.Storage.TotalBytes, 0)
-	if !got.Storage.Automatic || got.Storage.TotalBytes == 0 || got.Storage.SoftBudgetBytes <= base {
-		t.Fatalf("storage = %+v, want an automatic allowance above the %d it has with no channel", got.Storage, base)
+	if !got.Storage.Automatic || got.Storage.SoftBudgetBytes != want {
+		t.Fatalf("storage = %+v, want an automatic allowance of %d", got.Storage, want)
 	}
 }

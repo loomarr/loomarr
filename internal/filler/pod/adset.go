@@ -175,8 +175,9 @@ func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings 
 	return needs, nil
 }
 
-// ClipsFor is how many clips the channels' sets and bookends take when nothing is missing: the size of
-// a library that meets every target NeedsFor reads. Channels that share a set count it once.
+// ClipsFor is the most clips the channels' sets and bookends take when nothing is missing. Channels
+// that share a set count it once. A library can meet every target with fewer, since one clip can count
+// for several sets, as a kids' ad does for the family set of its decade.
 func (a *Adapter) ClipsFor(channels []PoolChannel, airings []clips.Airing, spacing time.Duration, now time.Time) int {
 	// An empty catalog is short of all of it.
 	draws, sets := a.adSets(nil, channels, airings, spacing, now)

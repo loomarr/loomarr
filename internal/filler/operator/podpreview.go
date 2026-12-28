@@ -211,7 +211,7 @@ func (a PodPreview) Standing(ctx context.Context, airings []clips.Airing, spacin
 	return a.pods.StandingFor(ctx, kept, airings, spacing, now)
 }
 
-// Clips is how many clips the channels' ad sets take when nothing is missing, for the library's
+// Clips is the most clips the channels' ad sets take when nothing is missing, for the library's
 // storage allowance to be sized by. A paused channel counts, as in Standing.
 func (a PodPreview) Clips(ctx context.Context, airings []clips.Airing, spacing time.Duration, now time.Time) (int, error) {
 	kept, err := a.managedChannels(ctx)

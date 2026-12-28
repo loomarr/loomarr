@@ -359,12 +359,14 @@ func (g *Governor) snapshotLocked(ctx context.Context, path string, domain Domai
 	}
 	managed := entry.bytes
 	filesystemReserved, domainReserved := g.reservedLocked(measurement.ID, domain, excludedLease)
-	softBudget, softLimit := g.policy(domain).budget(measurement.TotalBytes, g.needed[domain])
+	hardReserve := HardReserveBytes(measurement.TotalBytes)
+	softBudget, softLimit := g.policy(domain).budget(
+		measurement.TotalBytes, managed+measurement.FreeBytes-hardReserve, g.needed[domain])
 	snapshot := Snapshot{
 		Domain: domain, FilesystemID: measurement.ID, TotalBytes: measurement.TotalBytes,
 		FreeBytes: measurement.FreeBytes, ManagedBytes: managed, ReservedBytes: domainReserved,
 		FilesystemReservedBytes: filesystemReserved, SoftBudgetBytes: softBudget,
-		SoftLimitEnabled: softLimit, HardReserveBytes: HardReserveBytes(measurement.TotalBytes),
+		SoftLimitEnabled: softLimit, HardReserveBytes: hardReserve,
 	}
 	hostAvailable := subtractFloor(measurement.FreeBytes, snapshot.HardReserveBytes, filesystemReserved)
 	softAvailable := subtractFloor(snapshot.SoftBudgetBytes, managed, domainReserved)
@@ -394,16 +396,18 @@ func (g *Governor) reservedLocked(filesystemID string, domain Domain, excludedLe
 	return filesystemTotal, domainTotal
 }
 
+// limitingReason is the limit that leaves too little room for bytes, the tighter of the two when both
+// do and the host's when they tie.
 func limitingReason(snapshot Snapshot, bytes int64, mode Mode) Reason {
 	hostAvailable := subtractFloor(snapshot.FreeBytes, snapshot.HardReserveBytes, snapshot.FilesystemReservedBytes)
-	if bytes > hostAvailable {
-		return ReasonHostReserve
-	}
 	if mode != ConfirmedManual && snapshot.SoftLimitEnabled {
 		softAvailable := subtractFloor(snapshot.SoftBudgetBytes, snapshot.ManagedBytes, snapshot.ReservedBytes)
-		if bytes > softAvailable {
+		if bytes > softAvailable && softAvailable < hostAvailable {
 			return ReasonLibraryLimit
 		}
+	}
+	if bytes > hostAvailable {
+		return ReasonHostReserve
 	}
 	return ""
 }
