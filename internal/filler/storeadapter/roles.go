@@ -210,7 +210,7 @@ type upkeepRows interface {
 	GetClipPipeline(ctx context.Context, hash string) (pipelinestate.ClipPipeline, bool, error)
 	RetireRejectedClip(ctx context.Context, hash string, rejectedBy, at time.Time) (bool, error)
 	RetireReadyClip(ctx context.Context, hash string, at time.Time) (bool, error)
-	MarkIdleClips(ctx context.Context, why map[string]string, at time.Time) ([]pipelinestate.IdleClip, error)
+	MarkIdleClips(ctx context.Context, why map[string]string, at time.Time, gap time.Duration) ([]pipelinestate.IdleClip, error)
 	ListSettledReels(ctx context.Context) ([]string, error)
 	RetireSettledReel(ctx context.Context, hash string, at time.Time) (bool, error)
 	MarkFilesMoved(ctx context.Context, hash string, at time.Time) error

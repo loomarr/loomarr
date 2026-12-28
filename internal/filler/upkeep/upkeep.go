@@ -67,8 +67,9 @@ type Store interface {
 	// longer qualifies.
 	RetireReadyClip(ctx context.Context, hash string, at time.Time) (bool, error)
 	// MarkIdleClips records which fetched, unpinned Ready clips fit no channel, with why by hash, and
-	// returns every one marked, the longest idle first. A clip not in why is cleared.
-	MarkIdleClips(ctx context.Context, why map[string]string, at time.Time) ([]pipelinestate.IdleClip, error)
+	// returns every one marked, the longest idle first. A clip not in why is cleared, and one last
+	// marked more than gap ago, or after at, starts over.
+	MarkIdleClips(ctx context.Context, why map[string]string, at time.Time, gap time.Duration) ([]pipelinestate.IdleClip, error)
 	// ListSettledReels lists the split reels Loomarr fetched whose every piece is settled (#4421).
 	ListSettledReels(ctx context.Context) ([]string, error)
 	// RetireSettledReel reaps a settled reel and marks its row's files deleted, in one transaction;

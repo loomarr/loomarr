@@ -176,14 +176,16 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		return nil
 	}
 
-	standing, err := j.room.Standing(ctx)
-	if err != nil {
-		j.warn("upkeep: how the channels stand could not be read, so no clip on air is evicted; the next pass tries again", "err", err)
-		return err
-	}
+	// The breaks first: assembling them is the slow read, and a channel changed meanwhile then still
+	// counts.
 	inBreak, err := j.room.InBreak(ctx)
 	if err != nil {
 		j.warn("upkeep: the clips in coming breaks could not be read, so no clip on air is evicted; the next pass tries again", "err", err)
+		return err
+	}
+	standing, err := j.room.Standing(ctx)
+	if err != nil {
+		j.warn("upkeep: how the channels stand could not be read, so no clip on air is evicted; the next pass tries again", "err", err)
 		return err
 	}
 	for _, hash := range slices.Concat(standing.Idle, standing.Surplus) {

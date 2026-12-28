@@ -14,11 +14,13 @@ import (
 // MarkIdleClips records which clips on air fit no channel (#5135, decision 4 of #3838) and returns
 // every clip so marked, the longest idle first. why is the reason for each clip that fits none, by
 // hash. A clip keeps the time it was first marked while it stays idle; one that is not in why is
-// cleared, so its week starts over if it falls idle again.
+// cleared, so its week starts over if it falls idle again. The week also starts over when the last
+// mark is more than gap ago, or later than at: nobody looked in between, or the clock was moved, and
+// neither is evidence that the clip was idle all along.
 //
 // Only a clip that may be let go is marked: Ready, fetched, its files kept, and pinned by no
 // channel. One that stops being any of those is cleared as well.
-func (s *sqlStore) MarkIdleClips(ctx context.Context, why map[string]string, at time.Time) ([]pipelinestate.IdleClip, error) {
+func (s *sqlStore) MarkIdleClips(ctx context.Context, why map[string]string, at time.Time, gap time.Duration) ([]pipelinestate.IdleClip, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin mark idle clips: %w", err)
@@ -26,7 +28,7 @@ func (s *sqlStore) MarkIdleClips(ctx context.Context, why map[string]string, at 
 	defer func() { _ = tx.Rollback() }()
 	// The pipeline rows are locked before the channels PinnedClips locks, in the order every retire
 	// and re-key takes them.
-	rows, err := tx.QueryContext(ctx, s.ph(storedb.LockRows(s.dialect, `SELECT clip_hash, idle_since, idle_reason,
+	rows, err := tx.QueryContext(ctx, s.ph(storedb.LockRows(s.dialect, `SELECT clip_hash, idle_since, idle_seen, idle_reason,
 		CASE WHEN disposition = ? AND acquisition_id IS NOT NULL THEN 1 ELSE 0 END
 		FROM filler_clip_pipeline
 		WHERE files_deleted_at = 0 AND (idle_since > 0 OR (disposition = ? AND acquisition_id IS NOT NULL))
@@ -37,18 +39,19 @@ func (s *sqlStore) MarkIdleClips(ctx context.Context, why map[string]string, at 
 	}
 	type current struct {
 		pipelinestate.IdleClip
+		seen     time.Time
 		eligible bool
 	}
 	var clips []current
 	for rows.Next() {
 		var c current
-		var since int64
+		var since, seen int64
 		var eligible int
-		if err := rows.Scan(&c.Hash, &since, &c.Reason, &eligible); err != nil {
+		if err := rows.Scan(&c.Hash, &since, &seen, &c.Reason, &eligible); err != nil {
 			_ = rows.Close()
 			return nil, fmt.Errorf("scan clip to mark idle: %w", err)
 		}
-		c.Since, c.eligible = fromEpoch(since), eligible != 0
+		c.Since, c.seen, c.eligible = fromEpoch(since), fromEpoch(seen), eligible != 0
 		clips = append(clips, c)
 	}
 	if err := rows.Err(); err != nil {
@@ -69,7 +72,7 @@ func (s *sqlStore) MarkIdleClips(ctx context.Context, why map[string]string, at 
 		_, isPinned := pinned[c.Hash]
 		if reason, ok := why[c.Hash]; ok && c.eligible && !isPinned {
 			want.Reason, want.Since = reason, c.Since
-			if want.Since.IsZero() {
+			if since := at.Sub(c.seen); want.Since.IsZero() || since < 0 || since > gap {
 				want.Since = at
 			}
 			idle = append(idle, want)
@@ -77,10 +80,14 @@ func (s *sqlStore) MarkIdleClips(ctx context.Context, why map[string]string, at 
 		if want == c.IdleClip {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET idle_since = ?, idle_reason = ? WHERE clip_hash = ?`),
+		if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET idle_since = ?, idle_reason = ?, idle_seen = 0 WHERE clip_hash = ?`),
 			epoch(want.Since), want.Reason, c.Hash); err != nil {
 			return nil, fmt.Errorf("mark clip %s idle: %w", c.Hash, err)
 		}
+	}
+	if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET idle_seen = ?
+		WHERE idle_since > 0 AND files_deleted_at = 0`), epoch(at)); err != nil {
+		return nil, fmt.Errorf("mark idle clips seen: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit mark idle clips: %w", err)

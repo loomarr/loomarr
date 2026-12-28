@@ -46,13 +46,19 @@ type fakeStore struct {
 	splitSources []string
 	// markErr makes MarkFilesMoved fail, as a crash between the move and the mark would.
 	markErr error
-	// idle is the clips marked as fitting no channel, by hash.
-	idle map[string]pipelinestate.IdleClip
+	// idle is the clips marked as fitting no channel, by hash, and idleSeen when they last were.
+	idle     map[string]pipelinestate.IdleClip
+	idleSeen time.Time
 }
 
 // MarkIdleClips applies the SQL store's rule: only a fetched, unpinned Ready clip not yet let go is
-// marked, it keeps its first mark while it stays idle, and every other mark is cleared.
-func (f *fakeStore) MarkIdleClips(_ context.Context, why map[string]string, at time.Time) ([]pipelinestate.IdleClip, error) {
+// marked, it keeps its first mark while it stays idle with no gap in the marking, and every other mark
+// is cleared.
+func (f *fakeStore) MarkIdleClips(_ context.Context, why map[string]string, at time.Time, gap time.Duration) ([]pipelinestate.IdleClip, error) {
+	if since := at.Sub(f.idleSeen); since < 0 || since > gap {
+		f.idle = nil
+	}
+	f.idleSeen = at
 	marked := map[string]pipelinestate.IdleClip{}
 	for hash, reason := range why {
 		r, ok := f.rows[hash]

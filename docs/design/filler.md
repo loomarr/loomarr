@@ -578,6 +578,11 @@ The hourly `filler-upkeep` job (#3855) has fixed numbers and no setting (decisio
     and a holiday clip out of season is not idle. With no channel nothing is idle.
   - A clip in a break inside the guide window waits until it is in none.
   - A failed read lets nothing go. When the channels cannot be read the marks stay as they were too.
+    The channels are asked again right before anything goes, so a change made during the pass counts.
+  - The week is one somebody watched. `idle_seen` is the last pass that found the clip idle; more than
+    a day since then, or a clock that went backwards, starts the week over.
+  - Merging copies keeps this honest: the surviving copy starts its week over, since a channel may have
+    been airing the other one, and it counts as added by hand if the copy that went was.
   - The Filler overview says how many clips are waiting out their week, and why (decision 20). This is
     also the one-time clean-out of an existing library: its clips get the same week.
 - **Its files go after the commit:** the playback file, the master and evidence copy only it names,

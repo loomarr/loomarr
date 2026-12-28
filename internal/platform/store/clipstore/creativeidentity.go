@@ -25,8 +25,8 @@ var ErrInferiorCopyMismatch = errors.New("store: inferior copy must name two dif
 
 // MergeInferiorCopy folds a losing copy into the surviving copy of the same ad in one transaction:
 // the survivor takes the loser's play count and household rotation history, its variant links,
-// any copies that had lost to it, a name a person curated on it, and its channel pins and
-// exclusions. The loser's catalog row and derived rows are deleted and it is remembered as an
+// any copies that had lost to it, a name a person curated on it, its channel pins and exclusions, and
+// its being added by hand if it was. The loser's catalog row and derived rows are deleted and it is remembered as an
 // inferior copy. Its files are the caller's to delete; Sync then never catalogues them again.
 func (s *Store) MergeInferiorCopy(ctx context.Context, c InferiorCopy) error {
 	if c.ClipHash == "" || c.SurvivorHash == "" || c.SourceHash == "" || c.ClipHash == c.SurvivorHash {
@@ -59,6 +59,14 @@ func (s *Store) MergeInferiorCopy(ctx context.Context, c InferiorCopy) error {
 	}
 	steps = append(steps, identityHistoryMoves(loser, survivor)...)
 	steps = append(steps, []identityStep{
+		// A copy a person added is never let go (decision 15 of #3838), and its file goes in favour of
+		// this one, so the survivor is theirs from here on: its row names no acquisition.
+		{`UPDATE filler_clip_pipeline SET acquisition_id = NULL WHERE clip_hash = ?
+		    AND NOT EXISTS (SELECT 1 FROM filler_clip_pipeline l WHERE l.clip_hash = ? AND l.acquisition_id IS NOT NULL)`,
+			[]any{survivor, loser}},
+		// A channel may have been airing the losing copy, so the ad's week without one starts afresh (#5135).
+		{`UPDATE filler_clip_pipeline SET idle_since = 0, idle_seen = 0, idle_reason = ''
+		  WHERE clip_hash = ? AND files_deleted_at = 0`, []any{survivor}},
 		{`INSERT INTO filler_inferior_copies (clip_hash, source_hash, survivor_hash, decided_at)
 		  VALUES (?, ?, ?, ?)
 		  ON CONFLICT(clip_hash) DO UPDATE SET source_hash = excluded.source_hash,

@@ -190,10 +190,10 @@ const CoverageCard = ({ coverage, title }: { coverage: PoolChannelDTO; title: Re
 const UNUSED_REASON: Record<UnusedClipsDTOReason, string> = {
   facts: "with missing details",
   era: "from the wrong years",
-  role: "of a kind no channel plays",
+  role: "of the wrong kind",
   duration: "of the wrong length",
   quality: "of too low quality",
-  category: "in categories no channel wants",
+  category: "in categories left out",
   audience: "for the wrong audience",
   geography: "from the wrong area",
   excluded: "excluded by hand",
@@ -208,8 +208,8 @@ const UnusedClips = ({ unused }: { unused: UnusedClipsDTO[] }) => {
   const reasons = unused.map(({ reason, clips }) => `${clips} ${UNUSED_REASON[reason]}`).join(", ");
   return (
     <Text as="p" textRole="compact" tone="secondary">
-      {total === 1 ? "1 clip doesn’t" : `${total} clips don’t`} fit any channel: {reasons}. Loomarr deletes a
-      clip after a week without a channel that can play it.
+      {total === 1 ? "1 downloaded clip doesn’t" : `${total} downloaded clips don’t`} fit any channel:{" "}
+      {reasons}. Loomarr deletes a downloaded clip after a week without a channel that can play it.
     </Text>
   );
 };

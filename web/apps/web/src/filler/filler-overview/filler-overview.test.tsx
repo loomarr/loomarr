@@ -108,8 +108,8 @@ describe("FillerOverview", () => {
     );
     const line = await screen.findByText(/fit any channel/);
     expect(line).toHaveTextContent(
-      "133 clips don’t fit any channel: 124 from the wrong years, 9 for the wrong audience. " +
-        "Loomarr deletes a clip after a week without a channel that can play it.",
+      "133 downloaded clips don’t fit any channel: 124 from the wrong years, 9 for the wrong audience. " +
+        "Loomarr deletes a downloaded clip after a week without a channel that can play it.",
     );
   });
 
