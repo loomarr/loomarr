@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/pprof"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1175,6 +1176,49 @@ func TestSubFrameRemainderRollsIntoTheNextItem(t *testing.T) {
 	waitfor.Eventually(t, 3*time.Second, "both items on air", func() bool { return p.Stats().Items >= 2 })
 	if s := p.Stats(); s.Items < 2 || s.Slates != 0 {
 		t.Fatalf("stats %+v: want both items aired back to back, no slate frame between them", s)
+	}
+}
+
+// A skipped remainder stays part of the slot after it. Each boundary here rounds down by less than
+// half a frame, and two such roundings together are more than half: a slot measured from the skipped
+// boundary instead of from the timeline ends a whole frame early, and the item is opened again at
+// its own end, where its encoder has no picture left (#5123).
+func TestSkippedRemaindersDoNotAddUpToAFrame(t *testing.T) {
+	t0 := time.Unix(1_000_000, 0)
+	const d = 1014 * time.Millisecond // 30.42 frames at testFPS
+	const clips = 8
+	var mu sync.Mutex
+	var opened []string
+	sched := func(ctx context.Context, at time.Time) (Item, error) {
+		n := int(at.Sub(t0) / d)
+		label, left := fmt.Sprintf("clip%d", n), t0.Add(time.Duration(n+1)*d).Sub(at)
+		if n >= clips {
+			label, left = "programme", time.Hour
+		}
+		return Item{Label: label, Duration: left, Open: func(ictx context.Context, slot Slot) (io.ReadCloser, error) {
+			mu.Lock()
+			opened = append(opened, label)
+			mu.Unlock()
+			return synth{label: label}.encode(t, ictx, slot), nil
+		}}, nil
+	}
+	p, err := New(Config{FPS: testFPS, Dir: t.TempDir(), RunAhead: time.Hour, Now: func() time.Time { return t0 }},
+		sched, readySlate(testSlate(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	start(t, p)
+	soFar := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(opened)
+	}
+	waitfor.Eventually(t, 5*time.Second, "the programme after the clips", func() bool {
+		return slices.Contains(soFar(), "programme")
+	})
+	want := []string{"clip0", "clip1", "clip2", "clip3", "clip4", "clip5", "clip6", "clip7", "programme"}
+	if got := soFar(); !slices.Equal(got, want) {
+		t.Fatalf("opened %v, want each clip once: %v", got, want)
 	}
 }
 

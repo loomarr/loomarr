@@ -77,7 +77,10 @@ guide stills are `internal/playout/hls`; the engine does not import it.
   it out of rotation ([filler](filler.md#filler-lets-go-on-its-own)); an airing that puts frames on
   the channel starts the count again. The count is per process.
   A slot with **less than half a frame** left, an item or a card alike, airs nothing: the schedule is
-  asked what airs at its end instead. For a card this is not cosmetic. Its slate would round to no
+  asked what airs at its end instead, and the slot after it takes the skipped remainder in: a slot
+  always runs from the timeline to its airing's own end. Measured from the skipped boundary, two
+  boundaries that each round down add up to a whole frame, and every other clip of a break was
+  opened again at its own end (#5123). For a card the skip is not cosmetic. Its slate would round to no
   frames, the timeline would never pass the boundary, and the packager would ask for that same
   instant forever. That happened live at the end of a break whose clips ran out before the break
   did (2026-10-29): a core spun and the picture froze on the last commercial.

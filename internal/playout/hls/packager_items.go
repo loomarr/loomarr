@@ -1,7 +1,6 @@
 package hls
 
 import (
-	"io"
 	"log/slog"
 	"math"
 	"sync"
@@ -218,14 +217,15 @@ func itemBurn(it PackagerItem, subs *ItemSubtitles, log *slog.Logger) (burn *ffa
 	return &ffargs.SubtitleBurn{List: list, Width: subs.Track.Width, Height: subs.Track.Height, Kernel: subs.Kernel}, remove
 }
 
-// closeThen runs after once the encoder's stream is closed.
+// closeThen runs after once the encoder's stream is closed. It embeds the encoder itself, not an
+// io.ReadCloser: the packager asks the stream for packager.SourceEnd, which an interface would hide.
 type closeThen struct {
-	io.ReadCloser
+	*encoderOutput
 	after func()
 }
 
 func (c closeThen) Close() error {
-	err := c.ReadCloser.Close()
+	err := c.encoderOutput.Close()
 	c.after()
 	return err
 }

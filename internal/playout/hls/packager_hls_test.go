@@ -1105,11 +1105,10 @@ func TestEncoderOutputReportsASourceThatRanOut(t *testing.T) {
 		if err := os.WriteFile(ffmpeg, []byte("#!/bin/sh\n"+box+"\n"+tc.tail+"\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		rc, err := startFragmentEncoder(t.Context(), ffmpeg, nil, slog.New(slog.DiscardHandler), nil, nil, nil)
+		out, err := startFragmentEncoder(t.Context(), ffmpeg, nil, slog.New(slog.DiscardHandler), nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		out := rc.(*encoderOutput)
 		if _, err := io.ReadFull(out, make([]byte, 16)); err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
@@ -1123,6 +1122,42 @@ func TestEncoderOutputReportsASourceThatRanOut(t *testing.T) {
 			t.Errorf("%s: SourceEnded = %v, want %v", tc.name, got, tc.want)
 		}
 		_ = out.Close()
+	}
+}
+
+// The stream the schedule hands the packager tells it that a source ran out. The schedule adds its
+// own clean-up to the encoder's stream, and a stream that hides the encoder's answer reopens every
+// clip that ends a frame short of its slot, starting an encoder that can only fail (#5123).
+func TestScheduledItemReportsASourceThatRanOut(t *testing.T) {
+	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
+	if err := os.WriteFile(ffmpeg, []byte("#!/bin/sh\nprintf '\\000\\000\\000\\020free12345678'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m, err := NewPackagerHLS(fixedItemSource{item: progItem(media.MediaFormat{})}, ffmpeg, t.TempDir(), time.Second, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Stop)
+	sched := m.schedule(packagedKey{channel: "ch", format: ffargs.FormatBaseline}, encode.HostProfile{}, ffargs.OutputProfile{FPS: 25},
+		nil, nil, slog.New(slog.DiscardHandler))
+	item, err := sched(t.Context(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc, err := item.Open(t.Context(), packager.Slot{Frames: 250, AudioFrames: 469})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rc.Close() }()
+	if _, err := io.ReadAll(rc); err != nil {
+		t.Fatal(err)
+	}
+	end, ok := rc.(packager.SourceEnd)
+	if !ok {
+		t.Fatalf("the item's stream (%T) cannot say its source ran out", rc)
+	}
+	if !end.SourceEnded() {
+		t.Error("SourceEnded = false for an encoder that read its input to the end, want true")
 	}
 }
 

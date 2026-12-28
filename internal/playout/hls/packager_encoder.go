@@ -34,7 +34,7 @@ const audioRateHz = 48000
 // the new rung.
 func startFragmentEncoder(ctx context.Context, ffmpeg string, args []string, log *slog.Logger,
 	failed func(decodeFault bool), done func(cpu time.Duration), watch func(admission.SpeedSample) bool,
-) (io.ReadCloser, error) {
+) (*encoderOutput, error) {
 	var progress, progressW *os.File
 	if watch != nil {
 		var err error
