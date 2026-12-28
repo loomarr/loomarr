@@ -17,7 +17,7 @@ fail() {
 
 # expect OUTPUT PATTERN: the output has a line matching the extended regex.
 expect() {
-	printf '%s\n' "$1" | grep -Eq -- "$2" || fail "expected /$2/ in: ${1:-<nothing>}"
+	grep -Eq -- "$2" <<<"$1" || fail "expected /$2/ in: ${1:-<nothing>}"
 }
 
 expect_none() {

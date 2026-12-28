@@ -63,10 +63,12 @@ if run_policy >/dev/null 2>&1; then
 fi
 
 fixture 8 > "$state"
-run_policy | grep -q 'build concurrency 8'
+out="$(run_policy)"
+grep -q 'build concurrency 8' <<<"$out"
 
 fixture 1 > "$state"
-APPLY=1 run_policy | grep -q 'build concurrency 8'
+out="$(APPLY=1 run_policy)"
+grep -q 'build concurrency 8' <<<"$out"
 jq -e '
   .name == "Main merge queue admission"
   and .target == "branch"

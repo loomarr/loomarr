@@ -15,7 +15,7 @@ func TestVerifyCIImageInputs(t *testing.T) {
       - id: filter
         run: |
           changed=$(git diff --name-only HEAD^ HEAD)
-          if echo "$changed" | grep -qE '^Dockerfile$|^\.dockerignore$|^LICENSE$|^THIRD_PARTY_NOTICES\.md$|^Cargo\.(toml|lock)$|^rust-toolchain\.toml$|^rust/|^internal/platform/store/migrations/|\.go$|^go\.(mod|sum)$|^docs/(get-started\.md|guides/|explanation/)|^web/|^api/openapi\.yaml$|^scripts/check-fe-bundle\.mjs$'; then
+          if grep -qE '^Dockerfile$|^\.dockerignore$|^LICENSE$|^THIRD_PARTY_NOTICES\.md$|^Cargo\.(toml|lock)$|^rust-toolchain\.toml$|^rust/|^internal/platform/store/migrations/|\.go$|^go\.(mod|sum)$|^docs/(get-started\.md|guides/|explanation/)|^web/|^api/openapi\.yaml$|^scripts/check-fe-bundle\.mjs$' <<<"$changed"; then
             echo "image=true" >> "$GITHUB_OUTPUT"
           fi
 `
@@ -35,7 +35,7 @@ func TestVerifyCIImageInputs(t *testing.T) {
 		t.Fatal("VerifyCIImageInputs accepted an image filter that skipped embedded migrations")
 	}
 
-	commented := strings.ReplaceAll(workflow, "          if echo", "          # if echo")
+	commented := strings.ReplaceAll(workflow, "          if grep", "          # if grep")
 	commented = strings.ReplaceAll(commented, "            echo \"image=true\"", "            # echo \"image=true\"")
 	if err := os.WriteFile(path, []byte(commented), 0o600); err != nil {
 		t.Fatal(err)

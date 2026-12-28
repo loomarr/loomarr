@@ -54,8 +54,8 @@ unavailable. Run a specialized gate directly when the change needs that evidence
 the whole tree, changing gate/classifier machinery, or diagnosing a selection boundary—not for every
 change.
 
-⚠ `make ci-lint` needs `shellcheck` on `PATH`. Without it, actionlint silently skips the shell
-half and exits 0 locally while CI fails.
+⚠ Lint workflows with `make ci-lint`, not a bare `actionlint`. The target passes the pinned
+ShellCheck; without one, actionlint silently skips the shell half and exits 0.
 
 ## Conventions
 

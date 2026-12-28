@@ -14,7 +14,6 @@
 | GNU Make | 4.x | Make parser policy and the repository harness |
 | ffmpeg + ffprobe | on `PATH` | — |
 | Docker | for Postgres and browser suites | — |
-| shellcheck | on `PATH` | comprehensive verification validates every `scripts/*.sh` file |
 
 Node 26 is the Active LTS line. `.node-version` holds the one exact release every CI workflow
 installs through `actions/setup-node`'s `node-version-file`; `engines.node` accepts any 26.x so a
@@ -25,7 +24,8 @@ Go 1.27's native macOS toolchain requires macOS 13 or newer. Older macOS release
 the Linux container through Docker, but they cannot run the supported native contributor toolchain.
 
 Everything else — golangci-lint, govulncheck, actionlint, Air — runs via `go run` at a pinned version, so
-there's nothing to install globally.
+there's nothing to install globally. ShellCheck is pinned too: `scripts/shellcheck.sh` downloads the
+official build on first use, checks its SHA-256 and keeps it in the gitignored `.tools/shellcheck`.
 
 ## macOS with Homebrew
 
@@ -35,7 +35,7 @@ once it reports 27 or later, install `node@26` instead and put its keg (`$(brew 
 first on `PATH`. Rustup is keg-only, so it needs the same `PATH` treatment.
 
 ```bash
-brew install go node rustup make ffmpeg shellcheck
+brew install go node rustup make ffmpeg
 brew install --cask docker-desktop
 
 printf '%s\n' 'export PATH="$(brew --prefix make)/libexec/gnubin:$(brew --prefix rustup)/bin:$PATH"' >> ~/.zprofile

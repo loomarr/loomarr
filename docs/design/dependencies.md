@@ -130,6 +130,11 @@ no `drawtext`. It is never shipped: `make bootstrap` installs it in the gitignor
 and `make doctor` checks it. A test that needs it takes `FFMPEG_PATH`, then that directory, then
 `PATH` (`internal/testkit/mediatool`); a build installed from other pins fails the test.
 
+ShellCheck 0.12.0 (GPL-3.0, never shipped) lints every script and workflow `run:` block. It is the
+official release binary, pinned by SHA-256 per platform in `scripts/shellcheck.sh` and kept in the
+gitignored `.tools/shellcheck`, because a system package or runner image changes version, and so the
+rules, without a commit here (#5116).
+
 ## Documentation tooling
 
 Build-time only; nothing ships. Astro + Starlight renders `docs/` in place; D2 (pinned, containerized)

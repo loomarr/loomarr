@@ -29,7 +29,7 @@ else
 fi
 
 center_window() {
-  while ! wmctrl -l | grep -Fq "$window_title"; do
+  while ! grep -Fq "$window_title" < <(wmctrl -l); do
     if ! kill -0 "$emulator_pid" 2>/dev/null; then
       return
     fi

@@ -124,8 +124,8 @@ wait_for_story() {
   local description="$1"
   local story_id="$2"
   for _ in {1..30}; do
-    if adb -s "${emulator_serial}" logcat -d | grep -Fq \
-      "LOOMARR_NATIVE_REFERENCE_SELECTED:${story_id}"; then
+    if grep -Fq "LOOMARR_NATIVE_REFERENCE_SELECTED:${story_id}" \
+      < <(adb -s "${emulator_serial}" logcat -d); then
       printf 'tv-native-references: observed %s\n' "${description}"
       return 0
     fi

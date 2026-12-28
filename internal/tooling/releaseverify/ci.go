@@ -11,7 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var imageFilterCommand = regexp.MustCompile(`(?m)^[ \t]*if echo "\$changed" \| grep -qE '([^'\r\n]+)'; then\r?\n[ \t]+echo "image=true"`)
+var imageFilterCommand = regexp.MustCompile(`(?m)^[ \t]*if grep -qE '([^'\r\n]+)' <<<"\$changed"; then\r?\n[ \t]+echo "image=true"`)
 
 var requiredImageInputs = []string{
 	"Dockerfile",

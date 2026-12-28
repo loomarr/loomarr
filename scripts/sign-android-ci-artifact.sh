@@ -27,7 +27,8 @@ actual_digest=$(sha256sum "${UNSIGNED_AAB}" | awk '{print $1}')
   printf 'android release: unsigned bundle digest changed before signing\n' >&2
   exit 1
 }
-if unzip -Z1 "${UNSIGNED_AAB}" | grep -Eq '^META-INF/'; then
+unsigned_entries=$(unzip -Z1 "${UNSIGNED_AAB}")
+if grep -Eq '^META-INF/' <<<"${unsigned_entries}"; then
   printf 'android release: refusing an unsigned input with META-INF signing material\n' >&2
   exit 1
 fi

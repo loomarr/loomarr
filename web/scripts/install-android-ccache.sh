@@ -30,7 +30,7 @@ destination=$(realpath "$destination_arg")
 readonly destination
 archive_path="$destination/$archive"
 launcher="$destination/$archive_dir/ccache"
-if [[ -x "$launcher" ]] && "$launcher" --version | grep -Fxq "ccache version ${version}"; then
+if [[ -x "$launcher" ]] && reported="$("$launcher" --version)" && grep -Fxq "ccache version ${version}" <<<"$reported"; then
   [[ -z "${GITHUB_OUTPUT:-}" ]] || printf 'launcher=%s\n' "$launcher" >> "$GITHUB_OUTPUT"
   printf '%s\n' "$launcher"
   exit 0
@@ -52,7 +52,7 @@ fi
 tar -xf "$archive_path" -C "$destination"
 launcher=$(realpath "$destination/$archive_dir/ccache")
 [[ -x "$launcher" ]] || { echo "ccache launcher is missing or not executable" >&2; exit 1; }
-"$launcher" --version | grep -Fxq "ccache version ${version}" || {
+{ reported="$("$launcher" --version)" && grep -Fxq "ccache version ${version}" <<<"$reported"; } || {
   echo "ccache launcher version mismatch" >&2
   exit 1
 }

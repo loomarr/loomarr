@@ -24,7 +24,7 @@ fail() {
 	failures=$((failures + 1))
 }
 expect() { # OUTPUT PATTERN
-	printf '%s\n' "$1" | grep -Eq -- "$2" || fail "expected /$2/ in: ${1:-<nothing>}"
+	grep -Eq -- "$2" <<<"$1" || fail "expected /$2/ in: ${1:-<nothing>}"
 }
 
 # wait_until SECONDS COMMAND...: poll COMMAND every 0.2s until it succeeds.
@@ -132,7 +132,7 @@ EOF
 	fake_orca '"origin/main"' wait-for-setup ''
 	out="$(ORCA_CLI_COMMAND="$tmp/shims/orca" "$SCRIPT_DIR/orca-doctor.sh")" || fail 'orca-doctor failed'
 	expect "$out" 'settings match'
-	printf '%s\n' "$out" | grep -q WARNING && fail "matching settings were warned about: $out"
+	grep -q WARNING <<<"$out" && fail "matching settings were warned about: $out"
 	out="$(ORCA_CLI_COMMAND="$tmp/missing-orca" "$SCRIPT_DIR/orca-doctor.sh")" || fail 'orca-doctor failed without orca'
 	[ -z "$out" ] || fail "orca-doctor printed without orca: $out"
 else

@@ -115,19 +115,24 @@ wait_for_ui() {
   return 1
 }
 
+# The focused nodes of the last dump_ui, one per line.
+focused_nodes() {
+  grep -o '<node [^>]*>' "${journey_dir}/window.xml" | grep -F 'focused="true"'
+}
+
 wait_for_focus() {
   local description="$1"
   local expected="$2"
   for ((attempt = 1; attempt <= 30; attempt += 1)); do
     dump_ui
-    if grep -o '<node [^>]*>' "${journey_dir}/window.xml" | grep -F 'focused="true"' | grep -Fq "${expected}"; then
+    if grep -Fq "${expected}" < <(focused_nodes); then
       printf 'tv-emulator-journey: observed %s\n' "${description}"
       return 0
     fi
     sleep 0.5
   done
   printf 'TV emulator focus never reached %s (%s)\n' "${description}" "${expected}" >&2
-  grep -o '<node [^>]*>' "${journey_dir}/window.xml" | grep -F 'focused="true"' >&2 || true
+  focused_nodes >&2 || true
   return 1
 }
 
@@ -138,7 +143,7 @@ focus_by_pressing() {
   local expected="$3"
   for ((press = 1; press <= 20; press += 1)); do
     dump_ui
-    if grep -o '<node [^>]*>' "${journey_dir}/window.xml" | grep -F 'focused="true"' | grep -Fq "${expected}"; then
+    if grep -Fq "${expected}" < <(focused_nodes); then
       printf 'tv-emulator-journey: observed %s\n' "${description}"
       return 0
     fi
@@ -272,7 +277,7 @@ key KEYCODE_DPAD_LEFT
 wait_for_state "◀ after paging forward pages back to now" \
   ".guideWindows[-1].fromMs >= ${live_guide_from} and .guideWindows[-1].fromMs < ${paged_guide_from}"
 wait_for_focus "the live window's last Classic Animation programme" "Classic Animation, "
-if grep -o '<node [^>]*>' "${journey_dir}/window.xml" | grep -F 'focused="true"' | grep -Fq "Classic Animation, Commercials"; then
+if grep -Fq "Classic Animation, Commercials" < <(focused_nodes); then
   printf 'TV emulator focus landed on the commercial break, not a programme, after paging back\n' >&2
   exit 1
 fi

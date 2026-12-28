@@ -677,6 +677,7 @@ classify() {
         scripts/check-release-image-absence.sh) select_gate contracts ;;
         # The CI policy job runs and shellchecks it on every run.
         scripts/check-retired.sh) select_gate policy ;;
+        scripts/shellcheck.sh) select_gate policy ;;
         # Run by the curated-sources workflow against live providers; contracts shellchecks it.
         scripts/check-curated-sources.sh) select_gate contracts ;;
         # The docs gate's inline-path check (ci-docs.yml, `make docs-lint-paths`) and its allowlist.

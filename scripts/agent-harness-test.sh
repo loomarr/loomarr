@@ -130,7 +130,6 @@ node_pin=$(cat "$SCRIPT_DIR/../.node-version")
 printf '%s\n' '#!/usr/bin/env sh' 'case "${1:-}" in -p) echo '"${node_pin%%.*}"' ;; *) echo v'"$node_pin"' ;; esac' > "$TMP/doctor-bin/node"
 printf '%s\n' '#!/usr/bin/env sh' 'echo 11.13.1' > "$TMP/doctor-bin/pnpm"
 printf '%s\n' '#!/usr/bin/env sh' 'echo "GNU Make 4.4.1"' > "$TMP/doctor-bin/make"
-printf '%s\n' '#!/usr/bin/env sh' 'echo "ShellCheck - shell script analysis tool"' > "$TMP/doctor-bin/shellcheck"
 printf '%s\n' '#!/usr/bin/env sh' 'echo "ffmpeg version fixture"' > "$TMP/doctor-bin/ffmpeg"
 # shellcheck disable=SC2016 # DOCTOR_DOCKER_READY expands inside the generated fixture.
 printf '%s\n' '#!/usr/bin/env sh' 'case "${1:-}" in --version) echo "Docker version fixture" ;; info) [ "${DOCTOR_DOCKER_READY:-0}" = 1 ] ;; *) exit 0 ;; esac' > "$TMP/doctor-bin/docker"

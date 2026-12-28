@@ -595,8 +595,8 @@ sessions die on disable.
 Each of these has happened here:
 
 - **A test that passes first try is suspect.** Sabotage the code and confirm it goes red.
-- **`make ci-lint` needs `shellcheck` on `PATH`** — without it, actionlint skips the shell half
-  and exits 0 locally while CI fails.
+- **actionlint without ShellCheck** skips the shell half of every workflow and exits 0. Run it through
+  `make ci-lint`, which passes the pinned `scripts/shellcheck.sh`.
 - **A fake that ignores its context** can't catch write-through-dead-context bugs.
 - **A story on an unregistered route** snapshots "Not Found" as its baseline and stays green.
 - **A pnpm config only fails on a cold install** — with `node_modules` present, pnpm doesn't
