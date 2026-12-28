@@ -62,7 +62,7 @@ One area of the [package map](../package-map.md#start-here).
   The unattended routines the filler jobs run: the ingest pipeline's driver and its detail pass, the retirement of clips no current place can air, the switching of curated sources for the places' nearby stations, and the open archive search those places gate.
 - **`filler/screening`** · 1 importer · → `filler`, `filler/asset`, `filler/pipelinestate`, `filler/split`, `filler/structure/assessment`, `media/tools`, `platform/store/clipstore`
   Rendered-child screening runtime: the four-axis coordinator that records one closed, replayable result per axis for an immutable child subject, the private content-addressed evidence repository behind it, the playback-integrity and qualification evaluators, the release certification that replays an aggregate against its authority, and the SCREEN conveyor stage that turns the outcome into a pipeline verdict.
-- **`filler/source`** · 11 importers
+- **`filler/source`** · 12 importers
   Contract every filler source provider implements: a place filler comes from, such as YouTube or archive.org, or a local folder or library.
 - **`filler/source/archive`** · 2 importers · → `filler/fetch`, `filler/source`
   Archive.org source provider: a collection the operator registers, listed through archive.org's search API and searched inside for the call signs of nearby stations.
@@ -76,7 +76,7 @@ One area of the [package map](../package-map.md#start-here).
   Filler pipeline's `split` rung.
 - **`filler/station`** · 6 importers · → `filler/location`, `filler/research`
   Owns the directory of over-the-air TV stations a filler clip can name (#2059): each station's community of license and the dated call signs it has held.
-- **`filler/storeadapter`** · 2 importers · → `filler`, `filler/acquisition`, `filler/asset`, `filler/clips`, `filler/defectfloor`, `filler/enrichment`, `filler/identity`, `filler/pipelinestate`, `filler/pod`, `filler/records`, `filler/research`, `filler/split`, `filler/splitjob`, `filler/splitstage`, `filler/taxonomy`, `media/creative`, `media/defects`, `media/images`, `platform/store`, `platform/store/clipstore`
+- **`filler/storeadapter`** · 2 importers · → `filler`, `filler/acquisition`, `filler/asset`, `filler/clips`, `filler/defectfloor`, `filler/enrichment`, `filler/identity`, `filler/pipelinestate`, `filler/pod`, `filler/records`, `filler/research`, `filler/source`, `filler/split`, `filler/splitjob`, `filler/splitstage`, `filler/taxonomy`, `media/creative`, `media/defects`, `media/images`, `platform/store`, `platform/store/clipstore`
   Bridges the store's filler rows to the ports the filler packages declare.
 - **`filler/structure`** · 7 importers
   Owns the provider-neutral complete-timeline agreement policy shared by certification and production.
