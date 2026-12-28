@@ -527,7 +527,7 @@ describe("LibrarySettings", () => {
       channelsOff: 3,
     });
     expect(host.textContent).toContain("3 channels are waiting for their files");
-    expect(host.textContent).toContain("Add the folder that holds them.");
+    expect(host.textContent).toContain("If their folder isn't in use below, add it.");
     expect(host.textContent).not.toContain("All caught up");
     act(() => button("Check files again").click());
     expect(props.onRescan).toHaveBeenCalled();
@@ -543,8 +543,32 @@ describe("LibrarySettings", () => {
     });
     expect(host.textContent).toContain("1 channel is waiting for its files");
     expect(host.textContent).toContain("until Loomarr has added what's in your folders");
-    expect(host.textContent).not.toContain("Add the folder that holds them.");
+    expect(host.textContent).not.toContain("add it");
     expect(() => button("Check files again")).toThrow();
+    cleanup();
+  });
+
+  it("asks for the folder again once only titles' details are being looked up (#3357)", () => {
+    const { host, cleanup } = render({
+      health: "ok",
+      folders: [TV_IN_USE],
+      scan: { ...READING, step: "lookingUp", stepNumber: 3 },
+      channelsOff: 1,
+    });
+    expect(host.textContent).toContain("If their folder isn't in use below, add it.");
+    expect(host.textContent).not.toContain("until Loomarr has added");
+    cleanup();
+  });
+
+  it("points a waiting channel at the folder Loomarr can't reach (#3357)", () => {
+    const { host, cleanup } = render({
+      health: "folder_offline",
+      folders: [{ ...TV_IN_USE, readable: false }],
+      channelsOff: 2,
+    });
+    expect(host.textContent).toContain("may be in the folder Loomarr can't reach");
+    // Checking the files can't help until the folder answers, so only the card's own button offers it.
+    expect(host.textContent?.split("Check files again")).toHaveLength(2);
     cleanup();
   });
 

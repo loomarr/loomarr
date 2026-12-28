@@ -17,6 +17,16 @@ import { KeepingUp } from "../keeping-up";
 import type { LibrarySettingsProps } from "../library-settings.type";
 import { ScanActions } from "../scan-actions";
 
+// What the channels waiting for their files need (#3357). It stays true for the minutes between the
+// files being found and the channels starting.
+const filesWaiting = (health: LibrarySettingsProps["health"], addingFiles: boolean) => {
+  if (addingFiles) return "There's nothing to play until Loomarr has added what's in your folders.";
+  if (health === "folder_offline") {
+    return "Their files may be in the folder Loomarr can't reach. The channels start a few minutes after the files are found.";
+  }
+  return "Loomarr hasn't found the downloaded files yet. If their folder isn't in use below, add it. The channels start a few minutes after the files are found.";
+};
+
 const LibraryStatus = ({
   health,
   folders,
@@ -69,6 +79,8 @@ const LibraryStatus = ({
     skippedKinds.length > 0 ||
     channelsOff > 0;
   const importing = health !== "needs_folders" && scan.step !== "idle";
+  // Looking up details comes after every file is in, so it adds none a channel could be waiting for.
+  const addingFiles = importing && scan.step !== "lookingUp";
   // Titles stuck waiting for details are said under Keeping up to date, and keep "All caught up"
   // from being said too.
   const waiting = detailsWaiting(details, scan, timeZone);
@@ -85,7 +97,7 @@ const LibraryStatus = ({
         // While files are still being added, the channels need nothing but time (#3357).
         <Callout
           actions={
-            importing || health === "needs_folders" ? undefined : (
+            importing || health === "needs_folders" || health === "folder_offline" ? undefined : (
               <Action density={density} onPress={onRescan} tone="primary">
                 Check files again
               </Action>
@@ -97,9 +109,7 @@ const LibraryStatus = ({
               : `${channelsOff} channels are waiting for their files`
           }
         >
-          {importing
-            ? "There's nothing to play until Loomarr has added what's in your folders."
-            : "Loomarr can't find the downloaded files. Add the folder that holds them."}
+          {filesWaiting(health, addingFiles)}
         </Callout>
       ) : null}
       {held.map((removal) => (

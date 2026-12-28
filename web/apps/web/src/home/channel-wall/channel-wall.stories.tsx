@@ -152,7 +152,7 @@ const NothingToPlay: Story = {
                 ...channel.source,
                 airings: [],
                 nothingToPlay: { reason, titles: 4 },
-                pendingCount: 0,
+                pendingCount: reason === "files_not_found" ? 4 : 0,
               },
             }
           : channel;

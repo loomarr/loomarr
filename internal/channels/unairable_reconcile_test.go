@@ -82,3 +82,44 @@ func TestReconcile_TellsALostFileFromATitleThatNeverArrived(t *testing.T) {
 		t.Fatalf("the channel says %+v, want two titles whose files are not found", why)
 	}
 }
+
+// A title that finishes downloading without its file being found changes why the channel is off, but
+// neither its lineup nor its status. Open screens hear of it anyway, and of nothing when nothing
+// changed (#3357).
+func TestReconcile_AnnouncesAChangeInWhyAChannelIsOff(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	const film = provision.Key("movie:tmdb:90000001")
+	record := func(state provision.State) {
+		t.Helper()
+		rec := provision.Record{Key: film, Title: provision.Title{MediaType: provision.Movie, TMDBID: 90000001}, State: state}
+		if err := st.UpsertTitle(ctx, rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(provision.Downloading)
+	seedChannel(t, st, "off", 5, entry(string(film), "Lantern Road"))
+	notifier := &recordingChannelNotifier{}
+	tun := tunarrtest.NewTunarr()
+	// Each reconcile reads the title afresh, as one does a sweep later: an availability remembers a
+	// title for a short while.
+	reconcile := func() {
+		t.Helper()
+		avail := channels.NewStoreAvailability(ctx, st, nil, nil)
+		reconcileDesired(t, newEngineWith(st, tun, avail, nil, channels.Config{Notifier: notifier}), st, "off")
+	}
+	reconcile()
+	reconcile()
+	settled := len(notifier.changes)
+
+	reconcile()
+	if got := len(notifier.changes); got != settled {
+		t.Fatalf("a reconcile that found nothing new announced %d changes", got-settled)
+	}
+
+	record(provision.Available)
+	reconcile()
+	if got := len(notifier.changes); got != settled+1 {
+		t.Fatalf("the reason changed, announced %d times, want once", got-settled)
+	}
+}

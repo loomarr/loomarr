@@ -66,7 +66,7 @@ describe("the guide grid's text case (#3410)", () => {
 
 describe("a channel with nothing to play (#3357)", () => {
   it("says why across its row, with or without breaks in the window", () => {
-    const channel = { name: "Harbour Tales", pendingCount: 0 };
+    const channel = { name: "Harbour Tales", pendingCount: 4 };
     const layout = layoutGuide(
       {
         ...source,
@@ -96,8 +96,9 @@ describe("a channel with nothing to play (#3357)", () => {
         <GuideGrid layout={layout} nowMs={at(19, 30)} />
       </LoomarrProvider>,
     );
-    expect(html).toContain("Its files haven&#x27;t been found yet");
-    expect(html).toContain("Nothing in its lineup fits its limits");
+    expect(html).toContain("Files not found yet");
+    expect(html).toContain("Nothing fits its limits");
+    expect(html).not.toContain("Still downloading");
   });
 });
 

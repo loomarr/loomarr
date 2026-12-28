@@ -191,11 +191,12 @@ describe("ChannelWall — every channel as a live tile (#2764)", () => {
         airings: [],
         status: "empty",
         nothingToPlay: { reason: "files_not_found", titles: 4 },
+        pendingCount: 4,
       }),
       live("c2", 4, { airings: breaks, nothingToPlay: { reason: "ruled_out", titles: 2 } }),
     ]);
-    expect(tiles()[0]).toHaveTextContent("Its files haven't been found yet");
-    expect(tiles()[1]).toHaveTextContent("Nothing in its lineup fits its limits");
+    expect(tiles()[0]).toHaveTextContent("Files not found yet");
+    expect(tiles()[1]).toHaveTextContent("Nothing fits its limits");
     expect(screen.queryByText("No programme scheduled now")).not.toBeInTheDocument();
   });
 

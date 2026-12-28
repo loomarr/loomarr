@@ -9119,10 +9119,11 @@ components:
       additionalProperties: false
       properties:
         reason:
-          description: "files_not_found: titles are downloaded, but Loomarr has found no file for them; not_downloaded: the library doesn't hold what the lineup asks for yet; ruled_out: the channel's own limits leave out everything it has"
+          description: "files_not_found: titles are downloaded, but Loomarr has found no file for them; not_downloaded: the library doesn't hold what the lineup asks for yet; resting: titles are out of season or outside the active rule, and come back at their time; ruled_out: the channel's own limits leave out everything it has"
           enum:
             - files_not_found
             - not_downloaded
+            - resting
             - ruled_out
           type: string
         titles:
@@ -11231,6 +11232,11 @@ components:
             $ref: "#/components/schemas/AppliedRelaxation"
           maxItems: 8
           type: array
+        resting:
+          description: How many lineup titles rest for now, out of season or outside the active rule
+          format: int64
+          minimum: 0
+          type: integer
         unairable:
           items:
             $ref: "#/components/schemas/UnairableTitle"

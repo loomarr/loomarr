@@ -421,8 +421,8 @@ func (s *storeAvailability) Bind(ctx context.Context) AvailabilityRun {
 }
 
 // Infallible adapts a fixed set of answers to Availability. Its runs read nothing, so Err is
-// always nil, and what does not resolve was never downloaded. Never wrap an availability that reads (the store-backed one): its failed reads
-// would vanish and the reconcile guard with them.
+// always nil, and what does not resolve was never downloaded. Never wrap an availability that reads
+// (the store-backed one): its failed reads would vanish and the reconcile guard with them.
 func Infallible(a schedule.Availability) Availability { return infallible{a} }
 
 type infallible struct{ schedule.Availability }

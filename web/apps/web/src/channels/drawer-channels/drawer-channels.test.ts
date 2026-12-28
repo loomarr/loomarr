@@ -66,5 +66,20 @@ describe("drawerChannels", () => {
       ["p", "paused", undefined, 0],
       ["b", "building", undefined, 0],
     ]);
+    expect(rows.map((r) => r.offAirReason)).toEqual([undefined, undefined]);
+  });
+
+  it("says why a channel has nothing to play, in the guide's words (#3357)", () => {
+    const [first] = drawerChannels(
+      [
+        timeline({
+          nothingToPlay: { reason: "files_not_found", titles: 4 },
+          pendingCount: 4,
+          status: "empty",
+        }),
+      ],
+      NOW,
+    );
+    expect(first?.offAirReason).toBe("Files not found yet");
   });
 });

@@ -241,6 +241,7 @@ describe("useWatchPlayer", () => {
     it.each([
       ["files_not_found", /hasn't found this channel's files.*Settings → Library/],
       ["not_downloaded", /titles haven't arrived yet/],
+      ["resting", /out of season/],
       ["ruled_out", /fits its limits/],
     ] as const)("says why a channel is off for %s (#3357)", (reason, expected) => {
       const off = channel("off", 40, { inAppPlayable: false, nothingToPlay: { reason, titles: 4 } });
@@ -249,6 +250,18 @@ describe("useWatchPlayer", () => {
 
       expect(result.current.status).toBe("error");
       expect(result.current.error).toMatch(expected);
+    });
+
+    it("says a Tunarr channel can't be played here, whatever its lineup holds (#3357)", () => {
+      const off = channel("off", 40, {
+        inAppPlayable: false,
+        nothingToPlay: { reason: "files_not_found", titles: 4 },
+        tunarrId: "tun-off",
+      });
+      browser.snapshot = snapshot("idle");
+      const { result } = render({ channelId: "off", channels: [...lineup, off] });
+
+      expect(result.current.error).toMatch(/can't be played/i);
     });
 
     it("keeps loading while the lineup is unknown", () => {

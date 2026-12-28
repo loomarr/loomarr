@@ -46,7 +46,21 @@ func TestWhyNothingToPlay(t *testing.T) {
 		{name: "a paused channel", status: StatusPaused, findings: unairable(UnairableFileNotFound)},
 		{name: "a detached channel", status: StatusDetached, findings: unairable(UnairableFileNotFound)},
 		{name: "a channel being built", status: StatusBuilding, findings: unairable(UnairableFileNotFound)},
-		{name: "titles that only rest", status: StatusEmpty},
+		{
+			name: "titles that only rest", status: StatusEmpty, findings: ReconcileFindings{Resting: 3},
+			want: &NothingToPlay{Reason: NothingToPlayResting, Titles: 3},
+		},
+		{
+			name: "the limits don't leave out everything while a title rests", status: StatusEmpty,
+			findings: ReconcileFindings{Resting: 2, Unairable: unairable(UnairableOverCeiling).Unairable},
+			want:     &NothingToPlay{Reason: NothingToPlayResting, Titles: 2},
+		},
+		{
+			name: "a missing file is said before what rests", status: StatusEmpty,
+			findings: ReconcileFindings{Resting: 2, Unairable: unairable(UnairableFileNotFound).Unairable},
+			want:     &NothingToPlay{Reason: NothingToPlayFilesNotFound, Titles: 1},
+		},
+		{name: "an empty lineup", status: StatusEmpty},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -239,11 +239,26 @@ const guideWaitingForTitles = (
   return `Commercials until titles arrive · ${ready} of ${ready + channel.pendingCount} downloaded`;
 };
 
+// Short enough to show whole on a phone's channel tile.
 const NOTHING_TO_PLAY: Record<NothingToPlayReason, string> = {
-  files_not_found: "Its files haven't been found yet",
-  not_downloaded: "Its titles haven't arrived yet",
-  ruled_out: "Nothing in its lineup fits its limits",
+  files_not_found: "Files not found yet",
+  not_downloaded: "Titles still to arrive",
+  resting: "Nothing airs right now",
+  ruled_out: "Nothing fits its limits",
 };
+
+const NOTHING_TO_PLAY_EXPLAINED: Record<NothingToPlayReason, string> = {
+  files_not_found:
+    "Loomarr hasn't found this channel's files yet. An admin can check the folders in Settings → Library.",
+  not_downloaded: "This channel's titles haven't arrived yet. It starts as soon as one is ready.",
+  resting:
+    "This channel's titles are out of season or kept for another time. It starts by itself when they are due.",
+  ruled_out:
+    "Nothing in this channel's lineup fits its limits. An admin can change them on the channel's page.",
+};
+
+/** Why a channel with nothing to play is off, and what puts it right, in full sentences (#3357). */
+const explainNothingToPlay = (reason: NothingToPlayReason): string => NOTHING_TO_PLAY_EXPLAINED[reason];
 
 /**
  * What a channel with no programme says in place of one, the same on Home and in every guide: why
@@ -276,12 +291,16 @@ const guideChannelState = (channel: GuideChannelTimeline): GuideChannelState => 
   if (channel.status === "live" || channel.status === "drifted") broadcast = "live";
   if (channel.status === "building") broadcast = "reconciling";
 
+  // A channel off for another reason isn't waiting on its downloads, even with some still to come.
+  const why = channel.nothingToPlay?.reason;
+  const waits = channel.pendingCount > 0 && (!why || why === "not_downloaded");
+
   let health: GuideChannelState["health"] = null;
   if (channel.status === "building") health = "creating";
   else if (channel.status === "drifted") health = "drift";
   else if (channel.status === "detached") health = "error";
   else if (channel.status === "paused") health = "paused";
-  else if (channel.pendingCount > 0) health = "pending-slots";
+  else if (waits) health = "pending-slots";
 
   return { broadcast, health };
 };
@@ -472,6 +491,7 @@ const moveGuideSelection = (
 export {
   DEFAULT_WINDOW_MINUTES,
   defaultGuideWindow,
+  explainNothingToPlay,
   formatGuideEpisode,
   formatGuideTime,
   formatGuideTimeRange,

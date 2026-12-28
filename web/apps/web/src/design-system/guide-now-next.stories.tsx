@@ -135,8 +135,8 @@ const WithHeader: Story = {
 // Off air until 10:00 PM, off air with nothing listed, and paused: no progress bar on any.
 const NothingOn: Story = { args: { layout: quiet } };
 
-// Nothing to play, and why (#3357): files not found, titles still to arrive, and limits that rule
-// the whole lineup out.
+// Nothing to play, and why (#3357): files not found, titles still to arrive, limits that rule the
+// whole lineup out, and titles that are out of season.
 const NothingToPlay: Story = {
   args: {
     layout: layoutGuide(
@@ -146,6 +146,7 @@ const NothingToPlay: Story = {
           {
             ...channel(3, "Harbour Tales", "empty", []),
             nothingToPlay: { reason: "files_not_found", titles: 4 },
+            pendingCount: 4,
           },
           {
             ...channel(4, "Rainy Day Movies", "empty", []),
@@ -154,6 +155,10 @@ const NothingToPlay: Story = {
           {
             ...channel(6, "Tiny Matinee", "live", [commercials(20 * 60 + 30, 24 * 60)]),
             nothingToPlay: { reason: "ruled_out", titles: 2 },
+          },
+          {
+            ...channel(8, "Winter Specials", "empty", []),
+            nothingToPlay: { reason: "resting", titles: 5 },
           },
         ],
       },

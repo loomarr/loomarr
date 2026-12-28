@@ -186,7 +186,7 @@ describe("GuideNowNext", () => {
             channelId: "lost",
             name: "Harbour Tales",
             number: 3,
-            pendingCount: 0,
+            pendingCount: 4,
             status: "empty" as const,
             airings: [],
             nothingToPlay: { reason: "files_not_found" as const, titles: 4 },
@@ -210,8 +210,8 @@ describe("GuideNowNext", () => {
           <GuideNowNext layout={nothing} nowMs={NOW} onWatch={vi.fn()} wide={wide} />
         </LoomarrProvider>,
       );
-      expect(html).toContain("Its files haven&#x27;t been found yet");
-      expect(html).toContain("Nothing in its lineup fits its limits");
+      expect(html).toContain("Files not found yet");
+      expect(html).toContain("Nothing fits its limits");
       expect(html).not.toContain(">Off air<");
       expect(html).not.toContain("Commercial break");
       expect(html).not.toContain(PROGRESS_TRACK);

@@ -18,6 +18,9 @@ interface DrawerChannel {
   minutesLeft?: number;
   // A channel with nothing to tune says why instead of what's on.
   offAir?: "building" | "paused";
+  // Why a channel has nothing to play, when the guide gives a reason (#3357). Shown in place of the
+  // line `offAir` has.
+  offAirReason?: string;
   blocks: DrawerBlock[];
 }
 

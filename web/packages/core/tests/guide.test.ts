@@ -191,6 +191,24 @@ describe("guide presentation facts", () => {
       health: "error",
     });
   });
+
+  it("calls a channel with nothing to play still downloading only when that is why (#3357)", () => {
+    const health = (reason: NothingToPlayReason) =>
+      guideChannelState({
+        airings: [],
+        channelId: "harbour-tales",
+        name: "Harbour Tales",
+        nothingToPlay: { reason, titles: 4 },
+        number: 3,
+        pendingCount: 4,
+        status: "empty",
+      }).health;
+
+    expect(health("not_downloaded")).toBe("pending-slots");
+    for (const reason of ["files_not_found", "resting", "ruled_out"] as const) {
+      expect(health(reason)).toBeNull();
+    }
+  });
 });
 
 describe("layoutGuide", () => {
@@ -419,16 +437,17 @@ describe("guideOffAirLabel", () => {
     pendingCount,
   });
 
-  it("says a missing file or a limit is why, even with titles still to come", () => {
-    expect(guideOffAirLabel(off("files_not_found", 3))).toBe("Its files haven't been found yet");
-    expect(guideOffAirLabel(off("ruled_out", 3))).toBe("Nothing in its lineup fits its limits");
+  it("says a missing file, a rest or a limit is why, even with titles still to come", () => {
+    expect(guideOffAirLabel(off("files_not_found", 3))).toBe("Files not found yet");
+    expect(guideOffAirLabel(off("resting", 3))).toBe("Nothing airs right now");
+    expect(guideOffAirLabel(off("ruled_out", 3))).toBe("Nothing fits its limits");
   });
 
   it("counts the downloads while titles are on the way, and says so plainly when none is", () => {
     expect(guideOffAirLabel(off("not_downloaded", 3))).toBe(
       "Commercials until titles arrive · 0 of 3 downloaded",
     );
-    expect(guideOffAirLabel(off("not_downloaded", 0))).toBe("Its titles haven't arrived yet");
+    expect(guideOffAirLabel(off("not_downloaded", 0))).toBe("Titles still to arrive");
     expect(guideOffAirLabel({ airings: [], pendingCount: 2, programCount: 1 })).toBe(
       "Commercials until titles arrive · 1 of 3 downloaded",
     );

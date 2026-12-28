@@ -283,6 +283,7 @@ func computeDesiredAt(ctx context.Context, ch Channel, entries []LineupEntry, av
 		Trace:           trace.finish(applied),
 		Excluded:        report,
 		Unairable:       unairable,
+		Resting:         len(rested),
 		Applied:         applied,
 		EligibleKeys:    eligibleKeys,
 		HolidayEpisodes: holidayEpisodes,

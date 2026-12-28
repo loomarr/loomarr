@@ -74,6 +74,54 @@ func TestComputeDesired_ReportsTitlesThatCannotAir(t *testing.T) {
 	}
 }
 
+// A title's rating is read from the library, so a kids channel refuses a title the library lacks as
+// unrated. What keeps it off is the missing file, and that is what is said (#3357); a title the
+// library holds without a rating is still refused for having none.
+func TestComputeDesired_ReportsAMissingTitleAsMissingUnderACeilingThatRefusesUnrated(t *testing.T) {
+	avail := seriesAvail{
+		movies: map[provision.Key]struct {
+			id  string
+			dur int64
+		}{"movie:tmdb:90000001": {"film-1", (95 * time.Minute).Milliseconds()}},
+	}
+	entries := []schedule.LineupEntry{
+		{Key: "movie:tmdb:90000001", Title: "Held Without A Rating"},
+		{Key: "movie:tmdb:90000002", Title: "Missing Film"},
+		{Key: "series:tvdb:90000013", Title: "Missing Show"},
+	}
+	p := schedule.ChannelPolicy{ProposalPolicy: schedule.ProposalPolicy{
+		Audience: schedule.AudiencePolicy{Ceiling: rating.Normalize("TV-Y7")},
+	}}
+	d := schedule.ComputeDesiredAt(policyChannel(), entries, avail, schedule.PodFill, p, time.Time{})
+
+	want := []schedule.UnairableTitle{
+		{Key: "movie:tmdb:90000001", Title: "Held Without A Rating", Reason: schedule.UnairableUnrated},
+		{Key: "movie:tmdb:90000002", Title: "Missing Film", Reason: schedule.UnairableNotInLibrary},
+		{Key: "series:tvdb:90000013", Title: "Missing Show", Reason: schedule.UnairableNotInLibrary},
+	}
+	if !slices.Equal(d.Unairable, want) {
+		t.Fatalf("unairable\n got %+v\nwant %+v", d.Unairable, want)
+	}
+}
+
+// A holiday channel that goes dark out of season has nothing on because its titles rest, not because
+// its limits rule them out (#3357).
+func TestComputeDesired_CountsTheTitlesThatRestOutOfSeason(t *testing.T) {
+	entries := []schedule.LineupEntry{entry("movie:tmdb:90000001", "A"), entry("movie:tmdb:90000002", "B")}
+	avail := mapAvail{"movie:tmdb:90000001": "a", "movie:tmdb:90000002": "b"}
+	p := schedule.ChannelPolicy{ProposalPolicy: schedule.ProposalPolicy{Seasonal: schedule.SeasonalPolicy{
+		Mode: schedule.SeasonalExclusive, Holidays: []string{"christmas"}, OffSeason: schedule.OffSeasonDark,
+	}}}
+	d := schedule.ComputeDesiredAt(policyChannel(), entries, avail, schedule.PodFill, p, jul14)
+	if d.Resting != 2 || len(d.Unairable) != 0 {
+		t.Fatalf("resting %d, unairable %+v; want both titles resting and none unairable", d.Resting, d.Unairable)
+	}
+	why := schedule.WhyNothingToPlay(schedule.StatusEmpty, d.Slots, d.Findings())
+	if why == nil || *why != (schedule.NothingToPlay{Reason: schedule.NothingToPlayResting, Titles: 2}) {
+		t.Fatalf("the channel says %+v, want two titles resting", why)
+	}
+}
+
 // Every title airing leaves nothing to report.
 func TestComputeDesired_NothingToReportWhenEveryTitleAirs(t *testing.T) {
 	entries := []schedule.LineupEntry{entry("movie:tmdb:90000001", "A"), entry("movie:tmdb:90000002", "B")}

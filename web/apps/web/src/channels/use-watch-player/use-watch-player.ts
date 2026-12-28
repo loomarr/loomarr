@@ -1,5 +1,5 @@
 import type { ChannelDTO } from "@loomarr/api/models/channelDTO";
-import type { NothingToPlayReason } from "@loomarr/api/models/nothingToPlayReason";
+import { explainNothingToPlay } from "@loomarr/core/guide";
 import type { PlayerFailureCause, PlayerTuneReport, TuneDirection } from "@loomarr/player";
 import { useBrowserPlayer } from "@loomarr/player/browser";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -23,14 +23,6 @@ import type {
 
 const NO_CHANNELS: ChannelDTO[] = [];
 const CANT_PLAY = "This channel can't be played in the app.";
-// Why a channel with nothing to play is off, and what puts it right (#3357).
-const NOTHING_TO_PLAY: Record<NothingToPlayReason, string> = {
-  files_not_found:
-    "Loomarr hasn't found this channel's files yet. An admin can check the folders in Settings → Library.",
-  not_downloaded: "This channel's titles haven't arrived yet. It starts as soon as one is ready.",
-  ruled_out:
-    "Nothing in this channel's lineup fits its limits. An admin can change them on the channel's page.",
-};
 const REMEMBERED_ATTEMPTS = 8;
 
 const useWatchPlayer = ({ channelId, channels, nowNext, onNavigate }: UseWatchPlayerOptions): WatchPlayer => {
@@ -166,7 +158,9 @@ const useWatchPlayer = ({ channelId, channels, nowNext, onNavigate }: UseWatchPl
   let failureCause: PlayerFailureCause | undefined;
   if (parked) {
     status = "error";
-    error = requested?.nothingToPlay ? NOTHING_TO_PLAY[requested.nothingToPlay.reason] : CANT_PLAY;
+    // Tunarr streams its own channels, so the app couldn't play one whatever its lineup held (#3357).
+    const why = requested?.tunarrId ? undefined : requested?.nothingToPlay?.reason;
+    error = why ? explainNothingToPlay(why) : CANT_PLAY;
   } else if (snapshot.status === "failed") {
     status = "error";
     error = snapshot.error;

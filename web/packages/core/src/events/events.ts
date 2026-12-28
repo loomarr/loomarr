@@ -108,7 +108,11 @@ const EVENT_INVALIDATIONS: { [T in EventType]: Invalidation<T> } = {
   // cycle reads; `/v1/guide` covers every cached guide window, prefetched neighbours included.
   // Only the list and a channel's detail are fed: now/next, the timeline and upcoming also move
   // as the clock passes a programme's end, and a guide window is a view over that same clock.
-  channel: { prefixes: ["/v1/channels", "/v1/guide"], fed: [listAndDetail("/v1/channels", ["now-next"])] },
+  // The library's status counts the channels waiting for their files (#3357), so it is read again too.
+  channel: {
+    prefixes: ["/v1/channels", "/v1/guide", "/v1/library/status"],
+    fed: [listAndDetail("/v1/channels", ["now-next"])],
+  },
   // A frame also fires as a running request's stage or picks change, and the journey read
   // (GET /v1/proposal-jobs) carries that live progress — so the Requests card and detail follow
   // a request on its frames.

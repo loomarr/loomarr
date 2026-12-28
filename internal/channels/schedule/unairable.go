@@ -18,11 +18,20 @@ type ReconcileFindings struct {
 	// Unairable lists the lineup titles that put nothing into the cycle, each with why (#4140), in
 	// lineup order.
 	Unairable []UnairableTitle `json:"unairable,omitempty" maxItems:"512"`
+	// Resting counts the lineup titles the active rule or the seasonal bench rests for now. They
+	// air at their time, so none of them is unairable.
+	Resting int `json:"resting,omitempty" minimum:"0" doc:"How many lineup titles rest for now, out of season or outside the active rule"`
 }
 
 // Findings is what this computation found, as the reconcile records it on the channel.
 func (d DesiredLineup) Findings() ReconcileFindings {
-	return ReconcileFindings{Applied: d.Applied, Unairable: d.Unairable}
+	return ReconcileFindings{Applied: d.Applied, Unairable: d.Unairable, Resting: d.Resting}
+}
+
+// SameTitles reports whether two reconciles found the same of the lineup's titles, so a reader of
+// one needs no word of the other.
+func (f ReconcileFindings) SameTitles(o ReconcileFindings) bool {
+	return f.Resting == o.Resting && slices.Equal(f.Unairable, o.Unairable)
 }
 
 // WithLostFiles is the findings with each title that is missing from the library although it was
@@ -97,13 +106,18 @@ func unairableTitles(entries, channelEligible []LineupEntry, rested map[provisio
 		switch slots, ok := resolved[e.Key]; {
 		case !passed[e.Key]:
 			reason = filterReason(refused[e.Key])
+			// A title's rating is read from the library, so one the library lacks is unrated because
+			// it is missing: the limits aren't what keeps it off.
+			if reason == UnairableUnrated && !inLibrary(avail, e.Key) {
+				reason = UnairableNotInLibrary
+			}
 		case !ok:
 			continue // not resolved this computation (the rule's scope took it out): it airs at its time
 		case hasProgram(slots):
 			continue
 		case len(slots) > 0: // a placeholder: nothing the lineup asks for is in the library
 			reason = UnairableNotInLibrary
-			if e.Key.IsSeries() && len(avail.ResolveEpisodes(e.Key).Programs) > 0 {
+			if e.Key.IsSeries() && inLibrary(avail, e.Key) {
 				reason = UnairableNoEpisodesInSeasons
 			}
 		default: // resolved to nothing: the filters refused every episode, or the selection did
@@ -115,6 +129,15 @@ func unairableTitles(entries, channelEligible []LineupEntry, rested map[provisio
 		out = append(out, UnairableTitle{Key: e.Key, Title: e.Title, Reason: reason})
 	}
 	return out
+}
+
+// inLibrary reports whether the library holds the film, or any episode of the series.
+func inLibrary(avail Availability, key provision.Key) bool {
+	if key.IsSeries() {
+		return len(avail.ResolveEpisodes(key).Programs) > 0
+	}
+	_, _, ok := avail.Resolve(key)
+	return ok
 }
 
 func hasProgram(slots []Slot) bool {

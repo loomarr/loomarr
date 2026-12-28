@@ -1,7 +1,7 @@
 import type { ChannelDTO } from "@loomarr/api/models/channelDTO";
 import type { GuideAiring } from "@loomarr/api/models/guideAiring";
 import type { NowNextEntry } from "@loomarr/api/models/nowNextEntry";
-import { formatProgrammeTitle } from "@loomarr/core/guide";
+import { explainNothingToPlay, formatProgrammeTitle } from "@loomarr/core/guide";
 import type { OnAirState } from "@/components/loomarr/channels/on-air-indicator";
 
 // `buildSchedule` marks the No schedule yet state, which offers an admin Build schedule (#2728).
@@ -54,6 +54,9 @@ const airStateOf = (ch: ChannelDTO, scheduled?: boolean): AirState => {
       label: "On air (catching up)",
       detail: "Something changed in your library. Loomarr is bringing the lineup back in line.",
     };
+  }
+  if (ch.nothingToPlay) {
+    return { dot: "off", label: "Off air", detail: explainNothingToPlay(ch.nothingToPlay.reason) };
   }
   if (ch.status === "live" && broadcasting && scheduled === false) {
     // Live, but the guide has nothing for it now or next (#2728): On air here would sit beside an

@@ -115,6 +115,10 @@ func playRefusal(ch channelstore.Channel, checkpoint httpcore.BackendCheckpoint)
 				return httpcore.Conflict("This channel's files haven't been found",
 					"Its titles are downloaded, but Loomarr hasn't found their files yet. "+
 						"An admin can check the folders in Settings → Library.")
+			case schedule.NothingToPlayResting:
+				return httpcore.Conflict("Nothing airs on this channel right now",
+					"Its titles are out of season or kept for another time. The channel starts by itself "+
+						"when they are due.")
 			case schedule.NothingToPlayRuledOut:
 				return httpcore.Conflict("Nothing fits this channel's limits",
 					"The channel's own limits leave out everything in its lineup. An admin can change "+

@@ -52,6 +52,12 @@ describe("the frame-to-query map", () => {
     }
   });
 
+  // The library's status counts the channels waiting for their files, which a channel coming back
+  // on air changes.
+  it("reads the library's status again when a channel changes", () => {
+    expect(EVENT_INVALIDATIONS.channel.prefixes).toContain("/v1/library/status");
+  });
+
   // The genre filter's counts move with the titles, so a titles frame reads them again too.
   it("reads the genres again when the Library's titles change", () => {
     expect(EVENT_INVALIDATIONS.library_titles.prefixes).toContain("/v1/library/genres");

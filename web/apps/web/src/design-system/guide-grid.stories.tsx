@@ -198,6 +198,7 @@ const NothingToPlay: Story = {
           {
             ...channel(31, "Harbour Tales", "empty", []),
             nothingToPlay: { reason: "files_not_found", titles: 4 },
+            pendingCount: 4,
           },
           {
             ...channel(
