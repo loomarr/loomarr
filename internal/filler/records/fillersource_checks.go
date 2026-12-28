@@ -58,10 +58,9 @@ func (s *sqlStore) CompleteFillerSourceCheck(
 	defer func() { _ = tx.Rollback() }()
 	res, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_sources
 		SET last_checked_at = ?, check_failure_count = 0, check_retry_at = 0, check_lease_until = 0,
-			scan_cursor = ?, scan_watermark = ?, scan_pending_watermark = ?
+			scan_cursor = ?
 		WHERE id = ? AND check_lease_until = ?`), epoch(completion.CheckedAt),
-		completion.Checkpoint.Cursor, completion.Checkpoint.Watermark,
-		completion.Checkpoint.PendingWatermark, id, epoch(leaseUntil))
+		completion.Checkpoint.Cursor, id, epoch(leaseUntil))
 	if err != nil {
 		return fmt.Errorf("complete filler source check %s: %w", id, err)
 	}

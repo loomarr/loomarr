@@ -3,7 +3,9 @@ package youtube_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -35,15 +37,32 @@ func ids(items []source.Item) []string {
 	return out
 }
 
-// listOf is a provider over a fixed listing that records how much it was asked to read.
-func listOf(items []source.Item, asked *int) *youtube.Provider {
-	return youtube.New(func(_ context.Context, _ string, limit int) ([]source.Item, int, error) {
+// videos are n items, v1 at the front.
+func videos(n int) []source.Item {
+	items := make([]source.Item, n)
+	for i := range items {
+		items[i] = video(fmt.Sprintf("v%d", i+1))
+	}
+	return items
+}
+
+// listOf is a provider over a channel that holds items, recording the spans the last listing asked for.
+func listOf(items []source.Item, asked *[]fetch.Span) *youtube.Provider {
+	return youtube.New(func(_ context.Context, _ string, spans ...fetch.Span) ([]youtube.Entry, error) {
 		if asked != nil {
-			*asked = limit
+			*asked = spans
 		}
-		return items, len(items), nil
+		var out []youtube.Entry
+		for _, span := range spans {
+			for at := span.First; at <= min(span.Last, len(items)); at++ {
+				out = append(out, youtube.Entry{Item: items[at-1], Position: at})
+			}
+		}
+		return out, nil
 	})
 }
+
+func at(place int) source.Checkpoint { return source.Checkpoint{Cursor: strconv.Itoa(place)} }
 
 func list(t *testing.T, p *youtube.Provider, cp source.Checkpoint, req source.ListRequest) source.Listing {
 	t.Helper()
@@ -86,23 +105,17 @@ func TestProvider_FinderFailsWithTheProviderSentinelWhenUnavailable(t *testing.T
 	}
 }
 
-func TestProvider_IsFetchedAndListsByAReadBoundedByTheLookback(t *testing.T) {
+func TestProvider_IsFetched(t *testing.T) {
 	p := youtube.New(nil)
 	if p.ID() != "youtube" || !p.Describe().Fetched {
 		t.Fatalf("provider = %q %+v, want the fetched youtube provider", p.ID(), p.Describe())
 	}
 	var _ source.Lister = p
-
-	var asked int
-	list(t, listOf(nil, &asked), source.Checkpoint{}, source.ListRequest{List: 2})
-	if asked != youtube.InitialLookback {
-		t.Fatalf("asked for %d items, want the %d-item lookback whatever the budget", asked, youtube.InitialLookback)
-	}
 }
 
 func TestList_FailsWhenTheListingCannotBeRead(t *testing.T) {
 	boom := errors.New("yt-dlp failed")
-	failing := youtube.New(func(context.Context, string, int) ([]source.Item, int, error) { return nil, 0, boom })
+	failing := youtube.New(func(context.Context, string, ...fetch.Span) ([]youtube.Entry, error) { return nil, boom })
 	if _, err := failing.List(t.Context(), source.Source{URI: "x"}, source.ListRequest{List: 1}); !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want the listing's own", err)
 	}
@@ -111,49 +124,108 @@ func TestList_FailsWhenTheListingCannotBeRead(t *testing.T) {
 	}
 }
 
-// The sweep: the first check reads from the newest item and stops at List, leaving a cursor past
-// the last item it examined and the newest item as the pending watermark; the next resumes from
-// the cursor and, finishing, commits the watermark; a later sweep stops at that watermark.
-func TestList_ResumesPastTheCursorAndStopsAtTheWatermark(t *testing.T) {
-	items := []source.Item{video("v1"), video("v2"), video("v3"), video("v4")}
-	req := source.ListRequest{List: 2}
-
-	first := list(t, listOf(items, nil), source.Checkpoint{}, req)
-	if !reflect.DeepEqual(ids(first.Items), []string{"v1", "v2"}) ||
-		first.Checkpoint != (source.Checkpoint{Cursor: "v2", PendingWatermark: "v1"}) || !first.ReplaceOutcomes {
-		t.Fatalf("first = %v %+v replace=%v", ids(first.Items), first.Checkpoint, first.ReplaceOutcomes)
+// Every item of a source longer than a page is offered once in a walk, which then starts over.
+func TestList_WalksTheWholeSourceAcrossChecks(t *testing.T) {
+	const page = youtube.PageItems
+	items := videos(2*page + 200)
+	had := map[string]bool{}
+	req := source.ListRequest{List: 2, Known: func(item source.Item) bool { return had[item.ID] }}
+	var cp source.Checkpoint
+	for i, want := range []struct {
+		offered, known int
+		cp             source.Checkpoint
+	}{
+		{offered: page, cp: at(page)},
+		{offered: page, cp: at(2 * page)},
+		{offered: 200},
+		{known: page, cp: at(page)},
+	} {
+		got := list(t, listOf(items, nil), cp, req)
+		if len(got.Items) != want.offered || got.Checkpoint != want.cp ||
+			got.Outcomes[source.OutcomeAlreadyKnown] != want.known || got.ReplaceOutcomes != (cp == source.Checkpoint{}) {
+			t.Fatalf("check %d offered %d, left %+v, counted %v, replace=%v; want %+v",
+				i+1, len(got.Items), got.Checkpoint, got.Outcomes, got.ReplaceOutcomes, want)
+		}
+		for _, item := range got.Items {
+			had[item.ID] = true
+		}
+		cp = got.Checkpoint
 	}
-
-	second := list(t, listOf(items, nil), first.Checkpoint, req)
-	if !reflect.DeepEqual(ids(second.Items), []string{"v3", "v4"}) ||
-		second.Checkpoint != (source.Checkpoint{Watermark: "v1"}) || second.ReplaceOutcomes {
-		t.Fatalf("second = %v %+v replace=%v, want the rest, the watermark committed, and the first sweep's outcomes extended",
-			ids(second.Items), second.Checkpoint, second.ReplaceOutcomes)
-	}
-
-	refreshed := append([]source.Item{video("new")}, items...)
-	third := list(t, listOf(refreshed, nil), second.Checkpoint, req)
-	if !reflect.DeepEqual(ids(third.Items), []string{"new"}) ||
-		third.Checkpoint != (source.Checkpoint{Watermark: "new"}) || !third.ReplaceOutcomes {
-		t.Fatalf("third = %v %+v replace=%v, want only what is newer than the watermark", ids(third.Items), third.Checkpoint, third.ReplaceOutcomes)
-	}
-}
-
-// A cursor whose item has left the listing cannot be resumed from: the sweep restarts, and the
-// outcomes it counts replace the stale sweep's.
-func TestList_RestartsTheSweepWhenTheCursorItemIsGone(t *testing.T) {
-	items := []source.Item{video("v1"), video("v2")}
-	got := list(t, listOf(items, nil),
-		source.Checkpoint{Cursor: "gone", PendingWatermark: "stale", Watermark: "old"},
-		source.ListRequest{List: 5})
-	if !reflect.DeepEqual(ids(got.Items), []string{"v1", "v2"}) || !got.ReplaceOutcomes ||
-		got.Checkpoint != (source.Checkpoint{Watermark: "v1"}) {
-		t.Fatalf("got = %v %+v replace=%v, want a fresh sweep from the newest item", ids(got.Items), got.Checkpoint, got.ReplaceOutcomes)
+	if len(had) != len(items) {
+		t.Fatalf("a walk offered %d of %d items", len(had), len(items))
 	}
 }
 
-// A page of items the caller already has must not use up the check, and is counted as known.
-func TestList_CountsKnownItemsAgainstNothing(t *testing.T) {
+// A check deep in a channel still finds what was uploaded since, and does not count the front's other
+// items, which the walk counts when it passes them.
+func TestList_LooksAtTheFrontFromAnywhereInTheWalk(t *testing.T) {
+	items := append([]source.Item{video("new"), titled("new-short", "", time.Second)}, videos(youtube.PageItems+10)...)
+	var asked []fetch.Span
+	got := list(t, listOf(items, &asked), at(youtube.PageItems), source.ListRequest{
+		MinDuration: 10 * time.Second,
+		Known:       func(item source.Item) bool { return item.ID != "new" && item.ID != "v501" },
+	})
+	want := []fetch.Span{{First: 1, Last: youtube.FrontItems}, {First: youtube.PageItems + 1, Last: 2 * youtube.PageItems}}
+	if !reflect.DeepEqual(asked, want) {
+		t.Fatalf("read %v, want the front and the next page %v", asked, want)
+	}
+	if !reflect.DeepEqual(ids(got.Items), []string{"new", "v501"}) ||
+		!reflect.DeepEqual(got.Outcomes, source.Outcomes{source.OutcomeAlreadyKnown: 11}) {
+		t.Fatalf("offered %v, counted %v; want the upload and the page's new item, and the page's 11 known ones", ids(got.Items), got.Outcomes)
+	}
+}
+
+// Videos that leave a channel move the rest forward. A source that ends before the place a walk has
+// reached starts over.
+func TestList_StartsOverWhenTheSourceEndsBeforeItsPlace(t *testing.T) {
+	got := list(t, listOf(videos(40), nil), at(youtube.PageItems), source.ListRequest{
+		Known: func(source.Item) bool { return true },
+	})
+	if len(got.Items) != 0 || got.Checkpoint != (source.Checkpoint{}) {
+		t.Fatalf("offered %v, left %+v, want the walk at its start", ids(got.Items), got.Checkpoint)
+	}
+}
+
+func TestList_TurnsBackAtTheDeepestItem(t *testing.T) {
+	items := videos(youtube.DeepestItem + 100)
+	got := list(t, listOf(items, nil), at(youtube.DeepestItem-youtube.PageItems), source.ListRequest{})
+	if got.Checkpoint != (source.Checkpoint{}) {
+		t.Fatalf("left %+v, want the walk at its start", got.Checkpoint)
+	}
+}
+
+// A cursor that names no place, such as a video's id, starts the walk, and its outcomes replace the
+// earlier ones.
+func TestList_StartsOverFromACursorThatIsNoPlace(t *testing.T) {
+	for _, cursor := range []string{"dQw4w9WgXcQ", "0", "-500"} {
+		var asked []fetch.Span
+		got := list(t, listOf(videos(2), &asked), source.Checkpoint{Cursor: cursor}, source.ListRequest{})
+		if !reflect.DeepEqual(ids(got.Items), []string{"v1", "v2"}) || !got.ReplaceOutcomes ||
+			!reflect.DeepEqual(asked, []fetch.Span{{First: 1, Last: youtube.PageItems}}) {
+			t.Fatalf("cursor %q: read %v, offered %v, replace=%v; want a walk from the front", cursor, asked, ids(got.Items), got.ReplaceOutcomes)
+		}
+	}
+}
+
+// A place whose video the listing does not identify is counted and does not end the walk.
+func TestList_WalksPastAPlaceWithNoVideo(t *testing.T) {
+	items := videos(youtube.PageItems + 1)
+	items[youtube.PageItems-1] = source.Item{}
+	got := list(t, listOf(items, nil), source.Checkpoint{}, source.ListRequest{})
+	if got.Checkpoint != at(youtube.PageItems) || got.Outcomes[source.OutcomeMetadataIncomplete] != 1 {
+		t.Fatalf("left %+v, counted %v, want the walk to go on", got.Checkpoint, got.Outcomes)
+	}
+}
+
+// A playlist can hold one video twice.
+func TestList_OffersAVideoOnce(t *testing.T) {
+	got := list(t, listOf([]source.Item{video("v1"), video("v2"), video("v1")}, nil), source.Checkpoint{}, source.ListRequest{})
+	if !reflect.DeepEqual(ids(got.Items), []string{"v1", "v2"}) || got.Outcomes[source.OutcomeAlreadyKnown] != 1 {
+		t.Fatalf("got = %v %v, want each video once", ids(got.Items), got.Outcomes)
+	}
+}
+
+func TestList_CountsWhatTheCallerHasAsKnown(t *testing.T) {
 	items := []source.Item{video("v1"), video("v2"), video("v3")}
 	got := list(t, listOf(items, nil), source.Checkpoint{}, source.ListRequest{
 		List: 1, Known: func(item source.Item) bool { return item.ID != "v3" },
@@ -205,8 +277,8 @@ func TestList_AsksTheCallersRejectionFirst(t *testing.T) {
 	}
 }
 
-// One campaign published as several duration cuts is offered as its fullest cut, and the choice is
-// made over the whole listing, so a cursor splitting it across checks cannot offer two.
+// One campaign published as several duration cuts is offered as its fullest cut, whichever part of
+// what a check reads holds each.
 func TestList_OffersOneCutPerCampaign(t *testing.T) {
 	short := titled("qb-15", "HH X GFL QB Rory :15 sec. spot", 15*time.Second)
 	long := titled("qb-30", "HH X GFL QB Rory :30 sec. spot", 30*time.Second)
@@ -219,11 +291,13 @@ func TestList_OffersOneCutPerCampaign(t *testing.T) {
 		t.Fatalf("got = %v %v, want the fuller QB cut and the other campaign, the :15 cut counted known", ids(got.Items), got.Outcomes)
 	}
 
-	// Split across two checks: the :15 cut sits in the first window, the :30 in the second.
-	first := list(t, listOf(items, nil), source.Checkpoint{}, source.ListRequest{List: 1})
-	second := list(t, listOf(items, nil), first.Checkpoint, source.ListRequest{List: 5})
-	if all := append(ids(first.Items), ids(second.Items)...); !reflect.DeepEqual(all, []string{"hot-takes", "qb-30"}) {
-		t.Fatalf("checks offered %v, want the QB campaign once, as its fuller cut", all)
+	// The :15 cut is at the front, the :30 on the page the check has reached.
+	items = append(append([]source.Item{short}, videos(youtube.PageItems-1)...), long)
+	deep := list(t, listOf(items, nil), at(youtube.PageItems), source.ListRequest{
+		Known: func(item source.Item) bool { return item.Title == "" },
+	})
+	if !reflect.DeepEqual(ids(deep.Items), []string{"qb-30"}) {
+		t.Fatalf("the check offered %v, want the QB campaign once, as its fuller cut", ids(deep.Items))
 	}
 }
 
@@ -244,16 +318,16 @@ func TestList_TiesBetweenCutsBreakOnHeightThenID(t *testing.T) {
 func TestYtDlp_ReadsTheFlatListing(t *testing.T) {
 	ytdlp := testkit.Executable(t, "yt-dlp", `#!/bin/sh
 case "$*" in
-  *--no-config*--flat-playlist*--skip-download*--dump-single-json*--playlist-end\ 4*https://www.youtube.com/@retroads/videos) ;;
+  *--no-config*--flat-playlist*--skip-download*--dump-single-json*--playlist-items\ 4-7*https://www.youtube.com/@retroads/videos) ;;
   *) exit 9 ;;
 esac
-printf '%s\n' '{"entries":[{"id":"one","webpage_url":"https://www.youtube.com/watch?v=one","description":"Taped off air.","duration":31.5,"availability":"public","live_status":"not_live"}]}'
+printf '%s\n' '{"requested_entries":[4],"entries":[{"id":"one","webpage_url":"https://www.youtube.com/watch?v=one","description":"Taped off air.","duration":31.5,"availability":"public","live_status":"not_live"}]}'
 `)
-	items, _, err := youtube.YtDlp(fetch.NewYouTubeEnumerator(ytdlp))(t.Context(), "https://www.youtube.com/@retroads/videos", 4)
+	items, err := youtube.YtDlp(fetch.NewYouTubeEnumerator(ytdlp))(t.Context(), "https://www.youtube.com/@retroads/videos", fetch.Span{First: 4, Last: 7})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 1 || items[0].ID != "one" || items[0].URL != "https://www.youtube.com/watch?v=one" ||
+	if len(items) != 1 || items[0].Position != 4 || items[0].ID != "one" || items[0].URL != "https://www.youtube.com/watch?v=one" ||
 		items[0].Description != "Taped off air." || !items[0].DurationKnown || items[0].DurationMS != 31_500 ||
 		items[0].Availability != "public" || items[0].LiveStatus != "not_live" {
 		t.Fatalf("items = %+v, want bounded YouTube result", items)

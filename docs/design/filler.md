@@ -524,11 +524,14 @@ Unattended fetching can fill a disk, so it is bounded by limits that fail toward
 - One pass queues at most **50 items per provider**, a fixed internal protection. Sources left due
   are taken next pass, and a provider cannot starve others by restarting from its newest items.
   The catalog and disk ceilings stay global: the operator is protecting one disk.
-- **YouTube enumeration is newest-first and checkpointed.** A new source examines at most the newest
-  100 entries. Each check records the last stable item examined and the newest item seen at sweep
-  start, resumes after the former, and commits the watermark on reaching it, exhaustion or the
-  lookback. Exact identity deduplication handles inserted entries; a missing cursor restarts the
-  bounded sweep; failures do not advance the checkpoint.
+- **A YouTube channel or playlist is walked from front to back across checks** (#5142), then from the
+  front again. A check reads the next 500 places, and the first 30 as well, where a channel lists its
+  new uploads; what is new there ranks ahead of the rest. A playlist may add at its end instead, and
+  the walk finds those. The checkpoint is the
+  last place read. Places move as videos come and go: one read twice is already known, and one that
+  slips past is read on the next walk. YouTube is paged only from its front, about a second for each
+  hundred places, so a check costs its depth and the walk turns back after place 10,000. A failed
+  check does not move the checkpoint.
 - **An archive.org collection is walked from newest to oldest across checks** (#5142), then from the
   start again, so every item of a collection of thousands is offered in time. The checkpoint is the
   last item read, by the date it was added and its identifier. Asking for the items after that place,
@@ -542,8 +545,8 @@ Unattended fetching can fill a disk, so it is bounded by limits that fail toward
   likelier to fill a set than what was added years ago.
 - Before download, YouTube entries are rejected when duration is unknown, shorter than
   `filler.min_duration`, longer than `filler.autosplit.max_duration`, or live, upcoming, private,
-  unavailable or incomplete. Within one sweep, titles that differ only by a duration suffix prefer
-  the fuller cut; unsuffixed titles never collapse on text. Archive keeps its metadata-tolerant
+  unavailable or incomplete. Within what one check reads, titles that differ only by a duration suffix
+  prefer the fuller cut; unsuffixed titles never collapse on text. Archive keeps its metadata-tolerant
   behaviour. Each successful check persists a closed summary of outcomes (queued, known, too short,
   too long, live, upcoming, private, unavailable, incomplete).
 - **Archive.org and YouTube are peers.** Each registered remote is enumerated by its stored `kind`

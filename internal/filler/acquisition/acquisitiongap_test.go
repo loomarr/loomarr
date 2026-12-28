@@ -530,6 +530,7 @@ func TestFetch_AnItemLeftIsTakenWhenAChannelNeedsIt(t *testing.T) {
 	}
 
 	check([]string{"nineties"}, []string{"eighties", "modern"})
+	stub.offers = nil
 	check(nil, []string{"eighties", "modern"})
 	gaps = gapsOf(ads(eighties, 5))
 	check([]string{"eighties"}, []string{"modern"})

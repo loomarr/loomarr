@@ -294,10 +294,8 @@ func TestFillerSources_ProjectsTypedLastCheckOutcomesWithoutCursorDetails(t *tes
 		t.Fatalf("claim = %v, %v", claimed, err)
 	}
 	if err := st.CompleteFillerSourceCheck(ctx, src.ID, leaseUntil, acquisition.SourceCheckCompletion{
-		CheckedAt: checkedAt,
-		Checkpoint: source.Checkpoint{
-			Cursor: "internal-cursor", PendingWatermark: "internal-newest",
-		},
+		CheckedAt:       checkedAt,
+		Checkpoint:      source.Checkpoint{Cursor: "internal-cursor"},
 		ReplaceOutcomes: true,
 		Outcomes: source.Outcomes{
 			source.OutcomeQueued: 3, source.OutcomeTooLong: 12,

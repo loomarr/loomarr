@@ -1,11 +1,12 @@
 // Package youtube is the YouTube source provider: a channel or playlist the operator registers,
-// listed newest-first through yt-dlp's flat-playlist mode.
+// listed through yt-dlp's flat-playlist mode.
 //
-// The provider owns what is particular to YouTube. A listing is one bounded newest-first sweep that
-// a cursor spreads over several checks; its flat metadata can honestly say whether an item is live,
-// private, unavailable or outside the clip envelope before anything is downloaded; and a campaign
-// published in several duration cuts is offered as one, the fullest. Filler owns the budget, the
-// lease, the dedupe against what is already known, and the selection.
+// The provider owns what is particular to YouTube. A channel can hold thousands of videos, so each
+// check reads one page on from where the previous one stopped, and looks at the front for new ones;
+// its flat metadata can honestly say whether an item is live, private, unavailable or outside the
+// clip envelope before anything is downloaded; and a campaign published in several duration cuts is
+// offered as one, the fullest. Filler owns the budget, the lease, the dedupe against what is already
+// known, and the selection.
 package youtube
 
 import (
@@ -13,7 +14,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
-	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -26,13 +27,26 @@ import (
 // ID is the provider's persisted identity.
 const ID source.ID = "youtube"
 
-// InitialLookback bounds one newest-first sweep. A cursor can spread that sweep over several
-// checks, but registration never means walking an unbounded channel history.
-const InitialLookback = 100
+const (
+	// PageItems is how many places of a source one check reads.
+	PageItems = 500
+	// FrontItems is how many places from the front every check reads as well, since a channel lists its
+	// new uploads there. It is one page of YouTube's own, which a listing of any depth passes through.
+	FrontItems = 30
+	// DeepestItem is the last place a walk reads. YouTube is paged from its front, so each page costs
+	// more than the one before, and this one takes about two minutes.
+	DeepestItem = 10_000
+)
 
-// Enumerator lists what a playlist or channel offers, without downloading media, returning the
-// items and the target's reported size.
-type Enumerator func(ctx context.Context, target string, limit int) ([]source.Item, int, error)
+// Entry is one item at its place in a playlist or channel, counted from 1.
+type Entry struct {
+	source.Item
+	Position int
+}
+
+// Enumerator lists what a playlist or channel holds in the given spans, without downloading media. It
+// keeps a place whose item it cannot identify, so the places it returns show where the target ends.
+type Enumerator func(ctx context.Context, target string, spans ...fetch.Span) ([]Entry, error)
 
 // Provider lists YouTube channels and playlists.
 type Provider struct {
@@ -48,21 +62,21 @@ func New(enumerate Enumerator) *Provider {
 
 // YtDlp enumerates through yt-dlp's flat-playlist mode.
 func YtDlp(e *fetch.YouTubeEnumerator) Enumerator {
-	return func(ctx context.Context, target string, limit int) ([]source.Item, int, error) {
-		items, total, err := e.Enumerate(ctx, target, limit)
+	return func(ctx context.Context, target string, spans ...fetch.Span) ([]Entry, error) {
+		items, err := e.Enumerate(ctx, target, spans...)
 		if err != nil {
-			return nil, 0, err
+			return nil, err
 		}
-		out := make([]source.Item, len(items))
+		out := make([]Entry, len(items))
 		for i, item := range items {
-			out[i] = source.Item{
+			out[i] = Entry{Position: item.Position, Item: source.Item{
 				ID: item.ID, URL: item.URL, Title: item.Title, Description: item.Description, License: item.License,
 				ObservedYear: item.ReleaseYear, PublishedAt: item.PublishedAt,
 				DurationMS: item.DurationMS, DurationKnown: item.DurationKnown, Height: item.Height,
 				Availability: item.Availability, LiveStatus: item.LiveStatus,
-			}
+			}}
 		}
-		return out, total, nil
+		return out, nil
 	}
 }
 
@@ -193,89 +207,59 @@ func (*Provider) Address(raw string) string {
 	return u.String()
 }
 
-// List reads the source's newest-first sweep from just past the checkpoint's cursor and offers up
-// to req.List of what the sweep has not yet covered.
+// List reads one page of the source, on from where the previous check stopped, and the front of it
+// for new uploads. It offers everything there that no rule turns away and req.Known does not have.
+// At the source's end the next check starts over, which is what finds a video added at the end of a
+// playlist.
+//
+// The checkpoint's cursor is the last place read. Places move as videos are added and removed: a page
+// that comes round again holds items already known, and one that slips past is read on the next walk.
+// A cursor that is no place starts the walk.
 func (p *Provider) List(ctx context.Context, src source.Source, req source.ListRequest) (source.Listing, error) {
 	if p.enumerate == nil {
 		return source.Listing{}, fmt.Errorf("youtube enumerator is unavailable")
 	}
-	items, _, err := p.enumerate(ctx, src.URI, InitialLookback)
+	read, err := strconv.Atoi(src.Checkpoint.Cursor)
+	if err != nil || read < FrontItems {
+		read = 0
+	}
+	page := fetch.Span{First: read + 1, Last: read + PageItems}
+	spans := []fetch.Span{page}
+	if read > 0 {
+		spans = []fetch.Span{{First: 1, Last: FrontItems}, page}
+	}
+	entries, err := p.enumerate(ctx, src.URI, spans...)
 	if err != nil {
 		return source.Listing{}, err
 	}
-	return read(src.Checkpoint, items, req), nil
-}
 
-// read walks one listing for one check.
-func read(checkpoint source.Checkpoint, items []source.Item, req source.ListRequest) source.Listing {
-	out := source.Listing{Outcomes: source.Outcomes{}}
-	preferred := preferredCuts(items, req)
-	consider, checkpoint, replaceOutcomes := window(checkpoint, items)
-	out.ReplaceOutcomes = replaceOutcomes
-
-	lastExamined := ""
-	reachedCap := false
-	for i, item := range consider {
-		if checkpoint.Watermark != "" && item.ID == checkpoint.Watermark {
-			break
-		}
-		if item.ID != "" {
-			lastExamined = item.ID
-		}
-		if outcome, rejected := rejection(item, req); rejected {
-			out.Outcomes[outcome]++
-			continue
-		}
-		if campaign := campaignKey(item.Title); campaign != "" {
-			if cut := preferred[campaign]; cut.ID != item.ID {
-				out.Outcomes[source.OutcomeAlreadyKnown]++
-				continue
+	out := source.Listing{ReplaceOutcomes: read == 0, Outcomes: source.Outcomes{}}
+	if n := len(entries); n > 0 && entries[n-1].Position == page.Last && page.Last < DeepestItem {
+		out.Checkpoint.Cursor = strconv.Itoa(page.Last)
+	}
+	preferred := preferredCuts(entries, req)
+	offered := map[string]bool{}
+	for _, entry := range entries {
+		outcome, rejected := rejection(entry.Item, req)
+		if !rejected {
+			cut, variants := preferred[campaignKey(entry.Title)]
+			if variants && cut.ID != entry.ID || offered[entry.ID] || req.Known != nil && req.Known(entry.Item) {
+				outcome, rejected = source.OutcomeAlreadyKnown, true
 			}
 		}
-		if req.Known != nil && req.Known(item) {
-			out.Outcomes[source.OutcomeAlreadyKnown]++
+		if !rejected {
+			item := entry.Item
+			item.Front = entry.Position <= FrontItems
+			out.Items = append(out.Items, item)
+			offered[entry.ID] = true
 			continue
 		}
-		out.Items = append(out.Items, item)
-		if len(out.Items) == req.List {
-			reachedCap = i < len(consider)-1
-			break
+		// Every check reads the front, so what it turns away there is counted only by the walk.
+		if entry.Position >= page.First {
+			out.Outcomes[outcome]++
 		}
 	}
-	if reachedCap {
-		checkpoint.Cursor = lastExamined
-	} else {
-		if checkpoint.PendingWatermark != "" {
-			checkpoint.Watermark = checkpoint.PendingWatermark
-		}
-		checkpoint.Cursor = ""
-		checkpoint.PendingWatermark = ""
-	}
-	out.Checkpoint = checkpoint
-	return out
-}
-
-// window is the part of a listing a check reads: from just past the checkpoint's cursor, or all of
-// it when a sweep starts or its cursor item is gone. It returns the checkpoint with the sweep's
-// pending watermark recorded, and whether the check begins a new sweep.
-func window(checkpoint source.Checkpoint, items []source.Item) ([]source.Item, source.Checkpoint, bool) {
-	start := 0
-	replaceOutcomes := checkpoint.Cursor == ""
-	if checkpoint.Cursor != "" {
-		if i := slices.IndexFunc(items, func(item source.Item) bool { return item.ID == checkpoint.Cursor }); i >= 0 {
-			start = i + 1
-		} else {
-			// Provider lists can shift or remove an item. Restart the bounded sweep and rely
-			// on exact durable identity dedupe; guessing an offset could skip unseen work.
-			checkpoint.Cursor = ""
-			checkpoint.PendingWatermark = ""
-			replaceOutcomes = true
-		}
-	}
-	if start < len(items) && checkpoint.PendingWatermark == "" {
-		checkpoint.PendingWatermark = items[0].ID
-	}
-	return items[start:], checkpoint, replaceOutcomes
+	return out, nil
 }
 
 // rejection is why an item is not offered: the caller's shared rejection, then what the flat
@@ -314,23 +298,21 @@ func rejection(item source.Item, req source.ListRequest) (source.Outcome, bool) 
 	return "", false
 }
 
-// preferredCuts is, for each campaign in a listing, the duration cut to take. The cursor can split
-// one listing across several checks. Choosing the best explicit duration variant from the whole
-// bounded listing before applying that cursor keeps a :15 cut in one check and a :30 cut in the
-// next from both reaching the catalog.
-func preferredCuts(items []source.Item, req source.ListRequest) map[string]source.Item {
+// preferredCuts is, for each campaign among what one check reads, the duration cut to take, so a :15
+// cut and a :30 cut do not both reach the catalog. Cuts a page or more apart are not compared.
+func preferredCuts(entries []Entry, req source.ListRequest) map[string]source.Item {
 	preferred := map[string]source.Item{}
-	for _, item := range items {
-		if _, rejected := rejection(item, req); rejected {
+	for _, entry := range entries {
+		if _, rejected := rejection(entry.Item, req); rejected {
 			continue
 		}
-		campaign := campaignKey(item.Title)
+		campaign := campaignKey(entry.Title)
 		if campaign == "" {
 			continue
 		}
 		current, found := preferred[campaign]
-		if !found || variantBetter(item, current) {
-			preferred[campaign] = item
+		if !found || variantBetter(entry.Item, current) {
+			preferred[campaign] = entry.Item
 		}
 	}
 	return preferred

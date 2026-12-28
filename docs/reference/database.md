@@ -1479,9 +1479,7 @@ The remote collections clips are downloaded from: archive.org collections and Yo
 | `check_failure_count` | How many checks in a row have failed since the last success. Sets how long to wait before retrying. | `INTEGER` |
 | `check_retry_at` | Earliest time to retry after a failed check, in Unix seconds; 0 means no wait. | `INTEGER` |
 | `check_lease_until` | While a check is running, the time its claim on the source expires, in Unix seconds; 0 means no check is running. | `INTEGER` |
-| `scan_cursor` | How far the sweep in progress has read, so a check resumes where the previous one stopped: YouTube's id for the last item examined, or the date archive.org's last item was added and its identifier. Empty when no sweep is in progress. | `TEXT` |
-| `scan_watermark` | The provider's id for the newest item seen by the last completed sweep. | `TEXT` |
-| `scan_pending_watermark` | The provider's id for the newest item seen when the sweep in progress began. It becomes scan_watermark when that sweep completes. | `TEXT` |
+| `scan_cursor` | How far the walk of the source has read, so a check resumes where the previous one stopped: the last place read in a YouTube channel or playlist, or the date archive.org's last item was added and its identifier. Empty when the next check starts from the beginning. | `TEXT` |
 
 ### filler_providers
 

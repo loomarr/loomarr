@@ -156,6 +156,9 @@ type Candidate struct {
 	// Waited ranks an item an earlier check left after one that is new, for a person who asks a source
 	// for new clips.
 	Waited bool `json:"-"`
+	// Front ranks an item from where its source lists new uploads ahead of the older ones read with it,
+	// which can be hundreds.
+	Front bool `json:"-"`
 }
 
 // CandidateDisposition is a stable explanation for a selected or excluded remote item.

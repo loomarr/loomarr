@@ -144,7 +144,10 @@ func (f *fetchStub) ListWaiting(_ context.Context, id string) ([]source.Item, er
 // waitingIDs are the ids of what a source has waiting.
 func (f *fetchStub) waitingIDs(id string) []string { return slices.Sorted(maps.Keys(f.waiting[id])) }
 
-func (f *fetchStub) FailCheck(_ context.Context, id string, _ time.Time, retryAt time.Time) error {
+func (f *fetchStub) FailCheck(ctx context.Context, id string, _ time.Time, retryAt time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if f.failedChecks == nil {
 		f.failedChecks = map[string]time.Time{}
 	}
@@ -211,9 +214,15 @@ func providersOver(
 ) *source.Registry {
 	t.Helper()
 	providers, err := source.NewRegistry(
-		youtubeprovider.New(func(_ context.Context, target string, limit int) ([]source.Item, int, error) {
-			items, err := list(acquisition.FetchSource{Kind: "youtube", URI: target}, limit)
-			return items, len(items), err
+		youtubeprovider.New(func(_ context.Context, target string, spans ...fetch.Span) ([]youtubeprovider.Entry, error) {
+			items, err := list(acquisition.FetchSource{Kind: "youtube", URI: target}, spans[len(spans)-1].Last)
+			var out []youtubeprovider.Entry
+			for _, span := range spans {
+				for at := span.First; at <= min(span.Last, len(items)); at++ {
+					out = append(out, youtubeprovider.Entry{Item: items[at-1], Position: at})
+				}
+			}
+			return out, err
 		}),
 		archiveprovider.New(archiveprovider.Config{
 			Catalog: archiveCatalogOver{list: list, search: search}, Log: discardLog(),
@@ -309,64 +318,55 @@ func TestFetch_YouTubeRejectsUnusableMediaBeforeQueueing(t *testing.T) {
 	}
 }
 
-func TestFetch_YouTubeResumesPastTheLastExaminedItemAcrossChecks(t *testing.T) {
+// A check reads a page of a channel and queues up to its cap; the next takes what was uploaded since
+// first, then goes on with what the page left, though the walk has moved past it.
+func TestFetch_YouTubeReadsOnWhileThePageItLeftIsQueued(t *testing.T) {
 	const sourceID = "youtube:resume"
 	stub := &fetchStub{
 		sources: []acquisition.FetchSource{{
 			ID: sourceID, Kind: "youtube", URI: "https://youtube.com/@resume/videos", Enabled: true,
 		}},
-		offers: []source.Item{
-			youtubeRef("video-1", 30*time.Second), youtubeRef("video-2", 30*time.Second),
-			youtubeRef("video-3", 30*time.Second), youtubeRef("video-4", 30*time.Second),
-		},
+	}
+	for i := range youtubeprovider.PageItems + 200 {
+		stub.offers = append(stub.offers, youtubeRef(fmt.Sprintf("video-%03d", i+1), 30*time.Second))
 	}
 	states := map[string]acquisition.ExistingRemoteState{}
 	fetcher := newFetcherWithRemoteStates(t, stub, limits(2, 2000), states)
+	check := func() ([]string, acquisition.SourceCheckCompletion) {
+		t.Helper()
+		stub.queuedIDs = nil
+		if _, err := fetcher.RunSource(t.Context(), sourceID); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range stub.queuedIDs {
+			identity := acquisition.RemoteIdentity{Provider: "youtube", SourceID: sourceID, RemoteID: id}
+			states[identity.Key()] = acquisition.RemoteQueued
+		}
+		completion := stub.completions[sourceID]
+		stub.sources[0].ScanCheckpoint = completion.Checkpoint
+		return stub.queuedIDs, completion
+	}
 
-	first, err := fetcher.RunSource(t.Context(), sourceID)
-	if err != nil {
-		t.Fatal(err)
+	queued, first := check()
+	if !reflect.DeepEqual(queued, []string{"video-001", "video-002"}) || first.Checkpoint == (source.Checkpoint{}) ||
+		!first.ReplaceOutcomes || len(first.Waiting) != youtubeprovider.PageItems-2 {
+		t.Fatalf("first check queued %v, left %d waiting, checkpoint %+v", queued, len(first.Waiting), first.Checkpoint)
 	}
-	firstCompletion := stub.completions[sourceID]
-	if first.Queued != 2 || !reflect.DeepEqual(stub.queuedIDs, []string{"video-1", "video-2"}) ||
-		firstCompletion.Checkpoint != (source.Checkpoint{Cursor: "video-2", PendingWatermark: "video-1"}) ||
-		!firstCompletion.ReplaceOutcomes || len(stub.listLimits) != 1 || stub.listLimits[0] != youtubeprovider.InitialLookback {
-		t.Fatalf("first pass = %+v, ids=%v, completion=%+v", first, stub.queuedIDs, firstCompletion)
-	}
-	for _, id := range stub.queuedIDs {
-		identity := acquisition.RemoteIdentity{Provider: "youtube", SourceID: sourceID, RemoteID: id}
-		states[identity.Key()] = acquisition.RemoteQueued
-	}
-	stub.sources[0].ScanCheckpoint = firstCompletion.Checkpoint
-	stub.queuedIDs = nil
 
-	second, err := fetcher.RunSource(t.Context(), sourceID)
-	if err != nil {
-		t.Fatal(err)
+	// The upload ranks first though its id sorts last and the older items say more of themselves.
+	stub.offers = append([]source.Item{youtubeRef("video-new", 30*time.Second)}, stub.offers...)
+	for i := range stub.offers[1:] {
+		stub.offers[i+1].Title, stub.offers[i+1].Height = "Fizzo commercial 1994", 1080
 	}
-	secondCompletion := stub.completions[sourceID]
-	if second.Queued != 2 || !reflect.DeepEqual(stub.queuedIDs, []string{"video-3", "video-4"}) ||
-		secondCompletion.Checkpoint != (source.Checkpoint{Watermark: "video-1"}) ||
-		secondCompletion.ReplaceOutcomes {
-		t.Fatalf("second pass = %+v, ids=%v, completion=%+v", second, stub.queuedIDs, secondCompletion)
+	queued, second := check()
+	if !reflect.DeepEqual(queued, []string{"video-new", "video-501"}) ||
+		second.Checkpoint != (source.Checkpoint{}) || second.ReplaceOutcomes {
+		t.Fatalf("second check queued %v, checkpoint %+v, want the upload, then on, and the walk finished",
+			queued, second.Checkpoint)
 	}
-	for _, id := range stub.queuedIDs {
-		identity := acquisition.RemoteIdentity{Provider: "youtube", SourceID: sourceID, RemoteID: id}
-		states[identity.Key()] = acquisition.RemoteQueued
-	}
-	stub.sources[0].ScanCheckpoint = secondCompletion.Checkpoint
-	stub.offers = append([]source.Item{youtubeRef("new-video", 30*time.Second)}, stub.offers...)
-	stub.queuedIDs = nil
 
-	third, err := fetcher.RunSource(t.Context(), sourceID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	thirdCompletion := stub.completions[sourceID]
-	if third.Queued != 1 || !reflect.DeepEqual(stub.queuedIDs, []string{"new-video"}) ||
-		thirdCompletion.Checkpoint != (source.Checkpoint{Watermark: "new-video"}) ||
-		!thirdCompletion.ReplaceOutcomes {
-		t.Fatalf("refresh pass = %+v, ids=%v, completion=%+v", third, stub.queuedIDs, thirdCompletion)
+	if queued, _ = check(); !reflect.DeepEqual(queued, []string{"video-003", "video-004"}) {
+		t.Fatalf("third check queued %v, want on with what the first page left", queued)
 	}
 }
 
@@ -450,14 +450,14 @@ func TestFetch_YouTubeDurationVariantsDoNotReturnOnTheNextCheck(t *testing.T) {
 		states[(acquisition.RemoteIdentity{Provider: "youtube", SourceID: sourceID, RemoteID: id}).Key()] = acquisition.RemoteQueued
 	}
 	stub.sources[0].ScanCheckpoint = completion.Checkpoint
-	stub.queuedIDs = nil
 
 	second, err := fetcher.RunSource(t.Context(), sourceID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Queued != 2 || second.Queued != 1 || !reflect.DeepEqual(stub.queuedIDs, []string{"qb-30"}) {
-		t.Fatalf("checks queued %d then %d/%v, want two different campaigns then only the fuller QB cut",
+	slices.Sort(stub.queuedIDs)
+	if first.Queued != 2 || second.Queued != 1 || !reflect.DeepEqual(stub.queuedIDs, []string{"hot-takes", "qb-30", "remember"}) {
+		t.Fatalf("checks queued %d then %d, in all %v, want each campaign once, the QB one as its fuller cut",
 			first.Queued, second.Queued, stub.queuedIDs)
 	}
 }
@@ -488,7 +488,7 @@ func TestFetch_QueueFailureDoesNotAdvanceTheYouTubeCheckpoint(t *testing.T) {
 	stub := &fetchStub{
 		sources: []acquisition.FetchSource{{
 			ID: "youtube:retry", Kind: "youtube", URI: "retry", Enabled: true,
-			ScanCheckpoint: source.Checkpoint{Watermark: "prior"},
+			ScanCheckpoint: source.Checkpoint{Cursor: "500"},
 		}},
 		offers:    []source.Item{youtubeRef("new-video", 30*time.Second)},
 		ingestErr: errors.New("temporary queue failure"),
@@ -503,6 +503,26 @@ func TestFetch_QueueFailureDoesNotAdvanceTheYouTubeCheckpoint(t *testing.T) {
 	}
 	if got := stub.failedChecks["youtube:retry"]; !got.Equal(now.Add(time.Minute)) {
 		t.Fatalf("retry = %v, want %v", got, now.Add(time.Minute))
+	}
+}
+
+// A person who leaves the page during a manual check ends it, and the source can be checked again.
+func TestFetch_ACheckCutShortReleasesItsSource(t *testing.T) {
+	ctx, leave := context.WithCancel(t.Context())
+	stub := &fetchStub{sources: []acquisition.FetchSource{{ID: "s1", Kind: "youtube", URI: "u", Enabled: true}}}
+	list := func(acquisition.FetchSource, int) ([]source.Item, error) {
+		leave()
+		return nil, ctx.Err()
+	}
+	store := fetchStoreWithRemoteStates{fetchStub: stub, listRemoteStates: func(context.Context) (map[string]acquisition.ExistingRemoteState, error) {
+		return nil, nil
+	}}
+	fetcher := acquisition.NewFetcher(store, providersOver(t, list, nil), stub, limits(2, 2000), discardLog())
+	if _, err := fetcher.RunSource(ctx, "s1"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want the check's own end", err)
+	}
+	if _, failed := stub.failedChecks["s1"]; !failed {
+		t.Fatal("the source stayed leased")
 	}
 }
 
