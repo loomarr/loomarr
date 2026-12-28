@@ -105,16 +105,19 @@ func testListRestedAds(t *testing.T, newStore NewStoreFunc) {
 	// than its holiday needed, since no set counts a holiday clip.
 	local, dated := f.add("local", "run-1", ready, 0), f.add("dated", "run-1", ready, 0)
 	carol, bonfire := f.add("carol", "run-1", ready, 0), f.add("bonfire", "run-1", ready, 0)
+	promo := f.add("promo", "run-1", ready, 0)
+	f.fetched("o", "promo", promo, acquisition.ArtifactConsumed)
 	f.fetched("h", "local", local, acquisition.ArtifactConsumed)
 	f.fetched("i", "dated", dated, acquisition.ArtifactConsumed)
 	f.fetched("m", "carol", carol, acquisition.ArtifactConsumed)
 	f.fetched("n", "bonfire", bonfire, acquisition.ArtifactConsumed)
 	if _, err := f.MarkIdleClips(ctx, map[string]string{
 		local: string(pod.FitGeography), dated: string(pod.FitEra), carol: string(pod.FitHoliday), bonfire: string(pod.FitSeason),
+		promo: string(pod.FitNetwork),
 	}, f.t0, day); err != nil {
 		t.Fatal(err)
 	}
-	for _, hash := range []string{local, dated, carol, bonfire} {
+	for _, hash := range []string{local, dated, carol, bonfire, promo} {
 		f.letGo(hash, f.t0)
 	}
 	want("with two that fitted no channel", f.t0.Add(3*day), "dated", "spot")

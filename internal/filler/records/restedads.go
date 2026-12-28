@@ -20,7 +20,7 @@ import (
 var idleForGood = []string{
 	string(pod.FitFacts), string(pod.FitDuration), string(pod.FitQuality), string(pod.FitCategory),
 	string(pod.FitAudience), string(pod.FitGeography), string(pod.FitExcluded), string(pod.FitSeason),
-	string(pod.FitHoliday),
+	string(pod.FitHoliday), string(pod.FitNetwork),
 }
 
 // ListRestedAds is the ads Loomarr let go before then that may be fetched again, the longest gone first

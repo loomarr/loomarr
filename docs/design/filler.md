@@ -452,7 +452,8 @@ An enabled source is checked on its effective policy and new items download with
   - **What counts.** A product category counts for at most a fifth of the set and a brand for at
     most two clips, so more of the same ad leaves the set short. An unknown category or brand is held
     to neither, and a channel narrowed to chosen categories has no category limit. Versions of one ad
-    count once. A holiday clip never counts, since the set would be short again after the holiday.
+    count once. A holiday clip never counts, since the set would be short again after the holiday, and
+    nor does a network's own piece (decision 0050), since channels on several networks share the set.
   - **Bookends** are counted for each channel: at least 6 bumpers or station IDs its audience
     ceiling admits.
   - **An ad wears out** (#5154, decisions 2 and 25 of #3838). One the household has watched 5 times,

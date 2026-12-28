@@ -271,6 +271,21 @@ func TestNeedsAreSharedByTheChannelsOfASet(t *testing.T) {
 		need(pod.LineCommercials, 1990, 1999, 65), need(pod.LineOther, 1990, 1999, 15))
 }
 
+// Channels on different networks share a set, and a network's own pieces count toward none of it, or
+// what the set lacks would depend on which channel is listed first (#4432).
+func TestNeedsLeaveANetworksPiecesOut(t *testing.T) {
+	nineties := pod.EraRange{From: 1990, To: 1999}
+	lantern, kestrel := channelOf("a", nineties, pod.Family), channelOf("b", nineties, pod.Family)
+	lantern.Selection.Network, kestrel.Selection.Network = "LANTERN", "KESTREL"
+	branded := seasonAd("", 1994)
+	branded.Network = "Lantern"
+	cat := append(plainAds(50), adsLike("lantern", 15, branded)...)
+	for _, channels := range [][]pod.PoolChannel{{lantern}, {lantern, kestrel}, {kestrel, lantern}} {
+		wantNeeds(t, adNeeds(t, cat, channels, nil),
+			need(pod.LineCommercials, 1990, 1999, 15), need(pod.LineOther, 1990, 1999, 15))
+	}
+}
+
 // A channel spanning several decades draws on each decade's set in proportion to its lineup, and a
 // decade it plays nothing from needs nothing. Without known years the decades share evenly.
 func TestNeedsSplitAChannelsEveningOverItsLineupsDecades(t *testing.T) {
