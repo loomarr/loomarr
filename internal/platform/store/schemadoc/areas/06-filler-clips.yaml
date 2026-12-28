@@ -335,6 +335,10 @@ tables:
       started_at: When the run started, in Unix seconds.
       completed_at: When the run finished, in Unix seconds; 0 while still going.
       updated_at: When the row last changed, in Unix seconds.
+      planned_json: >
+        How many items the run was queued with for each channel coverage gap, such as
+        {"era:1994": 3}; the empty key counts those whose listing states none. Fixed when the run is
+        queued. Empty for runs older than the column.
 
   - name: filler_acquisition_artifacts
     about: >
@@ -376,8 +380,8 @@ tables:
       provider_archive_committed: 1 once that line has been saved to the downloader's record.
       remote_id: The provider's id for the item. Empty for older downloads and typed URLs.
       gap: >
-        The channel coverage gap the download was for, such as era:1990-1999. Empty when it was not
-        chosen for a gap.
+        The channel coverage gap the download is for, by what its listing states: era:1994 (a
+        commercial), other:1994, role:bumper or station:WPIX. Empty when the listing states none.
       files_gone_at: >
         When Loomarr let go of the clip this file became and moved its files to quarantine, in Unix
         seconds. The row still stops the item being downloaded again, but a file found with the same
@@ -406,8 +410,8 @@ tables:
       duration_ms: The length the listing gave, in milliseconds; 0 when it gave none.
       height: The picture height the listing gave, in pixels; 0 when it gave none.
       gap: >
-        The channel coverage gap the download was for, such as era:1990-1999. Empty when it was not
-        chosen for a gap.
+        The channel coverage gap the download is for, by what its listing states: era:1994 (a
+        commercial), other:1994, role:bumper or station:WPIX. Empty when the listing states none.
       failures: How many attempts have failed. Waiting for room does not count.
       first_failed_at: When the first attempt failed, in Unix seconds; 0 if none has.
       last_failed_at: When the latest attempt failed, in Unix seconds; 0 if none has.

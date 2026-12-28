@@ -89,6 +89,7 @@ func RunConformance(t *testing.T, newStore NewStoreFunc) {
 		t.Run("FillerPulls", func(t *testing.T) { testFillerPulls(t, newStore) })
 		t.Run("FillerAcquisitionRuns", func(t *testing.T) { testFillerAcquisitionRuns(t, newStore) })
 		t.Run("FillerAcquisitionArtifacts", func(t *testing.T) { testFillerAcquisitionArtifacts(t, newStore) })
+		t.Run("FillerAcquisitionClipsOnTheWay", func(t *testing.T) { testClipsOnTheWay(t, newStore) })
 		t.Run("FillerPullCommit", func(t *testing.T) { testFillerPullCommit(t, newStore) })
 		t.Run("FillerAcquisitionRepairSummary", func(t *testing.T) { testFillerAcquisitionRepairSummary(t, newStore) })
 		t.Run("InteractiveOperations", func(t *testing.T) { testInteractiveOperations(t, newStore) })

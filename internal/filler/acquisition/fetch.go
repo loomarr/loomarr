@@ -90,8 +90,8 @@ type Fetcher struct {
 // it again.
 const TargetRecheck = 15 * time.Minute
 
-// WithCoverageGaps steers each pass toward what the live channels' breaks are short of (#749,
-// CoverageGapsFrom). Optional: without it a pass ranks by quality and diversity alone, as it
+// WithCoverageGaps steers each pass toward what the live channels' ad sets are short of (#749,
+// NewCoverageGaps). Optional: without it a pass ranks by quality and diversity alone, as it
 // always has.
 func (f *Fetcher) WithCoverageGaps(gaps func(context.Context) (CoverageGaps, error)) *Fetcher {
 	f.gaps = gaps

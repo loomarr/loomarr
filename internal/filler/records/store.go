@@ -86,6 +86,8 @@ type FillerAcquisitionStore interface {
 	ListRecoverableAcquisitionArtifacts(ctx context.Context, limit int) ([]acquisition.Artifact, error)
 	// ListRecoverableAcquisitionArtifactsAfter continues a stable bounded recovery scan.
 	ListRecoverableAcquisitionArtifactsAfter(ctx context.Context, after acquisition.ArtifactCursor, limit int) ([]acquisition.Artifact, error)
+	// ClipsOnTheWay counts the clips not yet Ready or dropped, by their download's gap key.
+	ClipsOnTheWay(ctx context.Context, now time.Time) (map[string]int, error)
 	// ListAcquisitionRemoteStates is the acquisition planner's exact-item high-water mark.
 	ListAcquisitionRemoteStates(ctx context.Context) (map[string]acquisition.ExistingRemoteState, error)
 	// RecoverInterruptedAcquisitionRuns marks work orphaned by the previous process as failed.

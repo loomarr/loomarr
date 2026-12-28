@@ -385,23 +385,23 @@ func buildFillerSubsystem(
 			Compilations:      compilationGate(set),
 		}, log,
 	).WithCoverageGaps(func(ctx context.Context) (acquisition.CoverageGaps, error) {
-		// The same per-channel coverage readiness and the pool strip report (#749), against a
-		// target sized from the household's watched evenings (#2035).
-		pool, err := result.preview.Pool(ctx)
-		if err != nil {
-			return acquisition.CoverageGaps{}, err
-		}
+		// The recipes a full budget keeps clips by (fillerRoom), sized from the household's watched
+		// evenings (#2035), less what is already on its way.
 		airings, err := st.FillerAirings(ctx)
 		if err != nil {
 			return acquisition.CoverageGaps{}, err
 		}
-		windows := make(map[string][]pod.EraRange, len(pool.Channels))
-		for _, ch := range pool.Channels {
-			windows[ch.ChannelID] = ch.Report.EraWindows
-		}
 		now := time.Now()
 		spacing := time.Duration(settings.FillerCooldownSeconds.Get(set)) * time.Second
-		gaps := acquisition.CoverageGapsFrom(pool, pod.SizePool(airings, windows, spacing, now), now.Year())
+		needs, err := operator.NewPodPreview(st, pods).Needs(ctx, airings, spacing, now)
+		if err != nil {
+			return acquisition.CoverageGaps{}, err
+		}
+		onTheWay, err := st.ClipsOnTheWay(ctx, now)
+		if err != nil {
+			return acquisition.CoverageGaps{}, err
+		}
+		gaps := acquisition.NewCoverageGaps(needs, onTheWay)
 		if !gaps.Met() {
 			// A short pass also looks for the stations near each place, in the eras it is short of
 			// (#2059 decision 9). Without them it still fetches; it just doesn't look for local.
@@ -411,7 +411,7 @@ func buildFillerSubsystem(
 				if directory, err := stations.Get(ctx); err != nil {
 					log.Warn("filler auto-fetch: broadcast stations unavailable; not searching for them", "err", err)
 				} else {
-					gaps.Stations = routine.NearbyCallSigns(near, gaps.Eras, directory)
+					gaps.Stations = routine.NearbyCallSigns(near, gaps.Eras(), directory)
 				}
 			}
 		}

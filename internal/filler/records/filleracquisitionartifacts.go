@@ -3,10 +3,12 @@ package records
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
 )
@@ -182,6 +184,88 @@ func (s *sqlStore) listRecoverableAcquisitionArtifacts(ctx context.Context, afte
 		return nil, fmt.Errorf("list recoverable filler acquisition artifacts: %w", err)
 	}
 	return artifacts, nil
+}
+
+// intakeWait is how long a finished download is expected to take to be catalogued. Intake runs right
+// after the download and again on every sync, so a file still waiting after this is one it left in
+// place, which never becomes a clip.
+const intakeWait = 24 * time.Hour
+
+// ClipsOnTheWay counts the clips that are neither Ready nor dropped yet, by the gap key their
+// download was recorded with (AcquisitionTarget.Gap), so fetching does not ask for the same shortfall
+// twice. A clip is on its way while its run has still to download it, while its download
+// waits for intake (intakeWait at most), and while the pipeline works on it; a reel counts once until
+// it is cut, and then each of its pieces counts for the reel's gap. A clip waiting on a person or on a
+// reel's cuts is not on its way: nothing says it will ever arrive.
+func (s *sqlStore) ClipsOnTheWay(ctx context.Context, now time.Time) (map[string]int, error) {
+	out, err := s.clipsToDownload(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, s.ph(`SELECT gap, COUNT(*) FROM (
+			SELECT gap FROM filler_acquisition_artifacts WHERE state IN ('staged', 'published') AND updated_at >= ?
+			UNION ALL
+			SELECT COALESCE((SELECT MAX(a.gap) FROM filler_acquisition_artifacts a
+				WHERE a.clip_hash <> '' AND a.clip_hash IN (c.hash, c.parent_hash)), '') AS gap
+			FROM filler_clip_pipeline p JOIN clips c ON c.hash = p.clip_hash
+			WHERE p.disposition = 'running' AND p.acquisition_id <> '' AND c.removed_at = 0
+		) on_the_way GROUP BY gap`), epoch(now.Add(-intakeWait)))
+	if err != nil {
+		return nil, fmt.Errorf("count filler clips on their way: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var gap string
+		var clips int
+		if err := rows.Scan(&gap, &clips); err != nil {
+			return nil, fmt.Errorf("scan filler clips on their way: %w", err)
+		}
+		out[gap] += clips
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("count filler clips on their way: %w", err)
+	}
+	return out, nil
+}
+
+// clipsToDownload counts what the queued and running runs have still to download, by gap key: what
+// each was queued with, less the files it has produced.
+func (s *sqlStore) clipsToDownload(ctx context.Context) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.planned_json, COALESCE(a.gap, ''), COUNT(a.id)
+		FROM filler_acquisition_runs r LEFT JOIN filler_acquisition_artifacts a ON a.acquisition_id = r.id
+		WHERE r.status IN ('queued', 'running') GROUP BY r.id, r.planned_json, a.gap`)
+	if err != nil {
+		return nil, fmt.Errorf("count filler clips to download: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	left := map[string]map[string]int{}
+	for rows.Next() {
+		var id, raw, gap string
+		var files int
+		if err := rows.Scan(&id, &raw, &gap, &files); err != nil {
+			return nil, fmt.Errorf("scan filler clips to download: %w", err)
+		}
+		if left[id] == nil {
+			planned := map[string]int{}
+			if err := json.Unmarshal([]byte(raw), &planned); err != nil {
+				return nil, fmt.Errorf("decode what run %s was queued with: %w", id, err)
+			}
+			left[id] = planned
+		}
+		left[id][gap] -= files
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("count filler clips to download: %w", err)
+	}
+	out := map[string]int{}
+	for _, gaps := range left {
+		for gap, n := range gaps {
+			if n > 0 {
+				out[gap] += n
+			}
+		}
+	}
+	return out, nil
 }
 
 // ListAcquisitionRemoteStates is the planner's high-water mark. It reads only identity/state

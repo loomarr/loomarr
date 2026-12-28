@@ -19,23 +19,6 @@ func (c *countingCatalog) AllClips(context.Context) ([]pod.Clip, error) {
 	return c.clips, nil
 }
 
-// Bookends are catalog-wide, so PoolCounts owns the count: a catalog with no bumper or station ID
-// reads as a role gap (#749) whatever channels exist.
-func TestPoolCounts_CountsTheBookends(t *testing.T) {
-	catalog := []pod.Clip{
-		{Path: "bump.mp4", Role: pod.Bumper, Era: 1992, Audience: pod.General, DurationMs: 5_000},
-		{Path: "ident.mp4", Role: pod.StationID, Era: 1992, Audience: pod.General, DurationMs: 4_000},
-		{Path: "ad.mp4", Role: pod.Commercial, Era: 1992, Audience: pod.General, DurationMs: 30_000},
-		{Path: "undated.mp4", Role: pod.Bumper, Audience: pod.General, DurationMs: 5_000},
-	}
-	if got := pod.PoolCounts(catalog, pod.Policy{}).Bookends; got != 2 {
-		t.Errorf("Bookends = %d, want 2 — the bumper and the station ID, not the commercial or the undated bumper", got)
-	}
-	if got := pod.PoolCounts(catalog[2:], pod.Policy{}).Bookends; got != 0 {
-		t.Errorf("Bookends = %d, want 0 for a catalog of commercials only", got)
-	}
-}
-
 // The strip's diagnosis line names Channels[0], so equally-bad channels must keep one order.
 func TestOrderWorstFirst_LevelThenNumber(t *testing.T) {
 	at := func(id string, number int, level pod.MatchLevel) pod.ChannelCoverage {
@@ -83,8 +66,8 @@ func TestPoolFor_OneCatalogReadForEveryChannel(t *testing.T) {
 	if catalog.reads != 1 {
 		t.Errorf("catalog reads = %d, want 1 — the counts and every channel share one snapshot", catalog.reads)
 	}
-	if report.Clips != 2 || report.Bookends != 1 {
-		t.Errorf("counts = %d clips, %d bookends; want 2 and 1", report.Clips, report.Bookends)
+	if report.Clips != 2 {
+		t.Errorf("counts = %d clips, want 2", report.Clips)
 	}
 	if len(report.Channels) != 3 {
 		t.Fatalf("channels = %d, want 3", len(report.Channels))

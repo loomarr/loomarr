@@ -518,13 +518,8 @@ func filterAudience(clips []Clip, aud Audience) []Clip {
 // GeographicallyEligible, which admits every clip on an installation with no location.
 func filterRoles(clips []Clip, roles []string, local map[string]bool) []Clip {
 	allow := map[Role]bool{}
-	if len(roles) == 0 {
-		for _, r := range defaultRoles {
-			allow[r] = true
-		}
-	}
-	for _, r := range roles {
-		allow[Role(r)] = true
+	for _, r := range admittedRoles(roles) {
+		allow[r] = true
 	}
 	out := make([]Clip, 0, len(clips))
 	for _, c := range clips {
@@ -545,6 +540,18 @@ func filterRoles(clips []Clip, roles []string, local map[string]bool) []Clip {
 
 // defaultRoles is what a channel that chose no roles airs: every role except the opt-in ones.
 var defaultRoles = []Role{Commercial, Bumper, StationID, PSA, Trailer, Interstitial}
+
+// admittedRoles is a channel's role choice, or the default when it chose none.
+func admittedRoles(roles []string) []Role {
+	if len(roles) == 0 {
+		return defaultRoles
+	}
+	out := make([]Role, len(roles))
+	for i, r := range roles {
+		out[i] = Role(r)
+	}
+	return out
+}
 
 // DefaultRoles is defaultRoles as wire strings, for a page that shows the default ticked.
 func DefaultRoles() []string {

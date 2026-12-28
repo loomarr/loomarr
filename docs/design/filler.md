@@ -421,33 +421,58 @@ An enabled source is checked on its effective policy and new items download with
   never download automatically. Reset clears both overrides. Filler → Manage presents the global
   policy as **Automatic downloads** (Never, 6 h, 12 h, daily, weekly, custom) and states the
   consequence ("3 sources means at most 30 new clips per check").
-- **Fetching works toward a pool target and stops when it is met** (#2035). The target is
-  per decade window a channel's era uses: enough commercials for the household's longest viewing
-  evening with no repeat.
-  - An evening is a run of watched airings (rotation's history, #2017) with no silence over two
-    hours, across every channel, since an ad rests household-wide. Each decade takes the most
-    airings any evening of the last eight weeks drew from it. An airing on a channel spanning
-    several decades is shared between them, and the channel needs each decade it draws from.
-  - No channel takes fewer than the rotation-spacing minimum: the household's
+- **Fetching fills each ad set's recipe and stops when none is short** (#2035, #5142; decisions 1
+  and 16 of #3838). An **ad set** is the clips that the channels of one decade, audience, place and
+  language share, so a hundred channels of ten kinds need ten sets. Channels narrowed to different
+  roles or categories do not share one. A clip counts toward every set that can air it from its own
+  era.
+  - **Size.** A set is sized for the household's longest viewing evening with no repeat, by the
+    channel that asks the most of it. An evening is a run of watched airings (rotation's history,
+    #2017) with no silence over two hours, across every channel, since an ad rests household-wide.
+    Each decade takes the most airings any evening of the last eight weeks drew from it.
+  - **A channel spanning several decades** draws on each decade's set in proportion to its lineup's
+    release years, evenly when none is known, and not at all on a decade it plays nothing from. Its
+    airings are shared between the sets the same way.
+  - No channel takes fewer than the rotation-spacing minimum from its sets together: the household's
     `filler.cooldown_seconds` at about 13 ads an hour, 54 at the default 4 h. A per-channel
     `commercialSpacing` does not raise it.
-  - Until the household has four weeks of history, every decade takes a default six-hour
-    evening, about 80 ads. After that, a decade nobody watched adds nothing of its own.
-  - A channel is short while its **exact** rung holds fewer clips than its target. Its era then
-    steers the pass, which takes no more than the largest channel shortfall, while still listing
-    as far as an uncapped pass. When no channel is short and no role is missing, an unattended
-    pass asks no source, reports `stoppedBy: target`, and reads the target again after 15
-    minutes. **Look for new clips** is not held to the target.
-  - Clips queued but not yet through the pipeline do not count toward the target. A pass
-    six hours later can queue the same shortfall again, so a slow pipeline can overshoot by up
-    to one pass.
+  - Until the household has four weeks of history, every channel is sized for a default six-hour
+    evening, about 80 clips. After that, a decade nobody watched adds nothing of its own.
+  - **Recipe.** Of each 80 clips, 65 are commercials and 15 are other break material:
+    public-service spots, promos and short interstitials. Each line is sought on its own, so more
+    commercials never stand in for the 15. A line the channels' roles do not admit gives its share
+    to the other.
+  - **What counts.** A product category counts for at most a fifth of the set and a brand for at
+    most two clips, so more of the same ad leaves the set short. An unknown category or brand is held
+    to neither, and a channel narrowed to chosen categories has no category limit. Versions of one ad
+    count once. A holiday clip never counts, since the set would be short again after the holiday.
+  - **Bookends** are counted for each channel: at least 6 bumpers or station IDs its audience
+    ceiling admits.
+  - **Clips on their way count** until they are Ready or dropped: what a queued run has still to
+    download, a download waiting for intake (a day at most, since intake leaves some files in place),
+    and a clip in the pipeline. Each is recorded with a gap key: the line and year its listing states
+    (`era:1994` for a commercial, `other:1994`, `role:bumper`), or `station:<CALL>` for a station
+    search's hit that states no role. It counts for every set short of that line and year. One whose
+    year is not known counts once, for the largest need of its line, and a station's for the largest
+    that is left. A clip waiting on a person does not count.
+  - **An unattended pass takes only what a set is short of.** An item counts by what its listing
+    states: its role token, a commercial when it has none, and its year. An item that states no year
+    may be any era's. One whose stated role or year no short set needs is passed over
+    (`not_needed`). The pass still lists as far as an uncapped one. When no set is short it asks no
+    source, reports `stoppedBy: target`, and reads the target again after 15 minutes.
+    **Look for new clips** is held to none of this; there the shortages only rank.
+  - **A listing does not say everything a set needs.** It rarely states an audience, and an undated
+    item can turn out to be of any era, so a set no source can fill keeps taking up to the limits
+    below on every pass. The check before download and the automatic sources of #5142 are what
+    narrow that.
   - To serve this, airings are kept whole for eight weeks (`clips.AiringHistoryAge`), not
     one day; beyond that a clip keeps its newest four.
   - A short pass also **searches each enabled archive.org source for nearby stations** (#2066).
     The search covers the call signs of stations in a place's radius that were held during a short
     channel's era. A pass asks at most four of them, rotating hourly. Hits rank ahead of the
-    listing, with the gap key `station:<CALL>`. A hit only says where to look: each clip's locality
-    is still decided on arrival. Nearby call signs never make a target unmet. YouTube sources are
+    listing. A hit that states no role may fill any line; one that
+    states a role or a year is held to it. A hit only says where to look: each clip's locality is
+    still decided on arrival. Nearby call signs never make a target unmet. YouTube sources are
     not searched.
   - **Open search** (#2067) comes after the sources. Only a pass they left short, and only one with
     nearby stations in a short era, searches all of archive.org. It looks for two of those call
@@ -712,13 +737,15 @@ positive, frees room in this order, stopping at the first rung that is enough:
    [their week](#filler-lets-go-on-its-own). A paused channel still counts,
    since pausing resumes and must not become a deletion; a detached channel does not. A holiday
    clip out of season is not one: it is kept through the off-season (decision 9).
-5. **Surplus beyond the evening target**, most aired first. A channel's evening target is the pool
-   fetching already sizes it to (`PoolTargets.For`, from the household's longest watched evening
-   without a repeat, and 80 until it has four weeks of history). It keeps that many of the clips it
-   can air, nearest its era first and least aired first within an era rung; a clip kept by any
-   channel is not surplus. Aired counts are the household's, across channels.
+5. **Surplus beyond the recipes**, most aired first. The ad sets, their sizes and the clips that
+   count are the ones [fetching](#automatic-fetching) fills, read for the live channels alone as well
+   as with the paused ones, so an eviction does not make a set short and nothing is evicted to be
+   fetched again. While a channel's recipes are short, it also keeps the
+   clips nearest its era, least aired first, up to the size of its evening: more of the same is
+   better than an empty break. A clip any channel keeps is not surplus. Aired counts are the
+   household's, across channels.
 
-Never evicted, however large the shortfall: a clip a channel keeps for its target, a bumper or
+Never evicted, however large the shortfall: a clip a channel keeps, a bumper or
 station ID a channel can air, a clip in a break on a channel's timeline from just before now to the
 end of the four-hour guide window (assembled as the guide assembles it), a pinned clip, and a clip
 added by hand (decision 15). With no channel nothing is called idle, and with no timeline

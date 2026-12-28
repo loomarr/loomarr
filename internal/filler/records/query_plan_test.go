@@ -52,7 +52,6 @@ var scannedWhole = map[string]string{
 	// table whole by design.
 	"DELETE clips":                    "sync: drops catalog rows whose files are gone",
 	"DELETE clip_tags":                "rebuild and orphan sweep: non-leaf tags and tags of deleted clips",
-	"DELETE filler_acquisition_runs":  "retention sweep: settled runs past their window",
 	"DELETE filler_airings":           "retention sweep: airings of deleted clips past their window",
 	"DELETE filler_clip_defects":      "orphan sweep: defects of deleted clips",
 	"DELETE filler_clip_fingerprints": "orphan sweep: fingerprints of deleted clips",
@@ -63,6 +62,5 @@ var scannedWhole = map[string]string{
 	"DELETE filler_enrichment_axes":   "retention sweep: axes of deleted clips",
 	"DELETE filler_enrichment_passes": "retention sweep: passes of deleted clips",
 	"DELETE filler_split_proposals":   "orphan sweep: proposals of deleted clips",
-	"UPDATE filler_acquisition_runs":  "startup recovery: runs a crashed process left running",
 	"UPDATE interactive_operations":   "startup recovery: operations a crashed process left running",
 }

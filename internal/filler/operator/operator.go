@@ -341,7 +341,9 @@ func (a *Operator) ingest(
 	}
 	jobID := a.c.NewID()
 	sources := make([]fetch.Source, 0, len(targets))
+	planned := map[string]int{}
 	for _, target := range targets {
+		planned[target.Gap]++
 		kind := fetch.Kind(target.Kind)
 		if kind == "" {
 			// Only the deliberate one-off admin path lacks registered source policy.
@@ -373,7 +375,7 @@ func (a *Operator) ingest(
 	now := a.clock()
 	run := acquisition.AcquisitionRun{
 		ID: jobID, Trigger: trigger, SourceID: sourceID, PullID: pullID,
-		Status: acquisition.RunQueued, Requested: len(sources),
+		Status: acquisition.RunQueued, Requested: len(sources), Planned: planned,
 		StartedAt: now().UTC(), UpdatedAt: now().UTC(),
 	}
 	if commit != nil {

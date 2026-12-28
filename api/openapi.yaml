@@ -33,7 +33,7 @@ components:
           format: int64
           type: integer
         gap:
-          description: The coverage gap, e.g. era:1990-1999
+          description: The coverage gap, e.g. era:1994, other:1994, role:bumper or station:WPIX
           type: string
         outcome:
           $ref: "#/components/schemas/AcquisitionOutcomeDTO"
@@ -4120,7 +4120,7 @@ components:
           format: int64
           type: integer
         gapYield:
-          description: The outcome split by the channel coverage gap each download was for; absent when no download was steered by a gap
+          description: The outcome split by the channel coverage gap each download is for, by what its listing states; absent when no listing states one
           items:
             $ref: "#/components/schemas/AcquisitionGapYieldDTO"
           type: array

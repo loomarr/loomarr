@@ -225,6 +225,100 @@ func testFillerAcquisitionArtifacts(t *testing.T, newStore NewStoreFunc) {
 	}
 }
 
+// A download counts once from the moment it is queued until its clip is ready or refused, toward the
+// gap it was for. A piece cut from a reel counts toward the reel's gap.
+func testClipsOnTheWay(t *testing.T, newStore NewStoreFunc) {
+	t.Helper()
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Unix(1_900_000_000, 0).UTC()
+	const gap = "era:1994"
+	at := now
+	want := func(when string, want map[string]int) {
+		t.Helper()
+		got, err := s.ClipsOnTheWay(ctx, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: on the way = %v, want %v", when, got, want)
+		}
+	}
+	want("an empty store", map[string]int{})
+
+	saveFillerSources(t, s, "archive:classic")
+	run := acquisition.AcquisitionRun{ID: "acq", Trigger: acquisition.TriggerSource, SourceID: "archive:classic",
+		Status: acquisition.RunQueued, Requested: 6, StartedAt: now, UpdatedAt: now,
+		Planned: map[string]int{"": 2, gap: 2, "other:1994": 1, "role:bumper": 1}}
+	save := func(run acquisition.AcquisitionRun) {
+		t.Helper()
+		if err := s.UpsertAcquisitionRun(ctx, run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(run)
+	want("queued", run.Planned)
+	if got, err := s.GetAcquisitionRun(ctx, run.ID, now); err != nil || !reflect.DeepEqual(got.Planned, run.Planned) {
+		t.Fatalf("run was queued with %v (err %v), want %v", got.Planned, err, run.Planned)
+	}
+
+	artifact := func(id, gap, clip string, state acquisition.ArtifactState) {
+		t.Helper()
+		if err := s.UpsertAcquisitionArtifacts(ctx, []acquisition.Artifact{{
+			ID: id, AcquisitionID: run.ID, SourceID: run.SourceID, Provider: "archive", RemoteID: id,
+			SourceURL: "https://archive.org/details/" + id, MediaPath: id + ".mp4", ClipHash: clip, Gap: gap,
+			StagingPath: ".loomarr-acquisitions/acq/" + id + ".mp4", SidecarPath: id + ".info.json",
+			MediaSHA256: strings.Repeat("a", 64), MediaBytes: 1, State: state, CompletedAt: now, UpdatedAt: now,
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	artifact("steered", gap, "", acquisition.ArtifactStaged)
+	artifact("reel", "other:1994", "", acquisition.ArtifactPublished)
+	artifact("plain", "", "", acquisition.ArtifactPublished)
+	run.Status = acquisition.RunRunning
+	save(run)
+	want("three of six downloaded", run.Planned)
+
+	run.Status, run.Fetched, run.Failed, run.CompletedAt = acquisition.RunSuccess, 3, 3, now
+	save(run)
+	want("three of six failed", map[string]int{"": 1, gap: 1, "other:1994": 1})
+	enrol := func(hash string, disposition pipelinestate.Disposition) {
+		t.Helper()
+		if err := s.UpsertClipPipeline(ctx, pipelinestate.ClipPipeline{ClipHash: hash, AcquisitionID: run.ID,
+			Stage: pipelinestate.StageProbe, Status: pipelinestate.StatusQueued, Disposition: disposition,
+			EnrolledAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ hash, parent string }{{"steered", ""}, {"reel", ""}, {"piece-1", "reel"}, {"piece-2", "reel"}} {
+		clip := sampleClip(c.hash, c.hash, clips.Commercial, 1994, clips.General, "")
+		clip.ParentHash = c.parent
+		if err := s.UpsertClip(ctx, clip); err != nil {
+			t.Fatal(err)
+		}
+	}
+	artifact("steered", gap, "steered", acquisition.ArtifactConsumed)
+	artifact("reel", "other:1994", "reel", acquisition.ArtifactConsumed)
+	enrol("steered", pipelinestate.DispositionRunning)
+	enrol("reel", pipelinestate.DispositionReady)
+	enrol("piece-1", pipelinestate.DispositionRunning)
+	enrol("piece-2", pipelinestate.DispositionRunning)
+	want("being prepared", map[string]int{"": 1, gap: 1, "other:1994": 2})
+
+	enrol("steered", pipelinestate.DispositionReady)
+	enrol("piece-1", pipelinestate.DispositionRejected)
+	if err := s.UpsertClipPipeline(ctx, pipelinestate.ClipPipeline{ClipHash: "steered-by-hand",
+		Stage: pipelinestate.StageProbe, Status: pipelinestate.StatusQueued, Disposition: pipelinestate.DispositionRunning,
+		EnrolledAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	want("one ready, one refused, and a clip nobody downloaded", map[string]int{"": 1, "other:1994": 1})
+
+	at = now.Add(25 * time.Hour)
+	want("a day later, with a download intake left in place", map[string]int{"other:1994": 1})
+}
+
 func testInteractiveOperations(t *testing.T, newStore NewStoreFunc) {
 	t.Helper()
 	s := newStore(t)

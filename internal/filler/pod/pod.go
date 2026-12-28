@@ -72,7 +72,7 @@ const maxEvening = 6 * time.Hour
 
 // EveningStartBefore is when the household's evening began, as seen by a break starting at
 // `before`: the earliest airing of the unbroken run that reaches back from `before`, where a
-// silence longer than eveningGap ends an evening (the rule that sizes the pool, SizePool), and a
+// silence longer than eveningGap ends an evening (the rule that sizes the pool, sizePool), and a
 // run longer than maxEvening is cut into evenings of that length from its start. Zero when the
 // last airing is further back than that gap, or there is none: the break opens a new evening. The
 // airings are those ExposuresBefore counts, on every channel, so a repeat is judged by what the

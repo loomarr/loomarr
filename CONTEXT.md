@@ -248,6 +248,18 @@ Loomarr-owned non-program content as a whole. It lives in a Tunarr-local media s
 in the operator's Library, so it structurally cannot leak into a programming Lineup (§10).
 _Avoid_: bumpers, interstitials (both are *kinds* of filler, not the category)
 
+**Ad set**:
+The Clips that the Channels of one decade, audience, place and language share. A Channel spanning
+several decades draws on each decade's Ad set. Bumpers and station IDs belong to a Channel, not to
+an Ad set.
+_Avoid_: pool (every Clip Loomarr holds), bundle, package
+
+**Recipe**:
+What an Ad set needs: how many commercials and how much other break material, and how much of it may
+be one product category or one brand. Fetching seeks what a Recipe lacks, and a full budget keeps
+what fills it.
+_Avoid_: quota, mix, target list
+
 **Enrollment authority**:
 The durable record that a person chose a Filler Source or item for household use. It authorizes
 Loomarr to prepare that material as Filler without asking for a second per-Clip approval.
