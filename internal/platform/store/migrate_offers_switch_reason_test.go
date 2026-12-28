@@ -42,7 +42,9 @@ func testOffersSwitchReasonMigration(t *testing.T, db *sql.DB, dialect storedb.D
 			('tried', 'archive', 'tried', 7, FALSE, 5),
 			('switched-on', 'archive', 'switched-on', 7, TRUE, 0),
 			('added-first', 'archive', 'added-first', 1, FALSE, 0),
+			('failed', 'archive', 'failed', 7, FALSE, 0),
 			('untouched', 'archive', 'untouched', 7, FALSE, 0)`,
+		`UPDATE filler_sources SET check_failure_count = 4 WHERE id = 'failed'`,
 		`INSERT INTO filler_curated_offers (source_id, list_version, offered_at, stations, local_state) VALUES
 			('nearby', 'v1', 7, 'fcc:1,fcc:2', 'on'),
 			('nearby-off', 'v1', 7, 'fcc:1', 'on'),
@@ -51,6 +53,7 @@ func testOffersSwitchReasonMigration(t *testing.T, db *sql.DB, dialect storedb.D
 			('tried', 'v1', 7, '', ''),
 			('switched-on', 'v1', 7, '', ''),
 			('added-first', 'v1', 7, '', ''),
+			('failed', 'v1', 7, '', ''),
 			('untouched', 'v1', 7, '', ''),
 			('deleted', 'v1', 7, '', ''),
 			('deleted-on', 'v1', 7, 'fcc:1', 'on')`,
@@ -65,7 +68,7 @@ func testOffersSwitchReasonMigration(t *testing.T, db *sql.DB, dialect storedb.D
 
 	want := map[string]string{
 		"nearby": "place", "nearby-off": "operator", "theirs": "operator", "stays-off": "operator",
-		"tried": "operator", "switched-on": "operator", "added-first": "operator", "untouched": "",
+		"tried": "operator", "switched-on": "operator", "added-first": "operator", "failed": "operator", "untouched": "",
 		"deleted": "operator", "deleted-on": "operator",
 	}
 	rows, err := db.QueryContext(ctx, `SELECT source_id, switch_reason, list_version, offered_at FROM filler_curated_offers`)

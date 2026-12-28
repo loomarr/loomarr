@@ -608,8 +608,8 @@ tables:
       switch_reason: >
         Why the source's switch is as it is: empty (nobody, so it is off as offered), place (Loomarr switched
         it on for a station near a current place), channels (Loomarr switched it on because it suits
-        the channels) or operator (the operator switched it on or off, or deleted the source, and
-        Loomarr leaves it alone).
+        the channels) or operator (the operator switched it on or off, added it by hand or deleted it,
+        and Loomarr leaves it alone).
 
   - name: filler_airings
     about: >
