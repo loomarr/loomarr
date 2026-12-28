@@ -3,6 +3,7 @@ package storagegovernor_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 )
@@ -61,6 +62,32 @@ func TestShortfallIsZeroUntilALibraryLimitRefusal(t *testing.T) {
 	}
 	if got := g.LibraryShortfall(ctx, shortfallRoot, storagegovernor.DomainFiller); got != 0 {
 		t.Fatalf("shortfall after a host_reserve refusal = %d, want 0", got)
+	}
+}
+
+// An ask nobody has repeated for a day is over, and a smaller one still being made is then what the
+// library is short of.
+func TestShortfallLapsesWhenTheAskIsNotRepeated(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	g := storagegovernor.New(shortfallMeter(100*mib), fillerPolicy(100*mib))
+	storagegovernor.SetClock(g, func() time.Time { return now })
+	short := func() int64 { return g.LibraryShortfall(ctx, shortfallRoot, storagegovernor.DomainFiller) }
+
+	g.NoteWaiting(storagegovernor.DomainFiller, 50*mib)
+	now = now.Add(23 * time.Hour)
+	g.NoteWaiting(storagegovernor.DomainFiller, 10*mib)
+	if got := short(); got != 50*mib {
+		t.Fatalf("shortfall within the day = %d, want the larger ask, %d", got, 50*mib)
+	}
+	now = now.Add(time.Hour)
+	if got := short(); got != 0 {
+		t.Fatalf("shortfall a day after the ask = %d, want 0", got)
+	}
+	g.NoteWaiting(storagegovernor.DomainFiller, 10*mib)
+	if got := short(); got != 10*mib {
+		t.Fatalf("shortfall of the ask still made = %d, want %d", got, 10*mib)
 	}
 }
 

@@ -37,6 +37,8 @@ type fetchStub struct {
 	listLimits  []int
 	enumErr     error
 	ingestErr   error
+	// room is how many items there is room for, no limit when 0. A batch over it is refused whole.
+	room int
 	// stamped records which sources were marked fetched, and when.
 	stamped      map[string]time.Time
 	checked      map[string]time.Time
@@ -86,10 +88,22 @@ func (f *fetchStub) Ingest(_ context.Context, req acquisition.IngestRequest) (st
 	if f.ingestErr != nil {
 		return "", f.ingestErr
 	}
+	if f.room > 0 && len(targets) > f.room {
+		return "", &fetch.CapacityError{Fitting: f.room}
+	}
 	for _, target := range targets {
 		f.queued = append(f.queued, target.URL)
 	}
 	return "job-1", nil
+}
+
+// queuedNames are the ids of the items that were queued, in order.
+func (f *fetchStub) queuedNames() []string {
+	names := make([]string, len(f.queued))
+	for i, url := range f.queued {
+		names[i] = strings.TrimPrefix(url, "https://archive.org/details/")
+	}
+	return names
 }
 func (f *fetchStub) MarkFetched(_ context.Context, id string, at time.Time) error {
 	if f.stamped == nil {
@@ -503,6 +517,35 @@ func TestFetch_QueueFailureDoesNotAdvanceTheYouTubeCheckpoint(t *testing.T) {
 	}
 	if got := stub.failedChecks["youtube:retry"]; !got.Equal(now.Add(time.Minute)) {
 		t.Fatalf("retry = %v, want %v", got, now.Add(time.Minute))
+	}
+}
+
+// A nearly full disk takes the part of a batch it has room for. The rest waits with the source, is not
+// counted as fetched, and is taken once there is room (#5142).
+func TestFetch_TakesWhatThereIsRoomForAndLeavesTheRestWaiting(t *testing.T) {
+	stub := &fetchStub{
+		sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}},
+		offers:  refs("a", "b", "c"), room: 2,
+	}
+	fetcher := newFetcher(t, stub, limits(3, 2000))
+	res, err := fetcher.RunSource(t.Context(), "s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(stub.queuedNames(), []string{"a", "b"}) || res.Queued != 2 || res.Outcomes[source.OutcomeQueued] != 2 {
+		t.Fatalf("queued %v, result %+v, want the two there was room for", stub.queuedNames(), res)
+	}
+	if !slices.Equal(stub.waitingIDs("s1"), []string{"c"}) || !stub.failedChecks["s1"].IsZero() {
+		t.Fatalf("waiting %v, failed checks %v, want the third item waiting and no failure", stub.waitingIDs("s1"), stub.failedChecks)
+	}
+
+	// The next listing has moved past it, so it comes back from what waits.
+	stub.offers, stub.queued, stub.room = nil, nil, 0
+	if _, err := fetcher.RunSource(t.Context(), "s1"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(stub.queuedNames(), []string{"c"}) || len(stub.waitingIDs("s1")) != 0 {
+		t.Fatalf("queued %v with %v waiting, want the item that waited for room", stub.queuedNames(), stub.waitingIDs("s1"))
 	}
 }
 

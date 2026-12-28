@@ -1,4 +1,4 @@
-package app
+package fillerroom
 
 import (
 	"context"
@@ -37,7 +37,7 @@ func (p roomPods) Standing(context.Context, []clips.Airing, time.Duration, time.
 
 // Upkeep hears how the channels stand as the channels say it, reasons included, and hears of a read
 // that failed: read as "nothing is idle" it would start every clip's week over.
-func TestFillerRoomPassesOnHowTheChannelsStand(t *testing.T) {
+func TestTheRoomPassesOnHowTheChannelsStand(t *testing.T) {
 	dir := t.TempDir()
 	governor, err := storagegovernor.NewFilesystem(
 		[]storagegovernor.ManagedRoot{{Path: dir, Domain: storagegovernor.DomainFiller}},
@@ -46,7 +46,7 @@ func TestFillerRoomPassesOnHowTheChannelsStand(t *testing.T) {
 		t.Fatal(err)
 	}
 	read := func(pods roomPods) (upkeep.Standing, error) {
-		room := fillerRoom(governor, dir, roomStore{}, pods, nil, func() time.Duration { return time.Hour }, time.Now)
+		room := New(governor, dir, roomStore{}, pods, nil, func() time.Duration { return time.Hour }, time.Now)
 		return room.Standing(context.Background())
 	}
 

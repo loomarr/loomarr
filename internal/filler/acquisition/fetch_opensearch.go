@@ -97,13 +97,13 @@ func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[
 	if len(items) == 0 {
 		return nil, nil
 	}
-	_, err = f.ingest.Ingest(ctx, NewSourceIngest(OpenSearchSourceID, string(f.open.Provider()), items))
+	fit, err := f.ingestWhatFits(ctx, OpenSearchSourceID, string(f.open.Provider()), items)
 	if err != nil {
 		f.log.Warn("filler auto-fetch: queueing open-search hits failed", "err", err)
 		return nil, nil
 	}
-	f.log.Info("filler auto-fetch: open search", "searched", n, "queued", len(items), "refused", refused)
-	return selection.Selected, nil
+	f.log.Info("filler auto-fetch: open search", "searched", n, "queued", fit, "refused", refused)
+	return selection.Selected[:fit], nil
 }
 
 // logStop reports a limit that ended a pass. ⚠ At Info, not Debug: this is the answer to "why

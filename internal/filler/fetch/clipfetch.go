@@ -213,7 +213,13 @@ func (i *Ingestor) WithStorageGovernor(governor *storagegovernor.Governor) *Inge
 // parse downloader or filesystem diagnostics.
 type CapacityError struct {
 	Decision storagegovernor.Decision
+	// Fitting is how many sources of a refused batch, from its first, there was room for. None of
+	// them is reserved.
+	Fitting int
 }
+
+// Fits makes a refused batch an acquisition.PartialFit.
+func (e *CapacityError) Fits() int { return e.Fitting }
 
 func (e *CapacityError) Error() string {
 	if e == nil {
@@ -249,8 +255,10 @@ type AcquisitionPlan interface {
 }
 
 // Prepare estimates and reserves the selected items. Capacity is atomic from the caller's
-// perspective: any capacity refusal releases every earlier lease. An item's own size problem is
-// NOT a capacity problem and never fails the batch (#1394):
+// perspective: any capacity refusal releases every earlier lease. The refusal says how many items fit,
+// for a caller that would rather have those than none, and one for library_limit leaves the governor
+// waiting for the room all the others need. An item's own size problem is NOT a capacity problem and
+// never fails the batch (#1394):
 //
 //   - nothing to fetch (ErrNothingToFetch): dropped from the plan, counted as skipped, no reservation;
 //   - size unknown (ErrEstimateUnavailable): planned with a bounded fallback — the discovery hints
@@ -269,7 +277,11 @@ func (i *Ingestor) Prepare(ctx context.Context, sources []Source, mode storagego
 	}
 	plan := &Plan{ingestor: i, sources: make([]plannedSource, 0, len(sources))}
 	var estimateFailures error
-	for _, source := range sources {
+	// refused is the first reservation turned away. The sources after it are only sized: what the batch
+	// still wants in all is the room that has to be made for it.
+	var refused *CapacityError
+	var waiting int64
+	for index, source := range sources {
 		if err := ctx.Err(); err != nil {
 			plan.Release()
 			return nil, err
@@ -286,17 +298,32 @@ func (i *Ingestor) Prepare(ctx context.Context, sources []Source, mode storagego
 			plan.skipped++
 			continue
 		}
+		if refused != nil {
+			waiting += budget.ReservationBytes
+			continue
+		}
 		lease, decision := i.storage.Reserve(ctx, storagegovernor.Request{
 			Path: i.dropDir, Domain: storagegovernor.DomainFiller,
 			EstimatedBytes: budget.ReservationBytes, Mode: mode,
 		})
 		if lease == nil {
+			refused, waiting = &CapacityError{Decision: decision}, budget.ReservationBytes
+			if len(plan.sources) > 0 {
+				refused.Fitting = index
+			}
 			plan.Release()
-			return nil, &CapacityError{Decision: decision}
+			if decision.Snapshot.Reason != storagegovernor.ReasonLibraryLimit {
+				return nil, refused
+			}
+			continue
 		}
 		source.writeCeilingBytes = budget.WriteCeilingBytes
 		source.storageLease = lease
 		plan.sources = append(plan.sources, plannedSource{source: source, lease: lease})
+	}
+	if refused != nil {
+		i.storage.NoteWaiting(storagegovernor.DomainFiller, waiting)
+		return nil, refused
 	}
 	if len(plan.sources) == 0 && estimateFailures != nil {
 		return nil, estimateFailures

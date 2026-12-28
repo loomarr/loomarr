@@ -192,6 +192,47 @@ func TestPrepareRollsBackEarlierReservationsWhenBatchCannotFit(t *testing.T) {
 	}
 }
 
+// A refused batch says how much of it fits, and leaves the governor short of the room all the rest
+// needs. Short of one item's room alone, a library with room for one would read as short of nothing,
+// and neither would the batch start nor would anything be let go for it (#5142).
+func TestPrepareAsksRoomForAllThatDoesNotFit(t *testing.T) {
+	t.Parallel()
+	meter := &capacityMeter{measurement: storagegovernor.Measurement{
+		ID: "disk", TotalBytes: 128 * storagegovernor.GiB, FreeBytes: 80 * storagegovernor.GiB,
+	}}
+	governor := storagegovernor.New(meter, func(storagegovernor.Domain) storagegovernor.Policy {
+		return storagegovernor.Policy{SoftBudgetBytes: 6 * storagegovernor.GiB}
+	})
+	downloader := estimatingDownloader{
+		budget: storagegovernor.MediaBudget{WriteCeilingBytes: storagegovernor.GiB, ReservationBytes: 4 * storagegovernor.GiB},
+	}
+	dir := t.TempDir()
+	ingestor := fetch.New(fetch.Downloaders{fetch.YouTube: downloader}, dir, &testkit.ArtifactWriter{}, discardLog()).WithStorageGovernor(governor)
+	batch := []fetch.Source{
+		{Kind: fetch.YouTube, URL: "https://example.invalid/one"},
+		{Kind: fetch.YouTube, URL: "https://example.invalid/two"},
+		{Kind: fetch.YouTube, URL: "https://example.invalid/three"},
+		{Kind: fetch.YouTube, URL: "https://example.invalid/four"},
+	}
+	_, err := ingestor.Prepare(t.Context(), batch, storagegovernor.Automatic)
+	var partial acquisition.PartialFit
+	if !errors.As(err, &partial) || partial.Fits() != 1 {
+		t.Fatalf("Prepare error = %v, want a refusal that says the first item fits", err)
+	}
+	// Three items of 4 GiB wait and 6 GiB is free.
+	if got := governor.LibraryShortfall(t.Context(), dir, storagegovernor.DomainFiller); got != 6*storagegovernor.GiB {
+		t.Fatalf("shortfall = %d, want the 6 GiB the three waiting items lack", got)
+	}
+	plan, err := ingestor.Prepare(t.Context(), batch[:partial.Fits()], storagegovernor.Automatic)
+	if err != nil {
+		t.Fatalf("the part said to fit was refused: %v", err)
+	}
+	plan.Release()
+	if got := governor.LibraryShortfall(t.Context(), dir, storagegovernor.DomainFiller); got != 6*storagegovernor.GiB {
+		t.Fatalf("shortfall once the first item was reserved = %d, want the others still waiting", got)
+	}
+}
+
 func TestPreparedYtDlpOverrunStopsProcessAndRemovesPrivateStaging(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

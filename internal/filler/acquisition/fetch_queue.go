@@ -123,7 +123,7 @@ func (c *sourceCheck) run(ctx context.Context, lister source.Lister, b sourceBud
 	if len(selection.Selected) == 0 {
 		return c.complete(ctx)
 	}
-	return c.queue(ctx, selection.Selected, b)
+	return c.queue(ctx, selection.Selected, offered, b)
 }
 
 // listRequest is this check's terms for its provider: the budget, the station searches of a short
@@ -207,9 +207,11 @@ func candidateOf(id RemoteIdentity, item source.Item) Candidate {
 	}
 }
 
-// queue hands the selection to ingest and, once it is queued, records it: in-pass state, the
-// pass's counts and the source's last-fetched stamp.
-func (c *sourceCheck) queue(ctx context.Context, selected []Decision, b sourceBudget) error {
+// queue hands the selection to ingest and records what of it was queued: in-pass state, the pass's
+// counts and the source's last-fetched stamp. What there was no room for waits like an item the
+// selection passed over, and is chosen again only if a set still needs it. offered is what the listing
+// held; the rest of the selection was waiting already.
+func (c *sourceCheck) queue(ctx context.Context, selected []Decision, offered map[string]source.Item, b sourceBudget) error {
 	p, f, src := c.pass, c.pass.f, c.src
 	items := make([]source.Item, 0, len(selected))
 	for _, decision := range selected {
@@ -221,10 +223,16 @@ func (c *sourceCheck) queue(ctx context.Context, selected []Decision, b sourceBu
 			Gap: decision.Gap,
 		})
 	}
-	_, err := f.ingest.Ingest(ctx, NewSourceIngest(src.ID, src.Kind, items))
+	fit, err := f.ingestWhatFits(ctx, src.ID, src.Kind, items)
 	if err != nil {
 		return c.fail(ctx, "queue", "queue", "filler auto-fetch: queueing failed", err)
 	}
+	for _, item := range items[fit:] {
+		if listed, fresh := offered[item.ID]; fresh {
+			c.waiting = append(c.waiting, listed)
+		}
+	}
+	items, selected = items[:fit], selected[:fit]
 	for _, item := range items {
 		c.settled = append(c.settled, item.ID)
 	}

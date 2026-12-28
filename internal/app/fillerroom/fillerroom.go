@@ -1,4 +1,6 @@
-package app
+// Package fillerroom says what filler may be let go of, and how much room is wanted: the one place that
+// joins the storage governor, the ad sets and the channels' coming breaks for upkeep.
+package fillerroom
 
 import (
 	"context"
@@ -22,31 +24,31 @@ const guideWindow = 4 * time.Hour
 // one at a time, is inside the window.
 const airingBreakGrace = 15 * time.Minute
 
-// fillerRoomStore is what the room reads from the store.
-type fillerRoomStore interface {
+// Store is what the room reads from the store.
+type Store interface {
 	ListChannels(ctx context.Context) ([]channelstore.Channel, error)
 	FillerAirings(ctx context.Context) ([]clips.Airing, error)
 }
 
-// fillerRoomPods is the channel pod previewer (operator.PodPreview).
-type fillerRoomPods interface {
+// Pods is the channel pod previewer (operator.PodPreview).
+type Pods interface {
 	Standing(ctx context.Context, airings []clips.Airing, spacing time.Duration, now time.Time) (pod.Standing, error)
 	PreviewAtMany(ctx context.Context, channelID string, slots []pod.BreakSlot) ([]pod.Pod, error)
 }
 
-// fillerRoomTimeline is the guide's timeline walk (playoutguide.Guide).
-type fillerRoomTimeline interface {
+// Timeline is the guide's timeline walk (playoutguide.Guide).
+type Timeline interface {
 	BroadcastsWithPending(ctx context.Context, channelID string, from, to time.Time) ([]timeline.Broadcast, error)
 }
 
-// fillerRoom wires what clips on air are let go by, after a week without a channel (#5135) or for a
+// New wires what clips on air are let go by, after a week without a channel (#5135) or for a
 // full budget (#3855, decision 13 of #3838): the governor's shortfall, how the channels stand toward
 // each clip, and the clips in breaks inside the guide window. A nil timeline (playout off) leaves
 // InBreak unset, so no clip on air goes: without it a clip in a coming break cannot be told apart
 // from one that is not.
-func fillerRoom(
-	governor *storagegovernor.Governor, clipDir string, st fillerRoomStore, pods fillerRoomPods,
-	timeline fillerRoomTimeline, spacing func() time.Duration, now func() time.Time,
+func New(
+	governor *storagegovernor.Governor, clipDir string, st Store, pods Pods,
+	timeline Timeline, spacing func() time.Duration, now func() time.Time,
 ) upkeep.Room {
 	if governor == nil {
 		return upkeep.Room{}
@@ -81,7 +83,7 @@ func fillerRoom(
 // assembled as the guide assembles it (PreviewAtMany over the timeline's filler slots). A channel
 // whose timeline or breaks cannot be read fails the whole answer: a clip is only evictable when
 // every channel has said it is not in a coming break.
-func clipsInBreaks(ctx context.Context, st fillerRoomStore, pods fillerRoomPods, timeline fillerRoomTimeline, now time.Time) (map[string]bool, error) {
+func clipsInBreaks(ctx context.Context, st Store, pods Pods, timeline Timeline, now time.Time) (map[string]bool, error) {
 	chans, err := st.ListChannels(ctx)
 	if err != nil {
 		return nil, err

@@ -13,6 +13,7 @@ import (
 
 	fillerapi "github.com/loomarr/loomarr/internal/api/filler"
 	guideapi "github.com/loomarr/loomarr/internal/api/guide"
+	"github.com/loomarr/loomarr/internal/app/fillerroom"
 	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/capability"
@@ -92,7 +93,7 @@ type fillerStore interface {
 	operator.PodStore
 	capability.InferenceLedger
 	routine.RetirementStore
-	fillerRoomStore
+	fillerroom.Store
 	storeadapter.SweepStore
 	storeadapter.IdentityStore
 	RecoverInterruptedInteractiveOperations(ctx context.Context, now time.Time) (int, error)
@@ -110,7 +111,7 @@ func buildFillerSubsystem(
 	registry *jobs.Registry,
 	playoutResolver *resolve.Resolver,
 	playoutHost *hostcapability.Host,
-	playoutGuide fillerRoomTimeline,
+	playoutGuide fillerroom.Timeline,
 	channelService guideapi.ChannelService,
 	processDiagnostics *diagnostics.ProcessManager,
 	storageGovernor *storagegovernor.Governor,
@@ -366,7 +367,7 @@ func buildFillerSubsystem(
 		// settled: its GPU may only be late.
 		return settings.PlayoutEncoder.Get(set) != "" ||
 			playoutHost != nil && playoutHost.DetectReady() && !playoutHost.HardwareMissing()
-	}).WithRoom(fillerRoom(storageGovernor, layout.ClipDir(), st, operator.NewPodPreview(st, pods), playoutGuide,
+	}).WithRoom(fillerroom.New(storageGovernor, layout.ClipDir(), st, operator.NewPodPreview(st, pods), playoutGuide,
 		func() time.Duration { return time.Duration(settings.FillerCooldownSeconds.Get(set)) * time.Second },
 		time.Now))))
 	autoFetch := acquisition.NewFetcher(
@@ -385,7 +386,7 @@ func buildFillerSubsystem(
 			Compilations:      compilationGate(set),
 		}, log,
 	).WithCoverageGaps(func(ctx context.Context) (acquisition.CoverageGaps, error) {
-		// The recipes a full budget keeps clips by (fillerRoom), sized from the household's watched
+		// The recipes a full budget keeps clips by (fillerroom), sized from the household's watched
 		// evenings (#2035), less what is already on its way.
 		airings, err := st.FillerAirings(ctx)
 		if err != nil {

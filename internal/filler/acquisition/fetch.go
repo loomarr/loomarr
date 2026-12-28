@@ -2,6 +2,7 @@ package acquisition
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -64,6 +65,30 @@ type FetchStore interface {
 // shape §10 rejects by name, and it is how one route would quietly stop honouring the lifecycle.
 type FetchIngestor interface {
 	Ingest(ctx context.Context, req IngestRequest) (string, error)
+}
+
+// PartialFit is the refusal of a batch the disk had room for only the beginning of. Nothing of the
+// batch is queued.
+type PartialFit interface {
+	error
+	// Fits is how many targets, from the first, there was room for.
+	Fits() int
+}
+
+// ingestWhatFits queues a source's items and returns how many it queued, from the first. A batch the
+// disk has room for only part of is cut to that part, so a nearly full library goes on taking
+// what it can while room is made for the rest.
+func (f *Fetcher) ingestWhatFits(ctx context.Context, sourceID, kind string, items []source.Item) (int, error) {
+	_, err := f.ingest.Ingest(ctx, NewSourceIngest(sourceID, kind, items))
+	var partial PartialFit
+	if errors.As(err, &partial) && partial.Fits() > 0 && partial.Fits() < len(items) {
+		items = items[:partial.Fits()]
+		_, err = f.ingest.Ingest(ctx, NewSourceIngest(sourceID, kind, items))
+	}
+	if err != nil {
+		return 0, err
+	}
+	return len(items), nil
 }
 
 // Fetcher polls registered sources.

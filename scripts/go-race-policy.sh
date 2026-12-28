@@ -72,9 +72,14 @@ RACE_OFF=(
 # It takes 3s without -race and 67s with it, so it runs only in the plain phase; the stage's
 # concurrency is raced by the package's small tests.
 #
+# internal/app/fillerroom (#5142): it simulates five weeks of three households' filler over a real
+# store, one step after another. It takes 18s without -race and 253s with it, so it runs only in the
+# plain phase; what it drives is raced by those packages' own tests.
+#
 # Each entry runs in both phases of its lane, so its one measured weight in
 # scripts/go-race-weights.tsv (the median of its race and plain samples) is counted in both.
 RACE_AND_PLAIN=(
+	internal/app/fillerroom
 	internal/channels/schedule
 	internal/library/scan
 )

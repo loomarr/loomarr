@@ -48,7 +48,7 @@ One area of the [package map](../package-map.md#start-here).
   Runs what a filler operator asks for: downloading clips into the drop folder, splitting a compilation, rewinding a clip's ladder, syncing the catalog, and reporting the readiness of the whole filler pipeline.
 - **`filler/pipelinestate`** · 17 importers
   Vocabulary and persisted state machine of the per-clip ingest pipeline: which stage a clip is at, how that stage is going, what the clip's outcome was, why it was refused, and the lifecycle classification clients read.
-- **`filler/pod`** · 15 importers · → `channels/schedule`, `filler/clips`, `filler/language`
+- **`filler/pod`** · 16 importers · → `channels/schedule`, `filler/clips`, `filler/language`
   Assembles a commercial break (§10): which clips fill a pod, in what order, under the channel's language, era, geography, season and audience rules, with household-wide rotation and the quality ladder deciding between them.
 - **`filler/probestage`** · 1 importer · → `filler`, `filler/asset`, `filler/cliplibrary`, `filler/pipelinestate`, `media/tools`, `platform/store/clipstore`
   Pipeline's probe rung: it measures a clip's file and refuses the ones that are not clips.
@@ -92,7 +92,7 @@ One area of the [package map](../package-map.md#start-here).
   Pipeline's transcode rung: it retains a clip's source, produces the evidence and playback derivatives, and re-encodes airing clips onto the current profile.
 - **`filler/transcribestage`** · 2 importers · → `filler`, `filler/asset`, `filler/clips`, `filler/language`, `filler/pipelinestate`, `filler/split`, `media/tools`, `platform/store/clipstore`
   Pipeline's transcribe rung: it records what a clip says, for the tagger to ground against.
-- **`filler/upkeep`** · 1 importer · → `filler/acquisition`, `filler/asset`, `filler/cliplibrary`, `filler/identity`, `filler/pipelinestate`, `filler/split`, `media/tools`, `platform/logchange`, `platform/store/clipstore`
+- **`filler/upkeep`** · 2 importers · → `filler/acquisition`, `filler/asset`, `filler/cliplibrary`, `filler/identity`, `filler/pipelinestate`, `filler/split`, `media/tools`, `platform/logchange`, `platform/store/clipstore`
   Standing job that lets filler go of what it no longer needs, so storage never fills with work that already failed (#3855, step 1 of #3838).
 - **`filler/visiongrounding`** · 2 importers · → `filler/taxonomy`
   Vocabulary both frame-reading tiers share (§10 V44): the prompt a multimodal model is asked, the raw answer it returns, and the grounding pass that keeps only what the frames support.
