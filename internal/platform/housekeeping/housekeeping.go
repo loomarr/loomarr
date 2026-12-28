@@ -197,7 +197,8 @@ func (s *Service) PurgeDiagnostics(ctx context.Context) (diagnostics.PurgeResult
 }
 
 // FinishedOperationRetention is how long a finished model download or split detection is kept
-// for a page to pick up again. A fixed product policy, like notifications: nothing reads it after.
+// for a page to pick up again, and how long a request to split a reel again keeps that reel from
+// being let go for room. A fixed product policy, like notifications.
 const FinishedOperationRetention = 7 * 24 * time.Hour
 
 // UnusedTitleRetention is how long a settled title no channel or open request names is kept. It

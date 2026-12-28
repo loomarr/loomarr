@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/quarantine"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
@@ -101,6 +102,18 @@ func newRoomFixture(t *testing.T) *roomFixture {
 	add("reject, older", r.reject(t, hashOf("reject, older"), "run-1", "", t0.Add(-3*24*time.Hour)))
 	add("reject, newer", r.reject(t, hashOf("reject, newer"), "run-1", "", t0.Add(-24*time.Hour)))
 	add("reject by hand", r.reject(t, hashOf("reject by hand"), "", "", t0.Add(-5*24*time.Hour)))
+	// Fetched reels this process gave up on splitting.
+	add("uncut reel, older", r.uncutReel(t, hashOf("uncut reel, older"), "run-6", t0.Add(-2*time.Hour)))
+	add("uncut reel, newer", r.uncutReel(t, hashOf("uncut reel, newer"), "run-7", t0.Add(-time.Hour)))
+	// Reels that look the same and must stay: one added by hand, one an earlier process gave up on
+	// that has not had this one's retry, one a piece of which is still being worked, and one whose
+	// split finished with cuts left for a person.
+	add("uncut reel by hand", r.uncutReel(t, hashOf("uncut reel by hand"), "", t0.Add(-3*time.Hour)))
+	add("uncut reel, retry owed", r.uncutReel(t, hashOf("uncut reel, retry owed"), "run-8", processStart.Add(-time.Hour)))
+	add("uncut reel, piece running", r.uncutReel(t, hashOf("uncut reel, piece running"), "run-9", t0.Add(-3*time.Hour)))
+	r.piece(hashOf("running piece"), hashOf("uncut reel, piece running"), pipelinestate.DispositionRunning)
+	add("split reel, cuts left", r.uncutReel(t, hashOf("split reel, cuts left"), "run-10", t0.Add(-3*time.Hour)))
+	r.store.rows[hashOf("split reel, cuts left")].Stages[0].Status = pipelinestate.StatusDone
 	// Fetched clips on air that no channel can use, most aired first.
 	add("idle, most aired", r.ready(t, hashOf("idle, most aired"), "run-2", ""))
 	add("idle, less aired", r.ready(t, hashOf("idle, less aired"), "run-2", ""))
@@ -128,9 +141,15 @@ func newRoomFixture(t *testing.T) *roomFixture {
 	return r
 }
 
-// job is a pass that finds the budget short by short bytes.
+// processStart is when the process that built a roomFixture's job started.
+var processStart = t0.Add(-6 * time.Hour)
+
+// job is a pass that finds the budget short by short bytes, in a process running since processStart.
 func (r *roomFixture) job(short int64, now func() time.Time) *Job {
-	return New(r.store, quarantine.New(r.dir, now), nil, r.dir, now, nil).WithRoom(Room{
+	clock := func() time.Time { return processStart }
+	job := New(r.store, quarantine.New(r.dir, now), nil, r.dir, func() time.Time { return clock() }, nil)
+	clock = now
+	return job.WithRoom(Room{
 		Shortfall: func(context.Context) int64 { return short },
 		Standing:  func(context.Context) (Standing, error) { return Standing{Idle: r.idle, Surplus: r.surplus}, nil },
 		InBreak:   func(context.Context) (map[string]bool, error) { return r.inBreak, nil },
@@ -148,11 +167,12 @@ func (r *roomFixture) gone() map[string]bool {
 	return out
 }
 
-// A refused fetch frees space from leftovers, then rejects, then clips that fit no channel, then
-// surplus beyond the evening target, most aired first; each rung only when the one before is not
-// enough, and never a clip a channel needs, one in a coming break, a hand-added or a pinned clip.
+// A refused fetch frees space from leftovers, then rejects, then reels no split could be made of, then
+// clips that fit no channel, then surplus beyond the evening target, most aired first; each rung only
+// when the one before is not enough, and never a clip a channel needs, one in a coming break, a
+// hand-added or a pinned clip.
 func TestRoomIsMadeInOrderAndStopsWhenItIsEnough(t *testing.T) {
-	order := []string{"reject, older", "reject, newer", "idle, most aired", "idle, less aired", "surplus, most aired", "surplus, less aired"}
+	order := []string{"reject, older", "reject, newer", "uncut reel, older", "uncut reel, newer", "idle, most aired", "idle, less aired", "surplus, most aired", "surplus, less aired"}
 	now := func() time.Time { return t0 }
 	for n := 1; n <= len(order); n++ {
 		t.Run(order[n-1], func(t *testing.T) {
@@ -191,13 +211,52 @@ func TestNothingProtectedIsEvictedWhateverTheShortfall(t *testing.T) {
 	if _, err := r.job(1<<40, now).Run(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"reject by hand", "hand-added, idle", "pinned, surplus", "in a break, surplus", "needed"} {
+	for _, name := range []string{"reject by hand", "uncut reel by hand", "uncut reel, retry owed", "uncut reel, piece running",
+		"split reel, cuts left", "hand-added, idle", "pinned, surplus", "in a break, surplus", "needed"} {
 		if r.gone()[name] {
 			t.Errorf("%q was evicted", name)
 		}
 	}
-	if got := len(r.gone()); got != 6 {
-		t.Errorf("%d clips evicted, want all six that may be", got)
+	if got := len(r.gone()); got != 8 {
+		t.Errorf("%d clips evicted, want all eight that may be", got)
+	}
+	// A reel that stays keeps the cut list its next retry resumes from.
+	for _, name := range []string{"uncut reel by hand", "uncut reel, retry owed", "uncut reel, piece running", "split reel, cuts left"} {
+		if !r.store.proposals[hashOf(name)] {
+			t.Errorf("%q lost its split proposal", name)
+		}
+	}
+}
+
+// A reel no split could be made of costs nothing but its bytes, so a library with room keeps it.
+func TestAnUncutReelStaysUntilRoomIsAskedFor(t *testing.T) {
+	f := newFixture(t)
+	reel := f.uncutReel(t, hashOf("uncut"), "run-1", t0.Add(time.Hour))
+	now := t0
+	job := New(f.store, quarantine.New(f.dir, func() time.Time { return now }), nil, f.dir, func() time.Time { return now }, nil).
+		WithRoom(Room{Shortfall: func(context.Context) int64 { return 0 }})
+	now = t0.Add(30 * 24 * time.Hour)
+	if res, err := job.Run(context.Background()); err != nil || res.Evicted != 0 || !exists(reel) {
+		t.Fatalf("Run = %+v, %v; want the reel kept", res, err)
+	}
+}
+
+// A reel whose files quarantine could not account for keeps its cut list: dropping it would lose the
+// next retry and free nothing.
+func TestAnUncutReelWhoseFilesCannotMoveKeepsItsCutList(t *testing.T) {
+	r := newRoomFixture(t)
+	hash := hashOf("uncut reel, older")
+	if err := os.WriteFile(tools.SidecarPathFor(r.files["uncut reel, older"]), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.job(1<<40, func() time.Time { return t0 }).Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !r.store.proposals[hash] || r.store.reaped[hash] || !exists(r.files["uncut reel, older"]) {
+		t.Fatalf("proposal %v, reaped %v; want the reel left as it was", r.store.proposals[hash], r.store.reaped[hash])
+	}
+	if !r.gone()["uncut reel, newer"] {
+		t.Error("the next reel was not evicted in its place")
 	}
 }
 
@@ -241,7 +300,8 @@ func TestNothingIsEvictedWithoutARefusal(t *testing.T) {
 }
 
 // A pass that cannot say how the channels stand, or which clips are in coming breaks, evicts no clip
-// on air: it cannot tell the ones it may take from the ones it may not. Rejects go regardless.
+// on air: it cannot tell the ones it may take from the ones it may not. Rejects and uncut reels, which
+// no channel airs, go regardless.
 func TestAClipOnAirIsOnlyEvictedWhenTheChannelsAreKnown(t *testing.T) {
 	now := func() time.Time { return t0 }
 	for name, tc := range map[string]func(*Room){
@@ -261,8 +321,9 @@ func TestAClipOnAirIsOnlyEvictedWhenTheChannelsAreKnown(t *testing.T) {
 			if name != "no timeline is wired" && err == nil {
 				t.Error("Run reported no error for a read that failed")
 			}
-			if got := r.gone(); len(got) != 2 || !got["reject, older"] || !got["reject, newer"] {
-				t.Fatalf("evicted %v, want the two rejects only", got)
+			if got := r.gone(); len(got) != 4 || !got["reject, older"] || !got["reject, newer"] ||
+				!got["uncut reel, older"] || !got["uncut reel, newer"] {
+				t.Fatalf("evicted %v, want the two rejects and the two uncut reels only", got)
 			}
 		})
 	}

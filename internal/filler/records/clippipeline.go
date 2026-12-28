@@ -13,6 +13,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
+	"github.com/loomarr/loomarr/internal/platform/store/operationstore"
 	"github.com/loomarr/loomarr/internal/platform/store/storedb"
 )
 
@@ -358,28 +359,83 @@ func (s *sqlStore) RetireSettledReel(ctx context.Context, hash string, at time.T
 	} else if err != nil {
 		return false, fmt.Errorf("lock settled reel %s: %w", hash, err)
 	}
+	if retired, err := s.retireReelTx(ctx, tx, clipTx, hash, at); err != nil || !retired {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit retire settled reel %s: %w", hash, err)
+	}
+	return true, nil
+}
+
+// RetireUncutReel commits to letting go of the file of a reel whose split was given up on at
+// gaveUpAt, so a full budget can evict it (#5126). In one transaction it drops the reel's split
+// proposal, then retires it as a settled reel, so a refusal keeps the proposal a retry resumes from.
+// It refuses a reel whose row has changed since the caller read it, one a person has removed or
+// released, one whose proposal is newer than the giving up or is being worked, and any reel
+// RetireSettledReel would refuse. It also refuses one a person has asked to split again since: that
+// detection resumes an unfinished proposal under its old created_at and takes no claim, and only the
+// recorded operation shows it. It returns the dropped proposal's id, empty when it refused.
+func (s *sqlStore) RetireUncutReel(ctx context.Context, hash string, gaveUpAt, at time.Time) (string, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return "", fmt.Errorf("begin retire uncut reel %s: %w", hash, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	clipTx := s.db.Clips(tx)
+	if pub, err := clipTx.LockPublication(ctx, hash); errors.Is(err, clipstore.ErrNotFound) {
+		return "", nil
+	} else if err != nil {
+		return "", fmt.Errorf("lock uncut reel %s: %w", hash, err)
+	} else if !pub.Held {
+		return "", nil
+	}
+	var proposal string
+	err = tx.QueryRowContext(ctx, s.ph(`DELETE FROM filler_split_proposals
+		WHERE clip_hash = ? AND created_at <= ? AND (claim_token = '' OR claim_expires_at <= ?)
+		  AND EXISTS (SELECT 1 FROM filler_clip_pipeline p
+			WHERE p.clip_hash = filler_split_proposals.clip_hash AND p.updated_at = ?)
+		  AND NOT EXISTS (SELECT 1 FROM interactive_operations o
+			WHERE o.kind = ? AND o.subject = filler_split_proposals.clip_hash AND o.started_at >= ?)
+		RETURNING id`), hash, epoch(gaveUpAt), epoch(at), epoch(gaveUpAt),
+		string(operationstore.InteractiveOperationFillerSplit), epoch(gaveUpAt)).Scan(&proposal)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("drop uncut reel %s split proposal: %w", hash, err)
+	}
+	if retired, err := s.retireReelTx(ctx, tx, clipTx, hash, at); err != nil || !retired {
+		return "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", fmt.Errorf("commit retire uncut reel %s: %w", hash, err)
+	}
+	return proposal, nil
+}
+
+// retireReelTx reaps a settled reel whose clip row the caller has locked and stamps its row's
+// files_deleted_at. It reports false, having written nothing, when the reel is not settled.
+func (s *sqlStore) retireReelTx(ctx context.Context, tx storedb.Tx, clipTx clipstore.ClipTx, hash string, at time.Time) (bool, error) {
 	query := storedb.LockRows(s.dialect, `SELECT p.clip_hash FROM filler_clip_pipeline p
 		JOIN clips c ON c.hash = p.clip_hash
 		WHERE p.clip_hash = ? AND `+settledReelWhere)
 	var found string
-	err = tx.QueryRowContext(ctx, s.ph(query), hash, true).Scan(&found)
+	err := tx.QueryRowContext(ctx, s.ph(query), hash, true).Scan(&found)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("lock settled reel %s: %w", hash, err)
+		return false, fmt.Errorf("lock reel %s: %w", hash, err)
 	}
 	if reaped, err := clipTx.ReapComposite(ctx, hash, at); err != nil {
-		return false, fmt.Errorf("reap settled reel %s: %w", hash, err)
+		return false, fmt.Errorf("reap reel %s: %w", hash, err)
 	} else if !reaped {
 		return false, nil
 	}
 	if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET files_deleted_at = ? WHERE clip_hash = ?`),
 		epoch(at), hash); err != nil {
-		return false, fmt.Errorf("mark settled reel %s files deleted: %w", hash, err)
-	}
-	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("commit retire settled reel %s: %w", hash, err)
+		return false, fmt.Errorf("mark reel %s files deleted: %w", hash, err)
 	}
 	return true, nil
 }

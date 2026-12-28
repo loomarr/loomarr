@@ -122,6 +122,14 @@ func (s *rowStore) ListSweepableSplitProposals(contextT, time.Time) ([]records.S
 	return []records.SweepableProposal{{ProposalID: "p", ClipHash: "a", ClipPath: "a.mp4", Segments: 2}}, nil
 }
 func (s *rowStore) DeleteSplitProposal(contextT, string) error { return s.err }
+
+// RetireUncutReel retires only the reel "a", whose proposal is "p".
+func (s *rowStore) RetireUncutReel(_ contextT, hash string, _, _ time.Time) (string, error) {
+	if s.err != nil || hash != "a" {
+		return "", s.err
+	}
+	return "p", nil
+}
 func (s *rowStore) DeleteImageRefs(_ contextT, owner, id string) error {
 	s.refs = append(s.refs, owner+"/"+id)
 	return nil
@@ -245,6 +253,23 @@ func TestStoreFailuresAndExtrasAreCarried(t *testing.T) {
 	pods, err := storeadapter.NewCatalog(&rowStore{}).AllClips(ctx)
 	if err != nil || len(pods) != 1 || !slices.Equal(pods[0].Variants, []string{"vhs"}) {
 		t.Errorf("pod clips = %+v, %v", pods, err)
+	}
+}
+
+func TestRetiringAnUncutReelDropsItsProposalsArtwork(t *testing.T) {
+	ctx, at := t.Context(), time.Now()
+	st := &rowStore{}
+	if retired, err := storeadapter.NewUpkeep(st).RetireUncutReel(ctx, "a", at, at); err != nil || !retired ||
+		!slices.Equal(st.refs, []string{storeadapter.SplitProposalArtworkOwner + "/p"}) {
+		t.Errorf("retired = %v, %v, refs %v", retired, err, st.refs)
+	}
+	kept := &rowStore{}
+	if retired, err := storeadapter.NewUpkeep(kept).RetireUncutReel(ctx, "b", at, at); err != nil || retired || len(kept.refs) != 0 {
+		t.Errorf("a refused reel: retired = %v, %v, refs %v", retired, err, kept.refs)
+	}
+	failed := &rowStore{err: store.ErrNotFound}
+	if retired, err := storeadapter.NewUpkeep(failed).RetireUncutReel(ctx, "a", at, at); err == nil || retired || len(failed.refs) != 0 {
+		t.Errorf("a failed retire: retired = %v, %v, refs %v", retired, err, failed.refs)
 	}
 }
 

@@ -25,7 +25,7 @@ type Standing struct {
 
 // Room is what a pass reads to make room when a fetch was refused for library_limit (decision 13
 // of #3838). All three are required for a pass to evict a clip on air; without Standing and InBreak
-// it still lets go of rejects early.
+// it still lets go of rejects early and of uncut reels.
 type Room struct {
 	// Shortfall is how many bytes the library budget is short of the room a refused reservation
 	// asked for; 0 when none was refused or the budget has since made room.
@@ -76,8 +76,9 @@ func (j *Job) finishEvictions(ctx context.Context, res *Result) error {
 //
 //  1. leftover download staging, which every pass has already cleaned before this runs;
 //  2. fetched rejects, oldest first, without waiting out their week;
-//  3. clips that fit no channel, without waiting out their week;
-//  4. surplus beyond what each channel needs for its evening target, most aired first.
+//  3. fetched reels this process gave up on splitting, the longest given up on first (#5126);
+//  4. clips that fit no channel, without waiting out their week;
+//  5. surplus beyond what each channel needs for its evening target, most aired first.
 //
 // A clip a channel needs for its target, a clip in a break inside the guide window, a hand-added
 // clip and a pinned clip are never evicted. What a pass sets aside stays in quarantine for a day and
@@ -108,20 +109,12 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		res.EvictedBytes += moved
 	}
 
-	rows, err := j.store.ListClipPipelines(ctx, pipelinestate.PipelineFilter{
-		Dispositions: []pipelinestate.Disposition{pipelinestate.DispositionRejected},
-	})
+	rejects, err := j.oldestFirst(ctx, pipelinestate.DispositionRejected)
 	if err != nil {
 		return err
 	}
-	slices.SortFunc(rows, func(a, b pipelinestate.ClipPipeline) int {
-		if c := a.UpdatedAt.Compare(b.UpdatedAt); c != 0 {
-			return c
-		}
-		return strings.Compare(a.ClipHash, b.ClipHash)
-	})
 	now := j.now().UTC()
-	for _, row := range rows {
+	for _, row := range rejects {
 		if need <= 0 {
 			return nil
 		}
@@ -140,6 +133,60 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		}
 		res.LetGo++
 		evicted(moved)
+	}
+	if need <= 0 {
+		return nil
+	}
+
+	// evict retires a clip and sets its files aside. A clip is lost the moment it is retired, off the
+	// air or with its cut list gone, so one whose files would then stay where they are is kept.
+	evict := func(hash string, retire func() (bool, error)) error {
+		// Quarantine that refused one file, a clip's evicted earlier included, will refuse the next,
+		// and each clip tried would be lost and free nothing.
+		if j.moveFailed {
+			return errors.New("evict clips for room: quarantine is not taking files, so no more are let go")
+		}
+		if referenced == nil {
+			refs, err := j.referencedAssets(ctx)
+			if err != nil {
+				return err
+			}
+			referenced = refs
+		}
+		if !j.movable(ctx, hash, referenced) {
+			return nil
+		}
+		if retired, err := retire(); err != nil || !retired {
+			return err
+		}
+		moved, err := j.setAside(ctx, hash, &referenced, res)
+		if err != nil {
+			return err
+		}
+		evicted(moved)
+		return nil
+	}
+
+	finished, err := j.oldestFirst(ctx, pipelinestate.DispositionComplete)
+	if err != nil {
+		return err
+	}
+	for _, row := range finished {
+		if need <= 0 {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		// One given up on before this process started is still owed the retry each start gives it.
+		if !row.SplitGaveUp() || !row.UpdatedAt.After(j.started) {
+			continue
+		}
+		if err := evict(row.ClipHash, func() (bool, error) {
+			return j.store.RetireUncutReel(ctx, row.ClipHash, row.UpdatedAt, now)
+		}); err != nil {
+			return err
+		}
 	}
 	if need <= 0 || j.room.Standing == nil || j.room.InBreak == nil {
 		res.StillShort = max(need, 0)
@@ -166,36 +213,27 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		if inBreak[hash] {
 			continue
 		}
-		// Quarantine that refused one file, a clip's evicted earlier included, will refuse the next,
-		// and each clip tried would leave the air and free nothing.
-		if j.moveFailed {
-			return errors.New("evict clips on air: quarantine is not taking files, so no more are let go")
-		}
-		if referenced == nil {
-			if referenced, err = j.referencedAssets(ctx); err != nil {
-				return err
-			}
-		}
-		// Retiring takes the clip off the air at once, so one whose files would then stay where they
-		// are is left on it: it would be lost for no room.
-		if !j.movable(ctx, hash, referenced) {
-			continue
-		}
-		retired, err := j.store.RetireReadyClip(ctx, hash, now)
-		if err != nil {
+		if err := evict(hash, func() (bool, error) { return j.store.RetireReadyClip(ctx, hash, now) }); err != nil {
 			return err
 		}
-		if !retired {
-			continue
-		}
-		moved, err := j.setAside(ctx, hash, &referenced, res)
-		if err != nil {
-			return err
-		}
-		evicted(moved)
 	}
 	res.StillShort = max(need, 0)
 	return nil
+}
+
+// oldestFirst lists the pipeline rows in one state, the longest unchanged first.
+func (j *Job) oldestFirst(ctx context.Context, d pipelinestate.Disposition) ([]pipelinestate.ClipPipeline, error) {
+	rows, err := j.store.ListClipPipelines(ctx, pipelinestate.PipelineFilter{Dispositions: []pipelinestate.Disposition{d}})
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(rows, func(a, b pipelinestate.ClipPipeline) int {
+		if c := a.UpdatedAt.Compare(b.UpdatedAt); c != 0 {
+			return c
+		}
+		return strings.Compare(a.ClipHash, b.ClipHash)
+	})
+	return rows, nil
 }
 
 // movable reports whether quarantine could account for all of a clip's files: its sidecar can be

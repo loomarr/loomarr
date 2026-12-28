@@ -69,6 +69,9 @@ type Store interface {
 	// RetireSettledReel reaps a settled reel and marks its row's files deleted, in one transaction;
 	// false when it no longer qualifies.
 	RetireSettledReel(ctx context.Context, hash string, at time.Time) (bool, error)
+	// RetireUncutReel drops the split proposal of a fetched reel whose split was given up on at
+	// gaveUpAt and retires it as a settled reel, in one transaction; false when it no longer qualifies.
+	RetireUncutReel(ctx context.Context, hash string, gaveUpAt, at time.Time) (bool, error)
 	// ListSplitSources is the file every waiting split proposal is cut from.
 	ListSplitSources(ctx context.Context) ([]string, error)
 }
@@ -93,6 +96,9 @@ type Job struct {
 	clipDir string
 	now     func() time.Time
 	log     *slog.Logger
+	// started is when this process built the job. A reel whose split was given up on before it is
+	// still owed the retry each start gives it.
+	started time.Time
 	// needsReencode reports a Ready clip the library re-encode still has to move onto the current
 	// profile from its original (transcodestage.Stage.NeedsReencode); its original is kept until then.
 	needsReencode  func(clipstore.Clip) bool
@@ -139,14 +145,14 @@ type Result struct {
 	LeftoverByte int64 // bytes those folders held
 	Unnamed      int   // originals and evidence copies set aside because nothing leads back to them (#5126)
 	UnnamedBytes int64 // bytes those files held
-	Evicted      int   // clips taken off the catalog for room this pass, rejects and clips on air together
+	Evicted      int   // clips taken off the catalog for room this pass: rejects, uncut reels and clips on air together
 	EvictedBytes int64 // bytes those clips' files put into quarantine
 	StillShort   int64 // bytes a refused fetch still lacks after everything that may go has gone; 0 when a step could not run
 }
 
 // New builds the upkeep job.
 func New(store Store, bin Bin, cleaner Cleaner, clipDir string, now func() time.Time, log *slog.Logger) *Job {
-	return &Job{store: store, bin: bin, cleaner: cleaner, clipDir: clipDir, now: now, log: log,
+	return &Job{store: store, bin: bin, cleaner: cleaner, clipDir: clipDir, now: now, log: log, started: now(),
 		disposed: map[string]bool{}, settled: map[string]bool{},
 		shortage: logchange.New(24*time.Hour, logchange.WithClock(now))}
 }

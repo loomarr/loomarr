@@ -25,6 +25,22 @@ func (f *fixture) reel(t *testing.T, hash, acquisition string) string {
 	return full
 }
 
+// uncutReel adds a reel the split rung gave up on at gaveUpAt: held, finished with its split skipped,
+// and its proposal left.
+func (f *fixture) uncutReel(t *testing.T, hash, acquisition string, gaveUpAt time.Time) string {
+	t.Helper()
+	full := f.reel(t, hash, acquisition)
+	c := f.store.clips[hash]
+	c.Held = true
+	f.store.clips[hash] = c
+	row := f.store.rows[hash]
+	row.UpdatedAt = gaveUpAt
+	row.Stages = []pipelinestate.StageRecord{{Stage: pipelinestate.StageSplit, Status: pipelinestate.StatusSkipped}}
+	f.store.rows[hash] = row
+	f.store.proposals[hash] = true
+	return full
+}
+
 // piece adds a clip cut from parent in the given state.
 func (f *fixture) piece(hash, parent string, d pipelinestate.Disposition) {
 	c := clipstore.Clip{}

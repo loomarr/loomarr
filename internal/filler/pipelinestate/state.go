@@ -214,6 +214,18 @@ func (p *ClipPipeline) SettleByOperator(to Disposition, at time.Time, from ...Di
 	return true
 }
 
+// SplitGaveUp reports whether a reel finished without its split resolving: the stage spent its
+// attempts, was skipped, and the reel walked on to complete with its recording still on disk. A reel
+// the stage cut or settled has its split done instead.
+func (p ClipPipeline) SplitGaveUp() bool {
+	if p.Disposition != DispositionComplete || !p.FilesDeletedAt.IsZero() {
+		return false
+	}
+	return slices.ContainsFunc(p.Stages, func(rec StageRecord) bool {
+		return rec.Stage == StageSplit && rec.Status == StatusSkipped
+	})
+}
+
 // UnscheduleIfTerminal zeroes a terminal row's schedule so the work list cannot re-pick it on a
 // clock skew. Every writer that settles a row applies it: the pipeline's own save and an operator's.
 func (p *ClipPipeline) UnscheduleIfTerminal() {

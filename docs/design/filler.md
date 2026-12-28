@@ -638,10 +638,16 @@ positive, frees room in this order, stopping at the first rung that is enough:
 
 1. **Leftover download staging**, which the pass has already cleaned.
 2. **Rejects** Loomarr fetched, oldest first, without waiting out their week.
-3. **Clips that fit no channel**, without waiting out their week. A paused channel still counts,
+3. **Reels Loomarr fetched and gave up on splitting**, the longest given up on first (#5126). Only
+   one given up on since this process started: an earlier one is still owed the
+   [retry each start gives it](filler-structure.md). Its leftover cut list goes with it, in the same
+   transaction, and it is then let go as a settled reel is. A cut list newer than the giving up, one
+   being worked, or a piece not yet settled keeps the reel. So does a person's request since to split
+   it again, for the week its record is kept.
+4. **Clips that fit no channel**, without waiting out their week. A paused channel still counts,
    since pausing resumes and must not become a deletion; a detached channel does not. A holiday
    clip out of season is not one: it is kept through the off-season (decision 9).
-4. **Surplus beyond the evening target**, most aired first. A channel's evening target is the pool
+5. **Surplus beyond the evening target**, most aired first. A channel's evening target is the pool
    fetching already sizes it to (`PoolTargets.For`, from the household's longest watched evening
    without a repeat, and 80 until it has four weeks of history). It keeps that many of the clips it
    can air, nearest its era first and least aired first within an era rung; a clip kept by any
@@ -651,9 +657,9 @@ Never evicted, however large the shortfall: a clip a channel keeps for its targe
 station ID a channel can air, a clip in a break on a channel's timeline from just before now to the
 end of the four-hour guide window (assembled as the guide assembles it), a pinned clip, and a clip
 added by hand (decision 15). With no channel nothing is called idle, and with no timeline
-wired or no read of the channels or the coming breaks, no clip on air is evicted: rejects are the
-only rung that still runs. Nor is a clip on air whose files could not be moved, because its sidecar
-or one that might share its files cannot be read: it would leave the air for no room. When every rung
+wired or no read of the channels or the coming breaks, no clip on air is evicted: only the rejects
+and the uncut reels still go. Nor is a reel or a clip on air whose files could not be moved, because
+its sidecar or one that might share its files cannot be read: it would be lost for no room. When every rung
 has run and room is still missing, the pass warns once a day with the bytes still short: only a higher
 limit or removing clips helps then.
 
