@@ -1126,29 +1126,52 @@ func TestPipeline_BudgetExhaustionDefersRatherThanSkips(t *testing.T) {
 }
 
 // Clips a stage CREATES (split segments) are enrolled at the start of the pipeline, so each one
-// runs the whole ladder itself rather than inheriting its parent's progress.
+// runs the whole ladder itself rather than inheriting its parent's progress. Whose they are does come
+// from the reel (#5136): a piece of a reel Loomarr fetched is Loomarr's to drop and let go, and a
+// piece of one a person added is theirs. A row the split wrote stands, whatever it names.
 func TestPipeline_SpawnedClipsAreEnrolledFromTheStart(t *testing.T) {
-	st := newPipeMemStore()
-	seedEnrolled(st, "reel")
-	stages := allStages()
-	stages[pipelinestate.StageSplit].result = filler.StageResult{
-		Verdict: pipelinestate.VerdictContinue, Spawned: []string{"seg1"},
-	}
-	// The segment exists only once the split has cut it, which is after the pass's own enrolment.
-	stages[pipelinestate.StageSplit].onRun = func() {
-		st.put(clipstore.Clip{Clip: clips.Clip{Hash: "seg1", Path: "a/b/seg1.mp4"}})
-	}
+	for name, tc := range map[string]struct {
+		reel    string // the download the reel's row names
+		written bool   // whether the split wrote the piece's row itself, as one a person put back
+		want    string
+	}{
+		"a fetched reel":                {reel: "acq-9000001", want: "acq-9000001"},
+		"a reel added by hand":          {},
+		"a piece somebody had put back": {reel: "acq-9000001", written: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := newPipeMemStore()
+			seedEnrolled(st, "reel")
+			reel := st.rows["reel"]
+			reel.AcquisitionID = tc.reel
+			st.rows["reel"] = reel
+			stages := allStages()
+			stages[pipelinestate.StageSplit].result = filler.StageResult{
+				Verdict: pipelinestate.VerdictContinue, Spawned: []string{"seg1"},
+			}
+			// The segment exists only once the split has cut it, which is after the pass's own enrolment.
+			stages[pipelinestate.StageSplit].onRun = func() {
+				st.put(clipstore.Clip{Clip: clips.Clip{Hash: "seg1", Path: "a/b/seg1.mp4"}})
+				if tc.written {
+					seedEnrolled(st, "seg1")
+				}
+			}
 
-	if _, err := newPipe(st, asSlice(stages), filler.DefaultBudget()).RunOnce(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+			if _, err := newPipe(st, asSlice(stages), filler.DefaultBudget()).RunOnce(context.Background()); err != nil {
+				t.Fatal(err)
+			}
 
-	seg, ok := st.rows["seg1"]
-	if !ok {
-		t.Fatal("a spawned segment was never enrolled — it would sit in the catalog untagged forever")
-	}
-	if seg.Stage != pipelinestate.StageProbe || seg.Disposition != pipelinestate.DispositionRunning {
-		t.Errorf("spawned segment = %q/%q, want probe/running", seg.Stage, seg.Disposition)
+			seg, ok := st.rows["seg1"]
+			if !ok {
+				t.Fatal("a spawned segment was never enrolled — it would sit in the catalog untagged forever")
+			}
+			if seg.Stage != pipelinestate.StageProbe || seg.Disposition != pipelinestate.DispositionRunning {
+				t.Errorf("spawned segment = %q/%q, want probe/running", seg.Stage, seg.Disposition)
+			}
+			if seg.AcquisitionID != tc.want {
+				t.Errorf("spawned segment names download %q, want %q", seg.AcquisitionID, tc.want)
+			}
+		})
 	}
 }
 

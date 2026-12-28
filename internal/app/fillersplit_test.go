@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -288,6 +289,86 @@ func TestConfirmSplit_FilesParentAfterOperatorAcceptsTheProposal(t *testing.T) {
 		if row.ClipHash == compHash {
 			t.Fatal("confirmed composite still appears on the Incoming conveyor")
 		}
+	}
+}
+
+// The pieces of a reel are whoever's the reel is (#5136): cut by a person from one Loomarr fetched,
+// they name its download, so they are let go like any downloaded ad. Cut again, a piece names one
+// only if its reel still does and its own row did.
+func TestConfirmSplit_PiecesNameTheReelsDownload(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		first, again string // the download the reel's row names at each cut
+		theirs       bool   // whether one piece's row stops naming a download in between
+	}{
+		"a fetched reel":                             {first: "run-1", again: "run-1"},
+		"a reel added by hand":                       {},
+		"a fetched reel a person then added":         {first: "run-1"},
+		"a fetched reel with a piece that is theirs": {first: "run-1", again: "run-1", theirs: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, now := context.Background(), time.Now().UTC()
+			a, st := newSplitAdapter(t, events.NewBus(), true)
+			if err := st.UpsertAcquisitionRun(ctx, acquisition.AcquisitionRun{
+				ID: "run-1", Trigger: acquisition.TriggerSource, SourceID: "source", Status: acquisition.RunSuccess,
+				Requested: 1, StartedAt: now, CompletedAt: now, UpdatedAt: now,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			cut := func(download string) []pipelinestate.ClipPipeline {
+				t.Helper()
+				if _, err := st.HoldClips(ctx, []string{compPath}, now); err != nil {
+					t.Fatal(err)
+				}
+				if err := st.UpsertClipPipeline(ctx, pipelinestate.ClipPipeline{
+					ClipHash: compHash, AcquisitionID: download, Stage: pipelinestate.StageSplit,
+					Status: pipelinestate.StatusQueued, Disposition: pipelinestate.DispositionReview,
+					EnrolledAt: now, UpdatedAt: now,
+				}); err != nil {
+					t.Fatal(err)
+				}
+				proposal, err := a.splitter.Propose(ctx, compHash)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := a.ConfirmSplit(ctx, proposal.ID, proposal.Segments); err != nil {
+					t.Fatal(err)
+				}
+				rows, err := st.ListClipPipelines(ctx, pipelinestate.PipelineFilter{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				pieces := slices.DeleteFunc(rows, func(r pipelinestate.ClipPipeline) bool { return r.ClipHash == compHash })
+				if len(pieces) != 2 {
+					t.Fatalf("%d pieces have a row, want 2", len(pieces))
+				}
+				return pieces
+			}
+
+			pieces := cut(tc.first)
+			for _, piece := range pieces {
+				if piece.AcquisitionID != tc.first {
+					t.Errorf("a piece names download %q, want its reel's %q", piece.AcquisitionID, tc.first)
+				}
+			}
+
+			theirs := pieces[0]
+			if tc.theirs {
+				theirs.AcquisitionID = ""
+				if err := st.UpsertClipPipeline(ctx, theirs); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, piece := range cut(tc.again) {
+				want := tc.again
+				if tc.theirs && piece.ClipHash == theirs.ClipHash {
+					want = ""
+				}
+				if piece.AcquisitionID != want {
+					t.Errorf("after a second cut piece %s names download %q, want %q", piece.ClipHash, piece.AcquisitionID, want)
+				}
+			}
+		})
 	}
 }
 

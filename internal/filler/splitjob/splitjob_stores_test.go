@@ -308,6 +308,10 @@ func (m *splitMemStore) SetClipTags(_ context.Context, hash string, leaves []str
 	m.clips[hash] = c
 	return nil
 }
+func (m *splitMemStore) GetClipPipeline(_ context.Context, hash string) (pipelinestate.ClipPipeline, bool, error) {
+	row, found := m.pipelines[hash]
+	return row, found, nil
+}
 func (m *splitMemStore) UpsertClipPipeline(_ context.Context, row pipelinestate.ClipPipeline) error {
 	m.pipelines[row.ClipHash] = row
 	return nil

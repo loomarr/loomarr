@@ -38,7 +38,8 @@ func EnrollmentFor(clip clips.Clip, row pipelinestate.ClipPipeline) (Enrollment,
 	return Enrollment{}, false
 }
 
-// ReadyEvent is the immutable effective outcome written with catalog publication.
+// ReadyEvent is the effective outcome written with catalog publication. A clip has one, replaced when
+// it is published again on another authority or in another place in the break.
 type ReadyEvent struct {
 	ID            string
 	ClipHash      string

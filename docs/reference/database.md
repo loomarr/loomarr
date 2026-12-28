@@ -1638,7 +1638,7 @@ Each clip's preparation: which step it is at, how that step is going, and the cl
 | `stage_queued_at` | When the current step was queued, in Unix seconds. | `INTEGER` |
 | `stage_started_at` | When the current step started running, in Unix seconds. | `INTEGER` |
 | `files_deleted_at` | When Loomarr let go of a clip it fetched, in Unix seconds: one it rejected a week earlier, one no channel could air for a week, one evicted for room, or a split reel that is done with. The row stays as the record of why. 0 while the files are kept. | `INTEGER` |
-| `acquisition_id` | The download run that brought the clip in, pointing at filler_acquisition_runs, which is kept while this row names it. NULL for clips dropped into the folder by hand, and for a file whose sidecar names a run the database doesn't hold; checks that read this column don't count either as Loomarr's own download. | `TEXT` · may be empty · → `filler_acquisition_runs.id` |
+| `acquisition_id` | The download run that brought in the clip, or the reel it was cut from, pointing at filler_acquisition_runs, which is kept while this row names it. NULL for clips dropped into the folder by hand, and for a file whose sidecar names a run the database doesn't hold; checks that read this column don't count either as Loomarr's own download. | `TEXT` · may be empty · → `filler_acquisition_runs.id` |
 | `files_moved_at` | When the files of a clip let go had all been moved to quarantine, in Unix seconds. 0 while some may still be in place. A file found at the clip's path after this was added back. | `INTEGER` |
 | `idle_since` | When the hourly clean-up first found that no channel can air this ready clip Loomarr fetched, in Unix seconds. After a week the clip is let go. Goes back to 0 when a channel can air it; kept on a clip let go, as part of the record. | `INTEGER` |
 | `idle_seen` | When the clean-up last found that no channel can air it, in Unix seconds. More than two days without a look starts the week over. 0 while idle_since is 0. | `INTEGER` |
@@ -1706,7 +1706,7 @@ Copies of an ad that lost to a better copy of the same ad and were merged into i
 
 ### filler_ready_events
 
-A record written when a clip becomes ready to air, at the same moment it joins the playable catalog. One per clip.
+A record written when a clip becomes ready to air, at the same moment it joins the playable catalog. One per clip, replaced when the clip is made ready again on other grounds.
 
 **Kept:** One per clip, kept while the clip exists; the nightly housekeeping task deletes it 30 days after it was written once its clip has left the catalog.
 

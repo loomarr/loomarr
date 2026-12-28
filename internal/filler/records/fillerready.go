@@ -53,23 +53,19 @@ func (s *sqlStore) CommitFillerReady(ctx context.Context, commit filler.ReadyCom
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var existingClip, existingKind, existingRef, existingPlacement string
+	// The event is found by its clip, not its id: a re-key moves it to the new hash and leaves the id
+	// naming the old one.
+	var existingKind, existingRef, existingPlacement string
 	var existingAcquisition storedb.OptionalID
-	readyEventExists := false
-	err = tx.QueryRowContext(ctx, s.ph(`SELECT clip_hash, acquisition_id, enrollment_kind,
-		enrollment_ref, placement FROM filler_ready_events WHERE id = ?`), e.ID).
-		Scan(&existingClip, &existingAcquisition, &existingKind, &existingRef, &existingPlacement)
-	if err == nil {
-		if existingClip == e.ClipHash && string(existingAcquisition) == e.AcquisitionID &&
-			existingKind == string(e.Enrollment.Kind) && existingRef == e.Enrollment.Reference &&
-			existingPlacement == string(e.Placement) {
-			readyEventExists = true
-		} else {
-			return fmt.Errorf("%w: ready event id conflicts", filler.ErrReadyStale)
-		}
-	} else if !errors.Is(err, sql.ErrNoRows) {
+	err = tx.QueryRowContext(ctx, s.ph(`SELECT acquisition_id, enrollment_kind,
+		enrollment_ref, placement FROM filler_ready_events WHERE clip_hash = ?`), e.ClipHash).
+		Scan(&existingAcquisition, &existingKind, &existingRef, &existingPlacement)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("read filler ready event: %w", err)
 	}
+	sameEvent := err == nil && string(existingAcquisition) == e.AcquisitionID &&
+		existingKind == string(e.Enrollment.Kind) && existingRef == e.Enrollment.Reference &&
+		existingPlacement == string(e.Placement)
 
 	clips := s.db.Clips(tx)
 	clip, err := clips.LockPublication(ctx, e.ClipHash)
@@ -87,9 +83,9 @@ func (s *sqlStore) CommitFillerReady(ctx context.Context, commit filler.ReadyCom
 		return fmt.Errorf("lock ready pipeline %s: %w", e.ClipHash, err)
 	}
 	// A retry after the original transaction committed is already done only when BOTH persisted
-	// sides still describe that published result. The immutable event alone is insufficient: a
-	// deliberate restart keeps it while putting the clip on hold and the conveyor back in motion.
-	if readyEventExists && !clip.Held && !clip.Removed && !clip.Composite && clip.Placement == string(e.Placement) &&
+	// sides still describe that published result. The event alone is insufficient: a deliberate
+	// restart keeps it while putting the clip on hold and the conveyor back in motion.
+	if sameEvent && !clip.Held && !clip.Removed && !clip.Composite && clip.Placement == string(e.Placement) &&
 		current.Disposition == pipelinestate.DispositionReady && current.Stage == pipelinestate.StageFinish &&
 		current.Status == pipelinestate.StatusDone {
 		return nil
@@ -141,7 +137,22 @@ func (s *sqlStore) CommitFillerReady(ctx context.Context, commit filler.ReadyCom
 		return fmt.Errorf("%w: conveyor changed before publication", filler.ErrReadyStale)
 	}
 
-	if !readyEventExists {
+	// A clip published again on the same authority keeps its first event. Published on another, in
+	// another place in the break, or put back by hand after a download brought it, it is a new
+	// publication, and there is one event per clip (#5136). A clip re-keyed away from this hash still
+	// holds its event under the hash's id, so that event takes the id of the hash its clip has. If a
+	// third clip holds that id in turn, the event goes: a record nothing reads must not keep this clip
+	// off the air.
+	if !sameEvent {
+		if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_ready_events SET id = 'ready:' || clip_hash
+			WHERE id = ? AND clip_hash <> ? AND NOT EXISTS (SELECT 1 FROM filler_ready_events other
+				WHERE other.id = 'ready:' || filler_ready_events.clip_hash)`), e.ID, e.ClipHash); err != nil {
+			return fmt.Errorf("free filler ready event id %s: %w", e.ID, err)
+		}
+		if _, err := tx.ExecContext(ctx, s.ph(`DELETE FROM filler_ready_events WHERE clip_hash = ? OR id = ?`),
+			e.ClipHash, e.ID); err != nil {
+			return fmt.Errorf("replace filler ready event %s: %w", e.ID, err)
+		}
 		if _, err := tx.ExecContext(ctx, s.ph(`INSERT INTO filler_ready_events
 			(id, clip_hash, acquisition_id, enrollment_kind, enrollment_ref, placement, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`), e.ID, e.ClipHash, storedb.OptionalID(e.AcquisitionID),

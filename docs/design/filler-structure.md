@@ -231,8 +231,12 @@ dropped. Switched off, a proposal waits for a person as before.
   not retried. One given up on since the last start is let go, cut list and all, when a
   [full budget](filler.md#a-full-budget-evicts-instead-of-stopping-filler) needs its room. One given up
   on before any cut list was saved has nothing to resume: the next upkeep pass lets it go as a settled reel.
-- **A cut piece is found if its reel was.** Its sidecar names the reel's acquisition, so a check that
-  cannot decide drops it, as it would a downloaded ad (decision 18).
+- **A cut piece is found if its reel was.** Its pipeline row and its sidecar name the reel's acquisition
+  (#5136), so a check that cannot decide drops it, as it would a downloaded ad (decision 18), and
+  [upkeep](filler.md#filler-lets-go-on-its-own) lets it go like one. A piece of a reel added by hand
+  names none and is the operator's. So is a piece the operator put back. The cut writes the row,
+  whether a person confirmed it or the rung made it, and a piece whose row under the same hash names
+  no download keeps it so.
 - **A partial duplicate check is not a clean one.** A segment is marked `dedupUnchecked`, and held
   from unattended confirmation, when its fingerprint could not be read, the catalog could not be
   listed, or any catalog clip could not be fingerprinted so the segment was compared with only part

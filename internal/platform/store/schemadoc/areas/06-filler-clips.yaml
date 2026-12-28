@@ -449,8 +449,8 @@ tables:
         1 when a person asked to re-run the current step, so it runs even if it would normally be
         skipped. Cleared once the step runs.
       acquisition_id: >
-        The download run that brought the clip in, pointing at filler_acquisition_runs, which is kept
-        while this row names it. NULL for clips dropped into the folder by hand, and for a file whose
+        The download run that brought in the clip, or the reel it was cut from, pointing at
+        filler_acquisition_runs, which is kept while this row names it. NULL for clips dropped into the folder by hand, and for a file whose
         sidecar names a run the database doesn't hold; checks that read this column don't count
         either as Loomarr's own download.
       preparation_attempt: >
@@ -553,7 +553,7 @@ tables:
   - name: filler_ready_events
     about: >
       A record written when a clip becomes ready to air, at the same moment it joins the playable
-      catalog. One per clip.
+      catalog. One per clip, replaced when the clip is made ready again on other grounds.
     retention: >
       One per clip, kept while the clip exists; the nightly housekeeping task deletes it 30 days
       after it was written once its clip has left the catalog.
