@@ -460,9 +460,10 @@ An enabled source is checked on its effective policy and new items download with
     since a clip is for one place and the key doesn't say which. A clip waiting on a person does not count.
   - **What a listing states** is read before download (`listing.Read`), with the rules enrichment
     applies on arrival, so an item is chosen as what it will be filed as. A word that only might state
-    a fact is ignored, since an item wrongly passed over is not offered again until its whole
-    collection has been walked.
-    - **Role**, from the title, then the description.
+    a fact is ignored, since an item wrongly passed over waits for a need it doesn't fit.
+    - **Role**, from the title, then the description. A title that names no role is an interstitial
+      when it says promo, continuity, sign-off or new episode, and news when it says newscast. One
+      for an episode, a full film or show or a game's coverage is a programme, which no set needs.
     - **Years**, from the title, then a year in the description, then the provider's own year field,
       then a decade in the description. A decade ("1980s") is a range; "60s spot" is a length.
       Years more than ten apart are a history, not a date.
@@ -478,10 +479,17 @@ An enabled source is checked on its effective policy and new items download with
     needs is passed over (`not_needed`). The pass still lists as far as an uncapped one. When no set
     is short it asks no source, reports `stoppedBy: target`, and reads the target again after 15
     minutes. **Look for new clips** is held to none of this; there the shortages only rank.
+  - **What a check leaves waits** (`filler_source_listings`): the items no set was short of, and
+    those past the check's cap. A check moves its source's checkpoint past everything it reads, so
+    what it leaves is recorded in the same transaction. Each later check of the source chooses from
+    what waits and a set is short of, as well as from the new part of the listing, and an item it
+    queues stops waiting. **Look for new clips** takes what a set is known to be short of,
+    then what is new, then the rest of what waits except programmes, up to its cap. The listing's text is kept, not what it was read as, so better
+    reading rules reach old items. An item the walk left is offered afresh when a station search
+    finds it, since that search vouches for it. A source reports how many items it has `waiting`.
   - **A listing does not say everything a set needs.** It rarely states an audience, and an undated
     item can turn out to be of any era, so a set no source can fill keeps taking up to the limits
-    below on every pass. The record of what was considered and the automatic sources of #5142 are
-    what narrow that.
+    below on every pass. The automatic sources of #5142 are what narrow that.
   - To serve this, airings are kept whole for eight weeks (`clips.AiringHistoryAge`), not
     one day; beyond that a clip keeps its newest four.
   - A short pass also **searches each enabled archive.org source for nearby stations** (#2066).

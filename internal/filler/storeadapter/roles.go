@@ -11,6 +11,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/research"
+	"github.com/loomarr/loomarr/internal/filler/source"
 	"github.com/loomarr/loomarr/internal/filler/splitjob"
 	"github.com/loomarr/loomarr/internal/filler/taxonomy"
 	"github.com/loomarr/loomarr/internal/media/creative"
@@ -130,6 +131,7 @@ type FetchStore interface {
 	MarkFillerSourceFetched(ctx context.Context, id string, at time.Time) error
 	ClaimFillerSourceCheck(ctx context.Context, id string, observedLastCheck, now, leaseUntil time.Time) (bool, error)
 	CompleteFillerSourceCheck(ctx context.Context, id string, leaseUntil time.Time, completion acquisition.SourceCheckCompletion) error
+	ListFillerSourceWaiting(ctx context.Context, id string) ([]source.Item, error)
 	FailFillerSourceCheck(ctx context.Context, id string, leaseUntil, retryAt time.Time) error
 }
 

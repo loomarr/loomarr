@@ -27,10 +27,51 @@ func TestRead_TheRoleOfAnItem(t *testing.T) {
 		{"Fizzwell ad", "I'm Pat Brambly and I approve this message.", clips.Political},
 		{"WAAA Eyewitness News 1984", "", clips.News},
 		{"Fizzwell Cola 1987", "", clips.Unclassified},
+		// A station's own pieces are filed as interstitials, as a cut promo is.
+		{"WAAA Halloween Promo (1979)", "", clips.Interstitial},
+		{"WAAA Sign-Off 1985", "", clips.Interstitial},
+		{"WAAA Station Sign Off 1985", "", clips.Interstitial},
+		{"WAAA 6pm Newscast (June 7, 1997)", "", clips.News},
+		{"WAAA 6pm Newscast Promo 1984", "", clips.Interstitial},
+		{"Brambly Show all new episode tonight 1996", "", clips.Interstitial},
+		// A description is often of the tape an item came from, so the title's words come before it.
+		{"WAAA Halloween Promo (1979)", "From a tape of 1979 commercials.", clips.Interstitial},
+		// A sign that hangs somewhere is not a station's.
+		{"Neon Sign on Main Street 1984", "", clips.Unclassified},
+		{"Neon Sign on 5th Avenue 1984", "", clips.Unclassified},
+		{"WAAA Sign On 2-13-85", "", clips.Interstitial},
+		{"WAAA Sign Off and National Anthem 1983", "", clips.Interstitial},
+		{"WAAA 11pm Newscast with original promos 1987", "", clips.News},
+		// A film with "Episode" in its name has ads.
+		{"Brambly Wars Episode I Toys 1999", "A television commercial.", clips.Commercial},
+		// The words of an ad outrank them.
+		{"Brambly Movie promo commercial 1987", "", clips.Commercial},
+		{"Brambly Show full episode with commercials", "", clips.Commercial},
 	} {
 		got := listing.Read(listing.Text{Title: c.title, Description: c.description})
 		if got.Role != c.want || got.StatesRole() != (c.want != clips.Unclassified) {
 			t.Errorf("%q / %q reads as %q (stated %v), want %q", c.title, c.description, got.Role, got.StatesRole(), c.want)
+		}
+	}
+}
+
+func TestRead_WhetherAnItemIsAProgramme(t *testing.T) {
+	for title, want := range map[string]bool{
+		"The Brambly Show Episode 26 (1986)":         true,
+		"Brambly full movie":                         true,
+		"WAAA Postgame coverage 1984":                true,
+		"1994 Brambly Santa Claus Parade":            true,
+		"Brambly Show full episode with commercials": false,
+		"Promo for the 1st episode of Brambly":       false,
+		"Fizzwell Cola 1987":                         false,
+		"WAAA Pregame (Smith/Jones) 2003":            true,
+		"Brambly Next Episode Preview 1995":          false,
+		"Fizzwell Hit Parade Cigarettes 1957":        false,
+		"Fizzwell Pudding Pregame Snack 1988":        false,
+	} {
+		// What the description says of the broadcast doesn't make a programme an ad.
+		if got := listing.Read(listing.Text{Title: title, Description: "Original broadcast, with commercials."}).Programme; got != want {
+			t.Errorf("%q is a programme = %v, want %v", title, got, want)
 		}
 	}
 }

@@ -61,11 +61,25 @@ type sourceCheck struct {
 	checkpoint      source.Checkpoint
 	outcomes        source.Outcomes
 	replaceOutcomes bool
+	// left are the items earlier checks left, by id. waiting are those this one leaves, and settled the
+	// ids that wait no longer.
+	left    map[string]source.Item
+	waiting []source.Item
+	settled []string
 }
 
-// run lists the source through its provider, selects from the listing and queues the selection.
+// run lists the source through its provider, selects from the listing and from what earlier checks
+// left, and queues the selection.
 func (c *sourceCheck) run(ctx context.Context, lister source.Lister, b sourceBudget) error {
 	p, src := c.pass, c.src
+	left, err := p.f.store.ListWaiting(ctx, src.ID)
+	if err != nil {
+		return c.fail(ctx, "check", "read", "filler auto-fetch: the items a source has waiting could not be read", err)
+	}
+	c.left = make(map[string]source.Item, len(left))
+	for _, item := range left {
+		c.left[item.ID] = item
+	}
 	listing, err := lister.List(ctx,
 		source.Source{ID: src.ID, URI: src.URI, Checkpoint: src.ScanCheckpoint}, c.listRequest(b))
 	if err != nil {
@@ -76,6 +90,10 @@ func (c *sourceCheck) run(ctx context.Context, lister source.Lister, b sourceBud
 		c.outcomes[outcome] += count
 	}
 	p.res.Skipped += listing.Outcomes[source.OutcomeAlreadyKnown]
+	offered := make(map[string]source.Item, len(listing.Items))
+	for _, item := range listing.Items {
+		offered[item.ID] = item
+	}
 
 	// The scheduled path uses the same deterministic selector as explicit pulls. There are no
 	// hard semantic constraints here—the remote listing cannot certify them—but declared rights,
@@ -84,7 +102,7 @@ func (c *sourceCheck) run(ctx context.Context, lister source.Lister, b sourceBud
 	selection, err := PlanAcquisitionFor(AcquisitionIntent{
 		Count:         b.take,
 		CatalogReason: "Bounded scheduled refresh of a registered source." + p.gapReason,
-	}, c.candidates(listing.Items), p.inPass, p.gaps)
+	}, append(c.candidates(listing.Items), c.recalled(left, offered)...), p.inPass, p.gaps)
 	if err != nil {
 		if completeErr := c.complete(ctx); completeErr != nil {
 			return completeErr
@@ -96,6 +114,10 @@ func (c *sourceCheck) run(ctx context.Context, lister source.Lister, b sourceBud
 		case CandidateAlreadyCatalogued, CandidateAlreadyQueued, CandidatePreviouslyDeclined, CandidateResting:
 			p.res.Skipped++
 			c.outcomes[source.OutcomeAlreadyKnown]++
+		case CandidateNotNeeded, CandidateRankedBelowLimit:
+			if item, fresh := offered[decision.Candidate.Identity.RemoteID]; fresh {
+				c.waiting = append(c.waiting, item)
+			}
 		}
 	}
 	if len(selection.Selected) == 0 {
@@ -106,16 +128,21 @@ func (c *sourceCheck) run(ctx context.Context, lister source.Lister, b sourceBud
 
 // listRequest is this check's terms for its provider: the budget, the station searches of a short
 // pass, the clip envelope, and the two rules the provider cannot know — the rejection every
-// provider is held to, and what the pass already has.
+// provider is held to, and what the pass already has or remembers.
 func (c *sourceCheck) listRequest(b sourceBudget) source.ListRequest {
 	p, f, src := c.pass, c.pass.f, c.src
 	req := source.ListRequest{
-		Take: b.take, List: b.list, Now: f.now(),
+		List: b.list, Now: f.now(),
 		Reject: func(item source.Item) (source.Outcome, bool) {
 			return f.sharedRejection(src, item)
 		},
 		Known: func(item source.Item) bool {
-			return p.inPass[c.identity(item).Key()] != ""
+			if p.inPass[c.identity(item).Key()] != "" {
+				return true
+			}
+			// A station's search vouches for an item the walk left without one.
+			left, ok := c.left[item.ID]
+			return ok && (item.Station == "" || left.Station != "")
 		},
 	}
 	if p.scheduled && p.targeted {
@@ -141,6 +168,31 @@ func (c *sourceCheck) candidates(items []source.Item) []Candidate {
 		candidates = append(candidates, candidateOf(c.identity(item), item))
 	}
 	return candidates
+}
+
+// recalled are the items earlier checks left that this one may take: those a set is short of today, and
+// on a manual check the others too, ranked after what is new, but no programme. It settles the ones
+// acquired meanwhile by another route.
+func (c *sourceCheck) recalled(left []source.Item, offered map[string]source.Item) []Candidate {
+	var out []Candidate
+	for _, item := range left {
+		if c.pass.inPass[c.identity(item).Key()] != "" {
+			c.settled = append(c.settled, item.ID)
+			continue
+		}
+		if _, again := offered[item.ID]; again {
+			continue
+		}
+		if _, rejected := c.pass.f.sharedRejection(c.src, item); rejected {
+			continue
+		}
+		candidate := candidateOf(c.identity(item), item)
+		candidate.Waited = !c.pass.scheduled
+		if c.pass.gaps.wants(candidate) || !c.pass.scheduled && !candidate.Facts.Programme {
+			out = append(out, candidate)
+		}
+	}
+	return out
 }
 
 // candidateOf is a listed item as the selector takes it.
@@ -173,6 +225,9 @@ func (c *sourceCheck) queue(ctx context.Context, selected []Decision, b sourceBu
 	if err != nil {
 		return c.fail(ctx, "queue", "queue", "filler auto-fetch: queueing failed", err)
 	}
+	for _, item := range items {
+		c.settled = append(c.settled, item.ID)
+	}
 	c.outcomes[source.OutcomeQueued] += len(items)
 	p.queued(src.Kind, selected)
 	// ⚠ Stamped only AFTER a successful queue, and only when something was actually queued —
@@ -199,7 +254,7 @@ func (c *sourceCheck) queue(ctx context.Context, selected []Decision, b sourceBu
 func (c *sourceCheck) complete(ctx context.Context) error {
 	f, res := c.pass.f, c.pass.res
 	if err := f.store.CompleteCheck(ctx, c.src.ID, c.leaseUntil, SourceCheckCompletion{
-		CheckedAt: f.now(), Checkpoint: c.checkpoint,
+		CheckedAt: f.now(), Checkpoint: c.checkpoint, Waiting: c.waiting, Settled: c.settled,
 		Outcomes: c.outcomes, ReplaceOutcomes: c.replaceOutcomes,
 	}); err != nil {
 		return fmt.Errorf("complete source %q check: %w", c.src.ID, err)

@@ -3,6 +3,7 @@ package records
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -489,6 +490,67 @@ func testFillerSources(t *testing.T, newStore NewStoreFunc) {
 	if err := reopened.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// testFillerSourceWaiting covers the items a check leaves: they are recorded with its checkpoint and
+// come back whole, one left again takes its newest listing, a settled one is dropped, and they go
+// with their source.
+func testFillerSourceWaiting(t *testing.T, newStore NewStoreFunc) {
+	t.Helper()
+	ctx, s, at := t.Context(), newStore(t), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	for _, id := range []string{"one", "two"} {
+		if err := s.UpsertFillerSource(ctx, NewFillerSource(id, "archive", "coll-"+id, id, at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	complete := func(id string, completion acquisition.SourceCheckCompletion) {
+		t.Helper()
+		src, _ := findSource(t, s, id)
+		at = at.Add(time.Hour)
+		lease := at.Add(time.Minute)
+		if claimed, err := s.ClaimFillerSourceCheck(ctx, id, src.LastCheckedAt, at, lease); err != nil || !claimed {
+			t.Fatalf("claim %s = %v, %v", id, claimed, err)
+		}
+		completion.CheckedAt = at
+		if err := s.CompleteFillerSourceCheck(ctx, id, lease, completion); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waiting := func(id string, want ...source.Item) {
+		t.Helper()
+		got, err := s.ListFillerSourceWaiting(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s has waiting %+v, want %+v", id, got, want)
+		}
+	}
+
+	full := source.Item{
+		ID: "a", URL: "https://example.invalid/a", Title: "Fizzo “advert” 1984", Description: "Two\nlines",
+		License: "cc0", ObservedYear: 1984, PublishedAt: "2020-01-02", DurationMS: 30_000, Height: 480, Station: "WAAA",
+	}
+	bare := source.Item{ID: "b", URL: "https://example.invalid/b"}
+	waiting("one")
+	complete("one", acquisition.SourceCheckCompletion{Waiting: []source.Item{bare, full}})
+	complete("two", acquisition.SourceCheckCompletion{Waiting: []source.Item{bare}})
+	waiting("one", full, bare)
+	one, _ := findSource(t, s, "one")
+	two, _ := findSource(t, s, "two")
+	if one.Waiting != 2 || two.Waiting != 1 {
+		t.Fatalf("sources have %d and %d waiting, want 2 and 1", one.Waiting, two.Waiting)
+	}
+
+	bare.Title, bare.Station = "Named since", "WBBB"
+	complete("one", acquisition.SourceCheckCompletion{Settled: []string{"a", "never waited"}, Waiting: []source.Item{bare}})
+	waiting("one", bare)
+
+	if err := s.DeleteFillerSource(ctx, "one"); err != nil {
+		t.Fatal(err)
+	}
+	waiting("one")
+	waiting("two", source.Item{ID: "b", URL: "https://example.invalid/b"})
 }
 
 // testFillerProviderPolicy protects the master-switch contract through the store's public seam on

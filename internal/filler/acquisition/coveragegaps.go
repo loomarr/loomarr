@@ -83,8 +83,11 @@ func (g CoverageGaps) Eras() []pod.EraRange {
 // mayFill reports whether an item could count toward a need, going by what its listing states: its
 // role, its years, and the country and language it is for. A fact it doesn't state rules nothing out,
 // except that an item of no stated role is taken for a commercial, or for any line when a station
-// search found it, since that search is what vouches for it.
+// search found it, since that search is what vouches for it. A programme fills nothing.
 func (g CoverageGaps) mayFill(c Candidate, need pod.Need) bool {
+	if c.Facts.Programme {
+		return false
+	}
 	if role := g.roleOf(c); role != "" && !takesRole(need, role) {
 		return false
 	}
@@ -98,6 +101,9 @@ func (g CoverageGaps) mayFill(c Candidate, need pod.Need) bool {
 // localNews is the role an item of news is taken for when a nearby station's search found it: it counts
 // where other news doesn't. Only gap keys and needs know it; the clip is filed as news.
 const localNews clips.Role = "local_news"
+
+// programme is the role a programme's gap key names, which no need takes. Only a manual check takes one.
+const programme clips.Role = "programme"
 
 // takesRole reports whether a need takes an item of this role.
 func takesRole(need pod.Need, role clips.Role) bool {
@@ -136,6 +142,9 @@ func (g *CoverageGaps) take(c Candidate) {
 // or not a need takes them, since that is what the clip will be. The station search that found it is
 // recorded only for an item that states no role.
 func (g CoverageGaps) keyOf(c Candidate) string {
+	if c.Facts.Programme {
+		return RoleGapKey(programme, c.Facts.Era)
+	}
 	switch role := g.roleOf(c); role {
 	case "":
 		return StationGapKey(c.StationSearch)

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/clips"
@@ -357,6 +358,9 @@ func TestPlanAcquisitionFor_AnUnattendedPlanReadsWhatTheListingStates(t *testing
 		"Soda commercial 1994 in Spanish":       {false, false, false},
 		"Soda commercial from the 1980s":        {false, false, true},
 		"Soda commercial":                       {true, false, true},
+		"Fizzo 1994":                            {true, false, false},
+		"Fizzo promo 1994":                      {false, false, false},
+		"Fizzo Show episode 3 1994":             {false, false, false},
 		"Smith for Governor political ad, 1994": {false, true, false},
 	} {
 		for i, need := range []pod.Need{american, campaign, eightiesAds} {
@@ -495,6 +499,178 @@ func TestFetch_ScheduledPassTakesGapEraItemsAndPassesOverTheRest(t *testing.T) {
 	}
 	if !slices.Equal(stub.queuedIDs, []string{"nineties", "modern-hd"}) {
 		t.Fatalf("a manual check queued %v, want both, the short era's first", stub.queuedIDs)
+	}
+}
+
+// An item a check left is offered again once a set is short of it, though the source's listing has moved
+// past it, and once it is taken it waits no longer.
+func TestFetch_AnItemLeftIsTakenWhenAChannelNeedsIt(t *testing.T) {
+	spot := func(id, title string) source.Item {
+		item := youtubeRef(id, 30*time.Second)
+		item.Title, item.Description = title, "Aired in 1984."
+		return item
+	}
+	stub := &fetchStub{
+		sources: []acquisition.FetchSource{{ID: "s1", Kind: "youtube", URI: "u", Enabled: true}},
+		offers:  []source.Item{spot("nineties", "Fizzo commercial 1994"), spot("eighties", "Zapp commercial"), spot("modern", "Blinko commercial 2015")},
+	}
+	gaps := gapsOf(ads(nineties, 5))
+	fetcher := newFetcher(t, stub, limits(5, 2000)).
+		WithCoverageGaps(func(context.Context) (acquisition.CoverageGaps, error) { return gaps, nil })
+	check := func(queued, waiting []string) {
+		t.Helper()
+		stub.queuedIDs = nil
+		if _, err := fetcher.Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(stub.queuedIDs, queued) || !slices.Equal(stub.waitingIDs("s1"), waiting) {
+			t.Fatalf("queued %v and left %v waiting, want %v and %v", stub.queuedIDs, stub.waitingIDs("s1"), queued, waiting)
+		}
+		stub.sources[0].ScanCheckpoint = stub.completions["s1"].Checkpoint
+	}
+
+	check([]string{"nineties"}, []string{"eighties", "modern"})
+	check(nil, []string{"eighties", "modern"})
+	gaps = gapsOf(ads(eighties, 5))
+	check([]string{"eighties"}, []string{"modern"})
+	check(nil, []string{"modern"})
+
+	// The operator's click takes what waits whether or not a set is short of it.
+	stub.queuedIDs = nil
+	if _, err := fetcher.RunSource(t.Context(), "s1"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(stub.queuedIDs, []string{"modern"}) {
+		t.Fatalf("a manual check queued %v, want the last one waiting", stub.queuedIDs)
+	}
+}
+
+// A person looking for new clips gets what a set is short of, then the new ones, however good what waits
+// looks, then the rest of what waits up to the cap. A programme that waits is never what they get.
+func TestFetch_AManualCheckTakesWhatIsNewFirst(t *testing.T) {
+	waits := func(id, title string) source.Item {
+		return source.Item{ID: id, URL: "https://archive.org/details/" + id, Title: title, Height: 1080}
+	}
+	stub := &fetchStub{
+		sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}},
+		offers:  refs("new1", "new2"),
+		waiting: map[string]map[string]source.Item{"s1": {
+			"a1": waits("a1", "Fizzo full movie 1994"), "a2": waits("a2", "Fizzo commercial 2015"), "a3": waits("a3", "Zapp commercial 2016"),
+		}},
+	}
+	fetcher := newFetcher(t, stub, limits(3, 2000)).WithCoverageGaps(always(gapsOf(anyEraAds(1))))
+	if _, err := fetcher.RunSource(t.Context(), "s1"); err != nil {
+		t.Fatal(err)
+	}
+	// One fills the shortage, and what is new comes before the other.
+	if slices.Sort(stub.queuedIDs); !slices.Equal(stub.queuedIDs, []string{"a2", "new1", "new2"}) {
+		t.Fatalf("queued %v, want both new clips and one commercial that waited", stub.queuedIDs)
+	}
+}
+
+// A programme taken by a person counts toward nothing while it is on its way.
+func TestFetch_AProgrammeOnItsWayFillsNoNeed(t *testing.T) {
+	stub := &fetchStub{
+		sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}},
+		offers:  []source.Item{{ID: "p", URL: "https://archive.org/details/p", Title: "Fizzo Show Episode 3 1994"}},
+	}
+	if _, err := newFetcher(t, stub, limits(3, 2000)).RunSource(t.Context(), "s1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(stub.queuedGaps) != 1 {
+		t.Fatalf("queued %v, want the programme", stub.queuedIDs)
+	}
+	needs := []pod.Need{ads(nineties, 5), others(nineties, 5), bookends(5)}
+	if got := acquisition.NewCoverageGaps(needs, map[string]int{stub.queuedGaps[0]: 1}); got.Short() != 15 {
+		t.Fatalf("a programme on its way as %q left %d short, want 15", stub.queuedGaps[0], got.Short())
+	}
+}
+
+// A station's search vouches for an item the walk left, so it is offered as that station's.
+func TestFetch_AStationSearchFindsWhatTheWalkLeft(t *testing.T) {
+	news := source.Item{ID: "news", URL: "https://archive.org/details/news", Title: "WAAA Eyewitness News 1994"}
+	stub := &searchingStub{
+		fetchStub: &fetchStub{
+			sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}},
+			waiting: map[string]map[string]source.Item{"s1": {"news": news}},
+		},
+		hits: map[string][]source.Item{"WAAA": {news}},
+	}
+	local := others(nineties, 5)
+	local.LocalNews = true
+	gaps := gapsOf(local)
+	fetcher := acquisition.NewFetcher(fetchStoreWithRemoteStates{fetchStub: stub.fetchStub},
+		providersOver(t, stub.list, stub.search), stub.fetchStub, limits(5, 2000), discardLog()).
+		WithCoverageGaps(func(context.Context) (acquisition.CoverageGaps, error) { return gaps, nil })
+	if _, err := fetcher.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(stub.queuedIDs) != 0 {
+		t.Fatalf("queued %v, want news no station search found left alone", stub.queuedIDs)
+	}
+	gaps.Stations = []string{"WAAA"}
+	if _, err := fetcher.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(stub.queuedIDs, []string{"news"}) || len(stub.waitingIDs("s1")) != 0 {
+		t.Fatalf("queued %v with %v waiting, want the station's news taken", stub.queuedIDs, stub.waitingIDs("s1"))
+	}
+}
+
+// What a check can't take for its cap waits too, and the next one takes it.
+func TestFetch_AnItemPastTheCapIsTakenByTheNextCheck(t *testing.T) {
+	stub := &fetchStub{
+		sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}},
+		offers:  refs("a", "b", "c"),
+	}
+	fetcher := newFetcher(t, stub, limits(2, 2000)).WithCoverageGaps(always(gapsOf(ads(nineties, 5))))
+	if _, err := fetcher.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	stub.offers = nil
+	if _, err := fetcher.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(stub.queuedIDs, []string{"a", "b", "c"}) {
+		t.Fatalf("queued %v, want the third by the second check", stub.queuedIDs)
+	}
+}
+
+// A waiting item is held to what holds on the day it is taken: one acquired since by another route is
+// not taken again and waits no longer, and a reel waits while compilations do.
+func TestFetch_AWaitingItemIsStillHeldToTheRules(t *testing.T) {
+	stub := &fetchStub{
+		sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}},
+		waiting: map[string]map[string]source.Item{"s1": {
+			"owned": {ID: "owned", URL: "https://archive.org/details/owned", Title: "Fizzo commercial 1994"},
+			"reel":  {ID: "reel", URL: "https://archive.org/details/reel", Title: "Commercial 1994", DurationMS: 30 * 60 * 1000},
+			"free":  {ID: "free", URL: "https://archive.org/details/free", Title: "Zapp commercial 1994"},
+		}},
+	}
+	l := limits(5, 2000)
+	l.Compilations = acquisition.CompilationGate{Take: func() bool { return false }, Over: func() time.Duration { return 5 * time.Minute }}
+	owned := acquisition.RemoteIdentity{Provider: "archive", SourceID: "s1", RemoteID: "owned"}
+	fetcher := newFetcherWithRemoteStates(t, stub, l, map[string]acquisition.ExistingRemoteState{owned.Key(): acquisition.RemoteCatalogued}).
+		WithCoverageGaps(always(gapsOf(ads(nineties, 5))))
+	if _, err := fetcher.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(stub.queuedIDs, []string{"free"}) || !slices.Equal(stub.waitingIDs("s1"), []string{"reel"}) {
+		t.Fatalf("queued %v with %v waiting, want the one that is neither owned nor a reel, and the reel left", stub.queuedIDs, stub.waitingIDs("s1"))
+	}
+}
+
+// A check that can't read what waits fails rather than moving the source past items it can't compare.
+func TestFetch_FailsWhenWhatWaitsCannotBeRead(t *testing.T) {
+	stub := &fetchStub{
+		sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}},
+		offers:  refs("a"), waitingErr: errors.New("database is locked"),
+	}
+	if _, err := newFetcher(t, stub, limits(5, 2000)).Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(stub.queued) != 0 || stub.failedChecks["s1"].IsZero() {
+		t.Fatalf("queued %v, failed checks %v, want nothing queued and the check to retry", stub.queued, stub.failedChecks)
 	}
 }
 
@@ -674,12 +850,12 @@ func TestFetch_TheShortfallCapsWhatIsTakenNotWhatIsLookedAt(t *testing.T) {
 	if _, err := fetcher.Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	var terms [][2]int
+	var read []int
 	for _, req := range lister.asked {
-		terms = append(terms, [2]int{req.Take, req.List})
+		read = append(read, req.List)
 	}
-	if want := [][2]int{{2, 2}, {1, 2}}; !reflect.DeepEqual(terms, want) {
-		t.Fatalf("checks were given {take, list} %v, want %v", terms, want)
+	if want := []int{2, 2}; !slices.Equal(read, want) || len(stub.queuedIDs) != 3 {
+		t.Fatalf("checks were asked to read %v and took %v, want %v read and three taken", read, stub.queuedIDs, want)
 	}
 }
 

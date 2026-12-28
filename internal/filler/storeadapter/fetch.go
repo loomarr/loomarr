@@ -7,6 +7,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pod"
+	"github.com/loomarr/loomarr/internal/filler/source"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
@@ -74,6 +75,10 @@ func (a Fetch) CompleteCheck(
 	ctx context.Context, id string, leaseUntil time.Time, completion acquisition.SourceCheckCompletion,
 ) error {
 	return a.st.CompleteFillerSourceCheck(ctx, id, leaseUntil, completion)
+}
+
+func (a Fetch) ListWaiting(ctx context.Context, id string) ([]source.Item, error) {
+	return a.st.ListFillerSourceWaiting(ctx, id)
 }
 
 func (a Fetch) FailCheck(ctx context.Context, id string, leaseUntil, retryAt time.Time) error {

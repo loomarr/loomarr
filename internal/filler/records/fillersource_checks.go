@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
+	"github.com/loomarr/loomarr/internal/filler/source"
 	"github.com/loomarr/loomarr/internal/platform/store"
 )
 
@@ -88,10 +89,55 @@ func (s *sqlStore) CompleteFillerSourceCheck(
 			return fmt.Errorf("record filler source check outcome %s/%s: %w", id, disposition, err)
 		}
 	}
+	for _, remoteID := range completion.Settled {
+		if _, err := tx.ExecContext(ctx, s.ph(`DELETE FROM filler_source_listings
+			WHERE source_id = ? AND remote_id = ?`), id, remoteID); err != nil {
+			return fmt.Errorf("drop filler source listing %s/%s: %w", id, remoteID, err)
+		}
+	}
+	for _, item := range completion.Waiting {
+		if _, err := tx.ExecContext(ctx, s.ph(`INSERT INTO filler_source_listings
+			(source_id, remote_id, url, title, description, license, observed_year, published_at,
+			 duration_ms, height, station)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(source_id, remote_id) DO UPDATE SET
+			 url = excluded.url, title = excluded.title, description = excluded.description,
+			 license = excluded.license, observed_year = excluded.observed_year,
+			 published_at = excluded.published_at, duration_ms = excluded.duration_ms,
+			 height = excluded.height, station = excluded.station`),
+			id, item.ID, item.URL, item.Title, item.Description, item.License, item.ObservedYear,
+			item.PublishedAt, item.DurationMS, item.Height, item.Station); err != nil {
+			return fmt.Errorf("record filler source listing %s/%s: %w", id, item.ID, err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit filler source check completion %s: %w", id, err)
 	}
 	return nil
+}
+
+// ListFillerSourceWaiting returns the items the checks of a source left, by remote id.
+func (s *sqlStore) ListFillerSourceWaiting(ctx context.Context, id string) ([]source.Item, error) {
+	rows, err := s.db.QueryContext(ctx, s.ph(`SELECT remote_id, url, title, description, license,
+		observed_year, published_at, duration_ms, height, station
+		FROM filler_source_listings WHERE source_id = ? ORDER BY remote_id`), id)
+	if err != nil {
+		return nil, fmt.Errorf("list filler source listings %s: %w", id, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []source.Item
+	for rows.Next() {
+		var item source.Item
+		if err := rows.Scan(&item.ID, &item.URL, &item.Title, &item.Description, &item.License,
+			&item.ObservedYear, &item.PublishedAt, &item.DurationMS, &item.Height, &item.Station); err != nil {
+			return nil, fmt.Errorf("scan filler source listing %s: %w", id, err)
+		}
+		out = append(out, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list filler source listings %s: %w", id, err)
+	}
+	return out, nil
 }
 
 // FailFillerSourceCheck records provider-listing backoff and releases only the matching lease.

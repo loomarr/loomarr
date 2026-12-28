@@ -20,7 +20,8 @@ const fillerSourceSelect = `SELECT s.id, s.kind, s.uri, s.label, s.license, s.la
 	s.fetch_every_seconds, s.fetch_max_per_run, s.country,
 	s.scan_cursor, s.scan_watermark, s.scan_pending_watermark,
 	CASE WHEN s.kind IN ('archive', 'youtube') THEN COALESCE(p.enabled, FALSE) ELSE TRUE END,
-	COALESCE(o.local_state, '') = 'on'
+	COALESCE(o.local_state, '') = 'on',
+	(SELECT COUNT(*) FROM filler_source_listings l WHERE l.source_id = s.id)
 	FROM filler_sources s LEFT JOIN filler_providers p ON p.kind = s.kind
 	LEFT JOIN filler_curated_offers o ON o.source_id = s.id`
 
@@ -54,7 +55,7 @@ func (s *sqlStore) ListFillerSources(ctx context.Context) ([]FillerSource, error
 			&createdAt, &src.Enabled, &every, &perRun,
 			&src.Geography.Country,
 			&src.ScanCheckpoint.Cursor, &src.ScanCheckpoint.Watermark,
-			&src.ScanCheckpoint.PendingWatermark, &src.ProviderEnabled, &src.OnForPlace); err != nil {
+			&src.ScanCheckpoint.PendingWatermark, &src.ProviderEnabled, &src.OnForPlace, &src.Waiting); err != nil {
 			return nil, fmt.Errorf("scan filler source: %w", err)
 		}
 		src.LastFetchedAt = fromEpoch(fetchedAt)

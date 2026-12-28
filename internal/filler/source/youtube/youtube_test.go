@@ -94,7 +94,7 @@ func TestProvider_IsFetchedAndListsByAReadBoundedByTheLookback(t *testing.T) {
 	var _ source.Lister = p
 
 	var asked int
-	list(t, listOf(nil, &asked), source.Checkpoint{}, source.ListRequest{Take: 2, List: 2})
+	list(t, listOf(nil, &asked), source.Checkpoint{}, source.ListRequest{List: 2})
 	if asked != youtube.InitialLookback {
 		t.Fatalf("asked for %d items, want the %d-item lookback whatever the budget", asked, youtube.InitialLookback)
 	}
@@ -103,20 +103,20 @@ func TestProvider_IsFetchedAndListsByAReadBoundedByTheLookback(t *testing.T) {
 func TestList_FailsWhenTheListingCannotBeRead(t *testing.T) {
 	boom := errors.New("yt-dlp failed")
 	failing := youtube.New(func(context.Context, string, int) ([]source.Item, int, error) { return nil, 0, boom })
-	if _, err := failing.List(t.Context(), source.Source{URI: "x"}, source.ListRequest{Take: 1}); !errors.Is(err, boom) {
+	if _, err := failing.List(t.Context(), source.Source{URI: "x"}, source.ListRequest{List: 1}); !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want the listing's own", err)
 	}
-	if _, err := youtube.New(nil).List(t.Context(), source.Source{URI: "x"}, source.ListRequest{Take: 1}); err == nil {
+	if _, err := youtube.New(nil).List(t.Context(), source.Source{URI: "x"}, source.ListRequest{List: 1}); err == nil {
 		t.Fatal("a provider without an enumerator listed")
 	}
 }
 
-// The sweep: the first check reads from the newest item and stops at Take, leaving a cursor past
+// The sweep: the first check reads from the newest item and stops at List, leaving a cursor past
 // the last item it examined and the newest item as the pending watermark; the next resumes from
 // the cursor and, finishing, commits the watermark; a later sweep stops at that watermark.
 func TestList_ResumesPastTheCursorAndStopsAtTheWatermark(t *testing.T) {
 	items := []source.Item{video("v1"), video("v2"), video("v3"), video("v4")}
-	req := source.ListRequest{Take: 2, List: 2}
+	req := source.ListRequest{List: 2}
 
 	first := list(t, listOf(items, nil), source.Checkpoint{}, req)
 	if !reflect.DeepEqual(ids(first.Items), []string{"v1", "v2"}) ||
@@ -145,7 +145,7 @@ func TestList_RestartsTheSweepWhenTheCursorItemIsGone(t *testing.T) {
 	items := []source.Item{video("v1"), video("v2")}
 	got := list(t, listOf(items, nil),
 		source.Checkpoint{Cursor: "gone", PendingWatermark: "stale", Watermark: "old"},
-		source.ListRequest{Take: 5})
+		source.ListRequest{List: 5})
 	if !reflect.DeepEqual(ids(got.Items), []string{"v1", "v2"}) || !got.ReplaceOutcomes ||
 		got.Checkpoint != (source.Checkpoint{Watermark: "v1"}) {
 		t.Fatalf("got = %v %+v replace=%v, want a fresh sweep from the newest item", ids(got.Items), got.Checkpoint, got.ReplaceOutcomes)
@@ -156,7 +156,7 @@ func TestList_RestartsTheSweepWhenTheCursorItemIsGone(t *testing.T) {
 func TestList_CountsKnownItemsAgainstNothing(t *testing.T) {
 	items := []source.Item{video("v1"), video("v2"), video("v3")}
 	got := list(t, listOf(items, nil), source.Checkpoint{}, source.ListRequest{
-		Take: 1, Known: func(item source.Item) bool { return item.ID != "v3" },
+		List: 1, Known: func(item source.Item) bool { return item.ID != "v3" },
 	})
 	if !reflect.DeepEqual(ids(got.Items), []string{"v3"}) || got.Outcomes[source.OutcomeAlreadyKnown] != 2 {
 		t.Fatalf("got = %v %v, want the one unknown item after two known ones", ids(got.Items), got.Outcomes)
@@ -180,7 +180,7 @@ func TestList_ScreensItemsByTheirMetadata(t *testing.T) {
 		{ID: "", URL: "u", DurationKnown: true, DurationMS: 30_000},
 	}
 	got := list(t, listOf(items, nil), source.Checkpoint{}, source.ListRequest{
-		Take: 20, MinDuration: 10 * time.Second, MaxDuration: 2 * time.Minute,
+		List: 20, MinDuration: 10 * time.Second, MaxDuration: 2 * time.Minute,
 	})
 	want := source.Outcomes{
 		source.OutcomeTooShort: 1, source.OutcomeTooLong: 1,
@@ -196,7 +196,7 @@ func TestList_ScreensItemsByTheirMetadata(t *testing.T) {
 func TestList_AsksTheCallersRejectionFirst(t *testing.T) {
 	reel := titled("reel", "", 30*time.Minute)
 	got := list(t, listOf([]source.Item{reel, video("spot")}, nil), source.Checkpoint{}, source.ListRequest{
-		Take: 5, Reject: func(item source.Item) (source.Outcome, bool) {
+		List: 5, Reject: func(item source.Item) (source.Outcome, bool) {
 			return source.OutcomeTooLong, item.ID == "reel"
 		},
 	})
@@ -213,15 +213,15 @@ func TestList_OffersOneCutPerCampaign(t *testing.T) {
 	other := titled("hot-takes", "Hot Takes - 30 Sec", 30*time.Second)
 	items := []source.Item{short, other, long}
 
-	got := list(t, listOf(items, nil), source.Checkpoint{}, source.ListRequest{Take: 5})
+	got := list(t, listOf(items, nil), source.Checkpoint{}, source.ListRequest{List: 5})
 	if !reflect.DeepEqual(ids(got.Items), []string{"hot-takes", "qb-30"}) ||
 		got.Outcomes[source.OutcomeAlreadyKnown] != 1 {
 		t.Fatalf("got = %v %v, want the fuller QB cut and the other campaign, the :15 cut counted known", ids(got.Items), got.Outcomes)
 	}
 
 	// Split across two checks: the :15 cut sits in the first window, the :30 in the second.
-	first := list(t, listOf(items, nil), source.Checkpoint{}, source.ListRequest{Take: 1})
-	second := list(t, listOf(items, nil), first.Checkpoint, source.ListRequest{Take: 5})
+	first := list(t, listOf(items, nil), source.Checkpoint{}, source.ListRequest{List: 1})
+	second := list(t, listOf(items, nil), first.Checkpoint, source.ListRequest{List: 5})
 	if all := append(ids(first.Items), ids(second.Items)...); !reflect.DeepEqual(all, []string{"hot-takes", "qb-30"}) {
 		t.Fatalf("checks offered %v, want the QB campaign once, as its fuller cut", all)
 	}
@@ -233,7 +233,7 @@ func TestList_TiesBetweenCutsBreakOnHeightThenID(t *testing.T) {
 	b.Height = 1080
 	c := titled("c", "Acme :30 sec spot", 30*time.Second)
 	c.Height = 1080
-	got := list(t, listOf([]source.Item{a, c, b}, nil), source.Checkpoint{}, source.ListRequest{Take: 5})
+	got := list(t, listOf([]source.Item{a, c, b}, nil), source.Checkpoint{}, source.ListRequest{List: 5})
 	if !reflect.DeepEqual(ids(got.Items), []string{"b"}) {
 		t.Fatalf("got %v, want the tallest cut, the lowest id among equals", ids(got.Items))
 	}

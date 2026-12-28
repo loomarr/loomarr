@@ -160,7 +160,7 @@ type Item struct {
 	URL   string
 	Title string
 	// Description is the provider's own text about the item, "" when its listing carries none. It is
-	// read to choose what to download and isn't kept.
+	// read to choose what to download.
 	Description string
 	License     string
 	// ObservedYear is provider metadata used only to rank acquisition. It is not grounded clip era.
@@ -212,10 +212,8 @@ type Lister interface {
 
 // ListRequest is one check's terms, set by the caller.
 type ListRequest struct {
-	// Take is the most items the caller will select from this listing.
-	Take int
-	// List is Take before the pool's shortfall cut it. A provider that over-lists sizes its read
-	// from List, so that a nearly met target still has several items to choose from.
+	// List sizes the read: how many new items the caller wants to choose from. It may take fewer. A
+	// provider may offer more than it.
 	List int
 	// Now is the check's time, for a provider that rotates its work by the hour.
 	Now time.Time
@@ -229,10 +227,11 @@ type ListRequest struct {
 	// offer, before the provider's own screens, and reports the outcome that rules the item out. A
 	// provider counts the outcome in Listing.Outcomes and drops the item.
 	Reject func(Item) (Outcome, bool)
-	// Known reports whether the caller already has the item: acquired, queued or declined. A
-	// provider that resumes a listing counts it against Take only when it is not known, so a page
-	// of known items does not use up the check. A provider that does not resume need not ask: the
-	// caller's selection drops a known item.
+	// Known reports whether the caller already has the item: acquired, queued, declined, or left by
+	// an earlier check, which the caller remembers. An item left without its Station is not known
+	// when a search for that station finds it. A provider that resumes a listing counts an item
+	// against List only when it is not known, so a page of known items does not use up the check. A
+	// provider that does not resume need not ask: the caller's selection drops a known item.
 	Known func(Item) bool
 }
 

@@ -202,6 +202,7 @@ var NonKeys = map[string]string{
 	"clips.tunarr_program_id":                            "Tunarr's program id, from the import",
 	"filler_acquisition_artifacts.remote_id":             "the provider's own id for the item downloaded",
 	"filler_download_failures.remote_id":                 "the provider's own id for the item to download",
+	"filler_source_listings.remote_id":                   "the provider's own id for the item it lists",
 	"invitations.library_user_id":                        "the media server's account id",
 	"library_candidates.external_id":                     "a catalog's id for the candidate",
 	"library_collections.imported_id":                    "the media server's collection id",

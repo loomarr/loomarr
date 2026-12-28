@@ -128,6 +128,7 @@ func (s *Handlers) listFillerSources(ctx context.Context, _ *struct{}) (*fillerS
 				Searchable:         s.sourceSearchable(src.Kind),
 				AutomaticDownloads: s.sourceAutomaticDownloads(src, eligible),
 				LastCheck:          fillerSourceCheckSummaryDTO(src.LastCheckSummary),
+				Waiting:            src.Waiting,
 			}
 			// Exact source attribution (§10 V57), for downloaded and scanned sources alike. Older
 			// kind-only provenance remains in the folder/legacy aggregate rather than being guessed

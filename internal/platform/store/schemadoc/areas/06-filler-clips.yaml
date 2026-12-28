@@ -273,6 +273,27 @@ tables:
         metadata_incomplete.
       item_count: How many items had that outcome.
 
+  - name: filler_source_listings
+    about: >
+      Items a source check read and did not download, because no channel was short of them or the
+      check had taken its fill. A later check takes one when a channel is short of it, since the
+      source's own listing has moved past it by then.
+    retention: >
+      Kept until a check queues the item or finds it acquired; goes with its source (deleted when
+      that is).
+    columns:
+      source_id: The source that lists the item (filler_sources.id).
+      remote_id: The item's id at the provider.
+      url: The item's address, which is what is downloaded.
+      title: The item's title at the provider. What the item is is read from this and the description.
+      description: The start of the provider's text about the item, empty when it gives none.
+      license: The license the provider states, empty when it states none.
+      observed_year: The year the provider gives the item, 0 when it gives none.
+      published_at: When the item was published, in the provider's own form, empty when unknown.
+      duration_ms: The item's length in milliseconds, 0 when unknown.
+      height: The picture's height in pixels, 0 when unknown.
+      station: The call sign whose search found the item, empty when the source's listing did.
+
   - name: filler_pulls
     about: >
       A proposed batch of clips to download, which an operator approves or dismisses. Decided pulls

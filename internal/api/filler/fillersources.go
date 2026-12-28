@@ -139,6 +139,8 @@ type FillerSourceDTO struct {
 	// LastCheck explains the bounded automatic-acquisition decisions without exposing yt-dlp
 	// diagnostics or cursor mechanics. Absent until a check has observed at least one item.
 	LastCheck *FillerSourceCheckSummaryDTO `json:"lastCheck,omitempty"`
+	// Waiting is how many items the source's checks have left (records.FillerSource.Waiting).
+	Waiting int `json:"waiting,omitempty" doc:"Items its checks read and left for the day a channel is short of them"`
 	// AutomaticDownloads is the server-resolved source policy. Omitted on derived/provider rows
 	// that cannot automatically download media themselves.
 	AutomaticDownloads *SourceAutomaticDownloadsDTO `json:"automaticDownloads,omitempty"`
