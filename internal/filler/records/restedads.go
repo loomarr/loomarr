@@ -22,13 +22,42 @@ var idleForGood = []string{
 }
 
 // ListRestedAds is the ads Loomarr let go before then that may be fetched again, the longest gone first
-// (#5154). Each had been Ready, all its files are gone, and nothing else was ever fetched of its
-// provider's item, or is being fetched: one item can have come in more than once, as different bytes.
-// A reel, and a piece cut from one, don't return.
+// (#5154), once for each source that brought the ad. Each had been Ready, and all its files are gone.
+//
+// An ad stays away while anything else fetched of its provider's item, by any source, is held, on air,
+// on its way or refused: one item can have come in more than once, as different bytes. So does one a
+// channel leaves out, since that choice names the clip's bytes and the ad may return as others. A reel,
+// and a piece cut from one, don't return.
 func (s *sqlStore) ListRestedAds(ctx context.Context, goneBefore time.Time) ([]acquisition.RestedAd, error) {
-	rows, err := s.db.QueryContext(ctx, s.ph(`SELECT a.provider, a.source_id, a.remote_id, a.source_url, a.gap,
+	ads, held, err := s.letGoAds(ctx, goneBefore)
+	if err != nil || len(ads) == 0 {
+		return nil, err
+	}
+	excluded, err := s.excludedClips(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// One item can have been several clips, and one clip several items.
+	away := map[string]bool{}
+	for _, ad := range ads {
+		if _, out := excluded[ad.Clip]; out {
+			held[ad.Item()] = true
+		}
+	}
+	for _, ad := range ads {
+		if held[ad.Item()] {
+			away[ad.Clip] = true
+		}
+	}
+	return slices.DeleteFunc(ads, func(ad acquisition.RestedAd) bool { return held[ad.Item()] || away[ad.Clip] }), nil
+}
+
+// letGoAds reads every download of a provider's item. Those that became an ad let go before then are
+// returned as ads, one for each source and item; the items of all the others are held.
+func (s *sqlStore) letGoAds(ctx context.Context, goneBefore time.Time) (ads []acquisition.RestedAd, held map[string]bool, err error) {
+	rows, err := s.db.QueryContext(ctx, s.ph(`SELECT a.provider, a.source_id, a.remote_id, a.source_url, a.gap, a.clip_hash,
 			COALESCE(c.name, ''), COALESCE(c.role, ''), COALESCE(c.era, 0), COALESCE(c.country, ''),
-			COALESCE(c.language, ''), COALESCE(c.duration_ms, 0), COALESCE(p.files_deleted_at, 0), COALESCE(p.idle_reason, ''),
+			COALESCE(c.language, ''), COALESCE(c.duration_ms, 0), COALESCE(p.idle_reason, ''),
 			CASE WHEN a.state = ? AND c.is_composite = ? AND c.parent_hash = '' AND p.disposition = ?
 			  AND p.files_moved_at > 0 AND p.files_deleted_at > 0 AND p.files_deleted_at <= ? THEN 1 ELSE 0 END
 		FROM filler_acquisition_artifacts a
@@ -38,29 +67,27 @@ func (s *sqlStore) ListRestedAds(ctx context.Context, goneBefore time.Time) ([]a
 		ORDER BY COALESCE(p.files_deleted_at, 0), a.id`),
 		string(acquisition.ArtifactConsumed), false, string(pipelinestate.DispositionReady), epoch(goneBefore))
 	if err != nil {
-		return nil, fmt.Errorf("list rested ads: %w", err)
+		return nil, nil, fmt.Errorf("list rested ads: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	var ads []acquisition.RestedAd
-	held, listed := map[string]bool{}, map[string]bool{}
+	held = map[string]bool{}
+	listed := map[string]bool{}
 	for rows.Next() {
 		var ad acquisition.RestedAd
 		var role, spoken, idle string
-		var era int
-		var goneAt int64
-		var rested bool
-		if err := rows.Scan(&ad.Kind, &ad.SourceID, &ad.RemoteID, &ad.URL, &ad.Gap, &ad.Title, &role, &era,
-			&ad.Facts.Country, &spoken, &ad.DurationMS, &goneAt, &idle, &rested); err != nil {
-			return nil, fmt.Errorf("scan rested ad: %w", err)
+		var era, rested int
+		if err := rows.Scan(&ad.Kind, &ad.SourceID, &ad.RemoteID, &ad.URL, &ad.Gap, &ad.Clip, &ad.Title, &role, &era,
+			&ad.Facts.Country, &spoken, &ad.DurationMS, &idle, &rested); err != nil {
+			return nil, nil, fmt.Errorf("scan rested ad: %w", err)
 		}
-		if key := ad.Key(); !rested || slices.Contains(idleForGood, idle) {
-			held[key] = true
+		if rested == 0 || slices.Contains(idleForGood, idle) {
+			held[ad.Item()] = true
 			continue
-		} else if listed[key] {
-			continue
-		} else {
-			listed[key] = true
 		}
+		if listed[ad.Key()] {
+			continue
+		}
+		listed[ad.Key()] = true
 		ad.Facts.Role = clips.Role(role)
 		if era > 0 {
 			ad.Facts.Era = pod.EraRange{From: era, To: era}
@@ -71,7 +98,17 @@ func (s *sqlStore) ListRestedAds(ctx context.Context, goneBefore time.Time) ([]a
 		ads = append(ads, ad)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list rested ads: %w", err)
+		return nil, nil, fmt.Errorf("list rested ads: %w", err)
 	}
-	return slices.DeleteFunc(ads, func(ad acquisition.RestedAd) bool { return held[ad.Key()] }), nil
+	return ads, held, nil
+}
+
+// excludedClips is every clip some channel leaves out.
+func (s *sqlStore) excludedClips(ctx context.Context) (map[string]struct{}, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin reading excluded clips: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	return s.db.Clips(tx).ExcludedClips(ctx)
 }

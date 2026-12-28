@@ -47,6 +47,7 @@ func TestIngestPerOrigin(t *testing.T) {
 		remoteID   string
 		pullID     string
 		gap        string
+		again      bool
 		remembered int
 	}{
 		{
@@ -62,6 +63,13 @@ func TestIngestPerOrigin(t *testing.T) {
 				return acquisition.NewSourceIngest("s", "archive", []source.Item{{ID: "remote", URL: url, Gap: "era:1994"}})
 			},
 			trigger: acquisition.TriggerSource, sourceID: "s", remoteID: "remote", gap: "era:1994",
+		},
+		{
+			name: "a source item wanted again",
+			req: func(func(context.Context, acquisition.AcquisitionRun) error) acquisition.IngestRequest {
+				return acquisition.NewSourceIngest("s", "archive", []source.Item{{ID: "remote", URL: url, Again: true}})
+			},
+			trigger: acquisition.TriggerSource, sourceID: "s", remoteID: "remote", again: true,
 		},
 		{
 			name: "pull",
@@ -116,7 +124,8 @@ func TestIngestPerOrigin(t *testing.T) {
 				t.Errorf("run was queued with %v, want %v", queued[0].Planned, want)
 			}
 			if len(fetcher.prepared) != 1 || fetcher.prepared[0].URL != url ||
-				fetcher.prepared[0].ID != tt.sourceID || fetcher.prepared[0].RemoteID != tt.remoteID {
+				fetcher.prepared[0].ID != tt.sourceID || fetcher.prepared[0].RemoteID != tt.remoteID ||
+				fetcher.prepared[0].Again != tt.again {
 				t.Errorf("prepared = %+v", fetcher.prepared)
 			}
 			if len(registry.upserted) != tt.remembered {

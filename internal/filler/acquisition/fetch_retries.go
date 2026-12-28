@@ -40,9 +40,10 @@ func (f *Fetcher) retryDownloads(ctx context.Context, res *FetchResult) error {
 	if err != nil {
 		return fmt.Errorf("list sources: %w", err)
 	}
-	enabled := map[string]bool{}
+	enabled, automatic := map[string]bool{}, map[string]bool{OpenSearchSourceID: true}
 	for _, s := range srcs {
 		enabled[s.ID] = s.Enabled
+		_, automatic[s.ID] = s.NextAutomaticCheck(now)
 	}
 	kept := due[:0]
 	for _, d := range due {
@@ -88,6 +89,9 @@ func (f *Fetcher) retryDownloads(ctx context.Context, res *FetchResult) error {
 	var order []group
 	byGroup := map[group][]source.Item{}
 	for _, d := range due {
+		if returning[d.Key()] && !automatic[d.SourceID] {
+			continue // nobody asked for it, so it waits until its source is checked automatically again
+		}
 		if d.RemoteID != "" && !returning[d.Key()] {
 			identity := RemoteIdentity{Provider: d.Kind, SourceID: d.SourceID, RemoteID: d.RemoteID}
 			if state := states[identity.Key()]; state == RemoteCatalogued || state == RemoteQueued {

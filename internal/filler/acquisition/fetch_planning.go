@@ -25,6 +25,8 @@ type fetchPass struct {
 	gaps      CoverageGaps
 	targeted  bool
 	gapReason string
+	// checkFailed is whether some source could not be checked.
+	checkFailed bool
 }
 
 // passLimits are a pass's default per-source cap and its per-provider ceiling.

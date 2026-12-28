@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/listing"
@@ -16,8 +17,13 @@ import (
 // fetched records that a download of a provider's item became the clip.
 func (f turnoverFixture) fetched(id, item, hash string, state acquisition.ArtifactState) {
 	f.t.Helper()
+	f.fetchedFrom("archive:classic", id, item, hash, state)
+}
+
+func (f turnoverFixture) fetchedFrom(source, id, item, hash string, state acquisition.ArtifactState) {
+	f.t.Helper()
 	if err := f.UpsertAcquisitionArtifacts(f.t.Context(), []acquisition.Artifact{{
-		ID: id, AcquisitionID: "run-1", SourceID: "archive:classic", Provider: "archive", RemoteID: item,
+		ID: id, AcquisitionID: "run-1", SourceID: source, Provider: "archive", RemoteID: item,
 		SourceURL: "https://archive.org/details/" + item, MediaPath: id + ".mp4", ClipHash: hash, Gap: "era:1994",
 		StagingPath: ".loomarr-acquisitions/run-1/" + id + ".mp4", SidecarPath: id + ".info.json",
 		MediaSHA256: strings.Repeat("a", 64), MediaBytes: 1, State: state, CompletedAt: f.t0, UpdatedAt: f.t0,
@@ -113,6 +119,36 @@ func testListRestedAds(t *testing.T, newStore NewStoreFunc) {
 		t.Fatalf("RetireReadyClip = %v, %v; want it retired", retired, err)
 	}
 	want("with files still to be moved", f.t0.Add(3*day), "dated", "spot")
+
+	// The same item by another source is the same ad. It is offered by each, until one brings it as other
+	// bytes, and it does not return once somebody has removed those.
+	f.fetchedFrom("search:archive", "k", "spot", c.Hash, acquisition.ArtifactConsumed)
+	if ads := want("with one two sources brought", f.t0.Add(3*day), "dated", "spot", "spot"); ads[1].Item() != ads[2].Item() || ads[1].Key() == ads[2].Key() {
+		t.Errorf("offers = %+v and %+v, want one item by two sources", ads[1], ads[2])
+	}
+	f.fetchedFrom("search:archive", "l", "spot", f.add("spot, sharper", "run-1", ready, 0), acquisition.ArtifactConsumed)
+	want("with it on air by the other source", f.t0.Add(3*day), "dated")
+	if n, err := f.SetClipsRemoved(ctx, []string{"turnover/spot, sharper.mp4"}, f.t0); err != nil || n != 1 {
+		t.Fatalf("SetClipsRemoved = %d, %v; want one", n, err)
+	}
+	want("with that one removed", f.t0.Add(3*day), "dated")
+
+	// The clip that is let go was fetched as another item too, and that one is on air as other bytes.
+	twice := f.add("twice", "run-1", ready, 0)
+	f.fetched("m", "twice", twice, acquisition.ArtifactConsumed)
+	f.fetched("n", "twice-again", twice, acquisition.ArtifactConsumed)
+	f.letGo(twice, f.t0.Add(2*day))
+	want("with one fetched as two items", f.t0.Add(3*day), "dated", "twice", "twice-again")
+	f.fetched("o", "twice-again", "", acquisition.ArtifactPublished)
+	want("with one of the two on its way", f.t0.Add(3*day), "dated")
+
+	// A channel that leaves an ad out names its bytes, which may come back as others.
+	channel := sampleChannel("leaves-one-out", 714, f.t0)
+	channel.Policy.Filler = &schedule.FillerSelection{Excluded: []string{dated}}
+	if _, err := f.SaveChannel(ctx, channel); err != nil {
+		t.Fatal(err)
+	}
+	want("with one a channel leaves out", f.t0.Add(3*day))
 }
 
 // testReturningClipWearsAfresh pins that an ad that comes back is worn by what it airs from then on, by

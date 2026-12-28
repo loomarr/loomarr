@@ -540,22 +540,27 @@ An enabled source is checked on its effective policy and new items download with
     row has, and then runs the whole pipeline, which decides its locality afresh.
   - **A let-go ad may return** (#5154, decision 2 of #3838), once it has been gone 6 months: 12 when
     `filler.freshness` is slow, 4 when it is fast. A month here is 30 days. This comes last, after
-    open search, and only in an unattended pass, so an ad nobody has seen always goes first. It fills
-    what the sets still lack, less what the enabled sources have waiting for a later check. The longest
-    gone return first, within the limits below.
-    - An ad returns from the source that brought it, which must still be checked automatically, or from
-      open search. It is matched by the role, year, country and language the library learned.
+    open search, and only in an unattended pass, so the ads nobody has seen that the sources have
+    listed go first. It fills what the sets still lack, less what the enabled sources have waiting for a
+    later check. The longest gone return first, within the limits below.
+    - A pass in which a source could not be checked brings none back, since that source is asked again
+      soon. What a source has yet to list, part-way through its walk, does not hold an ad back.
+    - An ad returns from a source that brought it, which must still be checked automatically, or from
+      open search. It is matched by the role, year, country and language the library learned. One that
+      several sources brought returns from one of them.
     - It must have been on air and all its files must be gone. An ad stays away while any other
-      download of the same item is on air, held, on its way or rejected. A reel does not return, nor
-      does a piece cut from one.
+      download of the same item, by any source, is on air, held, on its way, rejected or removed. A reel
+      does not return, nor does a piece cut from one.
+    - An ad some channel leaves out does not return. That choice names the clip's bytes, and the ad may
+      come back as others.
     - One let go because no channel could air it returns only if that was for its role, years or
       language, since the sets match on those. A listing would not show the other reasons (its
       facts, length, picture, category, audience, geography, or a channel leaving it out), so it would be
       fetched only to be let go again.
     - Until its file arrives nothing else says an ad is on its way back, so it is first claimed among
       the [failed downloads](#filler-lets-go-on-its-own), as a retry is. No later check queues it twice,
-      and one that fails is retried and then rests like any other. An item its source no longer has is
-      a failure too.
+      and one that fails is retried and then rests like any other. The retry comes at the start of a
+      pass, as every retry does. An item its source no longer has, or cannot size, is a failure too.
     - It runs the whole pipeline again, and it wears out again after as many airings as before: the
       plays it had already are kept in `plays_before` on its pipeline row and do not count.
 

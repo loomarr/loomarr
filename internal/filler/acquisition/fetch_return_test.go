@@ -20,7 +20,7 @@ const testRest = 180 * 24 * time.Hour
 func (fx *retryFixture) rested(id string, year int) acquisition.RestedAd {
 	key := acquisition.RemoteIdentity{Provider: "archive", SourceID: "9000a1", RemoteID: id}.Key()
 	fx.states[key] = acquisition.RemoteCatalogued
-	return acquisition.RestedAd{DownloadItem: fx.item(id), Title: id,
+	return acquisition.RestedAd{DownloadItem: fx.item(id), Clip: "clip-" + id, Title: id,
 		Facts: listing.Facts{Role: clips.Commercial, Era: pod.EraRange{From: year, To: year}}}
 }
 
@@ -117,6 +117,83 @@ func TestFetch_ReturningAdsWaitForRoomAndForTheirSource(t *testing.T) {
 	fx.run(t)
 	if !slices.Equal(fx.stub.queuedNames(), []string{"gone-1", "gone-2"}) {
 		t.Fatalf("queued = %v, want the other an hour later", fx.stub.queuedNames())
+	}
+}
+
+// An item that came by two sources, and two items with the same bytes, are one ad: it fills one place, and
+// one claim holds for all of them.
+func TestFetch_AnAdSeveralSourcesBroughtReturnsOnce(t *testing.T) {
+	fx := newRetryFixture(t)
+	second := fx.stub.sources[0]
+	second.ID = "9000a2"
+	fx.stub.sources = append(fx.stub.sources, second)
+	first := fx.rested("gone-1", 1991)
+	elsewhere, twin := first, fx.rested("gone-1-twin", 1991)
+	elsewhere.SourceID, elsewhere.Clip, twin.Clip = second.ID, "other-bytes", first.Clip
+	fx.returns(t, 3, first, elsewhere, twin)
+
+	fx.run(t)
+	fx.now = fx.now.Add(5 * time.Hour)
+	fx.run(t)
+	if !slices.Equal(fx.stub.queuedNames(), []string{"gone-1"}) {
+		t.Fatalf("queued = %v, want the ad once", fx.stub.queuedNames())
+	}
+}
+
+// A source that could not be checked may have new ads, and is asked again soon.
+func TestFetch_NoAdReturnsInAPassWhoseCheckFailed(t *testing.T) {
+	fx := newRetryFixture(t)
+	fx.returns(t, 3, fx.rested("gone-1", 1991))
+	fx.stub.enumErr = errors.New("unavailable")
+	fx.run(t)
+	if len(fx.stub.queued) != 0 {
+		t.Fatalf("queued = %v, want none", fx.stub.queuedNames())
+	}
+	fx.stub.enumErr = nil
+	fx.run(t)
+	if !slices.Equal(fx.stub.queuedNames(), []string{"gone-1"}) {
+		t.Fatalf("queued = %v, want it once the source was checked", fx.stub.queuedNames())
+	}
+}
+
+// What a source that is not due has waiting is left to it, except an item whose download failed: that one
+// rests, so it holds no place for itself.
+func TestFetch_AWaitingItemKeepsAnAdAwayUnlessItRests(t *testing.T) {
+	fx := newRetryFixture(t)
+	due := fx.stub.sources[0]
+	due.ID = "9000a2"
+	fx.stub.sources[0].LastCheckedAt, fx.stub.sources[0].Every = fx.now, 24*time.Hour
+	fx.stub.sources = append(fx.stub.sources, due)
+	fx.stub.waiting = map[string]map[string]source.Item{"9000a1": {"new-1": dated("new-1", 1994)}}
+	fx.returns(t, 1, fx.rested("gone-1", 1991))
+	fx.run(t)
+	if len(fx.stub.queued) != 0 {
+		t.Fatalf("queued = %v, want the place left to the new ad", fx.stub.queuedNames())
+	}
+	fx.fail(t, "new-1")
+	fx.run(t)
+	if !slices.Equal(fx.stub.queuedNames(), []string{"gone-1"}) {
+		t.Fatalf("queued = %v, want the rested ad", fx.stub.queuedNames())
+	}
+}
+
+// A returning ad is not retried while its source is checked by hand only.
+func TestFetch_AReturningAdWaitsForItsSourceToBeAutomatic(t *testing.T) {
+	fx := newRetryFixture(t)
+	fx.returns(t, 3, fx.rested("gone-1", 1991))
+	fx.run(t)
+	fx.fail(t, "gone-1")
+	fx.stub.sources[0].NeverFetch = true
+	fx.now = fx.now.Add(7 * time.Hour)
+	fx.run(t)
+	if len(fx.stub.queued) != 1 {
+		t.Fatalf("queued = %v, want no retry", fx.stub.queuedNames())
+	}
+	fx.stub.sources[0].NeverFetch = false
+	fx.now = fx.now.Add(7 * time.Hour)
+	fx.run(t)
+	if len(fx.stub.queued) != 2 {
+		t.Fatalf("queued = %v, want the retry", fx.stub.queuedNames())
 	}
 }
 

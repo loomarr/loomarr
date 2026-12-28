@@ -13,12 +13,20 @@ import (
 // RestedAd is an ad Loomarr fetched and let go long enough ago to be fetched once more (#5154).
 type RestedAd struct {
 	DownloadItem
+	// Clip is the hash of the clip that was let go.
+	Clip  string
 	Title string
 	// Facts are what the library learned of the clip while it held it.
 	Facts listing.Facts
 }
 
-// RestedAds lists the ads let go before a time, the longest gone first.
+// Item is the provider's item, the same whichever source brought it.
+func (a RestedAd) Item() string {
+	return RemoteIdentity{Provider: a.Kind, RemoteID: a.RemoteID}.Key()
+}
+
+// RestedAds lists the ads let go before a time, the longest gone first. One that several sources
+// brought is listed for each, since any of them may be switched off.
 type RestedAds func(ctx context.Context, goneBefore time.Time) ([]RestedAd, error)
 
 // WithReturns lets an unattended pass fetch an ad again once it has been gone for rest, when no source
@@ -30,7 +38,8 @@ func (f *Fetcher) WithReturns(ads RestedAds, rest func() time.Duration) *Fetcher
 
 // bringBack comes last, after the sources and open search. It queues rested ads for what the sets still
 // lack, less what the sources have waiting: those are ads the household has not seen, and a later
-// check takes them.
+// check takes them. A pass in which a check failed brings none back, since that source is asked again
+// soon and may have new ones.
 //
 // Nothing durable names an item between the moment it is queued and the moment its file arrives, and
 // the ad stays rested for all of that time. So each is claimed in the record of failed downloads first,
@@ -38,7 +47,7 @@ func (f *Fetcher) WithReturns(ads RestedAds, rest func() time.Duration) *Fetcher
 // any other.
 func (p *fetchPass) bringBack(ctx context.Context, srcs []FetchSource, now time.Time) error {
 	f := p.f
-	if !p.gaps.Only || p.gaps.Met() || f.rested == nil || f.downloads == nil {
+	if !p.gaps.Only || p.gaps.Met() || p.checkFailed || f.rested == nil || f.downloads == nil {
 		return nil
 	}
 	ads, err := f.rested(ctx)
@@ -67,15 +76,24 @@ func (p *fetchPass) bringBack(ctx context.Context, srcs []FetchSource, now time.
 		kinds[OpenSearchSourceID] = string(f.open.Provider())
 	}
 
+	// taken are the items and clips that are claimed: an ad several sources brought returns from one.
+	taken := map[string]bool{}
+	take := func(ad RestedAd) { taken[ad.Item()], taken[ad.Clip] = true, true }
+	for _, ad := range ads {
+		if _, waits := resting[ad.Key()]; waits {
+			take(ad)
+		}
+	}
+
 	var order []string
-	bySource, picked := map[string][]Decision{}, 0
+	bySource, byKind, picked := map[string][]Decision{}, map[string]int{}, 0
 	for _, ad := range ads {
 		if picked == p.globalPerRun || lacking.Met() {
 			break
 		}
 		kind, on := kinds[ad.SourceID]
-		if _, waits := resting[ad.Key()]; waits || !on || kind != ad.Kind ||
-			p.providerQueued[kind]+len(bySource[ad.SourceID]) >= p.providerLimit {
+		if taken[ad.Item()] || taken[ad.Clip] || !on || kind != ad.Kind ||
+			p.providerQueued[kind]+byKind[kind] >= p.providerLimit {
 			continue
 		}
 		c := Candidate{
@@ -90,6 +108,8 @@ func (p *fetchPass) bringBack(ctx context.Context, srcs []FetchSource, now time.
 		}
 		bySource[ad.SourceID] = append(bySource[ad.SourceID], Decision{Candidate: c, Gap: lacking.keyOf(c)})
 		lacking.take(c)
+		take(ad)
+		byKind[kind]++
 		picked++
 	}
 	for _, id := range order {
