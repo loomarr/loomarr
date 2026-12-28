@@ -281,6 +281,52 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
+// The catalog can list a better copy whose file is gone or replaced since the last sync. Deleting
+// the inferior copy then would lose the ad altogether, so nothing merges until the file at the better
+// copy's path is that clip.
+func TestCreativeIdentity_KeepsTheInferiorCopyWhenTheBetterOneIsNotOnDisk(t *testing.T) {
+	for name, damage := range map[string]func(path string) error{
+		"missing":  os.Remove,
+		"replaced": func(path string) error { return os.WriteFile(path, []byte("other bytes"), 0o644) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newSharedMasterFixture(t, func(*testing.T, *sharedMasterFixture) {})
+			f.store.fingerprints[f.sharp] = f.fakeTools.byHash[f.sharp] // measured while it was there
+			if err := damage(filepath.Join(f.dir, cliplibrary.ClipRelPath(f.sharp, ".mp4"))); err != nil {
+				t.Fatal(err)
+			}
+			res, logged := f.run(t)
+			if res.Merged != 0 || len(f.store.merges) != 0 {
+				t.Errorf("pass = %+v, merges %+v, want nothing merged", res, f.store.merges)
+			}
+			for _, kept := range []string{f.softFull, f.softSidecar, f.masterFull} {
+				if !fileExists(kept) {
+					t.Errorf("%s was deleted although the better copy is not on disk", kept)
+				}
+			}
+			if !strings.Contains(logged, "level=WARN") {
+				t.Errorf("log = %q, want a warning", logged)
+			}
+		})
+	}
+}
+
+// A file somebody put in the inferior copy's place since the last sync, such as a mended one, is not
+// the copy that lost.
+func TestCreativeIdentity_KeepsAFileThatReplacedTheInferiorCopy(t *testing.T) {
+	f := newSharedMasterFixture(t, func(*testing.T, *sharedMasterFixture) {})
+	f.store.fingerprints[f.soft] = f.fakeTools.byHash[f.soft]
+	if err := os.WriteFile(f.softFull, []byte("a mended copy"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := f.run(t); res.Merged != 0 || len(f.store.merges) != 0 {
+		t.Errorf("pass = %+v, merges %+v, want nothing merged", res, f.store.merges)
+	}
+	if got, err := os.ReadFile(f.softFull); err != nil || string(got) != "a mended copy" {
+		t.Errorf("the replacement is %q, %v; want it left as it was", got, err)
+	}
+}
+
 // The master of an inferior copy goes with it only when no other clip names it. A sidecar that
 // exists but cannot be read might name it, so the pass keeps the master, deletes what is certainly
 // the loser's own, and says which sidecar it could not read.

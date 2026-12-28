@@ -207,15 +207,14 @@ func (s *Syncer) warnSource(msg string, src cliplibrary.ScanSource, err error) {
 	}
 }
 
-// logAttrs adapts the Syncer's logger to the plain function intake takes.
+// logAttrs adapts the Syncer's logger to the plain function intake takes. Every pass meets the same
+// stuck file again, so an unchanged line is a warning once a day.
 //
 // ⚠ Intake deliberately does NOT take an *slog.Logger. It is filesystem plumbing with no other
 // dependency, and a nil-able function keeps it callable from a test with one argument rather than
 // a constructed logger.
 func (s *Syncer) logAttrs(msg string, args ...any) {
-	if s.log != nil {
-		s.log.Warn(msg, args...)
-	}
+	s.quarantined.Warn(s.log, msg+" "+fmt.Sprint(args...), "", msg, args...)
 }
 
 // NewSyncer builds a catalog syncer over one immutable storage layout. The clip root is
@@ -490,7 +489,7 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 	if err != nil {
 		return SyncResult{}, fmt.Errorf("list filler clips: %w", err)
 	}
-	raw := scan.Clips
+	raw, shadowed := s.withoutLookalikes(ctx, scan.Clips)
 
 	rawByID := make(map[string]int, len(raw))
 	for i := range raw {
@@ -518,7 +517,7 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 	}
 
 	res := SyncResult{Total: len(raw)}
-	keep := make([]string, 0, len(raw))
+	keep := append(make([]string, 0, len(raw)+len(shadowed)), shadowed...)
 	for _, rc := range raw {
 		// ⚠ IDENTITY IS rc.ID (the content hash), NOT rc.Path (§10 V38c). Keying on the path
 		// here is easy to miss, because `DirSource` fills both and they agree for every clip under
@@ -599,7 +598,7 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 		if err != nil {
 			return res, fmt.Errorf("repair clip %s name: %w", rc.ID, err)
 		}
-		rc, pathRepaired, err := s.repairLegacyContentPath(rc, existing, found)
+		rc, pathRepaired, err := s.repairLegacyContentPath(ctx, rc, existing, found)
 		if err != nil {
 			return res, fmt.Errorf("repair clip %s path: %w", rc.ID, err)
 		}
