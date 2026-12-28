@@ -1662,11 +1662,11 @@ Each clip's preparation: which step it is at, how that step is going, and the cl
 | `idle_since` | When the hourly clean-up first found that no channel can air this ready clip Loomarr fetched, in Unix seconds. After a week the clip is let go. Goes back to 0 when a channel can air it; kept on a clip let go, as part of the record. | `INTEGER` |
 | `idle_seen` | When the clean-up last found that no channel can air it, in Unix seconds. More than two days without a look starts the week over. 0 while idle_since is 0. | `INTEGER` |
 | `idle_reason` | Why most channels cannot air it, while idle_since is set: facts, era, role, duration, quality, category, audience, geography, excluded, season or language; or holiday, for a holiday clip past what its holiday needs. Empty otherwise. | `TEXT` |
-| `fresh` | True from the clip's arrival until it takes a place in an ad set: an empty one, or that of a clip that is worn, which is then let go. So each arrival lets at most one clip go. | `INTEGER` |
-| `compared` | True once the hourly identity job has compared the clip with the others and found it to be an ad of its own, not a copy still to be merged. A fresh clip lets none go before that. | `INTEGER` |
 | `plays_before` | How many times the ad had aired when it last came back after being let go, 0 for one that never did. Only its airings since then count toward having aired enough. | `INTEGER` |
 | `listed_seconds` | How long the clip has been on a Tunarr channel's filler list, in seconds, since it arrived or last came back. Loomarr cannot see what airs there, so this time wears an ad out instead. | `INTEGER` |
 | `listed_seen` | When the hourly clean-up last found the clip on a Tunarr channel's list, in Unix seconds. 0 when it was on none at the last look. | `INTEGER` |
+| `fresh` | True from the clip's arrival until it takes a place in an ad set: an empty one, or that of a clip that is worn, which is then let go. So each arrival lets at most one clip go. | `BOOLEAN` |
+| `compared` | True once the hourly identity job has compared the clip with the others and found it to be an ad of its own, not a copy still to be merged. A fresh clip lets none go before that. | `BOOLEAN` |
 
 ### filler_clip_variants
 
