@@ -47,15 +47,27 @@ func (m *month) fillByHand(clips int) {
 
 // A household's own checks fill its catalog to the limit with ads of the decades it airs, more than its
 // sets need. Then a channel turns to a decade the catalog has none of. The surplus makes way, only as
-// much of it as the new ads take, and the set is filled (#5152, decision 13 of #3838).
+// much of it as the new ads take, and the set is filled (#5152, decision 13 of #3838). So it is when most
+// of the new ads are refused: those leave the catalog as they came, and cost no clip its place.
 func TestAFullCatalogMakesWayForWhatASetLacks(t *testing.T) {
+	t.Run("some are refused", func(t *testing.T) { testAFullCatalogMakesWay(t, 0) })
+	t.Run("most are refused", func(t *testing.T) { testAFullCatalogMakesWay(t, 3) })
+}
+
+// testAFullCatalogMakesWay has the pipeline refuse this many more of every five of the new ads.
+func testAFullCatalogMakesWay(t *testing.T, refused int) {
 	// The three sets, with the bumpers the channels can air, need about 290 once the third has moved.
 	const limit, moves, days = 320, 8, 22
 	m := newTurnover(t, pod.FreshnessNormal, 1200, 600)
 	m.catalogLimit = limit
 	for i := range 3 {
-		for n := range 150 { // what the sources list first is of the two decades aired at first
+		for n := range 600 {
 			item := m.items[fmt.Sprintf("reel-%d-item-%04d", i+1, n)]
+			if n >= 150 {
+				item.unusable = item.unusable || n%5 < refused
+				continue
+			}
+			// What the sources list first is of the two decades aired at first.
 			era := 1980 + item.era%20
 			item.Title = strings.Replace(item.Title, fmt.Sprintf("(%d)", item.era), fmt.Sprintf("(%d)", era), 1)
 			item.era = era

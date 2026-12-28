@@ -75,15 +75,26 @@ func (s *sqlStore) CountUnplacedArrivals(ctx context.Context, since time.Time) (
 		string(pipelinestate.DispositionRejected), string(pipelinestate.DispositionDismissed), epoch(since))
 }
 
-// CountPlacedArrivals counts the downloads that arrived since then and took a place in an ad set, by the
-// gap key they were recorded with. One counts once upkeep has settled it.
-func (s *sqlStore) CountPlacedArrivals(ctx context.Context, since time.Time) (map[string]int, error) {
-	return s.countByGap(ctx, `SELECT gap, COUNT(*) FROM (
-			SELECT `+clipGap+` AS gap
-			FROM filler_clip_pipeline p JOIN clips c ON c.hash = p.clip_hash
-			WHERE p.fresh = ? AND p.enrolled_at >= ? AND p.acquisition_id <> '' AND p.disposition = ?
-		) placed GROUP BY gap`,
-		false, epoch(since), string(pipelinestate.DispositionReady))
+// CountKeptArrivals counts the downloads that arrived since then and that the catalog took in, by the gap
+// key they were recorded with: placed took a place in an ad set, and spare took none, or none until upkeep
+// has settled it. One let go since still counts. One that was refused or merged away counts as neither: it
+// left the catalog as it came, so what made way for it makes way for the next.
+func (s *sqlStore) CountKeptArrivals(ctx context.Context, since time.Time) (placed, spare map[string]int, err error) {
+	kept := func(fresh bool) (map[string]int, error) {
+		return s.countByGap(ctx, `SELECT gap, COUNT(*) FROM (
+				SELECT `+clipGap+` AS gap
+				FROM filler_clip_pipeline p JOIN clips c ON c.hash = p.clip_hash
+				WHERE p.fresh = ? AND p.enrolled_at >= ? AND p.acquisition_id <> '' AND p.disposition IN (?, ?)
+			) kept GROUP BY gap`,
+			fresh, epoch(since), string(pipelinestate.DispositionReady), string(pipelinestate.DispositionReview))
+	}
+	if placed, err = kept(false); err != nil {
+		return nil, nil, err
+	}
+	if spare, err = kept(true); err != nil {
+		return nil, nil, err
+	}
+	return placed, spare, nil
 }
 
 // countByGap reads the counts a query gives for each gap key.

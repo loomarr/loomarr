@@ -282,12 +282,20 @@ func (j *Job) evictOnAir(ctx context.Context, res *Result, need int64, places ac
 	mayGo := slices.DeleteFunc(slices.Concat(standing.Idle, standing.Surplus), func(hash string) bool {
 		return !fetched[hash] || inBreak[hash] || lists[hash]
 	})
-	leave := places.Leave
+	leave, able := places.Leave, 0
+	for _, hash := range mayGo {
+		if able == places.Leave {
+			break
+		}
+		if j.movable(ctx, hash, *referenced) {
+			able++
+		}
+	}
 	switch {
-	case len(mayGo) <= places.Over:
+	case able <= places.Over:
 		leave, missing = 0, places.Leave
 	case places.Rest:
-		leave, missing = 0, max(places.Leave-len(mayGo), 0)
+		leave, missing = 0, places.Leave-able
 	}
 	now := j.now().UTC()
 	for _, hash := range mayGo {

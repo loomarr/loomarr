@@ -256,9 +256,9 @@ func (m *month) gaps(ctx context.Context) (acquisition.CoverageGaps, error) {
 	if err != nil {
 		return acquisition.CoverageGaps{}, err
 	}
-	placed, err := m.st.CountPlacedArrivals(ctx, m.now.Add(-acquisition.ArrivalRest))
+	placed, spare, err := m.st.CountKeptArrivals(ctx, m.now.Add(-acquisition.ArrivalRest))
 	gaps := acquisition.NewCoverageGaps(acquisition.HoldOff(needs, unplaced), onTheWay)
-	gaps.CountArrivals(placed, unplaced)
+	gaps.CountArrivals(placed, spare)
 	return gaps, err
 }
 

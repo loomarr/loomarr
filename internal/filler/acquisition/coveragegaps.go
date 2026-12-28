@@ -32,9 +32,10 @@ type CoverageGaps struct {
 	hits, misses int
 }
 
-// CountArrivals takes the downloads of the last ArrivalRest by gap key, those that took a place in an ad
-// set and those that took none, and counts the ones that might have been what the sets are short of.
-func (g *CoverageGaps) CountArrivals(placed, unplaced map[string]int) {
+// CountArrivals takes the downloads of the last ArrivalRest that the catalog took in, by gap key, those
+// that took a place in an ad set and those to spare, and counts the ones that might have been what the
+// sets are short of. Those a person asked for count as well: they show what the sources have.
+func (g *CoverageGaps) CountArrivals(placed, spare map[string]int) {
 	count := func(arrivals map[string]int) int {
 		sum := 0
 		for key, n := range arrivals {
@@ -44,7 +45,7 @@ func (g *CoverageGaps) CountArrivals(placed, unplaced map[string]int) {
 		}
 		return sum
 	}
-	g.hits, g.misses = count(placed), count(unplaced)
+	g.hits, g.misses = count(placed), count(spare)
 }
 
 // missing is whether what is downloaded for the sets mostly takes no place in them, once there are as

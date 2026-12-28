@@ -56,8 +56,8 @@ const readinessAction = (readiness: FillerReadinessDTO): ReadinessAction | undef
       };
     case "free_catalog_capacity":
       return {
-        title: "The clip limit is too small for your channels",
-        description: `Your channels need more than the ${pluralize(readiness.actionCount ?? 0, "clip")} you have, and too few can make way. Raise the limit, or remove clips you don't want.`,
+        title: "The clip limit is holding back downloads",
+        description: `Your channels need more than the ${pluralize(readiness.actionCount ?? 0, "clip")} you have, and too few have made way. Raise the limit, or remove clips you don't want.`,
         label: "Review limits",
         to: "/filler/settings/$section",
         section: "storage",

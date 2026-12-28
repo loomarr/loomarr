@@ -265,6 +265,21 @@ func TestPlacesAreMadeByClipsOnAir(t *testing.T) {
 	}
 }
 
+// A clip whose files can't be moved stays, so it isn't counted on for a place: with it the other three
+// would only bring the catalog back to its limit.
+func TestAClipThatCannotBeMovedMakesNoPlace(t *testing.T) {
+	r := newRoomFixture(t)
+	r.surplus = r.surplus[1:]
+	if err := os.WriteFile(tools.SidecarPathFor(r.files["surplus, less aired"]), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	job := r.job(0, func() time.Time { return t0 })
+	job.room.Places = func(context.Context) (acquisition.Places, error) { return acquisition.Places{Leave: 6, Over: 3}, nil }
+	if res, err := job.Run(t.Context()); err != nil || len(r.gone()) != 0 || res.PlacesMissing != 6 {
+		t.Errorf("Run = %+v, %v with %v gone, want nothing gone and all six places missing", res, err, r.gone())
+	}
+}
+
 // Fetching hears nothing from a pass that wasn't asked for a place, and nothing from one that could not
 // tell what may go: a failed read is no evidence that the limit is too small. Nothing on air goes then.
 func TestFetchingIsOnlyToldOfPlacesAPassLookedFor(t *testing.T) {

@@ -396,12 +396,12 @@ func buildFillerSubsystem(
 		if err != nil {
 			return acquisition.CoverageGaps{}, err
 		}
-		placed, err := st.CountPlacedArrivals(ctx, now.Add(-acquisition.ArrivalRest))
+		placed, spare, err := st.CountKeptArrivals(ctx, now.Add(-acquisition.ArrivalRest))
 		if err != nil {
 			return acquisition.CoverageGaps{}, err
 		}
 		gaps := acquisition.NewCoverageGaps(acquisition.HoldOff(needs, unplaced), onTheWay)
-		gaps.CountArrivals(placed, unplaced)
+		gaps.CountArrivals(placed, spare)
 		if !gaps.Met() {
 			// A short pass also looks for the stations near each place, in the eras it is short of
 			// (#2059 decision 9). Without them it still fetches; it just doesn't look for local.
