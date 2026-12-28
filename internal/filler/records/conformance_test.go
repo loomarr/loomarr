@@ -73,8 +73,8 @@ func RunConformance(t *testing.T, newStore NewStoreFunc) {
 		t.Run("FillerResearchWebUsage", func(t *testing.T) { testFillerResearchWebUsage(t, newStore) })
 		t.Run("CompositeLineage", func(t *testing.T) { testCompositeLineage(t, newStore) })
 		t.Run("SplitConfirmationAtomic", func(t *testing.T) { testSplitConfirmationAtomic(t, newStore) })
-		t.Run("SplitConfirmationRequiresReviewParent", func(t *testing.T) {
-			testSplitConfirmationRequiresReviewParent(t, newStore)
+		t.Run("SplitConfirmationRequiresItsParentState", func(t *testing.T) {
+			testSplitConfirmationRequiresItsParentState(t, newStore)
 		})
 		t.Run("SplitConfirmationRefusesFiledParent", func(t *testing.T) {
 			testSplitConfirmationRefusesFiledParent(t, newStore)

@@ -120,7 +120,20 @@ type SplitCompletion struct {
 	ParentHash     string
 	ChildHashes    []string
 	ActivateHashes []string
-	At             time.Time
+	// Unattended marks a cut the split rung makes for itself. The rung holds the reel's pipeline row
+	// while it works, so the reel is running, not waiting for a person.
+	Unattended bool
+	At         time.Time
+}
+
+// ParentDisposition is the state the reel's pipeline row must be in for this completion to commit.
+// A person cuts a reel waiting in review and never one the pipeline is working on; the rung cuts
+// only the reel it is running.
+func (c SplitCompletion) ParentDisposition() pipelinestate.Disposition {
+	if c.Unattended {
+		return pipelinestate.DispositionRunning
+	}
+	return pipelinestate.DispositionReview
 }
 
 // SplitPartialCompletion is the durable boundary for one partial reviewed generation. Its claim

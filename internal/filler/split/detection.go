@@ -20,8 +20,11 @@ const legacySplitObservationProducer = "v34-split-shadow-v1"
 // AssessDetection projects the V34 detector's durable facts into the V67 contract.
 // It deliberately supplies no role claims, so this shadow assessment cannot authorize publication.
 func AssessDetection(source SourceAsset, progress DetectionProgress, segments []Segment, assessedAt time.Time) (Assessment, error) {
-	observations := splitStructureObservations(source, progress, segments)
-	discards, err := splitStructureDiscards(progress.Discarded, observations)
+	observations, err := normalizeStructureObservations(splitStructureObservations(source, progress, segments), source.DurationMs)
+	if err != nil {
+		return Assessment{}, err
+	}
+	discards, err := splitStructureDiscards(progress.Discarded, observations, fuseStructureBoundaries(observations, source.DurationMs))
 	if err != nil {
 		return Assessment{}, err
 	}
@@ -47,20 +50,30 @@ func splitStructureObservations(source SourceAsset, progress DetectionProgress, 
 		if startMs <= 0 || endMs >= source.DurationMs {
 			return
 		}
-		observations = append(observations, Observation{
-			Kind: kind, Effect: effect, StartMs: startMs, EndMs: endMs,
-			Producer:       legacySplitObservationProducer,
-			EvidenceSHA256: structureDerivedEvidenceSHA256(source.SHA256, string(kind), strconv.FormatInt(startMs, 10), strconv.FormatInt(endMs, 10), evidence),
-		})
+		observations = append(observations, newDetectorObservation(source, kind, effect, startMs, endMs, evidence))
 	}
 	for _, edge := range progress.ChapterEdges {
 		appendObservation(ObservationChapterEdge, ObservationProposesBoundary, edge, edge, "declared-container-edge")
 	}
+	// A gap that reaches the recording's own edge proposes no boundary, since the edge already is one.
+	// The detector still cuts at its midpoint, so it is kept as context: it is the only evidence for
+	// the sliver that cut discards.
+	appendGap := func(kind ObservationKind, gap tools.Interval, evidence string) {
+		if gap.StartMs > 0 && gap.EndMs < source.DurationMs {
+			appendObservation(kind, ObservationProposesBoundary, gap.StartMs, gap.EndMs, evidence)
+			return
+		}
+		startMs, endMs := max(gap.StartMs, 0), min(gap.EndMs, source.DurationMs)
+		if endMs < startMs {
+			return
+		}
+		observations = append(observations, newDetectorObservation(source, kind, ObservationContextOnly, startMs, endMs, evidence))
+	}
 	for _, interval := range progress.Black {
-		appendObservation(ObservationBlackInterval, ObservationProposesBoundary, interval.StartMs, interval.EndMs, "ffmpeg-blackdetect")
+		appendGap(ObservationBlackInterval, interval, "ffmpeg-blackdetect")
 	}
 	for _, interval := range progress.Silence {
-		appendObservation(ObservationSilenceInterval, ObservationProposesBoundary, interval.StartMs, interval.EndMs, "ffmpeg-silencedetect")
+		appendGap(ObservationSilenceInterval, interval, "ffmpeg-silencedetect")
 	}
 	seenTranscriptEdges := map[int64]struct{}{}
 	for _, segment := range segments {
@@ -93,7 +106,19 @@ func splitStructureObservations(source SourceAsset, progress DetectionProgress, 
 	return observations
 }
 
-func splitStructureDiscards(discarded []tools.Interval, observations []Observation) ([]DiscardClaim, error) {
+func newDetectorObservation(source SourceAsset, kind ObservationKind, effect ObservationEffect, startMs, endMs int64, evidence string) Observation {
+	return Observation{
+		Kind: kind, Effect: effect, StartMs: startMs, EndMs: endMs,
+		Producer:       legacySplitObservationProducer,
+		EvidenceSHA256: structureDerivedEvidenceSHA256(source.SHA256, string(kind), strconv.FormatInt(startMs, 10), strconv.FormatInt(endMs, 10), evidence),
+	}
+}
+
+// splitStructureDiscards claims every interval the detector discarded. A claim must match a plan
+// span exactly, and the plan is also cut at the fused boundaries. The detector cuts at the midpoint
+// of overlapping gaps' union and fusion at the midpoint of their intersection, so a boundary can fall
+// inside a discarded interval, which is then claimed in parts.
+func splitStructureDiscards(discarded []tools.Interval, observations []Observation, boundaries []Boundary) ([]DiscardClaim, error) {
 	if len(discarded) == 0 {
 		return nil, nil
 	}
@@ -103,10 +128,20 @@ func splitStructureDiscards(discarded []tools.Interval, observations []Observati
 		if len(ids) == 0 {
 			return nil, fmt.Errorf("discarded interval %d..%d has no retained boundary evidence", interval.StartMs, interval.EndMs)
 		}
-		claims = append(claims, DiscardClaim{
-			StartMs: interval.StartMs, EndMs: interval.EndMs,
-			Reason: DiscardBelowClipFloor, EvidenceIDs: ids,
-		})
+		startMs := interval.StartMs
+		claimTo := func(endMs int64) {
+			claims = append(claims, DiscardClaim{
+				StartMs: startMs, EndMs: endMs, Reason: DiscardBelowClipFloor, EvidenceIDs: slices.Clone(ids),
+			})
+			startMs = endMs
+		}
+		// Boundaries are in time order, and two of them can share a cut.
+		for _, boundary := range boundaries {
+			if startMs < boundary.AtMs && boundary.AtMs < interval.EndMs {
+				claimTo(boundary.AtMs)
+			}
+		}
+		claimTo(interval.EndMs)
 	}
 	return claims, nil
 }

@@ -45,6 +45,66 @@ func TestAssessCurrentSplitStructureRetainsIndependentSignalsAndDiscardedTime(t 
 	}
 }
 
+// A recording that opens and closes on black loses a sliver at each end. The black that caused the
+// cut touches the recording's edge, so it explains the sliver without proposing a boundary.
+func TestAssessDetectionExplainsSliversAtTheRecordingsEdges(t *testing.T) {
+	source := structureSource(65_000)
+	progress := DetectionProgress{
+		ScannedThroughMs: source.DurationMs,
+		Black:            []tools.Interval{{StartMs: 0, EndMs: 400}},
+		Silence:          []tools.Interval{{StartMs: 64_000, EndMs: 65_000}},
+		Discarded:        []tools.Interval{{StartMs: 0, EndMs: 200}, {StartMs: 64_500, EndMs: 65_000}},
+	}
+	assessment, err := AssessDetection(source, progress, []Segment{{StartMs: 200, EndMs: 64_500}}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(assessment.Boundaries) != 0 {
+		t.Fatalf("boundaries = %+v, want none proposed from a gap at the recording's edge", assessment.Boundaries)
+	}
+	if len(assessment.Plan) != 3 {
+		t.Fatalf("plan = %+v, want sliver, recording, sliver", assessment.Plan)
+	}
+	for i, want := range []Disposition{DispositionDiscard, DispositionUnresolved, DispositionDiscard} {
+		if assessment.Plan[i].Disposition != want {
+			t.Fatalf("plan[%d] = %+v, want %s", i, assessment.Plan[i], want)
+		}
+	}
+	if err := ValidateAssessment(assessment); err != nil {
+		t.Fatalf("a stored copy does not validate: %v", err)
+	}
+}
+
+// The detector cuts at the midpoint of overlapping gaps' union, and fusion at the midpoint of their
+// intersection, so a fused boundary can land inside a discarded interval. All of it stays discarded.
+func TestAssessDetectionDiscardsAnIntervalAFusedBoundaryFallsInside(t *testing.T) {
+	source := structureSource(60_000)
+	progress := DetectionProgress{
+		ScannedThroughMs: source.DurationMs,
+		Silence:          []tools.Interval{{StartMs: 49_000, EndMs: 51_000}},
+		Black:            []tools.Interval{{StartMs: 50_600, EndMs: 50_800}},
+		Discarded:        []tools.Interval{{StartMs: 50_000, EndMs: 60_000}},
+	}
+	assessment, err := AssessDetection(source, progress, []Segment{{StartMs: 0, EndMs: 50_000}}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(assessment.Plan) != 3 {
+		t.Fatalf("plan = %+v, want the discard kept in two parts around the fused boundary", assessment.Plan)
+	}
+	for _, part := range assessment.Plan[1:] {
+		if part.Disposition != DispositionDiscard || part.DiscardReason != DiscardBelowClipFloor {
+			t.Fatalf("part = %+v, want discarded", part)
+		}
+	}
+	if first := assessment.Plan[0]; first.EndMs != 50_000 || first.Disposition != DispositionUnresolved {
+		t.Fatalf("first = %+v, want the kept span untouched", first)
+	}
+	if err := ValidateAssessment(assessment); err != nil {
+		t.Fatalf("a stored copy does not validate: %v", err)
+	}
+}
+
 func TestAssessCurrentSplitStructureTranscriptOnlyBoundaryRemainsUnresolved(t *testing.T) {
 	source := structureSource(149_000)
 	segments := []Segment{

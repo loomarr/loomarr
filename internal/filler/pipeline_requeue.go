@@ -2,19 +2,47 @@ package filler
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 )
 
-// requeueResumableSplitReviews returns review rows to the split stage when it can now progress them
-// without a person — incomplete detection, a missing structure decision or shadow observation, a
-// duplicate or below-floor fragment, an unchecked segment, and, with splitting on, any reel with
-// cuts at all (#4409). It cannot loop: with splitting on the rung cuts, drops or defers a reel
-// with cuts and never returns it to review.
-func (p *Pipeline) requeueResumableSplitReviews(ctx context.Context) (int, error) {
-	return p.requeueSplitReviews(ctx, func(s SplitReviewStage) (map[string]struct{}, error) {
-		return s.ResumableReviewHashes(ctx)
+// requeueResumableSplits returns reels to the split stage when it can now progress them without a
+// person — incomplete detection, a missing structure decision or shadow observation, a duplicate or
+// below-floor fragment, an unchecked segment, and, with splitting on, any reel with cuts at all
+// (#4409). It takes them from review, and from the finished reels the stage gave up on (#5126): an
+// upgrade or a repaired tool is what changes their outcome, and a restart follows either.
+//
+// It cannot loop: with splitting on the rung cuts, drops or defers a reel with cuts and never
+// returns it to review, and a reel it gives up on again waits for the next process to start.
+func (p *Pipeline) requeueResumableSplits(ctx context.Context) (int, error) {
+	return p.requeueSplits(ctx,
+		func(s SplitReviewStage) (map[string]struct{}, error) { return s.ResumableReviewHashes(ctx) },
+		func(row pipelinestate.ClipPipeline) bool { return waitsForSplitReview(row) || splitGaveUp(row) })
+}
+
+// requeueUncheckedSplitReviews offers the reviews held for an unchecked duplicate comparison to the
+// split stage again.
+func (p *Pipeline) requeueUncheckedSplitReviews(ctx context.Context) (int, error) {
+	return p.requeueSplits(ctx,
+		func(s SplitReviewStage) (map[string]struct{}, error) { return s.UncheckedReviewHashes(ctx) },
+		waitsForSplitReview)
+}
+
+func waitsForSplitReview(row pipelinestate.ClipPipeline) bool {
+	return row.Disposition == pipelinestate.DispositionReview && row.Stage == pipelinestate.StageSplit
+}
+
+// splitGaveUp reports whether a reel finished without its split resolving: the stage spent its
+// attempts, was skipped, and the reel walked on to complete with its recording still on disk. A reel
+// the stage cut or settled has its split done instead.
+func splitGaveUp(row pipelinestate.ClipPipeline) bool {
+	if row.Disposition != pipelinestate.DispositionComplete || !row.FilesDeletedAt.IsZero() {
+		return false
+	}
+	return slices.ContainsFunc(row.Stages, func(rec pipelinestate.StageRecord) bool {
+		return rec.Stage == pipelinestate.StageSplit && rec.Status == pipelinestate.StatusSkipped
 	})
 }
 
@@ -31,7 +59,8 @@ type SplitReviewStage interface {
 // the split stage again.
 const dedupRecheckEvery = 30 * time.Minute
 
-func (p *Pipeline) requeueSplitReviews(ctx context.Context, pick func(SplitReviewStage) (map[string]struct{}, error)) (int, error) {
+// requeueSplits puts back at the split stage every reel the stage picks whose row is eligible.
+func (p *Pipeline) requeueSplits(ctx context.Context, pick func(SplitReviewStage) (map[string]struct{}, error), eligible func(pipelinestate.ClipPipeline) bool) (int, error) {
 	stage, ok := p.stages[pipelinestate.StageSplit].(SplitReviewStage)
 	if !ok {
 		return 0, nil
@@ -46,21 +75,24 @@ func (p *Pipeline) requeueSplitReviews(ctx context.Context, pick func(SplitRevie
 	}
 	n := 0
 	for _, row := range rows {
-		if _, ok := hashes[row.ClipHash]; !ok || row.Disposition != pipelinestate.DispositionReview || row.Stage != pipelinestate.StageSplit {
+		if _, ok := hashes[row.ClipHash]; !ok || !eligible(row) {
 			continue
 		}
+		// The stage and everything after it run again, so none of them keeps a record.
 		kept := row.Stages[:0:0]
 		for _, rec := range row.Stages {
-			if rec.Stage != pipelinestate.StageSplit {
+			if pipelinestate.StageIndex(rec.Stage) < pipelinestate.StageIndex(pipelinestate.StageSplit) {
 				kept = append(kept, rec)
 			}
 		}
+		now := p.now().UTC()
 		row.Stages = kept
-		row.Status, row.Attempts, row.Progress = pipelinestate.StatusQueued, 0, 0
+		row.Stage, row.Status, row.Attempts, row.Progress = pipelinestate.StageSplit, pipelinestate.StatusQueued, 0, 0
+		row.StageQueuedAt, row.StageStartedAt = now, time.Time{}
 		row.Disposition = pipelinestate.DispositionRunning
 		row.RejectReason, row.RejectDetail = "", ""
 		row.NextRun = time.Time{}
-		row.UpdatedAt = p.now().UTC()
+		row.UpdatedAt = now
 		if err := p.store.UpsertClipPipeline(ctx, row); err != nil {
 			return n, err
 		}
