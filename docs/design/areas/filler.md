@@ -8,7 +8,7 @@ One area of the [package map](../package-map.md#start-here).
 
 ## Imports from other areas
 
-- **platform** · 49 imports — the store that records sources, pulls and the catalog, the language models that screen and enrich clips, the storage governor, the diagnostics process manager, and the OpenRouter clients
+- **platform** · 50 imports — the store that records sources, pulls and the catalog, the language models that screen and enrich clips, the storage governor, the diagnostics process manager, and the OpenRouter clients
 - **media** · 36 imports — ffmpeg, Whisper and the encoder for fetching and cutting clips, and the picture, sound and creative-identity checks every clip passes
 - **channels** · 3 imports — the holiday season and filler selection a channel's `channels/schedule` asks for
 
@@ -66,7 +66,7 @@ One area of the [package map](../package-map.md#start-here).
   Archive.org source provider: a collection the operator registers, listed through archive.org's search API and searched inside for the call signs of nearby stations.
 - **`filler/source/youtube`** · 1 importer · → `filler/acquisition`, `filler/fetch`, `filler/source`
   YouTube source provider: a channel or playlist the operator registers, listed newest-first through yt-dlp's flat-playlist mode.
-- **`filler/split`** · 18 importers · → `filler/clips`, `filler/structure`, `media/tools`
+- **`filler/split`** · 19 importers · → `filler/clips`, `filler/structure`, `media/tools`
   The filler source-structure planner and the split model it plans over: the exact source asset, the proposed segments, the detector checkpoint, and the deterministic reduction of independent observations into one complete-timeline assessment.
 - **`filler/splitjob`** · 7 importers · → `filler/asset`, `filler/cliplibrary`, `filler/clips`, `filler/language`, `filler/mediaassets`, `filler/pipelinestate`, `filler/research`, `filler/split`, `filler/structure`, `filler/taxonomy`, `media/creative`, `media/tools`, `platform/llm`, `platform/storagegovernor`, `platform/store/clipstore`
   Operator split job: it detects the adverts inside a compilation, names and dedups them, proposes and confirms the cuts, and retires expired reels.
@@ -90,7 +90,7 @@ One area of the [package map](../package-map.md#start-here).
   Pipeline's transcode rung: it retains a clip's source, produces the evidence and playback derivatives, and re-encodes airing clips onto the current profile.
 - **`filler/transcribestage`** · 2 importers · → `filler`, `filler/asset`, `filler/clips`, `filler/language`, `filler/pipelinestate`, `filler/split`, `media/tools`, `platform/store/clipstore`
   Pipeline's transcribe rung: it records what a clip says, for the tagger to ground against.
-- **`filler/upkeep`** · 1 importer · → `filler/acquisition`, `filler/asset`, `filler/cliplibrary`, `filler/identity`, `filler/pipelinestate`, `media/tools`, `platform/store/clipstore`
+- **`filler/upkeep`** · 1 importer · → `filler/acquisition`, `filler/asset`, `filler/cliplibrary`, `filler/identity`, `filler/pipelinestate`, `filler/split`, `media/tools`, `platform/logchange`, `platform/store/clipstore`
   Standing job that lets filler go of what it no longer needs, so storage never fills with work that already failed (#3855, step 1 of #3838).
 - **`filler/visiongrounding`** · 2 importers · → `filler/taxonomy`
   Vocabulary both frame-reading tiers share (§10 V44): the prompt a multimodal model is asked, the raw answer it returns, and the grounding pass that keeps only what the frames support.
