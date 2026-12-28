@@ -192,6 +192,8 @@ func buildFoundation(
 			// receive capacity_unavailable rather than silently returning to ungoverned writes.
 			fallbackLog.Error("storage governor is unavailable", "err", err)
 			result.storageGovernor = storagegovernor.New(nil, storagePolicy)
+		} else if overrides.StorageMeter != nil {
+			result.storageGovernor = storagegovernor.New(overrides.StorageMeter, storagePolicy)
 		}
 		result.secrets = secrets
 		result.log = redactedLog

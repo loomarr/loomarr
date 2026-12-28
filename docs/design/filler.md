@@ -601,18 +601,25 @@ conservative estimate; the governor owns filesystem identity, capacity, managed 
 reservations and the operator-facing decision.
 
 - **Hard free-space reserve:** `clamp(10% of filesystem capacity, 2 GiB, 20 GiB)`.
-- **Automatic filler allowance:** `min(10% of capacity, 20 GiB)`; a positive
-  `filler.storage.library_budget_gb` replaces it. Availability is the smaller of the remaining
-  allowance and free bytes above the hard reserve, less active reservations on that filesystem.
-  Lowering the allowance pauses new automatic work and deletes nothing itself; a reservation it
-  refuses is then answered by [eviction](#a-full-budget-evicts-instead-of-stopping-filler). The
-  allowance stays the operator's number, or the automatic one, until per-set targets size it
-  (step 4 of #3838).
+- **Automatic filler allowance:** what the channels' ad sets need, or `min(10% of capacity, 20 GiB)`
+  when they need less, ending 1 GiB short of the hard reserve (decision 13 of #3838). A positive `filler.storage.library_budget_gb` replaces it.
+  - The need is the most clips the [sets](#automatic-fetching) and the channels' bookends take, paused
+    channels included, at 64 MiB each, the average measured over a household's library. Half as much
+    again covers downloads, reels waiting to be cut, and files in quarantine. It is read at start and
+    by each hourly `filler-upkeep` pass, so the allowance follows the channels.
+  - Ending short of the reserve keeps the allowance the limit met first, even on a disk other files
+    have mostly filled: eviction makes room under a full allowance and cannot under a full disk. As
+    other files take the room the allowance shrinks no further than 1 GiB below what filler holds, so
+    they cost the library little more than the room it asks for.
+- Availability is the smaller of the remaining allowance and free bytes above the hard reserve, less
+  active reservations on that filesystem. A smaller allowance pauses new automatic work and deletes
+  nothing itself; a reservation it refuses is then answered by
+  [eviction](#a-full-budget-evicts-instead-of-stopping-filler).
 - A confirmed manual import may exceed the soft allowance, never the hard reserve. An unknown
   estimate or capacity is never permission to write.
 - `Reserve(estimate)` is atomic per filesystem and returns a lease or one pause reason:
-  `library_limit`, `host_reserve`, `estimate_unknown`, `capacity_unavailable`. Leases are taken
-  before queueing, revalidated before execution, charged as output grows and released on success,
+  `library_limit`, `host_reserve`, `estimate_unknown`, `capacity_unavailable`. When neither the
+  allowance nor the disk has the room, the reason is the tighter of the two. Leases are taken before queueing, revalidated before execution, charged as output grows and released on success,
   cancellation or failure. Writes have a byte ceiling, so a dishonest provider length cannot
   overrun.
 - **A pause is never a verdict on the clip** (#2031). A pipeline rung that the governor turns away
@@ -805,8 +812,9 @@ Never evicted, however large the shortfall: a clip a channel keeps, a bumper or
 station ID a channel can air, a clip in a break on a channel's timeline from just before now to the
 end of the four-hour guide window (assembled as the guide assembles it), a pinned clip, and a clip
 added by hand (decision 15). With no channel nothing is called idle, and with no timeline
-wired or no read of the channels or the coming breaks, no clip on air is evicted: only the rejects
-and the uncut reels still go. Nor is a reel or a clip on air whose files could not be moved, because
+wired or no read of the coming breaks, no clip on air is evicted: only the rejects and the uncut
+reels still go. While the channels cannot be read nothing goes for room, since they size the
+allowance. Nor is a reel or a clip on air whose files could not be moved, because
 its sidecar or one that might share its files cannot be read: it would be lost for no room. When every rung
 has run and room is still missing, the pass warns once a day with the bytes still short: only a higher
 limit or removing clips helps then.

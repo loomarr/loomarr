@@ -85,6 +85,10 @@ const fillerSetting = (
 const fillerRefinementSettings: SettingsListOutputBody = {
   features: { filler: true },
   settings: [
+    {
+      ...fillerSetting("filler.source.automatic", "Let Loomarr choose sources", "false", "bool"),
+      doc: "Download from the sources on Loomarr's own list that suit your channels.",
+    },
     fillerSetting("filler.fetch.every", "Check frequency", "6h", "duration"),
     fillerSetting("filler.fetch.max_per_run", "New clips", "10", "int"),
     fillerSetting("filler.fetch.max_catalog_clips", "Catalog limit", "500", "int", true),

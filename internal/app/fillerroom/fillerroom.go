@@ -34,6 +34,31 @@ type Store interface {
 type Pods interface {
 	Standing(ctx context.Context, airings []clips.Airing, spacing time.Duration, now time.Time) (pod.Standing, error)
 	PreviewAtMany(ctx context.Context, channelID string, slots []pod.BreakSlot) ([]pod.Pod, error)
+	Clips(ctx context.Context, airings []clips.Airing, spacing time.Duration, now time.Time) (int, error)
+}
+
+// clipBytes is what one clip on air takes on disk, as measured over a household's library of
+// broadcast-era ads: 268 clips in 18 GiB.
+const clipBytes = 64 << 20
+
+// Size tells the governor how much room the channels' ad sets need (decision 13 of #3838): the most
+// clips they take, and half as much again for what is on the way to being one or on the way out, such
+// as downloads, reels waiting to be cut, and files in their day of quarantine. It sizes the automatic
+// allowance, and changes nothing where the operator set one.
+func Size(ctx context.Context, governor *storagegovernor.Governor, st Store, pods Pods, spacing time.Duration, now time.Time) error {
+	if governor == nil {
+		return nil
+	}
+	airings, err := st.FillerAirings(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := pods.Clips(ctx, airings, spacing, now)
+	if err != nil {
+		return err
+	}
+	governor.Need(storagegovernor.DomainFiller, int64(n)*clipBytes*3/2)
+	return nil
 }
 
 // Timeline is the guide's timeline walk (playoutguide.Guide).
@@ -54,11 +79,16 @@ func New(
 		return upkeep.Room{}
 	}
 	room := upkeep.Room{
-		Shortfall: func(ctx context.Context) int64 {
+		Shortfall: func(ctx context.Context) (int64, error) {
+			// Sized again first, since the channels change. While they cannot be read there is no answer:
+			// against an allowance sized for no channel, a library that fits its channels reads as over.
+			if err := Size(ctx, governor, st, pods, spacing(), now()); err != nil {
+				return 0, err
+			}
 			// The governor knows only the largest single reservation it refused, and with room for one item
 			// it reads short of nothing though the rest of a batch still waits (#5142).
 			return max(governor.LibraryShortfall(ctx, clipDir, storagegovernor.DomainFiller),
-				governor.ShortOf(ctx, clipDir, storagegovernor.DomainFiller, waiting()))
+				governor.ShortOf(ctx, clipDir, storagegovernor.DomainFiller, waiting())), nil
 		},
 		Standing: func(ctx context.Context) (upkeep.Standing, error) {
 			airings, err := st.FillerAirings(ctx)

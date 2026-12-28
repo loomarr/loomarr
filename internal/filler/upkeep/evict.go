@@ -31,7 +31,7 @@ type Standing struct {
 type Room struct {
 	// Shortfall is how many bytes the library budget is short of the room a refused reservation
 	// asked for; 0 when none was refused or the budget has since made room.
-	Shortfall func(ctx context.Context) int64
+	Shortfall func(ctx context.Context) (int64, error)
 	// Standing reads how the channels stand toward the clips on air.
 	Standing func(ctx context.Context) (Standing, error)
 	// InBreak is the clips in a break inside the guide window: assembled for a channel's coming
@@ -91,7 +91,11 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 	if j.room.Shortfall == nil {
 		return nil
 	}
-	short := j.room.Shortfall(ctx)
+	short, err := j.room.Shortfall(ctx)
+	if err != nil {
+		j.warn("upkeep: what the library is short of could not be read, so nothing is evicted for room; the next pass tries again", "err", err)
+		return err
+	}
 	if short <= 0 {
 		return nil
 	}
