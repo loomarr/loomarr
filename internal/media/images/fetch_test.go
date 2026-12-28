@@ -24,7 +24,7 @@ func newTestFetcher(t *testing.T, srv *httptest.Server, hosts []string) (*Fetche
 		func() bool { return true },
 		func() int { return 2 },
 		func() []string { return hosts },
-		nil)
+		nil, nil)
 	client := srv.Client()
 	client.CheckRedirect = f.checkRedirect
 	f.client = client
@@ -94,6 +94,45 @@ func TestFetchRekeysAdoptedRowOntoTheContentHash(t *testing.T) {
 	// And the bytes are on disk under the content hash, so a rendition can be produced.
 	if _, err := svc.Rendition(ctx, contentHash, FormatWebP, 342); err != nil {
 		t.Errorf("no rendition after a fetch: %v", err)
+	}
+}
+
+// An origin can serve the same picture in a form the image worker reads (TMDB's PNG of an SVG
+// logo). The bytes come from there, and the row keeps the source URL it was adopted by, so adopting
+// that URL again finds the fetched image (#5127). The address asked for passes the same host check.
+func TestFetchAsksForTheReadableFormOfASource(t *testing.T) {
+	body := pngBytes(t, testImage(400, 160))
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/logo.png" {
+			_, _ = w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`))
+			return
+		}
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	f, svc, _ := newTestFetcher(t, srv, []string{"127.0.0.1"})
+	ctx := context.Background()
+	src := srv.URL + "/logo.svg"
+	rec, err := svc.Adopt(ctx, src, IngestRequest{Role: RoleLogo})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f.downloadURL = func(string) string { return "https://elsewhere.example/logo.png" }
+	if out := f.fetchOne(ctx, rec); out.err == nil || !strings.Contains(out.err.Error(), "not one this install") {
+		t.Fatalf("a readable form on another host: %v, want it refused", out.err)
+	}
+
+	f.downloadURL = func(source string) string { return strings.TrimSuffix(source, ".svg") + ".png" }
+	if out := f.fetchOne(ctx, rec); out.err != nil {
+		t.Fatalf("fetch: %v", out.err)
+	}
+	got, err := svc.Adopt(ctx, src, IngestRequest{Role: RoleLogo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Hash != HashBytes(body) || got.SourceURL != src {
+		t.Errorf("image %s from %q, want the PNG's bytes kept under the source it was adopted by, %q", got.Hash, got.SourceURL, src)
 	}
 }
 
@@ -347,7 +386,7 @@ func TestOneFailureDoesNotStopTheBatch(t *testing.T) {
 // --- The SSRF gate ---
 
 func TestCheckURLRefusesWhatItMust(t *testing.T) {
-	f := NewFetcher(nil, nil, nil, nil, func() []string { return []string{"tmdb.org"} }, nil)
+	f := NewFetcher(nil, nil, nil, nil, func() []string { return []string{"tmdb.org"} }, nil, nil)
 
 	for _, tc := range []struct {
 		name, url, wantErr string
@@ -429,7 +468,7 @@ func TestRemoteFetchDisabledMakesNoRequests(t *testing.T) {
 
 	svc, fs := newTestService(t)
 	f := NewFetcher(svc, fs, func() bool { return false }, func() int { return 2 },
-		func() []string { return []string{"127.0.0.1"} }, nil)
+		func() []string { return []string{"127.0.0.1"} }, nil, nil)
 	f.client = srv.Client()
 
 	ctx := context.Background()

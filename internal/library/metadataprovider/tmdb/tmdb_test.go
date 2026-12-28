@@ -45,7 +45,16 @@ func newFakeTMDB(t *testing.T) *fakeTMDB {
 	mux.HandleFunc("/tv/episode_group/90000799a", func(w http.ResponseWriter, _ *http.Request) {
 		serve(w, "provider_episode_group_90000799a.json")
 	})
-	mux.HandleFunc("/collection/90000611", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/tv/episode_group/90000799e", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"90000799e","groups":[
+			{"order":2.0,"episodes":[{"id":90000794,"show_id":90000701,"name":"High Water","order":0}]},
+			{"order":1.5,"episodes":[{"id":90000795,"show_id":90000701,"name":"Between Tides","order":0}]},
+			{"order":1,"episodes":[
+				{"id":90000792,"show_id":90000701,"name":"Low Water","order":1},
+				{"id":90000796,"show_id":90000701,"name":"Half Tide","order":0.5},
+				{"id":90000791,"show_id":90000701,"name":"First Light","order":0}]}]}`))
+	})
+	mux.HandleFunc("/collection/90000611",func(w http.ResponseWriter, _ *http.Request) {
 		serve(w, "provider_collection_90000611.json")
 	})
 	mux.HandleFunc("/find/90001201", func(w http.ResponseWriter, _ *http.Request) { serve(w, "provider_find_tvdb_episode_90001201.json") })
@@ -416,6 +425,27 @@ func TestFetchEpisodeOrder(t *testing.T) {
 		if _, err := p.Fetch(context.Background(), ref(mp.KindEpisodeOrder, mp.NamespaceTMDB, bad)); !errors.Is(err, mp.ErrUnsupported) {
 			t.Errorf("%q = %v, want unsupported", bad, err)
 		}
+	}
+}
+
+// TMDB lets an order put a season, or an episode, between two others by numbering it with a
+// fraction. Such a place has no whole number to give a file, so it alone is left out: the order
+// keeps its other seasons and their episodes keep their numbers (#5128).
+func TestFetchEpisodeOrder_LeavesOutAFractionalPlace(t *testing.T) {
+	p := newFakeTMDB(t).provider(nil)
+	rec, err := p.Fetch(context.Background(), ref(mp.KindEpisodeOrder, mp.NamespaceTMDB, "90000799e"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range rec.Children {
+		got = append(got, fmt.Sprintf("S%dE%d %s", e.Numbering.Season, e.Numbering.Episode, e.Descriptive.Title))
+	}
+	if want := []string{"S1E1 First Light", "S1E2 Low Water", "S2E1 High Water"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("episodes = %v, want %v", got, want)
+	}
+	if want := []mp.SeasonSize{{Number: 1, Episodes: 2}, {Number: 2, Episodes: 1}}; !reflect.DeepEqual(rec.Descriptive.Seasons, want) {
+		t.Errorf("seasons = %+v, want %+v", rec.Descriptive.Seasons, want)
 	}
 }
 

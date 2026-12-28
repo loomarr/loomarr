@@ -1,8 +1,10 @@
 package tmdb
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"net/url"
 	"slices"
 	"strconv"
@@ -239,23 +241,43 @@ type wireEpisodeGroup struct {
 	Groups []wireGroup `json:"groups"`
 }
 
-// wireGroup is one season of an episode order; Order is its number.
+// wireGroup is one season of an episode order; Order is its number. TMDB also lets an order put a
+// season between two others with a fraction (5.5), so Order is read as one: see inWholePlaces.
 type wireGroup struct {
-	Order    int                `json:"order"`
+	Order    float64            `json:"order"`
 	Episodes []wireGroupEpisode `json:"episodes"`
 }
 
-// wireGroupEpisode is one episode of an order's season; Order is its 0-based place there.
+func (g wireGroup) place() float64 { return g.Order }
+
+// wireGroupEpisode is one episode of an order's season; Order is its 0-based place there, and may
+// be a fraction as a season's may.
 type wireGroupEpisode struct {
 	ID          int     `json:"id"`
 	ShowID      int     `json:"show_id"`
-	Order       int     `json:"order"`
+	Order       float64 `json:"order"`
 	Name        string  `json:"name"`
 	Overview    string  `json:"overview"`
 	AirDate     string  `json:"air_date"`
 	Runtime     int     `json:"runtime"`
 	VoteAverage float64 `json:"vote_average"`
 	VoteCount   int     `json:"vote_count"`
+}
+
+func (e wireGroupEpisode) place() float64 { return e.Order }
+
+// inWholePlaces is an order's seasons, or a season's episodes, in place order: TMDB lists them in
+// no promised order. One placed at a fraction is left out, since a file is numbered in whole
+// numbers and could never name it.
+func inWholePlaces[T interface{ place() float64 }](all []T) []T {
+	var out []T
+	for _, one := range all {
+		if one.place() == math.Trunc(one.place()) {
+			out = append(out, one)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b T) int { return cmp.Compare(a.place(), b.place()) })
+	return out
 }
 
 // episodeOrder is one of a series' other episode orders (a TMDB episode group): its episodes as
@@ -279,12 +301,8 @@ func (p *Provider) episodeOrder(ctx context.Context, loc locale, id string) (mp.
 		IDs:         []mp.ExternalID{{Namespace: mp.NamespaceTMDB, Value: id}},
 		Descriptive: &mp.Descriptive{},
 	}
-	// TMDB lists seasons and episodes in no promised order; each says its place.
-	groups := slices.Clone(g.Groups)
-	slices.SortStableFunc(groups, func(a, b wireGroup) int { return a.Order - b.Order })
-	for _, group := range groups {
-		episodes := slices.Clone(group.Episodes)
-		slices.SortStableFunc(episodes, func(a, b wireGroupEpisode) int { return a.Order - b.Order })
+	for _, group := range inWholePlaces(g.Groups) {
+		season, episodes := int(group.Order), inWholePlaces(group.Episodes)
 		for _, e := range episodes {
 			if e.ID <= 0 || e.Order < 0 {
 				continue
@@ -295,7 +313,7 @@ func (p *Provider) episodeOrder(ctx context.Context, loc locale, id string) (mp.
 			rec.Children = append(rec.Children, mp.Record{
 				Source: source, Kind: mp.KindEpisode,
 				IDs:       []mp.ExternalID{{Namespace: mp.NamespaceTMDB, Value: strconv.Itoa(e.ID)}},
-				Numbering: &mp.Numbering{Season: group.Order, Episode: e.Order + 1},
+				Numbering: &mp.Numbering{Season: season, Episode: int(e.Order) + 1},
 				Descriptive: &mp.Descriptive{
 					Title: e.Name, Overview: e.Overview, PremiereDate: e.AirDate, Year: yearOf(e.AirDate),
 					CommunityRating: communityRating(e.VoteAverage, e.VoteCount),
@@ -307,7 +325,7 @@ func (p *Provider) episodeOrder(ctx context.Context, loc locale, id string) (mp.
 		// episode on disk is compared with.
 		if len(episodes) > 0 {
 			rec.Descriptive.Seasons = append(rec.Descriptive.Seasons,
-				mp.SeasonSize{Number: group.Order, Episodes: len(episodes)})
+				mp.SeasonSize{Number: season, Episodes: len(episodes)})
 		}
 	}
 	if len(rec.Children) == 0 {
