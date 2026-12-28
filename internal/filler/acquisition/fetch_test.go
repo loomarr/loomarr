@@ -144,7 +144,10 @@ func (f *fetchStub) ListWaiting(_ context.Context, id string) ([]source.Item, er
 // waitingIDs are the ids of what a source has waiting.
 func (f *fetchStub) waitingIDs(id string) []string { return slices.Sorted(maps.Keys(f.waiting[id])) }
 
-func (f *fetchStub) FailCheck(_ context.Context, id string, _ time.Time, retryAt time.Time) error {
+func (f *fetchStub) FailCheck(ctx context.Context, id string, _ time.Time, retryAt time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if f.failedChecks == nil {
 		f.failedChecks = map[string]time.Time{}
 	}
@@ -324,7 +327,7 @@ func TestFetch_YouTubeReadsOnWhileThePageItLeftIsQueued(t *testing.T) {
 			ID: sourceID, Kind: "youtube", URI: "https://youtube.com/@resume/videos", Enabled: true,
 		}},
 	}
-	for i := range youtubeprovider.PageItems + 1 {
+	for i := range youtubeprovider.PageItems + 200 {
 		stub.offers = append(stub.offers, youtubeRef(fmt.Sprintf("video-%03d", i+1), 30*time.Second))
 	}
 	states := map[string]acquisition.ExistingRemoteState{}
@@ -350,11 +353,15 @@ func TestFetch_YouTubeReadsOnWhileThePageItLeftIsQueued(t *testing.T) {
 		t.Fatalf("first check queued %v, left %d waiting, checkpoint %+v", queued, len(first.Waiting), first.Checkpoint)
 	}
 
+	// The upload ranks first though its id sorts last and the older items say more of themselves.
 	stub.offers = append([]source.Item{youtubeRef("video-new", 30*time.Second)}, stub.offers...)
+	for i := range stub.offers[1:] {
+		stub.offers[i+1].Title, stub.offers[i+1].Height = "Fizzo commercial 1994", 1080
+	}
 	queued, second := check()
-	if !slices.Contains(queued, "video-new") || !slices.Contains(queued, "video-501") ||
+	if !reflect.DeepEqual(queued, []string{"video-new", "video-501"}) ||
 		second.Checkpoint != (source.Checkpoint{}) || second.ReplaceOutcomes {
-		t.Fatalf("second check queued %v, checkpoint %+v, want the upload and the last video, and the walk finished",
+		t.Fatalf("second check queued %v, checkpoint %+v, want the upload, then on, and the walk finished",
 			queued, second.Checkpoint)
 	}
 
@@ -496,6 +503,26 @@ func TestFetch_QueueFailureDoesNotAdvanceTheYouTubeCheckpoint(t *testing.T) {
 	}
 	if got := stub.failedChecks["youtube:retry"]; !got.Equal(now.Add(time.Minute)) {
 		t.Fatalf("retry = %v, want %v", got, now.Add(time.Minute))
+	}
+}
+
+// A person who leaves the page during a manual check ends it, and the source can be checked again.
+func TestFetch_ACheckCutShortReleasesItsSource(t *testing.T) {
+	ctx, leave := context.WithCancel(t.Context())
+	stub := &fetchStub{sources: []acquisition.FetchSource{{ID: "s1", Kind: "youtube", URI: "u", Enabled: true}}}
+	list := func(acquisition.FetchSource, int) ([]source.Item, error) {
+		leave()
+		return nil, ctx.Err()
+	}
+	store := fetchStoreWithRemoteStates{fetchStub: stub, listRemoteStates: func(context.Context) (map[string]acquisition.ExistingRemoteState, error) {
+		return nil, nil
+	}}
+	fetcher := acquisition.NewFetcher(store, providersOver(t, list, nil), stub, limits(2, 2000), discardLog())
+	if _, err := fetcher.RunSource(ctx, "s1"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want the check's own end", err)
+	}
+	if _, failed := stub.failedChecks["s1"]; !failed {
+		t.Fatal("the source stayed leased")
 	}
 }
 

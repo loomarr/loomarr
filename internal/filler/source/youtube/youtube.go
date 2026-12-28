@@ -248,7 +248,9 @@ func (p *Provider) List(ctx context.Context, src source.Source, req source.ListR
 			}
 		}
 		if !rejected {
-			out.Items = append(out.Items, entry.Item)
+			item := entry.Item
+			item.Front = entry.Position <= FrontItems
+			out.Items = append(out.Items, item)
 			offered[entry.ID] = true
 			continue
 		}

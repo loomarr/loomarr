@@ -202,8 +202,8 @@ func candidateOf(id RemoteIdentity, item source.Item) Candidate {
 		URL:      item.URL, Title: item.Title, License: item.License,
 		ObservedYear: item.ObservedYear, PublishedAt: item.PublishedAt,
 		DurationMS: item.DurationMS, Height: item.Height,
-		StationSearch: item.Station,
-		Facts:         listing.Read(listing.Text{Title: item.Title, Description: item.Description, Year: item.ObservedYear}),
+		StationSearch: item.Station, Front: item.Front,
+		Facts: listing.Read(listing.Text{Title: item.Title, Description: item.Description, Year: item.ObservedYear}),
 	}
 }
 
@@ -270,11 +270,15 @@ func (c *sourceCheck) complete(ctx context.Context) error {
 }
 
 // fail records a failed check, so the source retries after its backoff, then reports cause.
-// stage names the failure in the record's error; verb names the step in the reported one.
+// stage names the failure in the record's error; verb names the step in the reported one. The cause
+// can be ctx's own end, as when a person leaves the page during a manual check, and the source would
+// stay leased if the record ended with it.
 func (c *sourceCheck) fail(ctx context.Context, stage, verb, warning string, cause error) error {
 	f := c.pass.f
 	retryAt := f.now().Add(SourceCheckRetryDelay(c.src.CheckFailureCount + 1))
-	if err := f.store.FailCheck(ctx, c.src.ID, c.leaseUntil, retryAt); err != nil {
+	failCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := f.store.FailCheck(failCtx, c.src.ID, c.leaseUntil, retryAt); err != nil {
 		return fmt.Errorf("record source %q %s failure: %w", c.src.ID, stage, err)
 	}
 	return c.report(verb, warning, cause)

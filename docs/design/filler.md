@@ -526,7 +526,8 @@ Unattended fetching can fill a disk, so it is bounded by limits that fail toward
   The catalog and disk ceilings stay global: the operator is protecting one disk.
 - **A YouTube channel or playlist is walked from front to back across checks** (#5142), then from the
   front again. A check reads the next 500 places, and the first 30 as well, where a channel lists its
-  new uploads. A playlist may add at its end instead, and the walk finds those. The checkpoint is the
+  new uploads; what is new there ranks ahead of the rest. A playlist may add at its end instead, and
+  the walk finds those. The checkpoint is the
   last place read. Places move as videos come and go: one read twice is already known, and one that
   slips past is read on the next walk. YouTube is paged only from its front, about a second for each
   hundred places, so a check costs its depth and the walk turns back after place 10,000. A failed

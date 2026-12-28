@@ -174,6 +174,9 @@ func candidateBetter(a, b Candidate, usedSources map[string]bool, usedYears map[
 	if a.Waited != b.Waited {
 		return b.Waited
 	}
+	if a.Front != b.Front {
+		return a.Front
+	}
 	if a.Height != b.Height {
 		return a.Height > b.Height
 	}

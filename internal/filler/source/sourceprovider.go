@@ -173,6 +173,9 @@ type Item struct {
 	// Station is the call sign whose search inside the source found this item. A provider sets it
 	// on the hits of the station searches it ran for a ListRequest.
 	Station string
+	// Front marks an item found where the source lists its new uploads. It ranks ahead of the older
+	// items a walk of the source reads in the same check.
+	Front bool
 }
 
 // Outcome is a durable, user-explainable result of considering one listed item. The set is closed
@@ -208,8 +211,8 @@ type Lister interface {
 
 // ListRequest is one check's terms, set by the caller.
 type ListRequest struct {
-	// List sizes the read: how many new items the caller wants to choose from. It may take fewer. A
-	// provider may offer more than it.
+	// List is how many new items the caller wants to choose from, for a provider that sizes its read by
+	// it. The caller may take fewer, and a provider may offer more.
 	List int
 	// Now is the check's time, for a provider that rotates its work by the hour.
 	Now time.Time
@@ -225,9 +228,9 @@ type ListRequest struct {
 	Reject func(Item) (Outcome, bool)
 	// Known reports whether the caller already has the item: acquired, queued, declined, or left by
 	// an earlier check, which the caller remembers. An item left without its Station is not known
-	// when a search for that station finds it. A provider that resumes a listing counts an item
-	// against List only when it is not known, so a page of known items does not use up the check. A
-	// provider that does not resume need not ask: the caller's selection drops a known item.
+	// when a search for that station finds it. A provider that sizes its read by List counts only the
+	// items not known, so a page of known items does not use up the check. A provider that does not
+	// resume need not ask: the caller's selection drops a known item.
 	Known func(Item) bool
 }
 
