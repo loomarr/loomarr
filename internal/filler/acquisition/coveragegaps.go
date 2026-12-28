@@ -27,6 +27,34 @@ type CoverageGaps struct {
 	// ranked last. An unattended pass sets it. The operator's click is a deliberate ask for more, so
 	// there the needs only rank.
 	Only bool
+	// hits and misses are the last ArrivalRest's downloads that might by their listings have been what the
+	// sets are short of: those that took a place in one, and those that took none (CountArrivals).
+	hits, misses int
+}
+
+// CountArrivals takes the downloads of the last ArrivalRest that the catalog took in, by gap key, those
+// that took a place in an ad set and those to spare, and counts the ones that might have been what the
+// sets are short of. Those a person asked for count as well: they show what the sources have.
+func (g *CoverageGaps) CountArrivals(placed, spare map[string]int) {
+	count := func(arrivals map[string]int) int {
+		sum := 0
+		for key, n := range arrivals {
+			if slices.ContainsFunc(g.Needs, mayFill(parseGapKey(key))) {
+				sum += n
+			}
+		}
+		return sum
+	}
+	g.hits, g.misses = count(placed), count(spare)
+}
+
+// missing is whether what is downloaded for the sets mostly takes no place in them, once there are as
+// many such downloads as a check takes. More of the same would come.
+func (g CoverageGaps) missing(batch int) bool { return g.misses >= batch && g.misses > g.hits }
+
+// mayFill is whether a clip whose listing gave this role and these years might fill a need.
+func mayFill(role clips.Role, era pod.EraRange) func(pod.Need) bool {
+	return func(need pod.Need) bool { return (role == "" || takesRole(need, role)) && need.TakesEra(era) }
 }
 
 // NewCoverageGaps are the gaps left once the clips on their way arrive. onTheWay counts them by the
@@ -84,9 +112,7 @@ func (g *CoverageGaps) countAll(byKey map[string]int) {
 	for _, key := range keys {
 		role, era := parseGapKey(key)
 		for range byKey[key] {
-			g.count(role, era, func(need pod.Need) bool {
-				return (role == "" || takesRole(need, role)) && need.TakesEra(era)
-			})
+			g.count(role, era, mayFill(role, era))
 		}
 	}
 }

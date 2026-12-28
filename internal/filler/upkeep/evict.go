@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/identity"
@@ -34,12 +35,18 @@ type Replacement struct{ Worn, Fresh string }
 
 // Room is what a pass reads about clips on air: to let go of those no channel has been able to air
 // for a week and those a fresh clip has replaced (idle.go), which needs Standing and InBreak, and to
-// make room when a fetch was refused for library_limit (decision 13 of #3838), which needs all three.
-// Without Standing and InBreak it still makes room from rejects and uncut reels.
+// make room when a fetch was refused for library_limit or stopped at the catalog limit (decision 13 of
+// #3838), which needs all three. Without Standing and InBreak it still makes room from rejects and uncut
+// reels.
 type Room struct {
 	// Shortfall is how many bytes the library budget is short of the room a refused reservation
 	// asked for; 0 when none was refused or the budget has since made room.
 	Shortfall func(ctx context.Context) (int64, error)
+	// Places is what fetching waits for in a catalog at its limit (#5152). Nil means there is no limit.
+	Places func(ctx context.Context) (acquisition.Places, error)
+	// PlacesMissing is told how many of those places too few clips may go for, by each pass that was asked
+	// for some and could tell.
+	PlacesMissing func(n int)
 	// Standing reads how the channels stand toward the clips on air.
 	Standing func(ctx context.Context) (Standing, error)
 	// InBreak is the clips in a break inside the guide window: assembled for a channel's coming
@@ -85,14 +92,16 @@ func (j *Job) finishEvictions(ctx context.Context, res *Result) error {
 	return nil
 }
 
-// makeRoom frees the room a refused fetch asked for, in this order, and stops at the first that is
-// enough:
+// makeRoom frees the disk a refused fetch asked for and the places in the catalog a stopped one waits
+// for, in this order, and stops at the first that is enough:
 //
 //  1. leftover download staging, which every pass has already cleaned before this runs;
 //  2. fetched rejects, oldest first, without waiting out their week;
 //  3. fetched reels this process gave up on splitting, the longest given up on first (#5126);
 //  4. clips that fit no channel, without waiting out their week;
 //  5. surplus beyond what the ad sets and their channels need, most aired first.
+//
+// Only the last two make a place: a rejected clip and a reel don't count toward the catalog limit.
 //
 // A clip an ad set or a channel needs, a clip in a break inside the guide window or on a Tunarr
 // channel's list, a hand-added clip and a pinned clip are never evicted. What a pass sets aside stays
@@ -108,28 +117,61 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		j.warn("upkeep: what the library is short of could not be read, so nothing is evicted for room; the next pass tries again", "err", err)
 		return err
 	}
-	if short <= 0 {
-		return nil
-	}
-	held, err := j.bin.Held()
+	places, err := j.placesWanted(ctx)
 	if err != nil {
-		j.warn("upkeep: the quarantine could not be measured, so nothing is evicted for room; the next pass tries again", "err", err)
 		return err
 	}
-	need := short - held - emptied
-	if need <= 0 {
-		return nil
+	var need int64
+	if short > 0 {
+		held, err := j.bin.Held()
+		if err != nil {
+			j.warn("upkeep: the quarantine could not be measured, so nothing is evicted for room; the next pass tries again", "err", err)
+			return err
+		}
+		need = max(short-held-emptied, 0)
 	}
 	var referenced *identity.AssetRefs
+	if need > 0 {
+		if need, err = j.evictOffAir(ctx, res, need, &referenced); err != nil {
+			return err
+		}
+	}
+	missing := 0
+	if need > 0 || places.Leave > 0 {
+		if need, missing, err = j.evictOnAir(ctx, res, need, places, &referenced); err != nil {
+			return err
+		}
+	}
+	res.StillShort, res.PlacesMissing = need, missing
+	if places.Leave > 0 && j.room.PlacesMissing != nil {
+		j.room.PlacesMissing(missing)
+	}
+	return nil
+}
+
+// placesWanted is the places in a full catalog that fetching waits for.
+func (j *Job) placesWanted(ctx context.Context) (acquisition.Places, error) {
+	if j.room.Places == nil {
+		return acquisition.Places{}, nil
+	}
+	places, err := j.room.Places(ctx)
+	if err != nil {
+		j.warn("upkeep: how full the catalog is could not be read, so nothing is evicted for room; the next pass tries again", "err", err)
+	}
+	return places, err
+}
+
+// evictOffAir frees need bytes from the rejects and then the uncut reels, and returns the bytes still
+// needed.
+func (j *Job) evictOffAir(ctx context.Context, res *Result, need int64, referenced **identity.AssetRefs) (int64, error) {
 	evicted := func(moved int64) {
 		need -= moved
 		res.Evicted++
 		res.EvictedBytes += moved
 	}
-
 	rejects, err := j.oldestFirst(ctx, pipelinestate.DispositionRejected)
 	if err != nil {
-		return err
+		return need, err
 	}
 	// The lists after the rejects: a clip listed since the pass began may have been rejected since, and
 	// one that is rejected already joins no list.
@@ -138,10 +180,10 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 	rejectsWait := false
 	for _, row := range rejects {
 		if need <= 0 {
-			return nil
+			return 0, nil
 		}
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return need, ctx.Err()
 		}
 		if row.AcquisitionID == "" || !row.FilesDeletedAt.IsZero() {
 			continue
@@ -153,9 +195,9 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		if lists[row.ClipHash] {
 			continue
 		}
-		retired, moved, err := j.letGo(ctx, row, now, &referenced, res)
+		retired, moved, err := j.letGo(ctx, row, now, referenced, res)
 		if err != nil {
-			return err
+			return need, err
 		}
 		if !retired {
 			continue
@@ -164,48 +206,54 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 		evicted(moved)
 	}
 	if need <= 0 {
-		return nil
-	}
-
-	evict := func(hash string, retire func() (bool, error)) error {
-		retired, moved, err := j.takeOff(ctx, hash, &referenced, res, retire)
-		if err != nil || !retired {
-			return err
-		}
-		evicted(moved)
-		return nil
+		return 0, nil
 	}
 
 	finished, err := j.oldestFirst(ctx, pipelinestate.DispositionComplete)
 	if err != nil {
-		return err
+		return need, err
 	}
 	for _, row := range finished {
 		if need <= 0 {
-			return nil
+			return 0, nil
 		}
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return need, ctx.Err()
 		}
 		// One given up on before this process started is still owed the retry each start gives it.
 		if !row.SplitGaveUp() || !row.UpdatedAt.After(j.started) {
 			continue
 		}
-		if err := evict(row.ClipHash, func() (bool, error) {
+		retired, moved, err := j.takeOff(ctx, row.ClipHash, referenced, res, func() (bool, error) {
 			return j.store.RetireUncutReel(ctx, row.ClipHash, row.UpdatedAt, now)
-		}); err != nil {
-			return err
+		})
+		if err != nil {
+			return need, err
+		}
+		if retired {
+			evicted(moved)
 		}
 	}
-	if need <= 0 {
-		return nil
+	if need > 0 && rejectsWait {
+		return need, listsErr // the next pass may still have rejects to take, so nothing on air goes before them
 	}
-	if rejectsWait {
-		return listsErr // the next pass may still have rejects to take, so nothing on air goes before them
-	}
+	return max(need, 0), nil
+}
+
+// evictOnAir lets go of clips on air until need bytes and the places are free: those that fit no
+// channel, then the surplus. It returns the bytes still needed, and how many places too few clips may go
+// for.
+//
+// None goes for the places when all that may would only bring the catalog back to its limit: fetching
+// would still be stopped, and they would be lost for nothing. None does while the places rest either, but
+// whether enough could go is still told.
+func (j *Job) evictOnAir(ctx context.Context, res *Result, need int64, places acquisition.Places, referenced **identity.AssetRefs) (short int64, missing int, err error) {
 	if j.room.Standing == nil || j.room.InBreak == nil {
-		res.StillShort = need
-		return nil
+		return need, places.Leave, nil
+	}
+	fetched, err := j.fetchedOnAir(ctx)
+	if err != nil {
+		return need, 0, err
 	}
 
 	// The breaks and the sidecars first: they are the slow reads, and a channel changed meanwhile then
@@ -213,38 +261,80 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 	inBreak, err := j.room.InBreak(ctx)
 	if err != nil {
 		j.warn("upkeep: the clips in coming breaks could not be read, so no clip on air is evicted; the next pass tries again", "err", err)
-		return err
+		return need, 0, err
 	}
-	if referenced == nil {
-		if referenced, err = j.referencedAssets(ctx); err != nil {
-			return err
+	if *referenced == nil {
+		if *referenced, err = j.referencedAssets(ctx); err != nil {
+			return need, 0, err
 		}
 	}
 	standing, err := j.room.Standing(ctx)
 	if err != nil {
 		j.warn("upkeep: how the channels stand could not be read, so no clip on air is evicted; the next pass tries again", "err", err)
-		return err
+		return need, 0, err
 	}
 	// The lists last of all, as in letGoOfUnneeded.
-	if lists, err = j.readLists(ctx); err != nil {
-		return err
+	lists, err := j.readLists(ctx)
+	if err != nil {
+		return need, 0, err
 	}
-	for _, hash := range slices.Concat(standing.Idle, standing.Surplus) {
-		if need <= 0 {
-			return nil
+	// A clip only a detached channel pins is counted here, and stays: RetireReadyClip refuses it.
+	mayGo := slices.DeleteFunc(slices.Concat(standing.Idle, standing.Surplus), func(hash string) bool {
+		return !fetched[hash] || inBreak[hash] || lists[hash]
+	})
+	leave, able := places.Leave, 0
+	for _, hash := range mayGo {
+		if able == places.Leave {
+			break
+		}
+		if j.movable(ctx, hash, *referenced) {
+			able++
+		}
+	}
+	switch {
+	case able <= places.Over:
+		leave, missing = 0, places.Leave
+	case places.Rest:
+		leave, missing = 0, places.Leave-able
+	}
+	now := j.now().UTC()
+	for _, hash := range mayGo {
+		if need <= 0 && leave <= 0 {
+			break
 		}
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return need, 0, ctx.Err()
 		}
-		if inBreak[hash] || lists[hash] {
-			continue
+		retired, moved, err := j.takeOff(ctx, hash, referenced, res, func() (bool, error) {
+			return j.store.RetireReadyClip(ctx, hash, now)
+		})
+		if err != nil {
+			return need, 0, err
 		}
-		if err := evict(hash, func() (bool, error) { return j.store.RetireReadyClip(ctx, hash, now) }); err != nil {
-			return err
+		if retired {
+			need, leave = need-moved, leave-1
+			res.Evicted++
+			res.EvictedBytes += moved
 		}
 	}
-	res.StillShort = max(need, 0)
-	return nil
+	return max(need, 0), max(missing, leave), nil
+}
+
+// fetchedOnAir is the clips on air that Loomarr fetched, by hash: one added by hand is never let go.
+func (j *Job) fetchedOnAir(ctx context.Context) (map[string]bool, error) {
+	rows, err := j.store.ListClipPipelines(ctx, pipelinestate.PipelineFilter{
+		Dispositions: []pipelinestate.Disposition{pipelinestate.DispositionReady},
+	})
+	if err != nil {
+		return nil, err
+	}
+	fetched := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		if row.AcquisitionID != "" && row.FilesDeletedAt.IsZero() {
+			fetched[row.ClipHash] = true
+		}
+	}
+	return fetched, nil
 }
 
 // takeOff retires a clip and sets its files aside, reporting whether it retired the clip and how many

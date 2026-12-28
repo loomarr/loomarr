@@ -251,7 +251,19 @@ func testCountUnplacedArrivals(t *testing.T, newStore NewStoreFunc) {
 			t.Fatalf("%s: arrivals = %v, want %v", when, got, want)
 		}
 	}
-	want("an empty store", f.t0, map[string]int{})
+	kept := func(when string, since time.Time, wantPlaced, wantSpare map[string]int) {
+		t.Helper()
+		placed, spare, err := f.CountKeptArrivals(ctx, since)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !maps.Equal(placed, wantPlaced) || !maps.Equal(spare, wantSpare) {
+			t.Fatalf("%s: kept arrivals = %v with a place and %v without, want %v and %v", when, placed, spare, wantPlaced, wantSpare)
+		}
+	}
+	none := map[string]int{}
+	want("an empty store", f.t0, none)
+	kept("an empty store", f.t0, none, none)
 
 	arrive := func(name, gap string, d pipelinestate.Disposition) string {
 		t.Helper()
@@ -278,16 +290,27 @@ func testCountUnplacedArrivals(t *testing.T, newStore NewStoreFunc) {
 	}
 	f.row(piece.Hash, "run-1", pipelinestate.DispositionReady)
 	f.add("by hand", "", pipelinestate.DispositionReady, 0)
+	// Two that wait on a person: a clip, and a reel whose cuts do.
+	arrive("asking", "era:1998", pipelinestate.DispositionReview)
+	uncut := clipAt("turnover/uncut.mp4", "uncut", clips.Commercial, 600_000)
+	uncut.IsComposite = true
+	if err := f.UpsertClip(ctx, Clip{Clip: uncut, UpdatedAt: f.t0}); err != nil {
+		t.Fatal(err)
+	}
+	f.row(uncut.Hash, "run-1", pipelinestate.DispositionReview)
 	if retired, err := f.RetireReadyClip(ctx, gone, f.t0); err != nil || !retired {
 		t.Fatalf("RetireReadyClip = %v, %v; want it retired", retired, err)
 	}
-	want("before any is settled", f.t0, map[string]int{"era:1994": 2, "": 1, "role:psa:1994": 1})
+	want("before any is settled", f.t0, map[string]int{"era:1994": 2, "era:1998": 1, "": 2, "role:psa:1994": 1})
 	want("later", f.t0.Add(time.Second), map[string]int{})
+	kept("before any is settled", f.t0, none, map[string]int{"era:1994": 2, "era:1998": 1, "role:psa:1994": 1})
 
 	if err := f.SettleClips(ctx, []string{ready}); err != nil {
 		t.Fatal(err)
 	}
-	want("with one in its place", f.t0, map[string]int{"era:1994": 1, "": 1, "role:psa:1994": 1})
+	want("with one in its place", f.t0, map[string]int{"era:1994": 1, "era:1998": 1, "": 2, "role:psa:1994": 1})
+	kept("with one in its place", f.t0, map[string]int{"era:1994": 1}, map[string]int{"era:1994": 1, "era:1998": 1, "role:psa:1994": 1})
+	kept("later", f.t0.Add(time.Second), none, none)
 
 	// One that comes back arrives when it does, not when it first came.
 	later := f.t0.Add(time.Hour)
@@ -305,6 +328,7 @@ func testCountUnplacedArrivals(t *testing.T, newStore NewStoreFunc) {
 	f.merge(arrive("repost", "era:1996", pipelinestate.DispositionReady), ready, later)
 	f.merge(f.add("a copy without a download", "", pipelinestate.DispositionReady, 0), ready, later)
 	want("after two were merged away", later, map[string]int{"era:1996": 1})
+	kept("after two were merged away", later, none, none)
 	want("after that", later.Add(time.Second), map[string]int{})
 }
 

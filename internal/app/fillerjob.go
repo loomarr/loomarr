@@ -181,7 +181,8 @@ func fillerIdentityJob(ci *identity.Job) jobs.Job {
 // fetched clips on air that have fitted no channel for a week (#5135), the original downloads of the
 // ones that stay, leftover download staging, originals and evidence copies nothing names, and
 // quarantined files a day old. When a fetch was refused for want of library budget it also evicts, in
-// order, rejects, clips that fit no channel and surplus beyond the evening target. Hourly; its numbers
+// order, rejects, clips that fit no channel and surplus beyond the evening target, and the last two when
+// fetching stopped at the catalog limit (#5152). Hourly; its numbers
 // are fixed (decision 25 of #3838), so it has no schedule setting.
 func fillerUpkeepJob(u *upkeep.Job) jobs.Job {
 	return jobs.Job{
@@ -190,7 +191,7 @@ func fillerUpkeepJob(u *upkeep.Job) jobs.Job {
 		Description: "Deletes the files of ads Loomarr downloaded and turned down a week ago, and of ads none of your channels " +
 			"has been able to use for a week, keeping a note of why. Also deletes the original downloads of ads " +
 			"already on air and leftovers from finished downloads. " +
-			"When the filler budget is full it also frees room by letting go of ads no channel needs.",
+			"When filler reaches its storage or clip limit it also makes room by letting go of ads no channel needs.",
 		DefaultCron: "0 40 * * * *",
 		Run:         func(ctx context.Context) error { _, err := u.Run(ctx); return err },
 	}

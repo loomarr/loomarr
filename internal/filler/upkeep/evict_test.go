@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/quarantine"
 	"github.com/loomarr/loomarr/internal/media/tools"
@@ -211,6 +212,143 @@ func TestRoomIsMadeInOrderAndStopsWhenItIsEnough(t *testing.T) {
 				t.Errorf("Run = %+v, want %d clips and %d bytes evicted", res, n, int64(n)*r.clipSize)
 			}
 		})
+	}
+}
+
+// Places in a full catalog are made by clips on air alone, in the same order, since rejects and reels
+// don't count toward its limit (#5152). With disk short as well, a clip that makes a place counts toward
+// both. Fetching is told how many places too few clips may go for.
+//
+// None goes when all four that may would only bring the catalog back to its limit, since fetching would
+// still be stopped, nor while more of the same would be fetched. The disk's room is made all the same.
+func TestPlacesAreMadeByClipsOnAir(t *testing.T) {
+	onAir := []string{"idle, most aired", "idle, less aired", "surplus, most aired", "surplus, less aired"}
+	offAir := []string{"reject, older", "reject, newer", "uncut reel, older", "uncut reel, newer"}
+	for _, tc := range []struct {
+		name    string
+		places  acquisition.Places
+		short   int // clips' worth of disk
+		want    []string
+		missing int
+	}{
+		{name: "one place", places: acquisition.Places{Leave: 1}, want: onAir[:1]},
+		{name: "three places", places: acquisition.Places{Leave: 3}, want: onAir[:3]},
+		{name: "more places than clips that may go", places: acquisition.Places{Leave: 9}, want: onAir, missing: 5},
+		{name: "a place, and disk that rejects free", places: acquisition.Places{Leave: 1}, short: 2, want: slices.Concat(offAir[:2], onAir[:1])},
+		{name: "a place and more disk", places: acquisition.Places{Leave: 1}, short: 6, want: slices.Concat(offAir, onAir[:2])},
+		{name: "two places and less disk", places: acquisition.Places{Leave: 2}, short: 5, want: slices.Concat(offAir, onAir[:2])},
+		{name: "over the limit by less than may go", places: acquisition.Places{Leave: 6, Over: 3}, want: onAir, missing: 2},
+		{name: "over the limit by all that may go", places: acquisition.Places{Leave: 6, Over: 4}, missing: 6},
+		{name: "over the limit by all that may go, and disk", places: acquisition.Places{Leave: 6, Over: 4}, short: 5, want: slices.Concat(offAir, onAir[:1]), missing: 6},
+		{name: "resting", places: acquisition.Places{Leave: 3, Rest: true}},
+		{name: "resting, with too few that may go", places: acquisition.Places{Leave: 9, Rest: true}, missing: 5},
+		{name: "resting, and disk", places: acquisition.Places{Leave: 3, Rest: true}, short: 5, want: slices.Concat(offAir, onAir[:1])},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRoomFixture(t)
+			r.surplus = r.surplus[1:] // no channel Loomarr keeps has a clip it pinned to spare
+			job := r.job(int64(tc.short)*r.clipSize, func() time.Time { return t0 })
+			told := -1
+			job.room.Places = func(context.Context) (acquisition.Places, error) { return tc.places, nil }
+			job.room.PlacesMissing = func(n int) { told = n }
+			res, err := job.Run(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if gone := slices.Sorted(maps.Keys(r.gone())); !slices.Equal(gone, slices.Sorted(slices.Values(tc.want))) {
+				t.Errorf("%v went, want %v", gone, tc.want)
+			}
+			if res.Evicted != len(tc.want) || res.PlacesMissing != tc.missing || told != tc.missing || res.StillShort != 0 {
+				t.Errorf("Run = %+v and fetching told of %d, want %d evicted and %d places missing", res, told, len(tc.want), tc.missing)
+			}
+		})
+	}
+}
+
+// A clip whose files can't be moved stays, so it isn't counted on for a place: with it the other three
+// would only bring the catalog back to its limit.
+func TestAClipThatCannotBeMovedMakesNoPlace(t *testing.T) {
+	r := newRoomFixture(t)
+	r.surplus = r.surplus[1:]
+	if err := os.WriteFile(tools.SidecarPathFor(r.files["surplus, less aired"]), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	job := r.job(0, func() time.Time { return t0 })
+	job.room.Places = func(context.Context) (acquisition.Places, error) { return acquisition.Places{Leave: 6, Over: 3}, nil }
+	if res, err := job.Run(t.Context()); err != nil || len(r.gone()) != 0 || res.PlacesMissing != 6 {
+		t.Errorf("Run = %+v, %v with %v gone, want nothing gone and all six places missing", res, err, r.gone())
+	}
+}
+
+// Fetching hears nothing from a pass that wasn't asked for a place, and nothing from one that could not
+// tell what may go: a failed read is no evidence that the limit is too small. Nothing on air goes then.
+func TestFetchingIsOnlyToldOfPlacesAPassLookedFor(t *testing.T) {
+	down := errors.New("unavailable")
+	for name, tc := range map[string]struct {
+		edit func(*roomFixture, *Room)
+		want error
+	}{
+		"none asked for": {edit: func(_ *roomFixture, room *Room) {
+			room.Places = func(context.Context) (acquisition.Places, error) { return acquisition.Places{}, nil }
+		}},
+		"the catalog cannot be counted": {edit: func(_ *roomFixture, room *Room) {
+			room.Places = func(context.Context) (acquisition.Places, error) { return acquisition.Places{Leave: 2}, down }
+		}, want: down},
+		"the channels cannot be read": {edit: func(_ *roomFixture, room *Room) {
+			room.Standing = func(context.Context) (Standing, error) { return Standing{}, down }
+		}, want: down},
+		"the coming breaks cannot be read": {edit: func(_ *roomFixture, room *Room) {
+			room.InBreak = func(context.Context) (map[string]bool, error) { return nil, down }
+		}, want: down},
+		"the Tunarr lists cannot be read": {edit: func(r *roomFixture, _ *Room) { r.listsErr = down }, want: down},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRoomFixture(t)
+			job := r.job(0, func() time.Time { return t0 })
+			job.room.Places = func(context.Context) (acquisition.Places, error) { return acquisition.Places{Leave: 2}, nil }
+			job.room.PlacesMissing = func(n int) { t.Errorf("told that %d places are missing", n) }
+			tc.edit(r, &job.room)
+			res, err := job.Run(t.Context())
+			if !errors.Is(err, tc.want) || len(r.gone()) != 0 || res.PlacesMissing != 0 {
+				t.Errorf("Run = %+v, %v with %v gone, want %v and nothing gone", res, err, r.gone(), tc.want)
+			}
+		})
+	}
+}
+
+// With no timeline wired no clip on air ever goes, so a full catalog stays full, and fetching is told.
+func TestNoPlaceIsMadeWithoutATimeline(t *testing.T) {
+	r := newRoomFixture(t)
+	job := r.job(0, func() time.Time { return t0 })
+	job.room.InBreak = nil
+	told := 0
+	job.room.Places = func(context.Context) (acquisition.Places, error) { return acquisition.Places{Leave: 2}, nil }
+	job.room.PlacesMissing = func(n int) { told = n }
+	if res, err := job.Run(t.Context()); err != nil || told != 2 || res.PlacesMissing != 2 || len(r.gone()) != 0 {
+		t.Errorf("Run = %+v, %v, fetching told of %d, want both places missing", res, err, told)
+	}
+}
+
+// A catalog too small for the channels is warned about once a day, and again once it has been large
+// enough in between.
+func TestACatalogLimitTooSmallIsWarnedAboutOnceADay(t *testing.T) {
+	r := newRoomFixture(t)
+	clock, places := t0, 9
+	job := r.job(0, func() time.Time { return clock })
+	var logs bytes.Buffer
+	job.log = slog.New(slog.NewTextHandler(&logs, nil))
+	job.room.Places = func(context.Context) (acquisition.Places, error) { return acquisition.Places{Leave: places}, nil }
+	for _, step := range []struct {
+		after        time.Duration
+		places, want int
+	}{{0, 9, 1}, {time.Hour, 9, 1}, {25 * time.Hour, 9, 2}, {26 * time.Hour, 0, 2}, {27 * time.Hour, 9, 3}} {
+		clock, places = t0.Add(step.after), step.places
+		if _, err := job.Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(logs.String(), "the catalog is at its clip limit"); n != step.want {
+			t.Errorf("after %v: %d warnings, want %d", step.after, n, step.want)
+		}
 	}
 }
 

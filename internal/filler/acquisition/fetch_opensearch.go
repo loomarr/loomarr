@@ -120,5 +120,5 @@ func (f *Fetcher) logStop(which string, have, max int) {
 	}
 	f.log.Info("filler auto-fetch paused at its limit",
 		"limit", which, "have", have, "max", max,
-		"note", "raise filler.fetch.max_catalog_clips to continue, or queue clips by hand")
+		"note", "while a channel is short of ads, upkeep lets go of clips no channel needs; raise filler.fetch.max_catalog_clips to keep more")
 }

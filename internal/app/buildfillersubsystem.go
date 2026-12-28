@@ -392,11 +392,16 @@ func buildFillerSubsystem(
 		if err != nil {
 			return acquisition.CoverageGaps{}, err
 		}
-		arrivals, err := st.CountUnplacedArrivals(ctx, now.Add(-acquisition.ArrivalRest))
+		unplaced, err := st.CountUnplacedArrivals(ctx, now.Add(-acquisition.ArrivalRest))
 		if err != nil {
 			return acquisition.CoverageGaps{}, err
 		}
-		gaps := acquisition.NewCoverageGaps(acquisition.HoldOff(needs, arrivals), onTheWay)
+		placed, spare, err := st.CountKeptArrivals(ctx, now.Add(-acquisition.ArrivalRest))
+		if err != nil {
+			return acquisition.CoverageGaps{}, err
+		}
+		gaps := acquisition.NewCoverageGaps(acquisition.HoldOff(needs, unplaced), onTheWay)
+		gaps.CountArrivals(placed, spare)
 		if !gaps.Met() {
 			// A short pass also looks for the stations near each place, in the eras it is short of
 			// (#2059 decision 9). Without them it still fetches; it just doesn't look for local.
@@ -436,7 +441,7 @@ func buildFillerSubsystem(
 		// settled: its GPU may only be late.
 		return settings.PlayoutEncoder.Get(set) != "" ||
 			playoutHost != nil && playoutHost.DetectReady() && !playoutHost.HardwareMissing()
-	}).WithRoom(fillerroom.New(storageGovernor, autoFetch.WaitingForRoom, layout.ClipDir(), st,
+	}).WithRoom(fillerroom.New(storageGovernor, autoFetch, layout.ClipDir(), st,
 		operator.NewPodPreview(st, pods), playoutGuide, fillerroom.Tunarr{
 			Backends: func(ctx context.Context) ([]string, error) {
 				snapshot, err := checkpoint(ctx)

@@ -577,7 +577,7 @@ Unattended fetching can fill a disk, so it is bounded by limits that fail toward
 | --- | --- | --- |
 | `filler.fetch.every` | `6h` | default interval; `0` stops inheriting sources; custom values run from 1 minute to 7 days |
 | `filler.fetch.max_per_run` | `10` | items one source may pull per check, so a huge collection trickles in |
-| `filler.fetch.max_catalog_clips` | `2000` | ceiling on the clips on air or held, not those let go or removed; at the limit auto-fetch stops, while manual queueing and approved pulls still work |
+| `filler.fetch.max_catalog_clips` | `2000` | ceiling on the clips on air or held, not those let go or removed; at the limit auto-fetch waits for [clips no channel needs to make way](#a-full-budget-evicts-instead-of-stopping-filler), while manual queueing and approved pulls still work |
 | `filler.storage.library_budget_gb` | `0` (automatic) | soft allowance for managed filler media (below) |
 
 `filler.freshness` is no bound, but it sets how many replacements are fetched: an ad wears out after 10
@@ -643,9 +643,10 @@ Three properties are not negotiable:
 2. Everything fetched arrives **held** and converges automatically; registration or an explicit
    one-item queue is the household's enrollment authority, and optional classification creates no
    second approval gate.
-3. A limit that is reached is **reported**. The filler status read measures the live catalog and
-   the governor measures the disk, so "nothing new arrived" is answerable after a restart, and the
-   warning clears as soon as there is room.
+3. A limit that stops fetching is **reported**. The filler status read measures the live catalog and
+   the governor measures the disk, so the warning clears as soon as there is room. A catalog at its
+   limit is named only once [no clip can make way](#a-full-budget-evicts-instead-of-stopping-filler),
+   which after a restart the next hourly pass finds out.
 
 A bulk backfill of a large collection is a pull's job, where a human approves the plan.
 
@@ -890,8 +891,28 @@ no longer checked on its own, so a batch that is done or that nobody wants frees
 own check of a source leaves no such ask, since nothing fetches the rest of it later; like any other
 work it can still leave the governor the one reservation it refused.
 
-The hourly `filler-upkeep` job reads the shortfall after its other steps and, while it is
-positive, frees room in this order, stopping at the first rung that is enough:
+**A full catalog makes places the same way** (#5152). An unattended pass that finds the catalog at
+`filler.fetch.max_catalog_clips` while a set is short asks no source, and remembers how many clips it
+wanted: what the sets lack, up to one source's cap for a check, since a source may turn out to have
+none and a clip let go for nothing is lost. The **places missing** are the catalog as it stands plus
+that number, less the limit, so asking again every hour lets nothing more go. The ask ends once there is
+a place, no set is short, or no source is due a check. A person's own check leaves none. Only
+clips on air make a place (rungs 4 and 5 below), since rejects and reels don't count toward the limit.
+
+- **Nothing goes that makes no place.** When a catalog is further over its limit than all the clips that
+  may go, as after the limit is lowered or many clips are added by hand, fetching would stay stopped, so
+  they are kept.
+- **Nothing goes for more of what doesn't fit.** An undated ad can turn out to be of any decade. While
+  most of the past week's downloads that might have been what the sets lack took no place in one, and
+  there were as many such as one check takes, no clip makes way for the next. After that week one more
+  batch is tried. A download that is refused doesn't count, since it leaves the catalog, nor does a reel,
+  which is never in it. One a person asked for does.
+- **The Filler page names the limit** when a set is short and fewer clips may go than were asked for, or
+  when for a day no pass could tell which may, as while Tunarr is away. A full catalog whose sets are
+  full, or that has clips to spare, needs nobody's attention.
+
+The hourly `filler-upkeep` job reads the shortfall and the places missing after its other steps and,
+while either is positive, frees room in this order, stopping at the first rung that is enough for both:
 
 1. **Leftover download staging**, which the pass has already cleaned.
 2. **Rejects** Loomarr fetched, oldest first, without waiting out their week.
@@ -923,8 +944,8 @@ wired or no read of the coming breaks, no clip on air is evicted: only the rejec
 reels still go. While Tunarr's lists cannot be read only the uncut reels do. While the channels cannot
 be read nothing goes for room, since they size the allowance. Nor is a reel or a clip on air whose files could not be moved, because
 its sidecar or one that might share its files cannot be read: it would be lost for no room. When every rung
-has run and room is still missing, the pass warns once a day with the bytes still short: only a higher
-limit or removing clips helps then.
+has run and room is still missing, the pass warns once a day with the bytes still short, and once a day
+with the places: only a higher limit or removing clips helps then.
 
 An eviction is a retire, as for a reject: in one transaction the clip is removed and reaped, its
 pipeline row records `files_deleted_at`, and a pin, a changed row or a hand-added clip refuses it.

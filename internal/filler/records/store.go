@@ -249,8 +249,10 @@ type FillerPipelineStore interface {
 	MarkClipsCompared(ctx context.Context, hashes []string) error
 	SettleClips(ctx context.Context, hashes []string) error
 	RetireWornClip(ctx context.Context, hash, fresh string, at time.Time) (bool, error)
-	// CountUnplacedArrivals counts the downloads since then that took no place in a set, by their gap key.
+	// CountUnplacedArrivals counts the downloads since then that took no place in a set, by their gap key,
+	// and CountKeptArrivals those the catalog took in, with a place in a set and without.
 	CountUnplacedArrivals(ctx context.Context, since time.Time) (map[string]int, error)
+	CountKeptArrivals(ctx context.Context, since time.Time) (placed, spare map[string]int, err error)
 	// ListPipelineWork returns non-terminal rows due at or before `now`, oldest first, with a
 	// total order so one clip cannot starve while another is worked repeatedly.
 	ListPipelineWork(ctx context.Context, now time.Time, limit int) ([]pipelinestate.ClipPipeline, error)

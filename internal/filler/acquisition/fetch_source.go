@@ -15,7 +15,8 @@ type FetchLimits struct {
 	// MaxProviderPerRun caps the combined work of all Sources for one provider in one fetch
 	// pass. It is an internal protection rather than another operator-facing setting.
 	MaxProviderPerRun func() int
-	// MaxCatalogClips stops auto-fetch once the catalog reaches this size.
+	// MaxCatalogClips stops auto-fetch once the catalog reaches this size, until clips no channel needs
+	// have made way (WaitingForPlaces).
 	//
 	// ⚠ Bounds the UNATTENDED path only. An admin queueing a clip or approving a pull is a
 	// deliberate act that this must not block: a ceiling on what happens while nobody is looking

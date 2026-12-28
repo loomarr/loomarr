@@ -345,8 +345,8 @@ func declaredChannelsAndFiller() []Setting {
 			// nobody is looking is not a ceiling on what someone chooses to do.
 			Key: "filler.fetch.max_catalog_clips", Label: "Automatic-download catalog limit", EnvVar: "FILLER_FETCH_MAX_CATALOG_CLIPS", Group: GroupFiller,
 			Kind: KindInt, Default: 2000, Advanced: true, Validate: positiveLimit,
-			Doc:    "Stop fetching automatically once your catalog reaches this many clips.",
-			Detail: "You can still add more by hand.",
+			Doc:    "The most clips Loomarr keeps when it downloads on its own.",
+			Detail: "At the limit, clips your channels don't need make way for ones they do. You can still add more by hand.",
 		},
 		{
 			Key: "filler.storage.library_budget_gb", Label: "Filler storage allowance", EnvVar: "FILLER_STORAGE_LIBRARY_BUDGET_GB", Group: GroupFiller,

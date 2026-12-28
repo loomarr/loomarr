@@ -158,9 +158,9 @@ const FillerPage = ({ tab, settingsSection, sourceID }: FillerPageProps) => {
               <Stack marginTop={2}>
                 <Text as="p" textRole="compact" tone="secondary">
                   {watch.autoFetch.catalogClips.toLocaleString()} of{" "}
-                  {(watch.autoFetch.maxCatalog ?? 0).toLocaleString()} catalog clips are in use. You can still
-                  add clips yourself. Remove clips you no longer want or raise this limit to restart automatic
-                  downloads.
+                  {(watch.autoFetch.maxCatalog ?? 0).toLocaleString()} catalog clips are in use. Your channels
+                  need more, and too few clips have made way. Raise this limit, or remove clips you don't
+                  want. You can still add clips yourself.
                 </Text>
               </Stack>
             </Stack>

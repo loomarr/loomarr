@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
+	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/upkeep"
@@ -131,14 +132,23 @@ type Timeline interface {
 	BroadcastsWithPending(ctx context.Context, channelID string, from, to time.Time) ([]timeline.Broadcast, error)
 }
 
+// Waiting is what fetching waits for (acquisition.Fetcher).
+type Waiting interface {
+	// WaitingForRoom is the library room it lacks, in bytes.
+	WaitingForRoom() int64
+	// WaitingForPlaces is the places it lacks in a catalog at its limit.
+	WaitingForPlaces(ctx context.Context) (acquisition.Places, error)
+	// PlacesMissing tells it how many of those no clip may be let go for.
+	PlacesMissing(n int)
+}
+
 // New wires what clips on air are let go by, after a week without a channel (#5135), once they are worn
-// and replaced (#5154), or for a full budget (#3855, decision 13 of #3838): what the library is short
-// of, how the channels stand toward each clip, the clips in breaks inside the guide window, and those on
-// Tunarr channels' lists. waiting is the room fetching waits for (acquisition.Fetcher.WaitingForRoom). A
-// nil timeline (playout off) leaves InBreak unset, so no clip on air goes: without it a clip in a coming
-// break cannot be told apart from one that is not.
+// and replaced (#5154), or for a full budget or catalog (#3855, #5152, decision 13 of #3838): what
+// fetching waits for, how the channels stand toward each clip, the clips in breaks inside the guide
+// window, and those on Tunarr channels' lists. A nil timeline (playout off) leaves InBreak unset, so no
+// clip on air goes: without it a clip in a coming break cannot be told apart from one that is not.
 func New(
-	governor *storagegovernor.Governor, waiting func() int64, clipDir string, st Store, pods Pods,
+	governor *storagegovernor.Governor, waiting Waiting, clipDir string, st Store, pods Pods,
 	timeline Timeline, tunarr Tunarr, spacing func() time.Duration, now func() time.Time,
 ) upkeep.Room {
 	if governor == nil {
@@ -154,8 +164,10 @@ func New(
 			// The governor knows only the largest single reservation it refused, and with room for one item
 			// it reads short of nothing though the rest of a batch still waits (#5142).
 			return max(governor.LibraryShortfall(ctx, clipDir, storagegovernor.DomainFiller),
-				governor.ShortOf(ctx, clipDir, storagegovernor.DomainFiller, waiting())), nil
+				governor.ShortOf(ctx, clipDir, storagegovernor.DomainFiller, waiting.WaitingForRoom())), nil
 		},
+		Places:        waiting.WaitingForPlaces,
+		PlacesMissing: waiting.PlacesMissing,
 		Standing: func(ctx context.Context) (upkeep.Standing, error) {
 			airings, err := st.FillerAirings(ctx)
 			if err != nil {

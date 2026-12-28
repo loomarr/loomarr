@@ -1056,25 +1056,189 @@ func TestFetch_ManualCheckReportsItsCapWhenCapacityStopsIt(t *testing.T) {
 	}
 }
 
-func TestFetchStatus_ReportsTheLiveLimitWithoutRunningAFetch(t *testing.T) {
+// fullCatalog is a fetcher whose catalog is at its limit of five while a set is short, after the pass
+// that found it so.
+func fullCatalog(t *testing.T) (*fetchStub, *acquisition.CoverageGaps, *acquisition.Fetcher) {
+	t.Helper()
 	stub := &fetchStub{
-		paths:   []string{"x.mp4", "y.mp4", "z.mp4"},
 		sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}},
+		paths:   []string{"1", "2", "3", "4", "5"},
 	}
-	f := newFetcher(t, stub, limits(10, 3))
-	status, err := f.Status(context.Background())
-	if err != nil {
+	gaps := gapsOf(ads(nineties, 9))
+	fetcher := newFetcher(t, stub, limits(3, 5)).
+		WithCoverageGaps(func(context.Context) (acquisition.CoverageGaps, error) { return gaps, nil })
+	if res, err := fetcher.Run(t.Context()); err != nil || res.StoppedBy != "catalog" {
+		t.Fatalf("setup: Run = %+v, %v, want it stopped at the catalog limit", res, err)
+	}
+	return stub, &gaps, fetcher
+}
+
+// A full catalog waits for places for one source's check, or for what the sets lack when that is less.
+// Once the places are there no more are asked for, whether or not another pass has run (#5152). They rest
+// while most of the last downloads for what the sets lack took no place, once those are a check's worth.
+func TestFetch_WaitsForPlacesInAFullCatalog(t *testing.T) {
+	stub, gaps, fetcher := fullCatalog(t)
+	waits := func(what string, want acquisition.Places) {
+		t.Helper()
+		if got, err := fetcher.WaitingForPlaces(t.Context()); err != nil || got != want {
+			t.Errorf("%s: waiting for %+v, %v, want %+v", what, got, err, want)
+		}
+	}
+	waits("a batch of three", acquisition.Places{Leave: 3})
+	stub.paths = append(stub.paths, "6", "7")
+	waits("two clips over the limit", acquisition.Places{Leave: 5, Over: 2})
+	stub.paths = stub.paths[:3]
+	waits("two places made", acquisition.Places{Leave: 1})
+	stub.paths = stub.paths[:2]
+	waits("all three made", acquisition.Places{})
+
+	stub.paths = []string{"1", "2", "3", "4", "5"}
+	pass := func(needs acquisition.CoverageGaps, placed, unplaced map[string]int) {
+		t.Helper()
+		needs.CountArrivals(placed, unplaced)
+		*gaps = needs
+		if _, err := fetcher.Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pass(gapsOf(ads(nineties, 2)), nil, nil)
+	waits("the sets lack two", acquisition.Places{Leave: 2})
+	pass(gapsOf(ads(nineties, 9)), nil, map[string]int{"era:1994": 2, "era:1984": 5, "role:psa:1994": 5})
+	waits("two missed, and others were for something else", acquisition.Places{Leave: 3})
+	pass(gapsOf(ads(nineties, 9)), map[string]int{"era:1994": 2, "era:1984": 5}, map[string]int{"era:1994": 2, "": 1})
+	waits("three missed, one of them undated, and two took a place", acquisition.Places{Leave: 3, Rest: true})
+	pass(gapsOf(ads(nineties, 9)), map[string]int{"era:1994": 3}, map[string]int{"era:1994": 2, "": 1})
+	waits("as many took a place as missed", acquisition.Places{Leave: 3})
+}
+
+// Places are waited for only while a set needs them and something would fetch for it, and only then is
+// the limit named as too small.
+func TestFetch_WaitsForPlacesOnlyWhileASetNeedsThem(t *testing.T) {
+	for name, tc := range map[string]struct {
+		end  func(*fetchStub, *acquisition.CoverageGaps)
+		hand bool // it is a person's own check that follows
+		want int
+	}{
+		"nothing changed":            {end: func(*fetchStub, *acquisition.CoverageGaps) {}, want: 3},
+		"a person checks a source":   {end: func(*fetchStub, *acquisition.CoverageGaps) {}, hand: true, want: 3},
+		"no set is short":            {end: func(_ *fetchStub, g *acquisition.CoverageGaps) { *g = gapsOf() }},
+		"the source is switched off": {end: func(s *fetchStub, _ *acquisition.CoverageGaps) { s.sources[0].Enabled = false }},
+		"it is checked by hand only": {end: func(s *fetchStub, _ *acquisition.CoverageGaps) { s.sources[0].NeverFetch = true }},
+		"the catalog has a place":    {end: func(s *fetchStub, _ *acquisition.CoverageGaps) { s.paths = s.paths[:4] }},
+		"no source is due": {end: func(s *fetchStub, _ *acquisition.CoverageGaps) {
+			s.sources[0].LastCheckedAt, s.sources[0].Every = time.Now(), 7*24*time.Hour
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stub, gaps, fetcher := fullCatalog(t)
+			fetcher.PlacesMissing(3)
+			tc.end(stub, gaps)
+			var err error
+			if tc.hand {
+				_, err = fetcher.RunSource(t.Context(), "s1")
+			} else {
+				_, err = fetcher.Run(t.Context())
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Full again, with the source back on, before another pass has run.
+			stub.paths = []string{"1", "2", "3", "4", "5"}
+			stub.sources[0].Enabled, stub.sources[0].NeverFetch = true, false
+			got, err := fetcher.WaitingForPlaces(t.Context())
+			if err != nil || got.Leave != tc.want {
+				t.Errorf("waiting for %+v, %v, want %d clips to leave", got, err, tc.want)
+			}
+			status, err := fetcher.Status(t.Context())
+			if named := status.StoppedBy == "catalog"; err != nil || named != (tc.want > 0) {
+				t.Errorf("status = %+v, %v; want the limit named only while places are waited for", status, err)
+			}
+		})
+	}
+}
+
+// A person's own check of a source that finds the catalog full asks for no place: nothing fetches for it
+// later.
+func TestFetch_APersonsCheckWaitsForNoPlace(t *testing.T) {
+	stub := &fetchStub{
+		sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}},
+		paths:   []string{"1", "2", "3"},
+	}
+	fetcher := newFetcher(t, stub, limits(3, 3)).WithCoverageGaps(func(context.Context) (acquisition.CoverageGaps, error) {
+		return gapsOf(ads(nineties, 9)), nil
+	})
+	if _, err := fetcher.RunSource(t.Context(), "s1"); err != nil {
 		t.Fatal(err)
 	}
-	if !status.Enabled || status.StoppedBy != "catalog" || status.CatalogClips != 3 || status.MaxCatalog != 3 {
-		t.Errorf("status = %+v, want enabled catalog ceiling 3/3", status)
+	if got, err := fetcher.WaitingForPlaces(t.Context()); err != nil || got != (acquisition.Places{}) {
+		t.Errorf("waiting for %+v, %v, want no place", got, err)
 	}
-	if stub.calls != 0 || len(stub.queued) != 0 {
+}
+
+// The limit is named too once a day has gone by in which upkeep could not tell what may go, as while
+// Tunarr is away: fetching is stopped, and nothing else on the page says so. Hearing from upkeep, or no
+// longer waiting, starts the day again.
+func TestFetchStatus_NamesTheLimitAfterADayWithoutAnAnswer(t *testing.T) {
+	stub, gaps, f := fullCatalog(t)
+	now := time.Now()
+	f.WithClock(func() time.Time { return now })
+	after := func(d time.Duration, what, want string) {
+		t.Helper()
+		now = now.Add(d)
+		if _, err := f.Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if status, err := f.Status(t.Context()); err != nil || status.StoppedBy != want {
+			t.Errorf("%s: status = %+v, %v, want stopped by %q", what, status, err, want)
+		}
+	}
+	after(23*time.Hour, "most of a day without a word", "")
+	f.PlacesMissing(0)
+	after(23*time.Hour, "most of a day since upkeep spoke", "")
+	after(2*time.Hour, "over a day since", "catalog")
+	*gaps = gapsOf()
+	after(time.Hour, "no set is short", "")
+	*gaps = gapsOf(ads(nineties, 9))
+	after(time.Hour, "a set is short again", "")
+	after(25*time.Hour, "a day later", "catalog")
+	if len(stub.queued) != 0 {
+		t.Errorf("%v queued at the limit, want nothing", stub.queued)
+	}
+}
+
+// The limit is named as what stops fetching once no clip could make way, and not before: until then
+// clips make way for the ones the sets lack.
+func TestFetchStatus_NamesTheLimitOnceNoClipCanMakeWay(t *testing.T) {
+	stub, _, f := fullCatalog(t)
+	calls := stub.calls
+	stopped := func(what, want string) {
+		t.Helper()
+		status, err := f.Status(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !status.Enabled || status.StoppedBy != want || status.CatalogClips != len(stub.paths) || status.MaxCatalog != 5 {
+			t.Errorf("%s: status = %+v, want %d of 5 clips and stopped by %q", what, status, len(stub.paths), want)
+		}
+	}
+	stopped("before upkeep has looked", "")
+	f.PlacesMissing(0)
+	stopped("with the places made", "")
+	f.PlacesMissing(2)
+	stopped("with two that cannot be", "catalog")
+	if _, err := f.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	stopped("after another pass at the limit", "catalog")
+	if stub.calls != calls || len(stub.queued) != 0 {
 		t.Error("status check performed fetch work")
 	}
+	stub.paths = stub.paths[:4]
+	stopped("with a clip removed", "")
+	stub.paths = append(stub.paths, "5")
 
 	stub.sources[0].NeverFetch = true
-	status, err = f.Status(context.Background())
+	status, err := f.Status(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

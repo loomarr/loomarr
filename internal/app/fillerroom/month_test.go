@@ -252,8 +252,14 @@ func (m *month) gaps(ctx context.Context) (acquisition.CoverageGaps, error) {
 	if err != nil {
 		return acquisition.CoverageGaps{}, err
 	}
-	arrivals, err := m.st.CountUnplacedArrivals(ctx, m.now.Add(-acquisition.ArrivalRest))
-	return acquisition.NewCoverageGaps(acquisition.HoldOff(needs, arrivals), onTheWay), err
+	unplaced, err := m.st.CountUnplacedArrivals(ctx, m.now.Add(-acquisition.ArrivalRest))
+	if err != nil {
+		return acquisition.CoverageGaps{}, err
+	}
+	placed, spare, err := m.st.CountKeptArrivals(ctx, m.now.Add(-acquisition.ArrivalRest))
+	gaps := acquisition.NewCoverageGaps(acquisition.HoldOff(needs, unplaced), onTheWay)
+	gaps.CountArrivals(placed, spare)
+	return gaps, err
 }
 
 // Ingest reserves room as the app does and then downloads at once: each item becomes a clip the
@@ -380,6 +386,9 @@ func (m *month) prepare(ctx context.Context) error {
 		if c.item.unusable {
 			row.Disposition, row.RejectReason = pipelinestate.DispositionRejected, pipelinestate.ReasonUnplayable
 			if err := m.st.UpsertClipPipeline(ctx, row); err != nil {
+				return err
+			}
+			if _, err := m.st.SetClipsRemoved(ctx, []string{cliplibrary.ClipRelPath(row.ClipHash, ".mp4")}, m.now); err != nil {
 				return err
 			}
 			continue
@@ -534,7 +543,7 @@ func (m *month) tick(ctx context.Context) {
 	clock := func() time.Time { return m.now }
 	bin := quarantine.New(m.dir, clock)
 	job := upkeep.New(storeadapter.NewUpkeep(m.st), bin, noStaging{}, m.dir, clock, slog.New(slog.DiscardHandler)).
-		WithRoom(New(m.governor, m.fetcher.WaitingForRoom, m.dir, m.st, m.preview, monthTimeline{}, lists, func() time.Duration { return monthSpacing }, clock))
+		WithRoom(New(m.governor, m.fetcher, m.dir, m.st, m.preview, monthTimeline{}, lists, func() time.Duration { return monthSpacing }, clock))
 	if _, err := job.Run(ctx); err != nil {
 		m.t.Fatal(err)
 	}
