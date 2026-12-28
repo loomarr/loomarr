@@ -243,7 +243,11 @@ func (p *Packager) run(ctx context.Context) error {
 			}
 			continue
 		}
-		slot := p.slotFor(airAt, item.Duration)
+		// The slot runs from the timeline to the airing's own end, so it takes in a remainder the last
+		// lookup skipped. Measured from the lookup instead, two boundaries that each round down
+		// leave more than half a frame between them, and the item reopens at its own end.
+		left := at.Add(item.Duration).Sub(airAt)
+		slot := p.slotFor(airAt, left)
 		if slot.Frames <= 0 {
 			// Less than half a frame of this airing is left: the previous slot's rounding already
 			// covered it. Ask what airs at its end, on the same timeline position (a frame of slate
@@ -261,7 +265,7 @@ func (p *Packager) run(ctx context.Context) error {
 				probed = true
 				p.probeInit(ctx, at.Add(item.Duration))
 			}
-			if err := p.fillSlate(ctx, p.slotFor(airAt, min(item.Duration, p.cfg.SlateRetry))); err != nil {
+			if err := p.fillSlate(ctx, p.slotFor(airAt, min(left, p.cfg.SlateRetry))); err != nil {
 				return err
 			}
 			continue
