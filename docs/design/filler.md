@@ -719,7 +719,8 @@ says how often an ad airs before it makes way (decision 25 of #3838):
     one for a holiday the household's country does not keep is idle for `season`.
   - **Each channel keeps an evening's commercials for each holiday**: 80, the default six hours',
     the nearest its era first, then the least aired. A channel of several decades keeps each one's part
-    of that, split as its ad sets are, and what a decade cannot fill goes to the others. The household's
+    of that for ads of its own years, split as its ad sets are and rounded up, and what a decade cannot
+    fill goes to the others. The household's
     own evenings do not size it: they are measured over eight weeks, and fetching seeks no holiday
     clips, so one let go after a quiet summer would not be back for its season.
   - **A holiday commercial no channel keeps is idle for `holiday`** and gets the same week. So one that

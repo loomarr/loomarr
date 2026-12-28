@@ -268,6 +268,37 @@ func TestStandingHolidayAdsKeepEachDecadesPart(t *testing.T) {
 	wantIdle(t, got, pod.FitHoliday, hashesOf(sixties)...)
 }
 
+// A decade's part is for the channel's own years, so ads from just before a channel starts never take
+// it from the channel's own, even where it plays only a year of that decade.
+func TestStandingHolidayPartOfADecadeIsTheChannelsOwnYears(t *testing.T) {
+	own := adsLike("own", 80, seasonAd("", 1994, "christmas"))
+	for i := range own {
+		own[i].PlayCount = 5
+	}
+	before := adsLike("before", 80, seasonAd("", 1983, "christmas"))
+	got := standingOf(t, slices.Concat(before, own),
+		[]pod.PoolChannel{channelOf("ch-a", pod.EraRange{From: 1989, To: 1999}, pod.General)}, nil)
+	wantIdle(t, got, pod.FitHoliday, hashesOf(before)...)
+}
+
+// A part that is not a whole number is rounded up: a third of eighty is twenty-seven. Which of the ads
+// aired as often stay does not hang on the order the catalog lists them in, and a paused channel keeps
+// its ads.
+func TestStandingHolidayPartsRoundUpInAnyOrderForAPausedChannel(t *testing.T) {
+	channel := channelOf("ch-a", pod.EraRange{From: 1970, To: 1999}, pod.General)
+	channel.Paused = true
+	var cat []pod.Clip
+	var spare []string
+	for _, decade := range []int{1970, 1980, 1990} {
+		ads := adsLike(fmt.Sprint(decade, "s"), 30, seasonAd("", decade+4, "christmas"))
+		cat = append(cat, ads...)
+		spare = append(spare, hashesOf(ads[27:])...)
+	}
+	wantIdle(t, standingOf(t, cat, []pod.PoolChannel{channel}, nil), pod.FitHoliday, spare...)
+	slices.Reverse(cat)
+	wantIdle(t, standingOf(t, cat, []pod.PoolChannel{channel}, nil), pod.FitHoliday, spare...)
+}
+
 func hashesOf(cat []pod.Clip) []string {
 	var out []string
 	for _, c := range cat {

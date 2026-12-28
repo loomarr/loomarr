@@ -66,11 +66,13 @@ func keptForHoliday(ads []holidayAd, split decadeSplit) []string {
 	for decade, part := range split {
 		share[decade] = int(math.Ceil(float64(need)*part - 1e-9))
 	}
-	// A channel of any year has no decade to give a share, so its ads are all taken in order.
+	// A share is for the channel's own years: ads of 1983 would otherwise fill the eighties' share of a
+	// channel that starts in 1989. A channel of any year has no decade to give a share, so its ads are
+	// all taken in order.
 	var kept, rest []string
 	for _, ad := range ads {
 		decade := ad.era / 10 * 10
-		if share[decade] == 0 {
+		if ad.rung > 0 || share[decade] == 0 {
 			rest = append(rest, ad.hash)
 			continue
 		}
