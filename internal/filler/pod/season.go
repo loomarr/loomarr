@@ -1,6 +1,8 @@
 package pod
 
 import (
+	"cmp"
+	"math"
 	"slices"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
@@ -40,12 +42,42 @@ func holidaysOf(c Clip, s schedule.HolidaySeason) []string {
 	return out
 }
 
-// holidayNeed is how many ads of one holiday a channel keeps through the year (decision 9 of #3838):
-// what an evening of its season airs, which is half the evening's ads. The evening is never shorter
-// than the one a household with no history is sized for. Nothing seeks holiday ads, so one let go
-// because the household watched little in July would not be back by December.
-func holidayNeed(evening int) int {
-	return (max(evening, adsFor(defaultEvening)) + 1) / 2
+// holidayAd is one ad of a holiday, as one channel sees it.
+type holidayAd struct {
+	hash  string
+	era   int
+	rung  int // 0 of the channel's own years, 1 of a decade either side
+	plays int64
+}
+
+// keptForHoliday is the ads of one holiday a channel keeps through the year (decision 9 of #3838): as
+// many as a default evening airs, nearest its era first, then least aired. Each decade the channel
+// plays has its share before the rest go to whichever comes next, or many new ads of one decade would
+// push out all of another's.
+//
+// ⚠ The number is not the household's own evening. That is measured over the past eight weeks, and
+// nothing seeks holiday ads, so one let go because July was quiet would not be back by December.
+func keptForHoliday(ads []holidayAd, split decadeSplit) []string {
+	slices.SortFunc(ads, func(x, y holidayAd) int {
+		return cmp.Or(cmp.Compare(x.rung, y.rung), cmp.Compare(x.plays, y.plays), cmp.Compare(x.hash, y.hash))
+	})
+	need := adsFor(defaultEvening)
+	share := make(map[int]int, len(split))
+	for decade, part := range split {
+		share[decade] = int(math.Ceil(float64(need)*part - 1e-9))
+	}
+	// A channel of any year has no decade to give a share, so its ads are all taken in order.
+	var kept, rest []string
+	for _, ad := range ads {
+		decade := ad.era / 10 * 10
+		if share[decade] == 0 {
+			rest = append(rest, ad.hash)
+			continue
+		}
+		share[decade]--
+		kept = append(kept, ad.hash)
+	}
+	return append(kept, rest[:min(max(need-len(kept), 0), len(rest))]...)
 }
 
 // outOfSeason reports a clip that never airs at the window's instant.

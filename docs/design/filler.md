@@ -717,13 +717,15 @@ says how often an ad airs before it makes way (decision 25 of #3838):
   - **A holiday clip is judged as in its season, whatever the date** (#5154, decision 9 of #3838), so
     it is kept through the off-season. One no channel could air even then is idle for that reason, and
     one for a holiday the household's country does not keep is idle for `season`.
-  - **Each channel keeps half an evening's commercials for each holiday**, the most its season airs:
-    the nearest its era first, then the least aired. The evening is at least the default one, so that
-    is never under 40. Fetching seeks no holiday clips, so one let go after a quiet summer would not be
-    back for its season. A holiday commercial no channel keeps is idle for `holiday` and gets the same
-    week. So one that has aired often stays until a fresher one takes its place. A clip of two
-    holidays stays while either needs it. Pins and bookends are outside the count. Aired counts are
-    `clips.play_count`, since `filler_airings` keeps too few old airings to tell last season's apart.
+  - **Each channel keeps an evening's commercials for each holiday**: 80, the default six hours',
+    the nearest its era first, then the least aired. A channel of several decades keeps each one's part
+    of that, split as its ad sets are, and what a decade cannot fill goes to the others. The household's
+    own evenings do not size it: they are measured over eight weeks, and fetching seeks no holiday
+    clips, so one let go after a quiet summer would not be back for its season.
+  - **A holiday commercial no channel keeps is idle for `holiday`** and gets the same week. So one that
+    has aired often stays until a fresher one takes its place. A clip of two holidays stays while either
+    needs it. Pins and bookends are outside the count. Aired counts are `clips.play_count`, since
+    `filler_airings` keeps too few old airings to tell last season's apart.
   - A clip in a break inside the guide window waits until it is in none.
   - A failed read lets nothing go. When the channels cannot be read the marks stay as they were too.
     The channels are asked again right before anything goes, so a change made during the pass counts.
@@ -880,7 +882,8 @@ positive, frees room in this order, stopping at the first rung that is enough:
 4. **Clips that fit no channel**, without waiting out
    [their week](#filler-lets-go-on-its-own). A paused channel still counts,
    since pausing resumes and must not become a deletion; a detached channel does not. A holiday
-   clip out of season is not one, unless its holiday has more than it needs (decision 9).
+   clip out of season is not one, unless its holiday has more than it needs (decision 9). Those go
+   last here, most aired first.
 5. **Surplus beyond the recipes**, most aired first. The ad sets, their sizes and the clips that
    count are the ones [fetching](#automatic-fetching) fills, read for the live channels alone as well
    as with the paused ones, so an eviction does not make a set short and nothing is evicted to be
