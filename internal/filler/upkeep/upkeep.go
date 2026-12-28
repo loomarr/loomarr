@@ -14,7 +14,8 @@
 //     is on its way (evict.go).
 //
 // A clip added by hand (no acquisition) is never let go and keeps its original; a clip pinned by
-// a channel, or on a Tunarr channel's filler list, is never let go.
+// a channel, or on a Tunarr channel's filler list, is never let go. A reel is not looked for on the
+// lists, since no channel airs one (#5169).
 package upkeep
 
 import (
@@ -132,10 +133,12 @@ type Job struct {
 	// moveFailed is whether quarantine has refused a file this pass.
 	moveFailed bool
 	// lists is the clips on Tunarr channels' lists as this pass began, or listsErr why they could not be
-	// read. A rejected clip joins no list, so that answer holds for one all pass; a clip on air can, so
-	// it needs readLists.
+	// read. A clip rejected a week ago joins no list, so the answer holds for it all pass. Any other clip
+	// may have joined one since, so it needs readLists.
 	lists    map[string]bool
 	listsErr error
+	// loggedLists is whether this pass has logged that the lists cannot be read.
+	loggedLists bool
 	// shortage keeps a shortage nobody has acted on to one warning a day.
 	shortage *logchange.Throttle
 	room     Room
@@ -189,7 +192,7 @@ func New(store Store, bin Bin, cleaner Cleaner, clipDir string, now func() time.
 func (j *Job) Run(ctx context.Context) (Result, error) {
 	var res Result
 	var errs []error
-	j.loggedUnreadable, j.moveFailed = false, false
+	j.loggedUnreadable, j.loggedLists, j.moveFailed = false, false, false
 	heldBefore := j.held()
 	n, err := j.bin.Empty()
 	res.Emptied = n

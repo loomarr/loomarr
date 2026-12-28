@@ -1,8 +1,10 @@
 package upkeep
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -290,6 +292,24 @@ func TestAClipOnATunarrListIsNotEvicted(t *testing.T) {
 	}
 }
 
+// A clip listed and then rejected while the pass runs is still on the list, so it is not evicted.
+func TestAClipListedAndRejectedDuringThePassStays(t *testing.T) {
+	r := newRoomFixture(t)
+	job := r.job(1<<40, func() time.Time { return t0 })
+	shortfall := job.room.Shortfall
+	job.room.Shortfall = func(ctx context.Context) (int64, error) { // the last read before room is made
+		r.lists = map[string]bool{hashOf("listed, then rejected"): true}
+		r.files["listed, then rejected"] = r.fill(t, r.reject(t, hashOf("listed, then rejected"), "run-1", "", t0), 1000)
+		return shortfall(ctx)
+	}
+	if _, err := job.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if gone := r.gone(); gone["listed, then rejected"] || !gone["reject, newer"] {
+		t.Fatalf("%v went, want the listed clip kept and the other rejects gone", gone)
+	}
+}
+
 // While the lists cannot be read only the reels no split could be made of go: no channel airs one, and
 // any other clip may be on a list. The pass doesn't say that nothing else may go, and with the lists read
 // again the rest does.
@@ -297,10 +317,16 @@ func TestOnlyReelsAreEvictedWhileTheListsCannotBeRead(t *testing.T) {
 	r := newRoomFixture(t)
 	r.listsErr = errors.New("Tunarr down")
 	job := r.job(1<<40, func() time.Time { return t0 })
+	var logs bytes.Buffer
+	job.log = slog.New(slog.NewTextHandler(&logs, nil))
 	reels := []string{"uncut reel, newer", "uncut reel, older"}
 	check := func(what string) {
 		t.Helper()
+		logs.Reset()
 		res, err := job.Run(t.Context())
+		if n := strings.Count(logs.String(), "filler lists in Tunarr could not be read"); n != 1 {
+			t.Errorf("%s: %d warnings about the lists, want one a pass", what, n)
+		}
 		if !errors.Is(err, r.listsErr) || res.StillShort != 0 {
 			t.Errorf("%s: Run = %+v, %v; want %v and nothing said of being short", what, res, err, r.listsErr)
 		}
@@ -315,11 +341,12 @@ func TestOnlyReelsAreEvictedWhileTheListsCannotBeRead(t *testing.T) {
 	})
 	check("with only clips on air")
 
-	// Tunarr answers again halfway through a pass: the rejects still go first, so the pass takes nothing.
+	// Tunarr answers again once the rejects have been passed over: they still go before any clip on air,
+	// so the pass takes nothing.
 	r.store.rows = rows
 	reads := 0
 	job.room.Listed = func(context.Context) (map[string]bool, error) {
-		if reads++; reads > 1 {
+		if reads++; reads > 2 { // the reads as the pass begins and for the rejects
 			return nil, nil
 		}
 		return nil, r.listsErr

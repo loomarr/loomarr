@@ -771,12 +771,14 @@ says how often an ad airs before it makes way (decision 25 of #3838):
   - Loomarr asks Tunarr what is on the lists, not what it would put on them. A paused channel's list
     counts, since Tunarr goes on airing it. A detached channel's does not. While the household switches
     between Loomarr and Tunarr, a channel that follows it counts until the switch is done.
-  - The lists are read again right before a clip on air goes, after every slower read, so one that joined
-    a list during the pass stays. A list that reconcile has assembled and not sent yet is not seen. The
-    files of a clip on it are in quarantine for a day, and the next reconcile takes the clip off.
-  - While Tunarr cannot be read, no rejected clip and no clip on air goes. Where no channel plays through
-    Tunarr it is not asked.
-  - Merging copies and the defect floor don't look at the lists (#5169).
+  - The lists are read again right before a clip on air goes, after every slower read, and before a
+    rejected one goes for room, so one that joined a list during the pass stays. A list that reconcile
+    has assembled and not sent yet is not seen. The files of a clip on it are in quarantine for a day,
+    and the next reconcile takes the clip off.
+  - While Tunarr cannot be read, no rejected clip and no clip on air goes. A switch that cannot finish
+    because Tunarr is away holds them back too, until it finishes or is undone. Where no channel plays
+    through Tunarr it is not asked. With no Tunarr address set the lists count as empty.
+  - Merging copies, the defect floor and letting a reel go don't look at the lists (#5169).
 - **Its files go after the commit:** the playback file, the master and evidence copy only it names,
   then the sidecar last, since the sidecar is what names the others. Once all of them have gone the
   row records `files_moved_at`. A crash between the commit and the move leaves only bytes, and the
@@ -918,8 +920,8 @@ end of the four-hour guide window (assembled as the guide assembles it), a clip 
 list, rejected ones included, a pinned clip, and a clip
 added by hand (decision 15). With no channel nothing is called idle, and with no timeline
 wired or no read of the coming breaks, no clip on air is evicted: only the rejects and the uncut
-reels still go. While Tunarr's lists cannot be read only the uncut reels do. While the channels cannot be read nothing goes for room, since they size the
-allowance. Nor is a reel or a clip on air whose files could not be moved, because
+reels still go. While Tunarr's lists cannot be read only the uncut reels do. While the channels cannot
+be read nothing goes for room, since they size the allowance. Nor is a reel or a clip on air whose files could not be moved, because
 its sidecar or one that might share its files cannot be read: it would be lost for no room. When every rung
 has run and room is still missing, the pass warns once a day with the bytes still short: only a higher
 limit or removing clips helps then.

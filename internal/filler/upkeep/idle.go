@@ -107,7 +107,8 @@ func (j *Job) readLists(ctx context.Context) (map[string]bool, error) {
 		return nil, nil
 	}
 	lists, err := j.room.Listed(ctx)
-	if err != nil {
+	if err != nil && !j.loggedLists {
+		j.loggedLists = true
 		j.warn("upkeep: the filler lists in Tunarr could not be read, so no clip that may be on one is let go and the time clips spend on them is not counted; the next pass tries again", "err", err)
 	}
 	return lists, err
