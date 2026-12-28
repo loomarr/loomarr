@@ -38,7 +38,13 @@ func (p *fetchPass) checkSource(ctx context.Context, src FetchSource) (done bool
 		return false, nil
 	}
 	p.res.SourcesPolled++
-	return false, c.run(ctx, lister, b)
+	err = c.run(ctx, lister, b)
+	if p.gaps.Only {
+		// Only what a set is short of may have room made for it, and only this pass is held to that: a
+		// person's own check takes more than the sets need, and nothing fetches the rest of it later.
+		p.f.room.set(src.ID, c.wants)
+	}
+	return false, err
 }
 
 // reportInert says once per provider that its sources are skipped because the provider is not
@@ -66,6 +72,8 @@ type sourceCheck struct {
 	left    map[string]source.Item
 	waiting []source.Item
 	settled []string
+	// wants is the library room the selection lacked.
+	wants int64
 }
 
 // run lists the source through its provider, selects from the listing and from what earlier checks
@@ -223,9 +231,13 @@ func (c *sourceCheck) queue(ctx context.Context, selected []Decision, offered ma
 			Gap: decision.Gap,
 		})
 	}
-	fit, err := f.ingestWhatFits(ctx, src.ID, src.Kind, items)
+	fit, wants, err := f.ingestWhatFits(ctx, src.ID, src.Kind, items)
+	c.wants = wants
 	if err != nil {
 		return c.fail(ctx, "queue", "queue", "filler auto-fetch: queueing failed", err)
+	}
+	if fit < len(items) {
+		p.res.StoppedBy = "room"
 	}
 	for _, item := range items[fit:] {
 		if listed, fresh := offered[item.ID]; fresh {

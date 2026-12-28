@@ -127,20 +127,10 @@ type Governor struct {
 	usage        map[usageKey]*usage
 	now          func() time.Time
 	refreshes    sync.WaitGroup
-	// refused is the largest ask each domain was turned away for library_limit since a reservation
-	// that size last succeeded (see LibraryShortfall).
-	refused map[Domain]refusal
+	// refused is the largest reservation each domain was turned away for library_limit since a
+	// reservation that size last succeeded (see LibraryShortfall).
+	refused map[Domain]int64
 }
-
-// refusal is work the library had no room for, and when it last asked.
-type refusal struct {
-	bytes int64
-	at    time.Time
-}
-
-// refusalLapse is how long work that was refused is taken to still want its room. Fetching asks
-// again within hours, so an ask this old is one nobody makes any more.
-const refusalLapse = 24 * time.Hour
 
 var errManagedInvalid = errors.New("managed storage measurement is invalid")
 
@@ -162,22 +152,27 @@ func New(meter Meter, policy func(Domain) Policy) *Governor {
 		}
 	}
 	return &Governor{meter: meter, policy: policy, reservations: make(map[uint64]reservation), usage: make(map[usageKey]*usage),
-		now: time.Now, refused: make(map[Domain]refusal)}
+		now: time.Now, refused: make(map[Domain]int64)}
 }
 
-// LibraryShortfall is how many bytes the domain's library allowance is short of the largest ask it
-// turned away for library_limit, or 0 when it turned none away or the allowance has since made room.
-// An ask is one reservation, or all a batch still wants (NoteWaiting). Whoever frees space to unblock
-// the work reads it: it is the room the refused work asked for, not a guess at what the library
-// should hold.
+// LibraryShortfall is how many bytes the domain's library allowance is short of the largest
+// reservation it turned away for library_limit, or 0 when it turned none away or the allowance has
+// since made room. Whoever frees space to unblock the work reads it: it is the room the refused work
+// asked for, not a guess at what the library should hold.
 //
-// A reservation that size succeeding clears it, and so does a day without that ask, so work that
-// stopped asking (a source switched off, say) does not keep freeing space.
+// A reservation that size succeeding clears it, so work that stopped asking (a source switched off,
+// say) does not keep freeing space.
 func (g *Governor) LibraryShortfall(ctx context.Context, path string, domain Domain) int64 {
 	domain = normalizeDomain(domain)
 	g.mu.Lock()
-	asked := g.askedLocked(domain)
+	asked := g.refused[domain]
 	g.mu.Unlock()
+	return g.ShortOf(ctx, path, domain, asked)
+}
+
+// ShortOf is how many bytes the domain's library allowance is short of the room asked for, 0 when it
+// has that room or nothing is asked.
+func (g *Governor) ShortOf(ctx context.Context, path string, domain Domain, asked int64) int64 {
 	if asked <= 0 {
 		return 0
 	}
@@ -191,34 +186,14 @@ func (g *Governor) LibraryShortfall(ctx context.Context, path string, domain Dom
 	return max(asked-free, 0)
 }
 
-// NoteWaiting records that a batch still wants bytes the library had no room for. A batch is reserved
-// one item at a time, and each refusal alone says only what its one item needs: room for a single
-// item then reads as no shortfall, though the rest of the batch still waits.
-func (g *Governor) NoteWaiting(domain Domain, bytes int64) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.noteLibraryRefusal(normalizeDomain(domain), bytes)
-}
-
-// noteLibraryRefusal remembers the largest ask refused for library_limit. g.mu is held.
+// noteLibraryRefusal remembers the largest reservation refused for library_limit. g.mu is held.
 func (g *Governor) noteLibraryRefusal(domain Domain, bytes int64) {
-	if bytes >= g.askedLocked(domain) {
-		g.refused[domain] = refusal{bytes: bytes, at: g.now()}
-	}
-}
-
-// askedLocked is the refused ask still standing, 0 when there is none. g.mu is held.
-func (g *Governor) askedLocked(domain Domain) int64 {
-	r, ok := g.refused[domain]
-	if !ok || g.now().Sub(r.at) >= refusalLapse {
-		return 0
-	}
-	return r.bytes
+	g.refused[domain] = max(g.refused[domain], bytes)
 }
 
 // noteGranted forgets a refusal that a reservation at least as large has since outlived. g.mu is held.
 func (g *Governor) noteGranted(domain Domain, bytes int64) {
-	if r, ok := g.refused[domain]; ok && bytes >= r.bytes {
+	if asked, ok := g.refused[domain]; ok && bytes >= asked {
 		delete(g.refused, domain)
 	}
 }

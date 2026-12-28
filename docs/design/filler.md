@@ -763,17 +763,19 @@ The hourly `filler-upkeep` job (#3855) has fixed numbers and no setting (decisio
 ### A full budget evicts instead of stopping filler
 
 A full library budget never stops filler (#3855, decision 13 of #3838). The governor remembers the
-largest ask it refused for `library_limit`: one reservation, or all a source's batch still wanted
-when its room ran out. The **shortfall** is that ask less the room the allowance has left, counting
-any overage as well (an allowance lowered below what the library holds). A reservation as large
-succeeding clears it, and so does a day without that ask, so work that stops asking stops freeing
-space. A refusal for `host_reserve` is never answered this way: the host's reserve is not the
-library's to spend.
+largest reservation it refused for `library_limit`, until one as large succeeds, and automatic
+fetching remembers the room its batches lacked. The **shortfall** is the larger of the two less the
+room the allowance has left, counting any overage as well (an allowance lowered below what the
+library holds). A refusal for `host_reserve` is never answered this way: the host's reserve is not
+the library's to spend.
 
 A batch the disk has room for only part of is cut to that part, and the rest waits with its source,
-to be taken once there is room if a set still needs it (#5142). Both rules are needed. Refused whole
-and remembered one item at a time, a batch of ten with room for one never starts, and nothing is let
-go for it because one item is short of nothing.
+to be taken once there is room if a set still needs it (#5142). What the rest needs is what fetching
+remembers: each item as large as the one refused, up to 512 MiB in all. Without it a batch of ten
+with room for one would wait for good, since one item is short of nothing. A source's next check
+replaces what it asked for, and every ask ends once no ad set is short, so no ad is let go for work
+that is done or that nobody wants. A person's own check of a source asks for nothing: nothing
+fetches the rest of it later.
 
 The hourly `filler-upkeep` job reads the shortfall after its other steps and, while it is
 positive, frees room in this order, stopping at the first rung that is enough:

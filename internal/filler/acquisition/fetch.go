@@ -2,7 +2,6 @@ package acquisition
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -67,30 +66,6 @@ type FetchIngestor interface {
 	Ingest(ctx context.Context, req IngestRequest) (string, error)
 }
 
-// PartialFit is the refusal of a batch the disk had room for only the beginning of. Nothing of the
-// batch is queued.
-type PartialFit interface {
-	error
-	// Fits is how many targets, from the first, there was room for.
-	Fits() int
-}
-
-// ingestWhatFits queues a source's items and returns how many it queued, from the first. A batch the
-// disk has room for only part of is cut to that part, so a nearly full library goes on taking
-// what it can while room is made for the rest.
-func (f *Fetcher) ingestWhatFits(ctx context.Context, sourceID, kind string, items []source.Item) (int, error) {
-	_, err := f.ingest.Ingest(ctx, NewSourceIngest(sourceID, kind, items))
-	var partial PartialFit
-	if errors.As(err, &partial) && partial.Fits() > 0 && partial.Fits() < len(items) {
-		items = items[:partial.Fits()]
-		_, err = f.ingest.Ingest(ctx, NewSourceIngest(sourceID, kind, items))
-	}
-	if err != nil {
-		return 0, err
-	}
-	return len(items), nil
-}
-
 // Fetcher polls registered sources.
 type Fetcher struct {
 	store FetchStore
@@ -112,6 +87,8 @@ type Fetcher struct {
 	// claims no source, so every source stays due and each minute's wake would otherwise re-read
 	// every channel's coverage and the household's airings.
 	metUntil atomic.Int64
+	// room is what the last checks lacked disk for (WaitingForRoom).
+	room roomAsks
 }
 
 // TargetRecheck is how long an unattended pass that found the pool target met waits before reading
@@ -168,7 +145,7 @@ type FetchResult struct {
 	// MaxPerCheck is the selected source's effective cap on a manual run.
 	MaxPerCheck int
 	// StoppedBy names the limit that ended the pass early ("catalog", "provider", "target" for a
-	// met pool target, or ""). ⚠ Reported
+	// met pool target, "room" for a batch cut to what the disk had room for, or ""). ⚠ Reported
 	// rather than logged-and-forgotten: an operator whose catalog stopped growing must be able
 	// to see which ceiling stopped it (§10).
 	StoppedBy string
@@ -240,6 +217,7 @@ func (f *Fetcher) run(ctx context.Context, sourceID string, scheduled bool) (Fet
 	if err != nil {
 		return res, fmt.Errorf("list sources: %w", err)
 	}
+	f.room.keep(srcs)
 	p := &fetchPass{f: f, scheduled: scheduled, res: &res, providerQueued: map[string]int{}}
 	p.globalPerRun, p.providerLimit = f.passLimits()
 	if sourceID != "" {
@@ -264,8 +242,13 @@ func (f *Fetcher) run(ctx context.Context, sourceID string, scheduled bool) (Fet
 	// limit reached partway through the pass is then spent on the home country.
 	slices.SortStableFunc(due, func(a, b FetchSource) int { return a.Region - b.Region })
 
-	if stop, err := p.prepare(ctx, now); err != nil || stop {
+	stop, err := p.prepare(ctx, now)
+	if err != nil {
 		return res, err
+	}
+	if stop {
+		f.room.clear() // nothing is fetched until a set is short, or the catalog has a place, again
+		return res, nil
 	}
 	for _, src := range due {
 		select {
@@ -283,6 +266,9 @@ func (f *Fetcher) run(ctx context.Context, sourceID string, scheduled bool) (Fet
 	}
 	if err := p.searchOpen(ctx); err != nil {
 		return res, err
+	}
+	if p.targetMet() {
+		f.room.clear()
 	}
 	if res.Queued > 0 {
 		f.log.Info("filler auto-fetch", "sources", res.SourcesPolled, "queued", res.Queued, "skipped", res.Skipped)

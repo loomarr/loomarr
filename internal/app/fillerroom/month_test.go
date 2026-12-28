@@ -253,6 +253,7 @@ func (m *month) Ingest(ctx context.Context, req acquisition.IngestRequest) (stri
 			return "", err
 		}
 	}
+	m.measure()
 	return run.ID, nil
 }
 
@@ -385,11 +386,13 @@ func (m *month) used() int64 {
 	return total
 }
 
-// tick runs the jobs once: the pipeline, fetching, then upkeep, over a governor that has just
-// measured the folder.
-func (m *month) tick(ctx context.Context) (acquisition.FetchResult, upkeep.Result) {
+// measure replaces the governor with one that has just measured the folder. The running app's does so
+// every ten minutes, and counts what downloads write as they go; here a download is there at once. A
+// new one forgets the last reservation refused, so what upkeep makes room for is what fetching waits for.
+func (m *month) measure() {
 	m.t.Helper()
-	governor, err := storagegovernor.NewFilesystem(
+	var err error
+	m.governor, err = storagegovernor.NewFilesystem(
 		[]storagegovernor.ManagedRoot{{Path: m.dir, Domain: storagegovernor.DomainFiller}},
 		func(storagegovernor.Domain) storagegovernor.Policy {
 			return storagegovernor.Policy{SoftBudgetBytes: m.budget}
@@ -397,23 +400,25 @@ func (m *month) tick(ctx context.Context) (acquisition.FetchResult, upkeep.Resul
 	if err != nil {
 		m.t.Fatal(err)
 	}
-	m.governor = governor
+}
+
+// tick runs the jobs once: the pipeline, fetching, then upkeep.
+func (m *month) tick(ctx context.Context) {
+	m.t.Helper()
 	if err := m.prepare(ctx); err != nil {
 		m.t.Fatal(err)
 	}
-	fetched, err := m.fetcher.Run(ctx)
-	if err != nil {
+	m.measure()
+	if _, err := m.fetcher.Run(ctx); err != nil {
 		m.t.Fatal(err)
 	}
 	clock := func() time.Time { return m.now }
 	bin := quarantine.New(m.dir, clock)
 	job := upkeep.New(storeadapter.NewUpkeep(m.st), bin, noStaging{}, m.dir, clock, slog.New(slog.DiscardHandler)).
-		WithRoom(New(governor, m.dir, m.st, m.preview, monthTimeline{}, func() time.Duration { return monthSpacing }, clock))
-	kept, err := job.Run(ctx)
-	if err != nil {
+		WithRoom(New(m.governor, m.fetcher.WaitingForRoom, m.dir, m.st, m.preview, monthTimeline{}, func() time.Duration { return monthSpacing }, clock))
+	if _, err := job.Run(ctx); err != nil {
 		m.t.Fatal(err)
 	}
-	return fetched, kept
 }
 
 type noStaging struct{}
@@ -493,14 +498,16 @@ func TestAMonthOfFetchingAndLettingGoSettles(t *testing.T) {
 		budget int64
 		// movesOn is the day the channel of the eighties turns to the two-thousands, 0 for never.
 		movesOn int
-		// filledBy is the day from which no set lacks anything, 0 when there is no room for that.
-		filledBy int
-		// quietFrom is the day from which nothing is downloaded or let go.
+		// filledBy is how many days in, and again after movesOn, the sets lack no more than lacks:
+		// nothing, unless there is no room for all they need.
+		filledBy, lacks int
+		// quietFrom is the day from which nothing is downloaded or let go, and no room is waited for
+		// unless the sets still lack something.
 		quietFrom int
 	}{
 		{name: "room to spare", budget: 400, filledBy: 4, quietFrom: 14},
-		{name: "less room than the sets need", budget: 120, quietFrom: 21},
-		{name: "a channel moves to another decade", budget: 200, movesOn: 15, filledBy: 22, quietFrom: 25},
+		{name: "less room than the sets need", budget: 120, filledBy: 8, lacks: 55, quietFrom: 21},
+		{name: "a channel moves to another decade", budget: 200, movesOn: 15, filledBy: 7, quietFrom: 25},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -520,16 +527,21 @@ func TestAMonthOfFetchingAndLettingGoSettles(t *testing.T) {
 				if d.ads == 0 {
 					t.Errorf("day %d: no ad aired", n)
 				}
-				if tc.filledBy > 0 && n >= tc.filledBy {
-					if d.short > 0 {
-						t.Errorf("day %d: the sets are still short of %d clips", n, d.short)
+				if n >= tc.filledBy && (n < tc.movesOn || n >= tc.movesOn+tc.filledBy) {
+					if d.short > tc.lacks {
+						t.Errorf("day %d: the sets are still short of %d clips, want at most %d", n, d.short, tc.lacks)
 					}
 					if d.repeats > 0 {
-						t.Errorf("day %d: %d of %d ads aired twice in the evening from full sets", n, d.repeats, d.ads)
+						t.Errorf("day %d: %d of %d ads aired twice in the evening", n, d.repeats, d.ads)
 					}
 				}
-				if n >= tc.quietFrom && d.got+d.gone > 0 {
-					t.Errorf("day %d: %d clips downloaded and %d let go, want the library settled", n, d.got, d.gone)
+				if n >= tc.quietFrom {
+					if d.got+d.gone > 0 {
+						t.Errorf("day %d: %d clips downloaded and %d let go, want the library settled", n, d.got, d.gone)
+					}
+					if waiting := m.fetcher.WaitingForRoom(); tc.lacks == 0 && waiting > 0 {
+						t.Errorf("day %d: full sets still wait for %d bytes of room", n, waiting)
+					}
 				}
 			}
 			for id, n := range m.downloads {

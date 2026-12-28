@@ -358,18 +358,6 @@ func buildFillerSubsystem(
 		}, time.Now, log,
 	)))
 	registry.Add(fillerDefectsJob(defectFloor))
-	bin := quarantine.New(layout.ClipDir(), time.Now)
-	registry.Add(fillerUpkeepJob(upkeep.New(storeadapter.NewUpkeep(st),
-		bin, fetch.NewAcquisitionCleaner(layout.WatchDir(), st, time.Now).WithDisposal(bin.Dispose),
-		layout.ClipDir(), time.Now, log).WithReencode(pipeline.NeedsReencode, func() bool {
-		// The library re-encode targets the operator's pinned encoder, else the detected one. A
-		// detection that fell back to software on a host that encoded in hardware this week is not
-		// settled: its GPU may only be late.
-		return settings.PlayoutEncoder.Get(set) != "" ||
-			playoutHost != nil && playoutHost.DetectReady() && !playoutHost.HardwareMissing()
-	}).WithRoom(fillerroom.New(storageGovernor, layout.ClipDir(), st, operator.NewPodPreview(st, pods), playoutGuide,
-		func() time.Duration { return time.Duration(settings.FillerCooldownSeconds.Get(set)) * time.Second },
-		time.Now))))
 	autoFetch := acquisition.NewFetcher(
 		storeadapter.NewFetch(
 			st,
@@ -422,6 +410,19 @@ func buildFillerSubsystem(
 		placePolicy, stations, result.intakeLanguages))
 	// The scheduled pass skips an item that failed and rests, and retries one whose time has come.
 	autoFetch.WithDownloads(st)
+	bin := quarantine.New(layout.ClipDir(), time.Now)
+	registry.Add(fillerUpkeepJob(upkeep.New(storeadapter.NewUpkeep(st),
+		bin, fetch.NewAcquisitionCleaner(layout.WatchDir(), st, time.Now).WithDisposal(bin.Dispose),
+		layout.ClipDir(), time.Now, log).WithReencode(pipeline.NeedsReencode, func() bool {
+		// The library re-encode targets the operator's pinned encoder, else the detected one. A
+		// detection that fell back to software on a host that encoded in hardware this week is not
+		// settled: its GPU may only be late.
+		return settings.PlayoutEncoder.Get(set) != "" ||
+			playoutHost != nil && playoutHost.DetectReady() && !playoutHost.HardwareMissing()
+	}).WithRoom(fillerroom.New(storageGovernor, autoFetch.WaitingForRoom, layout.ClipDir(), st,
+		operator.NewPodPreview(st, pods), playoutGuide,
+		func() time.Duration { return time.Duration(settings.FillerCooldownSeconds.Get(set)) * time.Second },
+		time.Now))))
 	adapter.autoFetch = autoFetch
 	result.roles = adapter.roles()
 	registry.Add(fillerFetchJob(autoFetch, routine.NewCuratedSources(st, placePolicy,

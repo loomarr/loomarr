@@ -89,7 +89,7 @@ func (f *fetchStub) Ingest(_ context.Context, req acquisition.IngestRequest) (st
 		return "", f.ingestErr
 	}
 	if f.room > 0 && len(targets) > f.room {
-		return "", &fetch.CapacityError{Fitting: f.room}
+		return "", &fetch.CapacityError{Fitting: f.room, Wanted: int64(len(targets) - f.room)}
 	}
 	for _, target := range targets {
 		f.queued = append(f.queued, target.URL)
@@ -535,8 +535,13 @@ func TestFetch_TakesWhatThereIsRoomForAndLeavesTheRestWaiting(t *testing.T) {
 	if !slices.Equal(stub.queuedNames(), []string{"a", "b"}) || res.Queued != 2 || res.Outcomes[source.OutcomeQueued] != 2 {
 		t.Fatalf("queued %v, result %+v, want the two there was room for", stub.queuedNames(), res)
 	}
-	if !slices.Equal(stub.waitingIDs("s1"), []string{"c"}) || !stub.failedChecks["s1"].IsZero() {
-		t.Fatalf("waiting %v, failed checks %v, want the third item waiting and no failure", stub.waitingIDs("s1"), stub.failedChecks)
+	if !slices.Equal(stub.waitingIDs("s1"), []string{"c"}) || !stub.failedChecks["s1"].IsZero() || res.StoppedBy != "room" {
+		t.Fatalf("waiting %v, failed checks %v, stopped by %q, want the third item waiting for room and no failure",
+			stub.waitingIDs("s1"), stub.failedChecks, res.StoppedBy)
+	}
+	// Nothing fetches the rest unless a set needs it, so nothing is let go to make room for it.
+	if got := fetcher.WaitingForRoom(); got != 0 {
+		t.Fatalf("a person's own check waits for %d bytes of room, want 0", got)
 	}
 
 	// The next listing has moved past it, so it comes back from what waits.
@@ -546,6 +551,40 @@ func TestFetch_TakesWhatThereIsRoomForAndLeavesTheRestWaiting(t *testing.T) {
 	}
 	if !slices.Equal(stub.queuedNames(), []string{"c"}) || len(stub.waitingIDs("s1")) != 0 {
 		t.Fatalf("queued %v with %v waiting, want the item that waited for room", stub.queuedNames(), stub.waitingIDs("s1"))
+	}
+}
+
+// Fetching waits for the room of what the sets are short of, and only while they are: once the batch is
+// served, no set is short or the source is off, making more room would let ads go for nothing.
+func TestFetch_WaitsForRoomOnlyWhileASetNeedsIt(t *testing.T) {
+	for name, end := range map[string]func(*fetchStub, *acquisition.CoverageGaps){
+		"the batch is served":        func(s *fetchStub, _ *acquisition.CoverageGaps) { s.room = 0 },
+		"nothing suits any more":     func(s *fetchStub, _ *acquisition.CoverageGaps) { s.offers, s.waiting = nil, nil },
+		"no set is short":            func(_ *fetchStub, g *acquisition.CoverageGaps) { *g = gapsOf() },
+		"the source is switched off": func(s *fetchStub, _ *acquisition.CoverageGaps) { s.sources[0].Enabled = false },
+	} {
+		stub := &fetchStub{
+			sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}},
+			offers:  refs("a", "b", "c", "d", "e"), room: 2,
+		}
+		gaps := gapsOf(ads(nineties, 9))
+		now := time.Unix(1_800_000_000, 0).UTC()
+		fetcher := newFetcher(t, stub, limits(5, 2000)).WithClock(func() time.Time { return now }).
+			WithCoverageGaps(func(context.Context) (acquisition.CoverageGaps, error) { return gaps, nil })
+		if _, err := fetcher.Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got := fetcher.WaitingForRoom(); got != 3 {
+			t.Fatalf("%s: waiting for the room of %d items before that, want 3", name, got)
+		}
+		end(stub, &gaps)
+		now = now.Add(24 * time.Hour)
+		if _, err := fetcher.Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got := fetcher.WaitingForRoom(); got != 0 {
+			t.Errorf("%s: still waiting for the room of %d items", name, got)
+		}
 	}
 }
 

@@ -42,12 +42,12 @@ type Timeline interface {
 }
 
 // New wires what clips on air are let go by, after a week without a channel (#5135) or for a
-// full budget (#3855, decision 13 of #3838): the governor's shortfall, how the channels stand toward
-// each clip, and the clips in breaks inside the guide window. A nil timeline (playout off) leaves
-// InBreak unset, so no clip on air goes: without it a clip in a coming break cannot be told apart
-// from one that is not.
+// full budget (#3855, decision 13 of #3838): what the library is short of, how the channels stand toward
+// each clip, and the clips in breaks inside the guide window. waiting is the room fetching waits for
+// (acquisition.Fetcher.WaitingForRoom). A nil timeline (playout off) leaves InBreak unset, so no clip
+// on air goes: without it a clip in a coming break cannot be told apart from one that is not.
 func New(
-	governor *storagegovernor.Governor, clipDir string, st Store, pods Pods,
+	governor *storagegovernor.Governor, waiting func() int64, clipDir string, st Store, pods Pods,
 	timeline Timeline, spacing func() time.Duration, now func() time.Time,
 ) upkeep.Room {
 	if governor == nil {
@@ -55,7 +55,10 @@ func New(
 	}
 	room := upkeep.Room{
 		Shortfall: func(ctx context.Context) int64 {
-			return governor.LibraryShortfall(ctx, clipDir, storagegovernor.DomainFiller)
+			// The governor knows only the largest single reservation it refused, and with room for one item
+			// it reads short of nothing though the rest of a batch still waits (#5142).
+			return max(governor.LibraryShortfall(ctx, clipDir, storagegovernor.DomainFiller),
+				governor.ShortOf(ctx, clipDir, storagegovernor.DomainFiller, waiting()))
 		},
 		Standing: func(ctx context.Context) (upkeep.Standing, error) {
 			airings, err := st.FillerAirings(ctx)

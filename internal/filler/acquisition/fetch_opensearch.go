@@ -39,6 +39,7 @@ func (f *Fetcher) sharedRejection(src FetchSource, item source.Item) (source.Out
 // queues at most count of the hits its listing gate admits, returning those it queued. A failed
 // search or gate costs only the open search; only a context error ends the pass.
 func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[string]ExistingRemoteState, count int) ([]Decision, error) {
+	f.room.set(OpenSearchSourceID, 0) // what an earlier search lacked room for is searched for again
 	gate, err := f.open.Gate(ctx)
 	if err != nil {
 		f.log.Warn("filler auto-fetch: open search skipped; its listing gate is unavailable", "err", err)
@@ -97,7 +98,8 @@ func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[
 	if len(items) == 0 {
 		return nil, nil
 	}
-	fit, err := f.ingestWhatFits(ctx, OpenSearchSourceID, string(f.open.Provider()), items)
+	fit, wants, err := f.ingestWhatFits(ctx, OpenSearchSourceID, string(f.open.Provider()), items)
+	f.room.set(OpenSearchSourceID, wants)
 	if err != nil {
 		f.log.Warn("filler auto-fetch: queueing open-search hits failed", "err", err)
 		return nil, nil

@@ -192,44 +192,44 @@ func TestPrepareRollsBackEarlierReservationsWhenBatchCannotFit(t *testing.T) {
 	}
 }
 
-// A refused batch says how much of it fits, and leaves the governor short of the room all the rest
-// needs. Short of one item's room alone, a library with room for one would read as short of nothing,
-// and neither would the batch start nor would anything be let go for it (#5142).
-func TestPrepareAsksRoomForAllThatDoesNotFit(t *testing.T) {
+// A refused batch says how much of it fits, and how much room the rest wants of the library: each item
+// as large as the one refused, up to what one item of unknown size reserves.
+func TestPrepareSaysWhatFitsAndWhatTheRestWants(t *testing.T) {
 	t.Parallel()
-	meter := &capacityMeter{measurement: storagegovernor.Measurement{
-		ID: "disk", TotalBytes: 128 * storagegovernor.GiB, FreeBytes: 80 * storagegovernor.GiB,
-	}}
-	governor := storagegovernor.New(meter, func(storagegovernor.Domain) storagegovernor.Policy {
-		return storagegovernor.Policy{SoftBudgetBytes: 6 * storagegovernor.GiB}
-	})
-	downloader := estimatingDownloader{
-		budget: storagegovernor.MediaBudget{WriteCeilingBytes: storagegovernor.GiB, ReservationBytes: 4 * storagegovernor.GiB},
-	}
-	dir := t.TempDir()
-	ingestor := fetch.New(fetch.Downloaders{fetch.YouTube: downloader}, dir, &testkit.ArtifactWriter{}, discardLog()).WithStorageGovernor(governor)
-	batch := []fetch.Source{
-		{Kind: fetch.YouTube, URL: "https://example.invalid/one"},
-		{Kind: fetch.YouTube, URL: "https://example.invalid/two"},
-		{Kind: fetch.YouTube, URL: "https://example.invalid/three"},
-		{Kind: fetch.YouTube, URL: "https://example.invalid/four"},
-	}
-	_, err := ingestor.Prepare(t.Context(), batch, storagegovernor.Automatic)
-	var partial acquisition.PartialFit
-	if !errors.As(err, &partial) || partial.Fits() != 1 {
-		t.Fatalf("Prepare error = %v, want a refusal that says the first item fits", err)
-	}
-	// Three items of 4 GiB wait and 6 GiB is free.
-	if got := governor.LibraryShortfall(t.Context(), dir, storagegovernor.DomainFiller); got != 6*storagegovernor.GiB {
-		t.Fatalf("shortfall = %d, want the 6 GiB the three waiting items lack", got)
-	}
-	plan, err := ingestor.Prepare(t.Context(), batch[:partial.Fits()], storagegovernor.Automatic)
-	if err != nil {
-		t.Fatalf("the part said to fit was refused: %v", err)
-	}
-	plan.Release()
-	if got := governor.LibraryShortfall(t.Context(), dir, storagegovernor.DomainFiller); got != 6*storagegovernor.GiB {
-		t.Fatalf("shortfall once the first item was reserved = %d, want the others still waiting", got)
+	const mib = int64(1 << 20)
+	for name, tc := range map[string]struct {
+		item, budget, free int64
+		fits               int
+		wants              int64
+	}{
+		"part fits":              {item: 100 * mib, budget: 250 * mib, free: 80 * storagegovernor.GiB, fits: 2, wants: 200 * mib},
+		"none fits":              {item: 100 * mib, budget: 50 * mib, free: 80 * storagegovernor.GiB, wants: 400 * mib},
+		"large items":            {item: 300 * mib, budget: 350 * mib, free: 80 * storagegovernor.GiB, fits: 1, wants: 512 * mib},
+		"one item over the most": {item: 900 * mib, budget: 50 * mib, free: 80 * storagegovernor.GiB, wants: 900 * mib},
+		"the host's reserve":     {item: 100 * mib, budget: 6 * storagegovernor.GiB, free: 13*storagegovernor.GiB + 50*mib},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			meter := &capacityMeter{measurement: storagegovernor.Measurement{ID: "disk", TotalBytes: 130 * storagegovernor.GiB, FreeBytes: tc.free}}
+			governor := storagegovernor.New(meter, func(storagegovernor.Domain) storagegovernor.Policy {
+				return storagegovernor.Policy{SoftBudgetBytes: tc.budget}
+			})
+			ingestor := fetch.New(fetch.Downloaders{fetch.YouTube: estimatingDownloader{
+				budget: storagegovernor.MediaBudget{WriteCeilingBytes: tc.item, ReservationBytes: tc.item},
+			}}, t.TempDir(), &testkit.ArtifactWriter{}, discardLog()).WithStorageGovernor(governor)
+			batch := make([]fetch.Source, 4)
+			for i := range batch {
+				batch[i] = fetch.Source{Kind: fetch.YouTube, URL: "https://example.invalid/item"}
+			}
+			_, err := ingestor.Prepare(t.Context(), batch, storagegovernor.Automatic)
+			var refused acquisition.NoRoom
+			if !errors.As(err, &refused) {
+				t.Fatalf("Prepare error = %v, want a refusal for room", err)
+			}
+			if refused.Fits() != tc.fits || refused.Wants() != tc.wants {
+				t.Fatalf("fits %d and wants %d, want %d and %d (%v)", refused.Fits(), refused.Wants(), tc.fits, tc.wants, err)
+			}
+		})
 	}
 }
 
