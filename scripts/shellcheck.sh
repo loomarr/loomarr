@@ -19,7 +19,7 @@ Darwin-x86_64) build=darwin.x86_64 digest=5d7d970bb3b1f4bbc085bb8329317326289698
 	;;
 esac
 
-dir="$(cd "$(dirname "$0")/.." && pwd)/.tools/shellcheck"
+dir="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)/.tools/shellcheck"
 # The digest is in the name, so a changed pin never finds the build it replaces.
 tool="$dir/$version-$digest"
 if [ ! -x "$tool" ]; then
