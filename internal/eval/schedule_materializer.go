@@ -97,11 +97,11 @@ func libraryEpisodes(ctx context.Context, lib LibraryReader, seriesID string) ([
 	return channels.LibraryEpisodeResolver(lib)(ctx, seriesID)
 }
 
-// withoutAirDates drops the one fact snapshot evidence predates, so live episodes compare with it.
-func withoutAirDates(programs []schedule.ResolvedProgram) []schedule.ResolvedProgram {
+// asSnapshotFacts drops the facts a snapshot doesn't hold, so live episodes compare with it.
+func asSnapshotFacts(programs []schedule.ResolvedProgram) []schedule.ResolvedProgram {
 	out := slices.Clone(programs)
 	for i := range out {
-		out[i].AirDate = time.Time{}
+		out[i].AirDate, out[i].TitleFromFile = time.Time{}, false
 	}
 	return out
 }

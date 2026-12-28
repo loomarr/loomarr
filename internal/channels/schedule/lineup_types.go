@@ -163,8 +163,8 @@ type ResolvedProgram struct {
 	// a viewer reads is shownTitle.
 	Title string
 	// TitleFromFile is a Title the Library took from the episode's file, so no viewer is shown it
-	// (#4509). A cached row written without the field decodes as false until the refresh sweep.
-	TitleFromFile bool `json:",omitempty"`
+	// (#4509).
+	TitleFromFile bool
 	DurationMs    int64
 	Season        int
 	// Year is this episode's production year (0 = unknown), used to enforce a

@@ -27,11 +27,12 @@ func testLibraryEpisodes(t *testing.T, newStore NewStoreFunc) {
 	second.Tags = []string{"two-parter", "finale"}
 	showID := inventorySeries(t, st, show, at)
 	second.From.Name = "tmdb"
-	unnumbered := ep("s02e01", 2, 1, "/t/show/s02e01.mkv")
-	unnumbered.From.Name, unnumbered.Unnumbered = "tmdb", true
+	sidecar := ep("s02e01", 2, 1, "/t/show/s02e01.mkv")
+	sidecar.From.Name, sidecar.Unnumbered = "nfo", true
+	catalog := librarystore.LibraryCatalogKey{Provider: "tmdb", Kind: "series", ExternalID: "90000001"}
 	items := []librarystore.LibraryItem{
-		{ID: showID, Kind: "series", Name: "Show", Rating: "TV-PG", Origin: show},
-		unnumbered,
+		{ID: showID, Kind: "series", Name: "Show", Rating: "TV-PG", Origin: show, Catalog: catalog},
+		sidecar,
 		second,
 		ep("s01e01", 1, 1, "/t/show/s01e01.mkv"),
 		ep("gone", 1, 4, "/t/show/s01e04.mkv"),
@@ -74,8 +75,8 @@ func testLibraryEpisodes(t *testing.T, newStore NewStoreFunc) {
 		t.Errorf("s01e02 = %+v, want its own facts and the file's duration", e)
 	}
 
-	// An episode no catalogue names, and one its show's catalogue doesn't number, go by their file's
-	// name (#4509), as a member's Library leaves them out.
+	// Only the episode that neither a catalogue nor a sidecar names goes by its file's name (#4509).
+	// A sidecar's title stands though the show's catalogue doesn't number the episode.
 	namedByFile := func() []bool {
 		t.Helper()
 		eps, _, err := st.LibraryEpisodes(ctx, showID)
@@ -84,14 +85,31 @@ func testLibraryEpisodes(t *testing.T, newStore NewStoreFunc) {
 		}
 		return []bool{eps[0].NamedByFile, eps[1].NamedByFile, eps[2].NamedByFile}
 	}
-	if got, want := namedByFile(), []bool{true, false, true}; !slices.Equal(got, want) {
-		t.Errorf("named by file = %v, want %v", got, want)
+	named, none := []bool{true, false, false}, []bool{false, false, false}
+	if got := namedByFile(); !slices.Equal(got, named) {
+		t.Errorf("named by file = %v, want %v", got, named)
+	}
+	// "Keep the file names" and a home video are the household's word that the files' names are the
+	// show's own. Another order is not.
+	for _, c := range []struct {
+		answer librarystore.LibraryEpisodeOrder
+		want   []bool
+	}{
+		{librarystore.LibraryEpisodeOrder{Series: catalog, Choice: librarystore.OrderByFiles, AnsweredAt: at}, none},
+		{librarystore.LibraryEpisodeOrder{Series: catalog, Choice: librarystore.OrderByCatalog, AnsweredAt: at}, named},
+	} {
+		if err := st.SaveLibraryEpisodeOrder(ctx, c.answer); err != nil {
+			t.Fatal(err)
+		}
+		if got := namedByFile(); !slices.Equal(got, c.want) {
+			t.Errorf("answered %q: named by file = %v, want %v", c.answer.Choice, got, c.want)
+		}
 	}
 	if err := st.SaveLibraryAnswer(ctx, librarystore.LibraryAnswer{Origin: show, Kind: "series", Kept: true, AnsweredAt: at}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := namedByFile(), []bool{false, false, false}; !slices.Equal(got, want) {
-		t.Errorf("a show kept as a home video: named by file = %v, want %v: its files' names are its own", got, want)
+	if got := namedByFile(); !slices.Equal(got, none) {
+		t.Errorf("a show kept as a home video: named by file = %v, want %v", got, none)
 	}
 
 	for _, id := range []string{"film", "s01e01", "90000001"} {

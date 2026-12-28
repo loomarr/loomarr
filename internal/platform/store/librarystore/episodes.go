@@ -12,9 +12,9 @@ import (
 type LibraryEpisode struct {
 	ItemID string
 	Name   string
-	// NamedByFile is an episode a household member never reads by Name (memberReads): no catalogue
-	// or sidecar names it, or its show's catalogue doesn't number it. A show kept as a home video
-	// is named by its files, and its episodes are not marked.
+	// NamedByFile is an episode whose Name is only its file's: no catalogue or sidecar names it. The
+	// episodes of a show the household names by its files, one kept as a home video or answered
+	// "Keep the file names", are not marked.
 	NamedByFile bool
 	Season      int
 	Episode     int
@@ -39,16 +39,17 @@ type LibraryEpisodeReader interface {
 }
 
 func (s *Store) LibraryEpisodes(ctx context.Context, seriesID string) ([]LibraryEpisode, bool, error) {
-	var homeVideo bool
-	err := s.h.QueryRowContext(ctx, s.ph(`SELECT `+titleKept("s")+` FROM library_items s WHERE s.id = ? AND s.kind = 'series'`),
-		seriesID).Scan(&homeVideo)
+	var filesNameIt bool
+	err := s.h.QueryRowContext(ctx, s.ph(`SELECT `+titleKept("s")+` OR EXISTS (
+			SELECT 1 FROM library_episode_orders o WHERE o.series_catalog = s.catalog AND o.choice = '`+string(OrderByFiles)+`')
+		FROM library_items s WHERE s.id = ? AND s.kind = 'series'`), seriesID).Scan(&filesNameIt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("library series %s: %w", seriesID, err)
 	}
-	rows, err := s.h.QueryContext(ctx, s.ph(`SELECT i.id, i.name, (i.unnumbered OR i.name_from = ''), i.season, i.episode, i.episode_end, i.year,
+	rows, err := s.h.QueryContext(ctx, s.ph(`SELECT i.id, i.name, i.name_from = '', i.season, i.episode, i.episode_end, i.year,
 		i.premiere_date, i.rating, i.score, i.overview,
 		COALESCE(NULLIF((SELECT MAX(src.duration_ms) FROM library_sources src WHERE src.item_id = i.id AND src.plays), 0), i.runtime_ms)
 		FROM library_items i
@@ -68,7 +69,7 @@ func (s *Store) LibraryEpisodes(ctx context.Context, seriesID string) ([]Library
 			_ = rows.Close()
 			return nil, true, fmt.Errorf("library episodes of %s: %w", seriesID, err)
 		}
-		e.NamedByFile = e.NamedByFile && !homeVideo
+		e.NamedByFile = e.NamedByFile && !filesNameIt
 		at[e.ItemID] = len(eps)
 		eps = append(eps, e)
 	}
