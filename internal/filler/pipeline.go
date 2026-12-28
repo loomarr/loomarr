@@ -594,16 +594,13 @@ func (p *Pipeline) onFailure(row *pipelinestate.ClipPipeline, err error) bool {
 	return true
 }
 
-// Enrol puts a clip at the start of the pipeline.
-//
-// Exported because the MANUAL split-confirm path needs it too: a segment an operator cut by hand
-// must run the same ladder as one the split rung cut unattended, or the two paths produce
-// different clips from the same reel.
-func (p *Pipeline) Enrol(ctx context.Context, hash string) error {
+// enrol puts a clip at the start of the pipeline. acquisitionID is the download that brought it in,
+// empty for one added by hand.
+func (p *Pipeline) enrol(ctx context.Context, hash, acquisitionID string) error {
 	if hash == "" {
 		return nil
 	}
-	return p.store.UpsertClipPipeline(ctx, pipelinestate.Enrolled(hash, "", p.now().UTC()))
+	return p.store.UpsertClipPipeline(ctx, pipelinestate.Enrolled(hash, acquisitionID, p.now().UTC()))
 }
 
 // ErrUnknownStage is returned by Rewind for a stage id that is not in StageOrder.

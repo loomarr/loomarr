@@ -308,8 +308,8 @@ func (ci *Job) compareCopies(a, b IdentityClip) int {
 }
 
 // addedByHand reports whether a person added a copy and the defect floor has not refused it. It is
-// theirs unless its row or its sidecar names a download: a piece cut from a fetched reel, and a clip
-// whose download the database does not hold, are named only by the sidecar.
+// theirs unless its row or its sidecar names a download: one the database does not hold is named only
+// by the sidecar.
 //
 // settled is false while that can still change, so that no other copy is deleted on the strength of
 // it: the sidecar cannot be read, or the floor has yet to pass the copy and may retire it.

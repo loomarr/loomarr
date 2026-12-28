@@ -512,13 +512,14 @@ func (j *Job) release(ctx context.Context, c clipstore.Clip, acquisitionID, full
 //
 // An acquisition with no artifact rows at all predates the artifact manifest: its intake finished
 // long ago and nothing can mark it in repair, so the airing copy's check alone decides. One that
-// has rows but none for this clip is a lookup that missed, and the original stays.
+// has rows but none for this clip is a lookup that missed, and the original stays. A piece cut from a
+// reel has none of its own, since the download delivered the reel, so its airing copy decides too.
 func (j *Job) sound(ctx context.Context, c clipstore.Clip, acquisitionID string, m asset.Manifest) error {
 	artifact, found, err := j.store.AcquisitionArtifactForClip(ctx, c.Path, c.Hash)
 	switch {
 	case err != nil:
 		return err
-	case !found:
+	case !found && !c.IsSegment():
 		recorded, err := j.store.AcquisitionHasArtifacts(ctx, acquisitionID)
 		if err != nil {
 			return err
@@ -526,7 +527,7 @@ func (j *Job) sound(ctx context.Context, c clipstore.Clip, acquisitionID string,
 		if recorded {
 			return errors.New("its acquisition has no record of this clip")
 		}
-	case artifact.State != acquisition.ArtifactConsumed:
+	case found && artifact.State != acquisition.ArtifactConsumed:
 		return fmt.Errorf("its acquisition is %s, not consumed", artifact.State)
 	}
 	airing := m.SourceMaster

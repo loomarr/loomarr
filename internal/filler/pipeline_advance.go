@@ -3,10 +3,8 @@ package filler
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"time"
 
-	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -224,7 +222,10 @@ func (p *Pipeline) adoptOutput(ctx context.Context, row *pipelinestate.ClipPipel
 		// point — the cut succeeded — so failing the parent here would leave the reel looking
 		// unsplit while its adverts sit in the catalog. `enrolMissing` picks the segment up on
 		// the next pass, which is exactly what that self-healing sweep is for.
-		if err := p.Enrol(ctx, spawned); err != nil && p.log != nil {
+		//
+		// A piece is whoever's the reel is, so it carries the reel's download (#5136), as the sweep
+		// reads it from the piece's sidecar.
+		if err := p.enrol(ctx, spawned, row.AcquisitionID); err != nil && p.log != nil {
 			p.log.Warn("filler pipeline: could not enrol a spawned clip", "clip", spawned, "err", err)
 		}
 	}
@@ -236,9 +237,10 @@ func (p *Pipeline) disposeVerdict(ctx context.Context, row *pipelinestate.ClipPi
 	case pipelinestate.VerdictReject:
 		return p.rejectRung(ctx, row, clip, out.Note, out.Reason, out.Detail)
 	case pipelinestate.VerdictReview:
-		if out.Doubt && p.foundByLoomarr(*row, clip) {
-			// A check that cannot decide is a fail for a clip Loomarr found: nobody is asked,
-			// and the clip rests as a reject until upkeep lets it go (decision 18).
+		if out.Doubt && row.AcquisitionID != "" {
+			// A check that cannot decide is a fail for a clip Loomarr found, a piece cut from a reel it
+			// found included: nobody is asked, and the clip rests as a reject until upkeep lets it go
+			// (decision 18). A clip the operator added is theirs, and its doubts stay with them.
 			return p.rejectRung(ctx, row, clip, out.Note, pipelinestate.ReasonUndecided, out.Note)
 		}
 		row.Record(row.Stage, pipelinestate.StatusDone, out.Note, row.Attempts, p.now().UTC())
@@ -359,21 +361,6 @@ func (p *Pipeline) retireRemoved(ctx context.Context, row pipelinestate.ClipPipe
 	row.RejectDetail = "the clip was removed from the catalog while it was being prepared"
 	row.ForceRun = false
 	return row.Disposition, p.persist(ctx, row, clip)
-}
-
-// foundByLoomarr reports whether Loomarr fetched this clip itself, which is what makes a doubt a
-// drop rather than a question for a person (decision 18). A piece cut from a fetched reel is found
-// too (#4409): its row carries no acquisition, which stays with the reel, but its sidecar names
-// the reel's. A piece of a reel the operator added is theirs, and their doubts stay with them.
-func (p *Pipeline) foundByLoomarr(row pipelinestate.ClipPipeline, clip clipstore.Clip) bool {
-	if row.AcquisitionID != "" {
-		return true
-	}
-	if !clip.IsSegment() || clip.Path == "" || p.clipDir == "" {
-		return false
-	}
-	tags, ok := asset.ReadSidecarTags(filepath.Join(p.clipDir, filepath.FromSlash(clip.Path)))
-	return ok && tags.AcquisitionID != ""
 }
 
 // settleReleased closes a finished conveyor row whose clip an older path already published (#1445):

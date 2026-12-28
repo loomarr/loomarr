@@ -230,6 +230,28 @@ func TestAPreManifestAcquisitionReleasesOnASoundCopyOnly(t *testing.T) {
 	}
 }
 
+// The download that delivered a reel records the reel, never the pieces cut from it, so a piece's
+// original goes on its airing copy alone (#5136).
+func TestAPieceOfAFetchedReelReleasesItsOriginal(t *testing.T) {
+	f := newFixture(t)
+	hash := hashOf("piece")
+	f.ready(t, hash, "run-1", masterRel("piece"))
+	c := f.store.clips[hash]
+	c.ParentHash = hashOf("reel")
+	f.store.clips[hash] = c
+	delete(f.store.artifacts, hash)
+	f.store.artifacts[hashOf("reel")] = acquisition.Artifact{AcquisitionID: "run-1",
+		ClipHash: hashOf("reel"), State: acquisition.ArtifactConsumed}
+	now := func() time.Time { return t0 }
+	res, err := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil).Run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Originals != 1 || exists(filepath.Join(f.dir, masterRel("piece"))) {
+		t.Fatalf("Run = %+v, want the piece's original released", res)
+	}
+}
+
 // A clip kept for a broken copy is looked at again: once the copy is sound, the original goes.
 func TestAnOriginalKeptForABrokenCopyIsReleasedOnceTheCopyIsSound(t *testing.T) {
 	f := newFixture(t)

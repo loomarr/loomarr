@@ -572,7 +572,9 @@ The hourly `filler-upkeep` job (#3855) has fixed numbers and no setting (decisio
   channel. Then the clip is taken off the catalog for good (removed and reaped, as
   `RetireDefectiveCopy` does) and its pipeline row records `files_deleted_at`. The row keeps its
   reason, so "why did this go?" stays answerable, and it is no longer offered for retry or restore.
-  A clip added by hand is never let go, and the consumed acquisition still blocks a re-download.
+  A clip added by hand is never let go, and the consumed acquisition still blocks a re-download. A
+  piece cut from a reel carries the reel's acquisition, so it is fetched or added by hand as the reel
+  was, here and in every rule below (#5136).
 - **A clip on air that has fitted no channel for a week is let go** (#5135, decision 4 of #3838). Each
   pass asks how the channels stand toward every clip on air. A fetched, unpinned Ready clip that fits
   none gets `idle_since` and `idle_reason` on its pipeline row, the reason being the one most channels

@@ -234,6 +234,16 @@ func TestPostgresFillerFilesMovedMigration(t *testing.T) {
 	testFillerFilesMovedMigration(t, s, "migrations/postgres")
 }
 
+func TestPostgresPiecesFollowTheirReelMigration(t *testing.T) {
+	ctx := context.Background()
+	s, err := openPostgres(ctx, startPostgres(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	testPiecesFollowTheirReelMigration(t, s, "migrations/postgres")
+}
+
 func TestPostgresClipNameSourceMigration(t *testing.T) {
 	ctx := context.Background()
 	dsn := startPostgres(t)

@@ -793,7 +793,7 @@ func testFillerTerminalReadyTransaction(t *testing.T, newStore NewStoreFunc) {
 		t.Fatalf("exact ready retry was not idempotent: %v", err)
 	}
 
-	// A deliberate restart retains the immutable Ready event but puts the clip back on hold and
+	// A deliberate restart retains the Ready event but puts the clip back on hold and
 	// returns its conveyor to running. Reaching the terminal rung again must reapply publication;
 	// treating the old event as proof that the current row is already settled leaves the clip at
 	// score/running forever while every pass reports success.
@@ -835,7 +835,7 @@ func testFillerTerminalReadyTransaction(t *testing.T, newStore NewStoreFunc) {
 	}
 	unchangedEvent, found, err := s.GetFillerReadyEvent(ctx, hash)
 	if err != nil || !found || unchangedEvent.CreatedAt != event.CreatedAt {
-		t.Fatalf("restart rewrote immutable Ready event = %+v, found=%t err=%v", unchangedEvent, found, err)
+		t.Fatalf("restart rewrote a Ready event nothing about has changed = %+v, found=%t err=%v", unchangedEvent, found, err)
 	}
 
 	staleHash := strings.Repeat("6", 64)

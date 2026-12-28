@@ -21,7 +21,9 @@ processing details; relabelling cannot turn them into chores.
   validates clip identity, requires enrollment authority, derives placement without inventing a
   role, and checks the required work finished. One transaction records the Ready event, stores
   placement, clears `clips.held` and settles the conveyor row. A missing or changed clip, stale row,
-  absent authority, composite or objective failure rolls it all back; a repeat is idempotent.
+  absent authority, composite or objective failure rolls it all back; a repeat is idempotent. There is
+  one Ready event per clip: a clip prepared again keeps it, or replaces it when its authority or
+  placement has changed since (#5136).
 - **The store has no generic `held=false` writer.** Pipeline and operator code may hold or
   tombstone; only the terminal-ready transaction publishes a non-composite. Composites have their
   own constrained operation and stay out of pods regardless.
