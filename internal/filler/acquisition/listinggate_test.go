@@ -28,6 +28,11 @@ func TestListingGateAdmitsOnlyANearbyStationDatedInTheEra(t *testing.T) {
 		{"WAAA-TV station ID", "", ListingUndated},
 		{"WAAA-TV station ID 1975", "", ListingOffEra},
 		{"WAAA-TV 1984 news open, digitised 2011", "", ListingOffEra},
+		// Every year counts, a decade's first among them.
+		{"WAAA-TV 1970's rerun 1984", "", ListingOffEra},
+		{"WAAA-TV 1980's tape", "WAAA", ""},
+		// Any language's name refuses, a product's too.
+		{"WAAA-TV Italian dressing commercial 1984", "", ListingLanguage},
 		{"WAAA-TV 1984 uncensored late show", "", ListingUnsafe},
 		{"WAAA-TV comerciales en español 1984", "", ListingLanguage},
 		{"WAAA-TV Spanish commercials 1984", "", ListingLanguage},

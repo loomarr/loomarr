@@ -108,8 +108,114 @@ func TestNeedsFollowTheChannelsRoles(t *testing.T) {
 		return []pod.PoolChannel{ch}
 	}
 	wantNeeds(t, needsOf(t, nil, only("commercial"), nil), need(pod.LineCommercials, 1990, 1999, 80))
-	wantNeeds(t, needsOf(t, nil, only("psa", "trailer"), nil), need(pod.LineOther, 1990, 1999, 80))
-	wantNeeds(t, needsOf(t, nil, only("bumper"), nil), pod.Need{Line: pod.LineBookends, Short: 6})
+	// The need names the roles chosen, since a clip of the line's other roles would not air.
+	spots := need(pod.LineOther, 1990, 1999, 80)
+	spots.Roles = []pod.Role{pod.PSA, pod.Trailer}
+	wantNeeds(t, needsOf(t, nil, only("trailer", "psa"), nil), spots)
+	wantNeeds(t, needsOf(t, nil, only("bumper"), nil), pod.Need{Line: pod.LineBookends, Roles: []pod.Role{pod.Bumper}, Short: 6})
+}
+
+// A nearby station's news counts for a channel that airs station IDs and has a station near its place.
+func TestNeedsCountLocalNewsWhereAStationIsNear(t *testing.T) {
+	for name, tc := range map[string]struct {
+		place string
+		roles []string
+		want  bool
+	}{
+		"idents, near a station": {"harbor", []string{"psa", "station_id"}, true},
+		"the usual roles":        {"harbor", nil, true},
+		"no idents":              {"harbor", []string{"psa"}, false},
+		"near no station":        {"elsewhere", []string{"psa", "station_id"}, false},
+		"no place":               {"", nil, false},
+	} {
+		channel := nineties1
+		channel.Selection.Roles = tc.roles
+		needs, err := pod.NewAdapter(stubCatalog{}, nil, func() pod.Policy {
+			return pod.Policy{Geography: pod.Geography{Country: "US", Place: tc.place}, LocalStations: localStations}
+		}, discardLogger()).NeedsFor(t.Context(), []pod.PoolChannel{channel}, nil, 4*time.Hour, standingNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range needs {
+			if want := tc.want && n.Line == pod.LineOther; n.LocalNews != want {
+				t.Errorf("%s: %s take local news = %v, want %v", name, n.Line, n.LocalNews, want)
+			}
+		}
+		if !slices.ContainsFunc(needs, func(n pod.Need) bool { return n.Line == pod.LineOther }) {
+			t.Errorf("%s: no need for other material in %+v", name, needs)
+		}
+	}
+}
+
+// A line's need takes the roles its channels air:the opt-in ones only where a channel chose them.
+func TestNeedTakesTheRolesItsChannelsAir(t *testing.T) {
+	usual := pod.Need{Line: pod.LineCommercials}
+	campaign := pod.Need{Line: pod.LineCommercials, Roles: []pod.Role{pod.Political}}
+	for _, tc := range []struct {
+		role            pod.Role
+		usual, campaign bool
+	}{
+		{pod.Commercial, true, false}, {pod.Political, false, true}, {pod.PSA, false, false}, {pod.Unclassified, false, false},
+	} {
+		if got := [2]bool{usual.TakesRole(tc.role), campaign.TakesRole(tc.role)}; got != [2]bool{tc.usual, tc.campaign} {
+			t.Errorf("a %s is taken %v, want %v by the usual commercials and %v by a campaign channel", tc.role, got, tc.usual, tc.campaign)
+		}
+	}
+}
+
+// A need takes a clip that may be from its era, and holds one that is whichever of its years it is from.
+func TestNeedTakesAnEraItSharesAndHoldsOneInsideIt(t *testing.T) {
+	n := need(pod.LineCommercials, 1990, 1999, 1)
+	for era, want := range map[pod.EraRange][2]bool{ // takes, holds
+		{From: 1994, To: 1994}: {true, true}, {From: 1990, To: 1999}: {true, true}, {From: 1988, To: 1991}: {true, false},
+		{From: 1980, To: 1989}: {false, false}, {From: 2000}: {false, false}, {To: 1990}: {true, false}, {To: 1989}: {false, false},
+		{}: {true, false},
+	} {
+		if got := [2]bool{n.TakesEra(era), n.HoldsEra(era)}; got != want {
+			t.Errorf("the nineties take and hold %+v = %v, want %v", era, got, want)
+		}
+	}
+	for _, era := range []pod.EraRange{{From: 1950, To: 1950}, {}} {
+		if !(pod.Need{}).TakesEra(era) || !(pod.Need{}).HoldsEra(era) {
+			t.Errorf("a need of any year refused %+v", era)
+		}
+	}
+}
+
+// Channels of one era that air different countries' ads, or ads in different languages, are short of
+// different things: an ad of one never fills the other.
+func TestNeedsAreApartByCountryAndLanguage(t *testing.T) {
+	channels := func(change func(*pod.Selection)) []pod.PoolChannel {
+		home, other := nineties1, nineties1
+		other.ChannelID = "other"
+		home.Selection.Roles, other.Selection.Roles = []string{"commercial"}, []string{"commercial"}
+		change(&other.Selection)
+		return []pod.PoolChannel{home, other}
+	}
+	adapter := pod.NewAdapter(stubCatalog{}, nil, func() pod.Policy {
+		return pod.Policy{Geography: pod.Geography{Country: "US", Fallback: "CA"}, Language: "en"}
+	}, discardLogger())
+	short := func(language string, countries ...string) pod.Need {
+		n := need(pod.LineCommercials, 1990, 1999, 80)
+		n.Countries, n.Language = countries, language
+		return n
+	}
+	for name, tc := range map[string]struct {
+		change func(*pod.Selection)
+		want   []pod.Need
+	}{
+		"country":  {func(s *pod.Selection) { s.Geography.Country = "GB" }, []pod.Need{short("en", "GB", "CA"), short("en", "US", "CA")}},
+		"language": {func(s *pod.Selection) { s.Language = "es" }, []pod.Need{short("en", "US", "CA"), short("es", "US", "CA")}},
+		"audience": {func(s *pod.Selection) { s.Audience = pod.Kids }, []pod.Need{short("en", "US", "CA")}},
+	} {
+		got, err := adapter.NeedsFor(t.Context(), channels(tc.change), nil, 4*time.Hour, standingNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.EqualFunc(got, tc.want, sameNeed) {
+			t.Errorf("%s: needs = %+v, want %+v", name, got, tc.want)
+		}
+	}
 }
 
 // Channels of one era, audience, place and language share one set of ads, however many they are. A

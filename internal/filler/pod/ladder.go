@@ -383,6 +383,11 @@ func (r EraRange) Contains(year int) bool {
 	return true
 }
 
+// Overlaps reports whether two ranges share a year. One that constrains nothing overlaps any.
+func (r EraRange) Overlaps(o EraRange) bool {
+	return (r.To <= 0 || o.From <= r.To) && (o.To <= 0 || r.From <= o.To)
+}
+
 // Widened is the ladder's second rung: a decade either side of the range.
 //
 // ⚠ **It grows the range by ten years at each end rather than snapping to the containing decade,

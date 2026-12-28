@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler/listing"
 	"github.com/loomarr/loomarr/internal/filler/source"
 )
 
@@ -137,15 +138,21 @@ func (c *sourceCheck) identity(item source.Item) RemoteIdentity {
 func (c *sourceCheck) candidates(items []source.Item) []Candidate {
 	candidates := make([]Candidate, 0, len(items))
 	for _, item := range items {
-		candidates = append(candidates, Candidate{
-			Identity: c.identity(item),
-			URL:      item.URL, Title: item.Title, License: item.License,
-			ObservedYear: item.ObservedYear, PublishedAt: item.PublishedAt,
-			DurationMS: item.DurationMS, Height: item.Height,
-			StationSearch: item.Station,
-		})
+		candidates = append(candidates, candidateOf(c.identity(item), item))
 	}
 	return candidates
+}
+
+// candidateOf is a listed item as the selector takes it.
+func candidateOf(id RemoteIdentity, item source.Item) Candidate {
+	return Candidate{
+		Identity: id,
+		URL:      item.URL, Title: item.Title, License: item.License,
+		ObservedYear: item.ObservedYear, PublishedAt: item.PublishedAt,
+		DurationMS: item.DurationMS, Height: item.Height,
+		StationSearch: item.Station,
+		Facts:         listing.Read(listing.Text{Title: item.Title, Description: item.Description, Year: item.ObservedYear}),
+	}
 }
 
 // queue hands the selection to ingest and, once it is queued, records it: in-pass state, the

@@ -196,7 +196,7 @@ func Items(items []fetch.DiscoveredItem) []source.Item {
 	for _, it := range items {
 		out = append(out, source.Item{
 			ID: it.ID, URL: "https://archive.org/details/" + it.ID,
-			Title: it.Title, License: it.License, ObservedYear: it.Year,
+			Title: it.Title, Description: it.Description, License: it.License, ObservedYear: it.Year,
 			PublishedAt: it.Date, DurationMS: it.DurationMS, Height: it.Height,
 		})
 	}
@@ -232,8 +232,8 @@ func (p *Provider) List(ctx context.Context, src source.Source, req source.ListR
 	// so reading runtimes is bounded per source, and never to more than half the time left before the
 	// caller's deadline. A page the time ran out on, with a runtime still to read, is left for the next
 	// check, since that item might be a reel; the first is offered whatever was read, so every check
-	// moves on. An item whose
-	// runtime stays unknown is taken, and probe marks it a compilation on arrival if it is one.
+	// moves on. An item whose runtime stays unknown is offered, and waits only when its title names a
+	// reel (acquisition.CompilationGate).
 	rows, budget := fetch.MaxCollectionRows, ctx
 	runtimes := p.runtimes != nil && p.runtimes()
 	if runtimes {

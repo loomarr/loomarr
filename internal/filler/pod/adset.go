@@ -126,7 +126,7 @@ func (s *adSet) excludes(hash string) bool {
 
 // NeedsFor reads what the channels' sets lack over one catalog load, largest shortage first: each
 // line of each set's recipe over the years the set airs, then the bookends of the channel with the
-// fewest. Sets that share their years and differ in audience, place or language become one need, the
+// fewest. Sets that differ only in audience, category or place within a country become one need, the
 // largest of theirs: a listing says nothing of audience, and the kids' ads a kids set takes count for
 // the family set too.
 func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings []clips.Airing, spacing time.Duration, now time.Time) ([]Need, error) {
@@ -138,14 +138,20 @@ func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings 
 		return nil, err
 	}
 	draws, sets := a.adSets(catalog, channels, airings, spacing, now)
+	pol := a.pol()
 	var needs []Need
-	add := func(line Line, eras []EraRange, short int) {
+	add := func(line Line, eras []EraRange, w Window, short int) {
 		if short <= 0 {
 			return
 		}
-		same := slices.IndexFunc(needs, func(n Need) bool { return n.Line == line && slices.Equal(n.Eras, eras) })
+		need := Need{Line: line, Roles: lineRoles(line, w.Roles), Eras: eras, Language: commercialLanguage(w, pol), Short: short,
+			LocalNews: line == LineOther && slices.Contains(admittedRoles(w.Roles), StationID) && len(pol.area(w.Geography).Stations) > 0}
+		if area := effectiveGeography(w.Geography, pol.Geography); area.Country != "" {
+			need.Countries = append([]string{area.Country}, fallbackCountries(area.Fallback, area.Country)...)
+		}
+		same := slices.IndexFunc(needs, need.sameClips)
 		if same < 0 {
-			needs = append(needs, Need{Line: line, Eras: eras, Short: short})
+			needs = append(needs, need)
 			return
 		}
 		needs[same].Short = max(needs[same].Short, short)
@@ -156,16 +162,17 @@ func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings 
 			eras = nil
 		}
 		for line, short := range set.short {
-			add(line, eras, short)
+			add(line, eras, set.w, short)
 		}
 	}
 	for _, d := range draws {
-		add(LineBookends, nil, a.bookendsShort(catalog, d.w))
+		add(LineBookends, nil, d.w, a.bookendsShort(catalog, d.w))
 	}
 	slices.SortFunc(needs, func(x, y Need) int {
 		return cmp.Or(cmp.Compare(y.Short, x.Short), slices.CompareFunc(x.Eras, y.Eras, func(a, b EraRange) int {
 			return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To))
-		}), cmp.Compare(x.Line, y.Line))
+		}), cmp.Compare(x.Line, y.Line), slices.Compare(x.Roles, y.Roles), slices.Compare(x.Countries, y.Countries),
+			cmp.Compare(x.Language, y.Language))
 	})
 	return needs, nil
 }

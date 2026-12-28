@@ -450,21 +450,38 @@ An enabled source is checked on its effective policy and new items download with
     ceiling admits.
   - **Clips on their way count** until they are Ready or dropped: what a queued run has still to
     download, a download waiting for intake (a day at most, since intake leaves some files in place),
-    and a clip in the pipeline. Each is recorded with a gap key: the line and year its listing states
-    (`era:1994` for a commercial, `other:1994`, `role:bumper`), or `station:<CALL>` for a station
-    search's hit that states no role. It counts for every set short of that line and year. One whose
-    year is not known counts once, for the largest need of its line, and a station's for the largest
-    that is left. A clip waiting on a person does not count.
-  - **An unattended pass takes only what a set is short of.** An item counts by what its listing
-    states: its role token, a commercial when it has none, and its year. An item that states no year
-    may be any era's. One whose stated role or year no short set needs is passed over
-    (`not_needed`). The pass still lists as far as an uncapped one. When no set is short it asks no
-    source, reports `stoppedBy: target`, and reads the target again after 15 minutes.
-    **Look for new clips** is held to none of this; there the shortages only rank.
+    and a clip in the pipeline. Each is recorded with a gap key: the role and years its listing states
+    (`era:1994` or `era:1990-1999` for a commercial, `role:psa:1994`, `role:bumper`,
+    `role:local_news:1994` for news a station search found), or `station:<CALL>` for a station
+    search's hit that states no role. It counts for every set short of
+    that role whose era holds all those years. One that no era holds, or whose years are not known,
+    counts once, for the largest need it may fill, and a station's for the largest that is left. Of
+    sets for different countries or languages it counts only toward the place that lacks the most,
+    since a clip is for one place and the key doesn't say which. A clip waiting on a person does not count.
+  - **What a listing states** is read before download (`listing.Read`), with the rules enrichment
+    applies on arrival, so an item is chosen as what it will be filed as. A word that only might state
+    a fact is ignored, since an item wrongly passed over is not offered again until its whole
+    collection has been walked.
+    - **Role**, from the title, then the description.
+    - **Years**, from the title, then a year in the description, then the provider's own year field,
+      then a decade in the description. A decade ("1980s") is a range; "60s spot" is a length.
+      Years more than ten apart are a history, not a date.
+    - **Country**, from a network or broadcaster, or an adjective before what the item is ("Canadian
+      commercial"). "Advert" rules out the US and Canada.
+    - **Language**, when the title names one as a language ("Spanish commercial", not "Italian
+      dressing") or is written in its script.
+  - **An unattended pass takes only what a set is short of.** An item counts by those facts against
+    the roles the set's channels chose, and its years, countries and language. One of no stated role
+    is taken for a commercial; any other fact left unsaid rules nothing out. A nearby station's own
+    news, found by its search below, counts for a channel that airs station IDs and has a station near
+    its place. An item no short set
+    needs is passed over (`not_needed`). The pass still lists as far as an uncapped one. When no set
+    is short it asks no source, reports `stoppedBy: target`, and reads the target again after 15
+    minutes. **Look for new clips** is held to none of this; there the shortages only rank.
   - **A listing does not say everything a set needs.** It rarely states an audience, and an undated
     item can turn out to be of any era, so a set no source can fill keeps taking up to the limits
-    below on every pass. The check before download and the automatic sources of #5142 are what
-    narrow that.
+    below on every pass. The record of what was considered and the automatic sources of #5142 are
+    what narrow that.
   - To serve this, airings are kept whole for eight weeks (`clips.AiringHistoryAge`), not
     one day; beyond that a clip keeps its newest four.
   - A short pass also **searches each enabled archive.org source for nearby stations** (#2066).
@@ -511,7 +528,8 @@ Unattended fetching can fill a disk, so it is bounded by limits that fail toward
   and keeps its place while items come and go. A check walks past items it already has, reads at most
   four pages, and stops once it has several times its budget to choose from. While compilations wait,
   pages are small, because each new item's runtime is read; a page there was no time to measure is
-  left for the next check. A walk of thousands of items takes weeks, and an item uploaded meanwhile
+  left for the next check. An item whose runtime is unknown even so waits when its title names a reel
+  ("commercial breaks"). A walk of thousands of items takes weeks, and an item uploaded meanwhile
   waits for the next one: these are archives of old advertising, where what was added last week is no
   likelier to fill a set than what was added years ago.
 - Before download, YouTube entries are rejected when duration is unknown, shorter than

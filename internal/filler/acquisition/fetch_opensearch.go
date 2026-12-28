@@ -29,7 +29,7 @@ func (p *fetchPass) searchOpen(ctx context.Context) error {
 // while `filler.acquisition.compilations` defers it (#1773). What a provider's own metadata rules
 // out is the provider's.
 func (f *Fetcher) sharedRejection(src FetchSource, item source.Item) (source.Outcome, bool) {
-	if f.limits.Compilations.Defers(src.Kind, int64(item.DurationMS)) {
+	if f.limits.Compilations.Defers(src.Kind, item.Title, int64(item.DurationMS)) {
 		return source.OutcomeTooLong, true
 	}
 	return "", false
@@ -70,13 +70,9 @@ func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[
 				refused[why]++
 				continue
 			}
-			candidates = append(candidates, Candidate{
-				Identity: RemoteIdentity{Provider: string(f.open.Provider()), SourceID: OpenSearchSourceID, RemoteID: ref.ID},
-				URL:      ref.URL, Title: ref.Title, License: ref.License,
-				ObservedYear: ref.ObservedYear, PublishedAt: ref.PublishedAt,
-				DurationMS: ref.DurationMS, Height: ref.Height,
-				StationSearch: callSign,
-			})
+			ref.Station = callSign
+			candidates = append(candidates, candidateOf(
+				RemoteIdentity{Provider: string(f.open.Provider()), SourceID: OpenSearchSourceID, RemoteID: ref.ID}, ref))
 		}
 	}
 	if len(candidates) == 0 {

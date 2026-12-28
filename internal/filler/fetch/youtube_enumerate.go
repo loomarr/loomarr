@@ -9,9 +9,11 @@ import (
 
 // EnumeratedItem is one video listed from an operator-authorized YouTube target.
 type EnumeratedItem struct {
-	ID          string
-	URL         string
-	Title       string
+	ID    string
+	URL   string
+	Title string
+	// Description is the start of the video's own, which a flat listing gives for some targets only.
+	Description string
 	License     string
 	ReleaseYear int
 	PublishedAt string
@@ -61,6 +63,7 @@ func (e *YouTubeEnumerator) Enumerate(ctx context.Context, target string, limit 
 			URL          string   `json:"url"`
 			WebpageURL   string   `json:"webpage_url"`
 			Title        string   `json:"title"`
+			Description  string   `json:"description"`
 			License      string   `json:"license"`
 			ReleaseYear  int      `json:"release_year"`
 			UploadDate   string   `json:"upload_date"`
@@ -93,7 +96,7 @@ func (e *YouTubeEnumerator) Enumerate(ctx context.Context, target string, limit 
 			durationMS = int(*entry.Duration * 1000)
 		}
 		items = append(items, EnumeratedItem{
-			ID: entry.ID, URL: url, Title: entry.Title, License: entry.License,
+			ID: entry.ID, URL: url, Title: entry.Title, Description: entry.Description, License: entry.License,
 			ReleaseYear: entry.ReleaseYear, PublishedAt: entry.UploadDate,
 			DurationMS: durationMS, DurationKnown: entry.Duration != nil, Height: entry.Height,
 			Availability: entry.Availability, LiveStatus: entry.LiveStatus,

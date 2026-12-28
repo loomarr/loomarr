@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/loomarr/loomarr/internal/filler/clips"
+	"github.com/loomarr/loomarr/internal/filler/listing"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/split"
 )
@@ -144,6 +145,10 @@ type Candidate struct {
 	ObservedRoles []clips.Role     `json:"observedRoles,omitempty"`
 	Audiences     []clips.Audience `json:"audiences,omitempty"`
 	Taxonomy      []string         `json:"taxonomy,omitempty"`
+	// Facts are what the item's listing states. A planner that has more of the listing than the title
+	// and year reads them itself; any other candidate has them read from those. They are for choosing,
+	// never stored: the clip's own facts are established on arrival.
+	Facts listing.Facts `json:"-"`
 	// StationSearch is the call sign whose station search found this item (#2059 decision 9). The
 	// hit's title names the station, which proves nothing about its locality: that is still decided
 	// on arrival. It ranks the item as filling a station gap.

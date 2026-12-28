@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,6 +28,8 @@ type DiscoveredItem struct {
 	ID string
 	// Title is Archive's own; may be empty, in which case a caller shows the id.
 	Title string
+	// Description is the uploader's own text, empty when there is none.
+	Description string
 	// License is the declared licence URL. ⚠ EMPTY MEANS UNKNOWN, never "public domain":
 	// ~92% of items declare none, so absence is the common case and carries no permission.
 	License string
@@ -155,7 +158,7 @@ func (c *archiveClient) collectionSearch(ctx context.Context, ref, within string
 	// Ask for everything a listing renders in ONE request. The download walk asks for
 	// `identifier` alone because it fetches each item's metadata anyway; a listing that did
 	// that would make N+1 requests to show N rows.
-	params["fl[]"] = append([]string{"identifier", "title", "licenseurl", "year", "date"}, fields...)
+	params["fl[]"] = append(slices.Clone(listingFields), fields...)
 	params.Set("page", "1")
 	params.Set("output", "json")
 
@@ -165,6 +168,9 @@ func (c *archiveClient) collectionSearch(ctx context.Context, ref, within string
 	}
 	return out, nil
 }
+
+// listingFields are what every search asks for: all that toResult reads.
+var listingFields = []string{"identifier", "title", "description", "licenseurl", "year", "date"}
 
 // toResult maps a Solr response to the result both discovery paths return. Shared so a
 // collection listing and a keyword search cannot drift in how they read the same wire shape.
@@ -180,11 +186,12 @@ func toResult(out searchResp) DiscoveryResult {
 			continue // a doc with no id is not actionable — nothing could download it
 		}
 		res.Items = append(res.Items, DiscoveredItem{
-			ID:      doc.Identifier,
-			Title:   strings.TrimSpace(doc.Title),
-			License: strings.TrimSpace(doc.LicenseURL),
-			Year:    doc.Year,
-			Date:    strings.TrimSpace(doc.Date),
+			ID:          doc.Identifier,
+			Title:       strings.TrimSpace(doc.Title),
+			Description: strings.TrimSpace(string(doc.Description)),
+			License:     strings.TrimSpace(doc.LicenseURL),
+			Year:        doc.Year,
+			Date:        strings.TrimSpace(doc.Date),
 		})
 	}
 	return res
@@ -349,7 +356,7 @@ func (c *archiveClient) searchCollection(ctx context.Context, ref, query string,
 	q := url.Values{}
 	escapedID := strings.ReplaceAll(id, `"`, `\"`)
 	q.Set("q", "("+sanitizeQuery(query)+`) AND collection:"`+escapedID+`" AND mediatype:movies`)
-	q["fl[]"] = []string{"identifier", "title", "licenseurl", "year", "date"}
+	q["fl[]"] = listingFields
 	q.Set("rows", strconv.Itoa(limit))
 	q.Set("output", "json")
 
@@ -379,7 +386,7 @@ func (c *archiveClient) search(ctx context.Context, query string, limit int) (Di
 	// typing a URL would otherwise become a field query or a range, turning a search into a
 	// syntax error they cannot see the cause of.
 	q.Set("q", "("+sanitizeQuery(query)+") AND mediatype:movies")
-	q["fl[]"] = []string{"identifier", "title", "licenseurl", "year", "date"}
+	q["fl[]"] = listingFields
 	q.Set("rows", strconv.Itoa(limit))
 	q.Set("output", "json")
 

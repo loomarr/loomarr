@@ -19,19 +19,21 @@ func TestCompilationGate_Defers(t *testing.T) {
 		name     string
 		gate     acquisition.CompilationGate
 		kind     string
+		title    string
 		duration int64
 		want     bool
 	}{
-		{"off holds a reel back", gate(false), "archive", reel, true},
-		{"on takes a reel", gate(true), "archive", reel, false},
-		{"a single spot is never held", gate(false), "archive", spot, false},
-		{"exactly the ceiling is a single clip", gate(false), "archive", (2 * time.Minute).Milliseconds(), false},
-		{"unknown length can't be judged before download", gate(false), "youtube", 0, false},
-		{"the drop folder is the operator's own media", gate(false), "folder", reel, false},
-		{"the zero gate takes everything", acquisition.CompilationGate{}, "archive", reel, false},
+		{"off holds a reel back", gate(false), "archive", "", reel, true},
+		{"on takes a reel", gate(true), "archive", "Commercial breaks 1994", reel, false},
+		{"a single spot is never held", gate(false), "archive", "Soda commercials 1994", spot, false},
+		{"exactly the ceiling is a single clip", gate(false), "archive", "", (2 * time.Minute).Milliseconds(), false},
+		{"unknown length is judged by the title", gate(false), "youtube", "Commercial breaks 1994", 0, true},
+		{"unknown length and no word of a reel", gate(false), "youtube", "Soda commercial 1994", 0, false},
+		{"the drop folder is the operator's own media", gate(false), "folder", "Commercial breaks 1994", reel, false},
+		{"the zero gate takes everything", acquisition.CompilationGate{}, "archive", "Commercial breaks 1994", reel, false},
 	} {
-		if got := tc.gate.Defers(tc.kind, tc.duration); got != tc.want {
-			t.Errorf("%s: Defers(%q, %d) = %v, want %v", tc.name, tc.kind, tc.duration, got, tc.want)
+		if got := tc.gate.Defers(tc.kind, tc.title, tc.duration); got != tc.want {
+			t.Errorf("%s: Defers(%q, %q, %d) = %v, want %v", tc.name, tc.kind, tc.title, tc.duration, got, tc.want)
 		}
 	}
 }

@@ -215,7 +215,7 @@ func discovered(items []source.Item) fetch.DiscoveryResult {
 	res := fetch.DiscoveryResult{Total: len(items)}
 	for _, item := range items {
 		res.Items = append(res.Items, fetch.DiscoveredItem{
-			ID: item.ID, Title: item.Title, License: item.License, Year: item.ObservedYear,
+			ID: item.ID, Title: item.Title, Description: item.Description, License: item.License, Year: item.ObservedYear,
 			Date: item.PublishedAt, DurationMS: item.DurationMS, Height: item.Height,
 		})
 	}

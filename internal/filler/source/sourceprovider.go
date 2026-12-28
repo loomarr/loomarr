@@ -156,10 +156,13 @@ type Checkpoint struct {
 // Item is one item a source offers: an id stable enough to dedupe on, and the URL to hand the
 // ingest path.
 type Item struct {
-	ID      string
-	URL     string
-	Title   string
-	License string
+	ID    string
+	URL   string
+	Title string
+	// Description is the provider's own text about the item, "" when its listing carries none. It is
+	// read to choose what to download and isn't kept.
+	Description string
+	License     string
 	// ObservedYear is provider metadata used only to rank acquisition. It is not grounded clip era.
 	ObservedYear  int
 	PublishedAt   string
