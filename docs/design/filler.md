@@ -449,22 +449,29 @@ An enabled source is checked on its effective policy and new items download with
   - **Bookends** are counted for each channel: at least 6 bumpers or station IDs its audience
     ceiling admits.
   - **Clips on their way count** until they are Ready or dropped: what a queued run has still to
-    download, a download waiting for intake, and a clip in the pipeline. Each counts for the need its
-    download was recorded with, and one nothing steered counts for the largest commercial need. A
-    clip waiting on a person does not count.
+    download, a download waiting for intake (a day at most, since intake leaves some files in place),
+    and a clip in the pipeline. Each is recorded with a gap key: the line and year its listing states
+    (`era:1994` for a commercial, `other:1994`, `role:bumper`), or `station:<CALL>`. It counts for
+    every set short of that line and year. One whose year is not known counts once, for the largest
+    need of its line. A clip waiting on a person does not count.
   - **An unattended pass takes only what a set is short of.** An item counts by what its listing
     states: its role token, a commercial when it has none, and its year. An item that states no year
     may be any era's. One whose stated role or year no short set needs is passed over
     (`not_needed`). The pass still lists as far as an uncapped one. When no set is short it asks no
     source, reports `stoppedBy: target`, and reads the target again after 15 minutes.
     **Look for new clips** is held to none of this; there the shortages only rank.
+  - **A listing does not say everything a set needs.** It rarely states an audience, and an undated
+    item can turn out to be of any era, so a set no source can fill keeps taking up to the limits
+    below on every pass. The check before download and the automatic sources of #5142 are what
+    narrow that.
   - To serve this, airings are kept whole for eight weeks (`clips.AiringHistoryAge`), not
     one day; beyond that a clip keeps its newest four.
   - A short pass also **searches each enabled archive.org source for nearby stations** (#2066).
     The search covers the call signs of stations in a place's radius that were held during a short
     channel's era. A pass asks at most four of them, rotating hourly. Hits rank ahead of the
-    listing, with the gap key `station:<CALL>`. A hit only says where to look: each clip's locality
-    is still decided on arrival. Nearby call signs never make a target unmet. YouTube sources are
+    listing, with the gap key `station:<CALL>`. A hit that states no role may fill any line; one that
+    states a role or a year is held to it. A hit only says where to look: each clip's locality is
+    still decided on arrival. Nearby call signs never make a target unmet. YouTube sources are
     not searched.
   - **Open search** (#2067) comes after the sources. Only a pass they left short, and only one with
     nearby stations in a short era, searches all of archive.org. It looks for two of those call
@@ -730,8 +737,9 @@ positive, frees room in this order, stopping at the first rung that is enough:
    since pausing resumes and must not become a deletion; a detached channel does not. A holiday
    clip out of season is not one: it is kept through the off-season (decision 9).
 5. **Surplus beyond the recipes**, most aired first. The ad sets, their sizes and the clips that
-   count are the ones [fetching](#automatic-fetching) fills, so eviction never makes a set short and
-   nothing is evicted to be fetched again. While a channel's recipes are short, it also keeps the
+   count are the ones [fetching](#automatic-fetching) fills, read for the live channels alone as well
+   as with the paused ones, so an eviction does not make a set short and nothing is evicted to be
+   fetched again. While a channel's recipes are short, it also keeps the
    clips nearest its era, least aired first, up to the size of its evening: more of the same is
    better than an empty break. A clip any channel keeps is not surplus. Aired counts are the
    household's, across channels.

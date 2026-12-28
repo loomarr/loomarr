@@ -138,11 +138,12 @@ func TestNeeds_ReadTheStoredCatalogAndLineup(t *testing.T) {
 	}
 	short := map[string]int{}
 	for _, n := range needs {
-		short[fmt.Sprintf("%s %d", n.Line, n.Era.From)] = n.Short
+		short[fmt.Sprintf("%s %v", n.Line, n.Eras)] = n.Short
 	}
 	// 60 clips of the nineties, one of them there, and 20 of the eighties.
 	want := map[string]int{
-		"commercials 1990": 49 - 1, "other 1990": 11, "commercials 1980": 16, "other 1980": 4, "bookends 0": pod.BookendsPerChannel - 1,
+		"commercials [{1990 1999}]": 49 - 1, "other [{1990 1999}]": 11,
+		"commercials [{1980 1989}]": 16, "other [{1980 1989}]": 4, "bookends []": pod.BookendsPerChannel - 1,
 	}
 	if !maps.Equal(short, want) {
 		t.Fatalf("short of %v, want %v", short, want)

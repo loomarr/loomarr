@@ -391,12 +391,13 @@ func buildFillerSubsystem(
 		if err != nil {
 			return acquisition.CoverageGaps{}, err
 		}
+		now := time.Now()
 		spacing := time.Duration(settings.FillerCooldownSeconds.Get(set)) * time.Second
-		needs, err := operator.NewPodPreview(st, pods).Needs(ctx, airings, spacing, time.Now())
+		needs, err := operator.NewPodPreview(st, pods).Needs(ctx, airings, spacing, now)
 		if err != nil {
 			return acquisition.CoverageGaps{}, err
 		}
-		onTheWay, err := st.ClipsOnTheWay(ctx)
+		onTheWay, err := st.ClipsOnTheWay(ctx, now)
 		if err != nil {
 			return acquisition.CoverageGaps{}, err
 		}

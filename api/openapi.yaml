@@ -33,7 +33,7 @@ components:
           format: int64
           type: integer
         gap:
-          description: The coverage gap, e.g. era:1990-1999
+          description: The coverage gap, e.g. era:1994, other:1994, role:bumper or station:WPIX
           type: string
         outcome:
           $ref: "#/components/schemas/AcquisitionOutcomeDTO"

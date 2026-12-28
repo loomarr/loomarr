@@ -232,10 +232,11 @@ func testClipsOnTheWay(t *testing.T, newStore NewStoreFunc) {
 	s := newStore(t)
 	ctx := context.Background()
 	now := time.Unix(1_900_000_000, 0).UTC()
-	const gap = "era:1990-1999"
+	const gap = "era:1994"
+	at := now
 	want := func(when string, want map[string]int) {
 		t.Helper()
-		got, err := s.ClipsOnTheWay(ctx)
+		got, err := s.ClipsOnTheWay(ctx, at)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -247,7 +248,8 @@ func testClipsOnTheWay(t *testing.T, newStore NewStoreFunc) {
 
 	saveFillerSources(t, s, "archive:classic")
 	run := acquisition.AcquisitionRun{ID: "acq", Trigger: acquisition.TriggerSource, SourceID: "archive:classic",
-		Status: acquisition.RunQueued, Requested: 5, StartedAt: now, UpdatedAt: now}
+		Status: acquisition.RunQueued, Requested: 6, StartedAt: now, UpdatedAt: now,
+		Planned: map[string]int{"": 2, gap: 2, "other:1994": 1, "role:bumper": 1}}
 	save := func(run acquisition.AcquisitionRun) {
 		t.Helper()
 		if err := s.UpsertAcquisitionRun(ctx, run); err != nil {
@@ -255,7 +257,10 @@ func testClipsOnTheWay(t *testing.T, newStore NewStoreFunc) {
 		}
 	}
 	save(run)
-	want("queued", map[string]int{"": 5})
+	want("queued", run.Planned)
+	if got, err := s.GetAcquisitionRun(ctx, run.ID, now); err != nil || !reflect.DeepEqual(got.Planned, run.Planned) {
+		t.Fatalf("run was queued with %v (err %v), want %v", got.Planned, err, run.Planned)
+	}
 
 	artifact := func(id, gap, clip string, state acquisition.ArtifactState) {
 		t.Helper()
@@ -269,14 +274,15 @@ func testClipsOnTheWay(t *testing.T, newStore NewStoreFunc) {
 		}
 	}
 	artifact("steered", gap, "", acquisition.ArtifactStaged)
-	artifact("reel", "other:1990-1999", "", acquisition.ArtifactPublished)
+	artifact("reel", "other:1994", "", acquisition.ArtifactPublished)
 	artifact("plain", "", "", acquisition.ArtifactPublished)
-	run.Status, run.Fetched, run.Skipped = acquisition.RunRunning, 3, 1
+	run.Status = acquisition.RunRunning
 	save(run)
-	want("three of five fetched and one skipped", map[string]int{"": 2, gap: 1, "other:1990-1999": 1})
+	want("three of six downloaded", run.Planned)
 
-	run.Status, run.Failed, run.CompletedAt = acquisition.RunSuccess, 1, now
+	run.Status, run.Fetched, run.Failed, run.CompletedAt = acquisition.RunSuccess, 3, 3, now
 	save(run)
+	want("three of six failed", map[string]int{"": 1, gap: 1, "other:1994": 1})
 	enrol := func(hash string, disposition pipelinestate.Disposition) {
 		t.Helper()
 		if err := s.UpsertClipPipeline(ctx, pipelinestate.ClipPipeline{ClipHash: hash, AcquisitionID: run.ID,
@@ -293,12 +299,12 @@ func testClipsOnTheWay(t *testing.T, newStore NewStoreFunc) {
 		}
 	}
 	artifact("steered", gap, "steered", acquisition.ArtifactConsumed)
-	artifact("reel", "other:1990-1999", "reel", acquisition.ArtifactConsumed)
+	artifact("reel", "other:1994", "reel", acquisition.ArtifactConsumed)
 	enrol("steered", pipelinestate.DispositionRunning)
 	enrol("reel", pipelinestate.DispositionReady)
 	enrol("piece-1", pipelinestate.DispositionRunning)
 	enrol("piece-2", pipelinestate.DispositionRunning)
-	want("being prepared", map[string]int{"": 1, gap: 1, "other:1990-1999": 2})
+	want("being prepared", map[string]int{"": 1, gap: 1, "other:1994": 2})
 
 	enrol("steered", pipelinestate.DispositionReady)
 	enrol("piece-1", pipelinestate.DispositionRejected)
@@ -307,7 +313,10 @@ func testClipsOnTheWay(t *testing.T, newStore NewStoreFunc) {
 		EnrolledAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	want("one ready, one refused, and a clip nobody downloaded", map[string]int{"": 1, "other:1990-1999": 1})
+	want("one ready, one refused, and a clip nobody downloaded", map[string]int{"": 1, "other:1994": 1})
+
+	at = now.Add(25 * time.Hour)
+	want("a day later, with a download intake left in place", map[string]int{"other:1994": 1})
 }
 
 func testInteractiveOperations(t *testing.T, newStore NewStoreFunc) {

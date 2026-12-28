@@ -49,6 +49,9 @@ type AcquisitionRun struct {
 	Failed    int
 	Empty     int
 	Error     string
+	// Planned counts the items the run was queued with by the gap key each was selected for, "" for
+	// one no gap steered. It is fixed when the run is queued.
+	Planned map[string]int
 
 	StartedAt   time.Time
 	CompletedAt time.Time

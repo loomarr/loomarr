@@ -172,7 +172,7 @@ func (a PodPreview) channelsWhere(ctx context.Context, keep func(schedule.Channe
 		}
 		out = append(out, pod.PoolChannel{
 			ChannelID: ch.ID, Name: ch.Name, Number: ch.Number, Selection: channels.SelectionForChannel(ch),
-			Years: years,
+			Years: years, Paused: ch.Status == schedule.StatusPaused,
 		})
 	}
 	return out, nil

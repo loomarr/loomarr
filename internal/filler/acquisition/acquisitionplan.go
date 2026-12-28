@@ -64,12 +64,13 @@ func PlanAcquisitionFor(intent AcquisitionIntent, candidates []Candidate, existi
 		eligible = slices.Delete(eligible, next, next+1)
 		decision.Disposition = CandidateSelected
 		decision.Detail = "selected by deterministic quality, diversity, and identity ranking"
-		if gap := gaps.take(decision.Candidate); gap != "" {
-			decision.Gap = gap
-			decision.Detail = "selected first: it fills a channel coverage gap (" + gap + ")"
-			if strings.HasPrefix(gap, eraKeyPrefix) {
+		known := gaps.knownToFill(decision.Candidate)
+		decision.Gap = gaps.take(decision.Candidate)
+		if known {
+			decision.Detail = "selected first: it fills a channel coverage gap (" + decision.Gap + ")"
+			if strings.HasPrefix(decision.Gap, eraKeyPrefix) {
 				decision.Detail = fmt.Sprintf("selected first: its year %d falls in a channel coverage gap", decision.Candidate.ObservedYear)
-			} else if strings.HasPrefix(gap, "station:") {
+			} else if strings.HasPrefix(decision.Gap, stationKeyPrefix) {
 				decision.Detail = "selected first: a search for " + decision.Candidate.StationSearch + ", a station near a channel's place, found it"
 			}
 		}
@@ -165,11 +166,9 @@ func rejectByIntent(intent AcquisitionIntent, c Candidate) (CandidateDisposition
 }
 
 func candidateBetter(a, b Candidate, usedSources map[string]bool, usedYears map[int]bool, gaps CoverageGaps) bool {
-	var av, bv bool
 	// Relevance to a channel that is short of material outranks representation quality: a sharp
 	// modern spot does nothing for a channel whose breaks cannot fill from its own era.
-	_, av = gaps.gapFilled(a)
-	_, bv = gaps.gapFilled(b)
+	av, bv := gaps.knownToFill(a), gaps.knownToFill(b)
 	if av != bv {
 		return av
 	}

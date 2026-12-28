@@ -20,8 +20,7 @@ type Standing struct {
 	Idle []string
 	// Why is the reason each idle clip fits none, by hash (pod.FitReason).
 	Why map[string]string
-	// Surplus is the clips some channel could air but none needs for its evening target, most
-	// aired first.
+	// Surplus is the clips some channel could air but no ad set or channel needs, most aired first.
 	Surplus []string
 }
 
@@ -81,9 +80,9 @@ func (j *Job) finishEvictions(ctx context.Context, res *Result) error {
 //  2. fetched rejects, oldest first, without waiting out their week;
 //  3. fetched reels this process gave up on splitting, the longest given up on first (#5126);
 //  4. clips that fit no channel, without waiting out their week;
-//  5. surplus beyond what each channel needs for its evening target, most aired first.
+//  5. surplus beyond what the ad sets and their channels need, most aired first.
 //
-// A clip a channel needs for its target, a clip in a break inside the guide window, a hand-added
+// A clip an ad set or a channel needs, a clip in a break inside the guide window, a hand-added
 // clip and a pinned clip are never evicted. What a pass sets aside stays in quarantine for a day and
 // counts against the budget until then, so the room it asked for is the shortfall less what
 // quarantine already holds or was emptied of this pass: asking again every hour would otherwise

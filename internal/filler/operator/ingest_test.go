@@ -2,6 +2,7 @@ package operator
 
 import (
 	"context"
+	"maps"
 	"testing"
 	"time"
 
@@ -45,6 +46,7 @@ func TestIngestPerOrigin(t *testing.T) {
 		sourceID   string
 		remoteID   string
 		pullID     string
+		gap        string
 		remembered int
 	}{
 		{
@@ -57,9 +59,9 @@ func TestIngestPerOrigin(t *testing.T) {
 		{
 			name: "source items",
 			req: func(func(context.Context, acquisition.AcquisitionRun) error) acquisition.IngestRequest {
-				return acquisition.NewSourceIngest("s", "archive", []source.Item{{ID: "remote", URL: url}})
+				return acquisition.NewSourceIngest("s", "archive", []source.Item{{ID: "remote", URL: url, Gap: "era:1994"}})
 			},
-			trigger: acquisition.TriggerSource, sourceID: "s", remoteID: "remote",
+			trigger: acquisition.TriggerSource, sourceID: "s", remoteID: "remote", gap: "era:1994",
 		},
 		{
 			name: "pull",
@@ -109,6 +111,9 @@ func TestIngestPerOrigin(t *testing.T) {
 			}
 			if len(queued) != 1 || queued[0].Trigger != tt.trigger || queued[0].SourceID != tt.sourceID || queued[0].PullID != tt.pullID {
 				t.Errorf("queued run = %+v, want trigger %q source %q pull %q", queued, tt.trigger, tt.sourceID, tt.pullID)
+			}
+			if want := map[string]int{tt.gap: 1}; !maps.Equal(queued[0].Planned, want) {
+				t.Errorf("run was queued with %v, want %v", queued[0].Planned, want)
 			}
 			if len(fetcher.prepared) != 1 || fetcher.prepared[0].URL != url ||
 				fetcher.prepared[0].ID != tt.sourceID || fetcher.prepared[0].RemoteID != tt.remoteID {

@@ -73,7 +73,7 @@ type FillerAcquisitionRunDTO struct {
 
 // AcquisitionGapYieldDTO is what a run's downloads for one coverage gap became (#749).
 type AcquisitionGapYieldDTO struct {
-	Gap       string                `json:"gap" doc:"The coverage gap, e.g. era:1990-1999"`
+	Gap       string                `json:"gap" doc:"The coverage gap, e.g. era:1994, other:1994, role:bumper or station:WPIX"`
 	Downloads int                   `json:"downloads"`
 	Outcome   AcquisitionOutcomeDTO `json:"outcome" doc:"The clips those downloads enrolled, including the spots a compilation was split into"`
 }

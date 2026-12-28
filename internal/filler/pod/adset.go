@@ -138,29 +138,34 @@ func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings 
 		return nil, err
 	}
 	draws, sets := a.adSets(catalog, channels, airings, spacing, now)
-	most := map[Need]int{}
-	add := func(line Line, era EraRange, short int) {
-		if short > 0 {
-			key := Need{Line: line, Era: era}
-			most[key] = max(most[key], short)
+	var needs []Need
+	add := func(line Line, eras []EraRange, short int) {
+		if short <= 0 {
+			return
 		}
+		same := slices.IndexFunc(needs, func(n Need) bool { return n.Line == line && slices.Equal(n.Eras, eras) })
+		if same < 0 {
+			needs = append(needs, Need{Line: line, Eras: eras, Short: short})
+			return
+		}
+		needs[same].Short = max(needs[same].Short, short)
 	}
 	for _, set := range sets {
+		eras := set.w.eraWindows()
+		if slices.ContainsFunc(eras, EraRange.Any) {
+			eras = nil
+		}
 		for line, short := range set.short {
-			add(line, spanOf(set.w.eraWindows()), short)
+			add(line, eras, short)
 		}
 	}
 	for _, d := range draws {
-		add(LineBookends, EraRange{}, a.bookendsShort(catalog, d.w))
-	}
-	needs := make([]Need, 0, len(most))
-	for need, short := range most {
-		need.Short = short
-		needs = append(needs, need)
+		add(LineBookends, nil, a.bookendsShort(catalog, d.w))
 	}
 	slices.SortFunc(needs, func(x, y Need) int {
-		return cmp.Or(cmp.Compare(y.Short, x.Short), cmp.Compare(x.Era.From, y.Era.From),
-			cmp.Compare(x.Era.To, y.Era.To), cmp.Compare(x.Line, y.Line))
+		return cmp.Or(cmp.Compare(y.Short, x.Short), slices.CompareFunc(x.Eras, y.Eras, func(a, b EraRange) int {
+			return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To))
+		}), cmp.Compare(x.Line, y.Line))
 	})
 	return needs, nil
 }
@@ -178,15 +183,6 @@ func (a *Adapter) bookendsShort(catalog []Clip, w Window) int {
 		}
 	}
 	return max(BookendsPerChannel-have, 0)
-}
-
-// spanOf is the one range that covers the windows.
-func spanOf(windows []EraRange) EraRange {
-	span := windows[0]
-	for _, r := range windows[1:] {
-		span.From, span.To = min(span.From, r.From), max(span.To, r.To)
-	}
-	return span
 }
 
 // timesAired counts each clip's airings across the household.

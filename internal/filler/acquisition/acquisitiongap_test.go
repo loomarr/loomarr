@@ -3,6 +3,7 @@ package acquisition_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -25,14 +26,20 @@ var (
 )
 
 func ads(era pod.EraRange, short int) pod.Need {
-	return pod.Need{Line: pod.LineCommercials, Era: era, Short: short}
+	return pod.Need{Line: pod.LineCommercials, Eras: []pod.EraRange{era}, Short: short}
 }
 
 func others(era pod.EraRange, short int) pod.Need {
-	return pod.Need{Line: pod.LineOther, Era: era, Short: short}
+	return pod.Need{Line: pod.LineOther, Eras: []pod.EraRange{era}, Short: short}
 }
 
 func bookends(short int) pod.Need { return pod.Need{Line: pod.LineBookends, Short: short} }
+
+func anyEraAds(short int) pod.Need { return pod.Need{Line: pod.LineCommercials, Short: short} }
+
+func sameNeeds(a, b []pod.Need) bool {
+	return slices.EqualFunc(a, b, func(x, y pod.Need) bool { return reflect.DeepEqual(x, y) })
+}
 
 func gapsOf(needs ...pod.Need) acquisition.CoverageGaps {
 	return acquisition.CoverageGaps{Needs: needs}
@@ -71,7 +78,7 @@ func TestPlanAcquisitionFor_GapEraOutranksRepresentationQuality(t *testing.T) {
 	if !strings.Contains(plan.Selected[0].Detail, "coverage gap") {
 		t.Fatalf("detail = %q, want the gap named as the reason", plan.Selected[0].Detail)
 	}
-	if got := plan.Selected[0].Gap; got != "era:1990-1999" {
+	if got := plan.Selected[0].Gap; got != "era:1994" {
 		t.Fatalf("decision gap = %q, want the gap it was selected for recorded", got)
 	}
 	// No gaps: the historical quality ranking is unchanged.
@@ -126,7 +133,7 @@ func TestPlanAcquisitionFor_AnUnattendedPlanTakesOnlyWhatASetLacks(t *testing.T)
 		"an era nothing states":             {[]pod.Need{ads(eighties, 9)}, []string{"undated"}},
 		"other break material":              {[]pod.Need{others(nineties, 9)}, []string{"psa-1994"}},
 		"bookends":                          {[]pod.Need{bookends(6)}, []string{"ident"}},
-		"commercials of any era":            {[]pod.Need{ads(pod.EraRange{}, 9)}, []string{"ad-1994", "ad-1995", "ad-1996", "ad-2015", "undated"}},
+		"commercials of any era":            {[]pod.Need{anyEraAds(9)}, []string{"ad-1994", "ad-1995", "ad-1996", "ad-2015", "undated"}},
 		"nothing":                           {nil, []string{}},
 		"one commercial and one other spot": {[]pod.Need{ads(nineties, 1), others(nineties, 1)}, []string{"ad-1994", "psa-1994"}},
 	} {
@@ -157,28 +164,71 @@ func TestPlanAcquisitionFor_AnUnattendedPlanTakesOnlyWhatASetLacks(t *testing.T)
 	}
 }
 
-// Each line and window is one gap, and an open-ended one keeps a stable key.
-func TestGapKey(t *testing.T) {
-	for _, tc := range []struct {
-		line pod.Line
-		r    pod.EraRange
-		want string
+// An item counts only toward a need its listing allows: undated public-service spots never use up the
+// commercials a set lacks, and commercials of one era never use up another's.
+func TestPlanAcquisitionFor_AnItemNeverUsesUpANeedItCannotFill(t *testing.T) {
+	many := func(title string, year int) []acquisition.Candidate {
+		var out []acquisition.Candidate
+		for i := range 40 {
+			out = append(out, titled(candidate("a", fmt.Sprintf("item%02d", i), year, 480, ""), title))
+		}
+		return out
+	}
+	for name, tc := range map[string]struct {
+		input    []acquisition.Candidate
+		stations []string
+		needs    []pod.Need
+		want     int
+		gap      string
 	}{
-		{pod.LineCommercials, nineties, "era:1990-1999"},
-		{pod.LineOther, nineties, "other:1990-1999"},
-		{pod.LineCommercials, pod.EraRange{From: 2005}, "era:2005-"},
-		{pod.LineCommercials, pod.EraRange{To: 1979}, "era:-1979"},
-		{pod.LineCommercials, pod.EraRange{}, ""},
+		"undated public-service spots":  {many("Seat belt PSA", 0), nil, []pod.Need{ads(nineties, 30), others(nineties, 1)}, 1, "other:undated"},
+		"commercials of an unasked era": {many("Soda commercial", 1975), nil, []pod.Need{ads(nineties, 30), anyEraAds(5)}, 5, "era:1975"},
+		"a station's commercials when only bookends are short": {
+			many("WAAA commercial 2015", 2015), []string{"WAAA"}, []pod.Need{bookends(6)}, 0, "",
+		},
+		"a station's unnamed clips": {many("WAAA 1994", 1994), []string{"WAAA"}, []pod.Need{others(nineties, 2), ads(eighties, 9)}, 2, "station:WAAA"},
 	} {
-		if got := acquisition.EraGapKey(tc.line, tc.r); got != tc.want {
-			t.Errorf("EraGapKey(%s, %+v) = %q, want %q", tc.line, tc.r, got, tc.want)
+		for i := range tc.input {
+			if len(tc.stations) > 0 {
+				tc.input[i].StationSearch = tc.stations[0]
+			}
+		}
+		plan, err := acquisition.PlanAcquisitionFor(acquisition.AcquisitionIntent{Count: 40}, tc.input, nil,
+			acquisition.CoverageGaps{Needs: tc.needs, Stations: tc.stations, Only: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(plan.Selected) != tc.want {
+			t.Errorf("%s: selected %d, want %d", name, len(plan.Selected), tc.want)
+		}
+		for _, d := range plan.Selected {
+			if d.Gap != tc.gap {
+				t.Errorf("%s: recorded gap %q, want %q", name, d.Gap, tc.gap)
+			}
 		}
 	}
 }
 
-// A clip on its way counts as arrived: toward every need of its line that its era is inside, toward
-// the bookends for a bumper or station ID, and, when nothing steered it, toward the largest
-// commercial need.
+func TestGapKey(t *testing.T) {
+	for _, tc := range []struct {
+		line pod.Line
+		year int
+		want string
+	}{
+		{pod.LineCommercials, 1994, "era:1994"},
+		{pod.LineOther, 1994, "other:1994"},
+		{pod.LineOther, 0, "other:undated"},
+		{pod.LineCommercials, 0, ""},
+	} {
+		if got := acquisition.EraGapKey(tc.line, tc.year); got != tc.want {
+			t.Errorf("EraGapKey(%s, %d) = %q, want %q", tc.line, tc.year, got, tc.want)
+		}
+	}
+}
+
+// A clip on its way counts as arrived: toward every need of its line that takes its year, toward the
+// bookends for a bumper or station ID, and, when its year or line is not known, toward the largest
+// need it may be for, a commercial one first.
 func TestNewCoverageGaps_CountsTheClipsOnTheirWay(t *testing.T) {
 	needs := []pod.Need{ads(nineties, 10), ads(lateDecade, 4), others(nineties, 3), ads(noughties, 2), bookends(2)}
 	for name, tc := range map[string]struct {
@@ -186,24 +236,25 @@ func TestNewCoverageGaps_CountsTheClipsOnTheirWay(t *testing.T) {
 		want     []pod.Need
 	}{
 		"nothing": {nil, needs},
-		"commercials of the wider era leave the narrower one": {
-			map[string]int{"era:1990-1999": 3}, []pod.Need{ads(nineties, 7), ads(lateDecade, 4), others(nineties, 3), ads(noughties, 2), bookends(2)},
+		"commercials outside the narrower era": {
+			map[string]int{"era:1991": 3}, []pod.Need{ads(nineties, 7), ads(lateDecade, 4), others(nineties, 3), ads(noughties, 2), bookends(2)},
 		},
-		"commercials of the narrower era count for both": {
-			map[string]int{"era:1995-1999": 4}, []pod.Need{ads(nineties, 6), others(nineties, 3), ads(noughties, 2), bookends(2)},
+		"commercials inside both eras": {
+			map[string]int{"era:1996": 4}, []pod.Need{ads(nineties, 6), others(nineties, 3), ads(noughties, 2), bookends(2)},
 		},
 		"other material and bookends": {
-			map[string]int{"other:1990-1999": 2, "role:bumper": 1, "role:station_id": 1},
+			map[string]int{"other:1994": 1, "other:undated": 1, "role:bumper": 1, "role:station_id": 1},
 			[]pod.Need{ads(nineties, 10), ads(lateDecade, 4), others(nineties, 1), ads(noughties, 2)},
 		},
 		"unsteered and station finds": {
 			map[string]int{"": 1, "station:WAAA": 2}, []pod.Need{ads(nineties, 7), ads(lateDecade, 4), others(nineties, 3), ads(noughties, 2), bookends(2)},
 		},
-		"an era nothing is short of":  {map[string]int{"era:1950-1959": 40}, needs},
-		"more than everything lacked": {map[string]int{"": 500}, []pod.Need{}},
+		"an era nothing is short of":            {map[string]int{"era:1955": 40}, needs},
+		"more undated commercials than lacked":  {map[string]int{"": 500}, []pod.Need{others(nineties, 3), bookends(2)}},
+		"more station finds than anything lack": {map[string]int{"station:WAAA": 500}, []pod.Need{}},
 	} {
 		got := acquisition.NewCoverageGaps(needs, tc.onTheWay)
-		if !slices.Equal(got.Needs, tc.want) {
+		if !sameNeeds(got.Needs, tc.want) {
 			t.Errorf("%s: needs = %+v, want %+v", name, got.Needs, tc.want)
 		}
 		if got.Met() != (len(tc.want) == 0) {
@@ -236,12 +287,12 @@ func TestPlanAcquisitionFor_TheRecordedGapCountsTheClipOnItsWay(t *testing.T) {
 	for _, d := range plan.Selected {
 		onTheWay[d.Gap]++
 	}
-	want := map[string]int{"era:1995-1999": 1, "era:1990-1999": 1, "other:1990-1999": 1, "role:station_id": 1}
+	want := map[string]int{"era:1996": 1, "era:1991": 1, "other:1994": 1, "role:station_id": 1}
 	if !reflect.DeepEqual(onTheWay, want) {
 		t.Fatalf("recorded gaps = %v, want %v", onTheWay, want)
 	}
 	left := []pod.Need{ads(nineties, 1), ads(lateDecade, 1), others(nineties, 1)}
-	if got := acquisition.NewCoverageGaps(needs, onTheWay).Needs; !slices.Equal(got, left) {
+	if got := acquisition.NewCoverageGaps(needs, onTheWay).Needs; !sameNeeds(got, left) {
 		t.Fatalf("needs with those on their way = %+v, want %+v", got, left)
 	}
 }
@@ -276,7 +327,7 @@ func TestFetch_ScheduledPassTakesGapEraItemsAndPassesOverTheRest(t *testing.T) {
 	if !slices.Equal(stub.queuedIDs, []string{"nineties"}) {
 		t.Fatalf("queued %v, want only the item of the short era", stub.queuedIDs)
 	}
-	if !slices.Equal(stub.queuedGaps, []string{"era:1990-1999"}) {
+	if !slices.Equal(stub.queuedGaps, []string{"era:1996"}) {
 		t.Fatalf("queued gaps %q, want the download tagged with the gap it was for", stub.queuedGaps)
 	}
 
@@ -374,7 +425,7 @@ func TestFetch_OpenSearchRunsOnlyWhenTheSourcesLeaveThePassShort(t *testing.T) {
 	}
 	stub := &fetchStub{sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}}}
 	fetcher := newFetcher(t, stub, limits(10, 2000)).
-		WithCoverageGaps(always(near(ads(eighties, 5)))).
+		WithCoverageGaps(always(near(ads(eighties, 5), bookends(2)))).
 		WithOpenSearch(open)
 	if _, err := fetcher.Run(t.Context()); err != nil {
 		t.Fatal(err)

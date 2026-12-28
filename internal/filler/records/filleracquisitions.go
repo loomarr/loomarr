@@ -3,6 +3,7 @@ package records
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -15,7 +16,7 @@ import (
 )
 
 const acquisitionRunSelect = `SELECT id, trigger, source_id, pull_id, status,
-	requested, fetched, skipped, failed, empty_count, error, started_at, completed_at, updated_at
+	requested, fetched, skipped, failed, empty_count, error, started_at, completed_at, updated_at, planned_json
 	FROM filler_acquisition_runs`
 
 // acquisitionRunInsert writes source_id through a lookup, so a source deleted while its download
@@ -23,15 +24,21 @@ const acquisitionRunSelect = `SELECT id, trigger, source_id, pull_id, status,
 // UpsertAcquisitionRun then still matches, and the run can finish rather than being stranded.
 const acquisitionRunInsert = `INSERT INTO filler_acquisition_runs
 		(id, trigger, source_id, pull_id, status, requested, fetched, skipped, failed,
-		 empty_count, error, started_at, completed_at, updated_at)
-		VALUES (?, ?, (SELECT id FROM filler_sources WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		 empty_count, error, started_at, completed_at, updated_at, planned_json)
+		VALUES (?, ?, (SELECT id FROM filler_sources WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 func acquisitionRunArgs(run acquisition.AcquisitionRun) []any {
-	return []any{run.ID, string(run.Trigger), storedb.OptionalID(run.SourceID), storedb.OptionalID(run.PullID), string(run.Status), run.Requested, run.Fetched, run.Skipped, run.Failed, run.Empty, run.Error, epoch(run.StartedAt), epoch(run.CompletedAt), epoch(run.UpdatedAt)}
+	planned := "{}"
+	if len(run.Planned) > 0 {
+		raw, _ := json.Marshal(run.Planned) // strings to ints always encode
+		planned = string(raw)
+	}
+	return []any{run.ID, string(run.Trigger), storedb.OptionalID(run.SourceID), storedb.OptionalID(run.PullID), string(run.Status), run.Requested, run.Fetched, run.Skipped, run.Failed, run.Empty, run.Error, epoch(run.StartedAt), epoch(run.CompletedAt), epoch(run.UpdatedAt), planned}
 }
 
 // UpsertAcquisitionRun persists one execution snapshot. The app adapter is the single writer and
-// rewrites the whole snapshot as the job moves queued -> running -> success/error.
+// rewrites the whole snapshot as the job moves queued -> running -> success/error, except what the
+// run was queued with (Planned), which is written once.
 func (s *sqlStore) UpsertAcquisitionRun(ctx context.Context, run acquisition.AcquisitionRun) error {
 	// Only the approval transaction may create a pull-bound run. Updates may also
 	// settle historical runs, whose audit predates the unique decision binding.
@@ -90,10 +97,14 @@ func scanAcquisitionRun(sc scannable) (acquisition.AcquisitionRun, error) {
 	var trigger, status string
 	var sourceID, pullID storedb.OptionalID
 	var startedAt, completedAt, updatedAt int64
+	var planned string
 	if err := sc.Scan(&run.ID, &trigger, &sourceID, &pullID, &status,
 		&run.Requested, &run.Fetched, &run.Skipped, &run.Failed, &run.Empty, &run.Error,
-		&startedAt, &completedAt, &updatedAt); err != nil {
+		&startedAt, &completedAt, &updatedAt, &planned); err != nil {
 		return acquisition.AcquisitionRun{}, err
+	}
+	if err := json.Unmarshal([]byte(planned), &run.Planned); err != nil {
+		return acquisition.AcquisitionRun{}, fmt.Errorf("decode what run %s was queued with: %w", run.ID, err)
 	}
 	run.SourceID, run.PullID = string(sourceID), string(pullID)
 	run.Trigger = acquisition.Trigger(trigger)

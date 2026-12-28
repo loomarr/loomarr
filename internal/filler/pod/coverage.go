@@ -137,6 +137,9 @@ type PoolChannel struct {
 	// Years are the release years of the channel's lineup, one per title, 0 when unknown. They
 	// decide how much of the channel's evening each decade supplies.
 	Years []int
+	// Paused is a channel off air that will resume: it keeps its clips, and nothing is fetched for
+	// it.
+	Paused bool
 }
 
 // OrderWorstFirst sorts channels so the weakest coverage level leads, ties broken by channel

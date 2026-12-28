@@ -42,11 +42,17 @@ func LineOf(role Role) Line {
 	}
 }
 
-// Need is one line some set is short of, over the years that set airs. Bookends have no era.
+// Need is one line some set is short of, over the years that set airs. Eras is empty when it takes any
+// year, as bookends do.
 type Need struct {
 	Line  Line
-	Era   EraRange
+	Eras  []EraRange
 	Short int
+}
+
+// Takes reports whether a clip of this year is in the need's era.
+func (n Need) Takes(year int) bool {
+	return len(n.Eras) == 0 || slices.ContainsFunc(n.Eras, func(r EraRange) bool { return r.Contains(year) })
 }
 
 // recipe is one set's target: how many clips each line takes, and how many of them one product
@@ -85,7 +91,9 @@ func recipeFor(want int, roles, categories []string) recipe {
 // no brand is held to neither cap: an unknown fact is not a repeat.
 //
 // ⚠ A clip it passes over never changes what it picks next, so letting such a clip go leaves the
-// picks as they were. That is what keeps a full budget from deleting what the next pass fetches.
+// picks as they were. That is what keeps a full budget from deleting what the next pass fetches. It
+// holds for one order: once more airings reorder the clips, the caps can leave a set a clip or two
+// shorter than it was.
 func (r recipe) fill(ordered []Clip) (picked map[string]bool, short map[Line]int) {
 	picked = map[string]bool{}
 	short = map[Line]int{LineCommercials: r.lines[LineCommercials], LineOther: r.lines[LineOther]}

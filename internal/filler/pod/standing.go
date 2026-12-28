@@ -46,10 +46,20 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 	kept := map[string]bool{}            // some channel needs it
 	offSeason := map[string]bool{}       // a holiday clip out of season on a channel
 	refusals := map[string][]FitReason{} // why each channel that cannot air it cannot, in channel order
-	for _, set := range sets {
-		for hash := range set.picks {
-			kept[hash] = true
+	keepPicks := func(sets []*adSet) {
+		for _, set := range sets {
+			for hash := range set.picks {
+				kept[hash] = true
+			}
 		}
+	}
+	keepPicks(sets)
+	// Fetching fills the sets of the live channels alone, and a paused channel in a set can change
+	// which clips count toward it: a clip every live channel excludes counts for the paused one. Both
+	// readings are kept, so what goes is never what fetching would ask for.
+	if live := slices.DeleteFunc(slices.Clone(channels), func(ch PoolChannel) bool { return ch.Paused }); len(live) < len(channels) {
+		_, liveSets := a.adSets(catalog, live, airings, spacing, now)
+		keepPicks(liveSets)
 	}
 	for _, d := range draws {
 		type candidate struct {

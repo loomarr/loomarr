@@ -3,6 +3,7 @@ package pod_test
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -44,12 +45,14 @@ func channelOf(id string, era pod.EraRange, audience pod.Audience) pod.PoolChann
 }
 
 func need(line pod.Line, from, to, short int) pod.Need {
-	return pod.Need{Line: line, Era: pod.EraRange{From: from, To: to}, Short: short}
+	return pod.Need{Line: line, Eras: []pod.EraRange{{From: from, To: to}}, Short: short}
 }
+
+func sameNeed(a, b pod.Need) bool { return reflect.DeepEqual(a, b) }
 
 func wantNeeds(t *testing.T, got []pod.Need, want ...pod.Need) {
 	t.Helper()
-	if !slices.Equal(got, want) {
+	if !slices.EqualFunc(got, want, sameNeed) {
 		t.Fatalf("needs = %+v, want %+v", got, want)
 	}
 }
@@ -181,14 +184,57 @@ func TestNeedsLeaveHolidayClipsOut(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Contains(got, need(pod.LineCommercials, 1990, 1999, 5)) {
+		if !slices.ContainsFunc(got, func(n pod.Need) bool { return sameNeed(n, need(pod.LineCommercials, 1990, 1999, 5)) }) {
 			t.Errorf("%s: needs = %+v, want the 5 year-round ads the set lacks", name, got)
 		}
 	}
 }
 
+// A channel of separate stretches of one decade is short of ads from those years, not from the years
+// between them, whose ads it does not count.
+func TestNeedsNameEachStretchOfYearsASetAirs(t *testing.T) {
+	stretches := []pod.EraRange{{From: 1990, To: 1992}, {From: 1997, To: 1999}}
+	channel := channelOf("a", pod.EraRange{}, pod.General)
+	channel.Selection.EraWindows, channel.Selection.Roles = stretches, []string{"commercial"}
+	wantNeeds(t, needsOf(t, plainAds(90), []pod.PoolChannel{channel}, nil),
+		pod.Need{Line: pod.LineCommercials, Eras: stretches, Short: 80})
+
+	anyYear := channelOf("a", pod.EraRange{}, pod.General)
+	anyYear.Selection.Roles = []string{"commercial"}
+	wantNeeds(t, needsOf(t, plainAds(70), []pod.PoolChannel{anyYear}, nil), pod.Need{Line: pod.LineCommercials, Short: 10})
+}
+
 func TestNeedsOfNoChannelAreNone(t *testing.T) {
 	wantNeeds(t, needsOf(t, plainAds(3), nil, nil))
+}
+
+// A paused channel keeps clips, but fetching fills the sets of the live ones. A clip every live channel
+// excludes counts toward the set while the paused one shares it, so what is kept has to fill the live
+// channels' set on its own too, or each pass would fetch what the last one let go.
+func TestAPausedChannelNeverCostsALiveOneItsClips(t *testing.T) {
+	excluded := adsLike("excluded", 10, seasonAd("", 1994))
+	cereal := seasonAd("", 1994)
+	cereal.Category = "cereal"
+	plain := plainAds(100)
+	cat := slices.Concat(excluded, adsLike("cereal", 60, cereal), plain)
+	var airings []pod.Airing
+	for _, c := range plain { // the plain ads have aired, so spare cereal ads are kept before them
+		at := standingNow.Add(-90 * 24 * time.Hour)
+		airings = append(airings, pod.Airing{ChannelID: "ch-a", ClipHash: c.Hash, AiredAt: at, RecordedAt: at})
+	}
+	live, paused := nineties1, nineties1
+	for _, c := range excluded {
+		live.Selection.Excluded = append(live.Selection.Excluded, c.Hash)
+	}
+	paused.ChannelID, paused.Paused = "ch-paused", true
+
+	before := needsOf(t, cat, []pod.PoolChannel{live}, airings)
+	standing := standingOf(t, cat, []pod.PoolChannel{live, paused}, airings)
+	if len(standing.Surplus) == 0 {
+		t.Fatal("nothing is surplus: the catalog proves nothing")
+	}
+	left := slices.DeleteFunc(slices.Clone(cat), func(c pod.Clip) bool { return slices.Contains(standing.Surplus, c.Hash) })
+	wantNeeds(t, needsOf(t, left, []pod.PoolChannel{live}, airings), before...)
 }
 
 // What a full budget may take is never what fetching then asks for: letting every surplus clip go
