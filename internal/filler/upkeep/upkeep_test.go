@@ -127,6 +127,18 @@ func (f *fakeStore) RetireSettledReel(_ context.Context, hash string, at time.Ti
 	return true, nil
 }
 
+// RetireUncutReel applies the SQL store's rule: a held reel with a proposal, its row unchanged since
+// gaveUpAt, that is settled once the proposal is gone. A refusal keeps the proposal.
+func (f *fakeStore) RetireUncutReel(ctx context.Context, hash string, gaveUpAt, at time.Time) (bool, error) {
+	if !f.proposals[hash] || !f.clips[hash].Held || !f.rows[hash].UpdatedAt.Equal(gaveUpAt) {
+		return false, nil
+	}
+	f.proposals[hash] = false
+	retired, err := f.RetireSettledReel(ctx, hash, at)
+	f.proposals[hash] = !retired
+	return retired, err
+}
+
 func (f *fakeStore) RetireRejectedClip(_ context.Context, hash string, rejectedBy, at time.Time) (bool, error) {
 	r := f.rows[hash]
 	if r.Disposition != pipelinestate.DispositionRejected || r.AcquisitionID == "" || !r.FilesDeletedAt.IsZero() ||

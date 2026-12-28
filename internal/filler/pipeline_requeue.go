@@ -2,7 +2,6 @@ package filler
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
@@ -23,7 +22,7 @@ func (p *Pipeline) requeueResumableSplits(ctx context.Context) (int, error) {
 			if waitsForSplitReview(row) {
 				return true, nil
 			}
-			if !splitGaveUp(row) {
+			if !row.SplitGaveUp() {
 				return false, nil
 			}
 			// A cut releases the reel's hold and an operator can remove it, and either settles it.
@@ -42,18 +41,6 @@ func (p *Pipeline) requeueUncheckedSplitReviews(ctx context.Context) (int, error
 
 func waitsForSplitReview(row pipelinestate.ClipPipeline) bool {
 	return row.Disposition == pipelinestate.DispositionReview && row.Stage == pipelinestate.StageSplit
-}
-
-// splitGaveUp reports whether a reel finished without its split resolving: the stage spent its
-// attempts, was skipped, and the reel walked on to complete with its recording still on disk. A reel
-// the stage cut or settled has its split done instead.
-func splitGaveUp(row pipelinestate.ClipPipeline) bool {
-	if row.Disposition != pipelinestate.DispositionComplete || !row.FilesDeletedAt.IsZero() {
-		return false
-	}
-	return slices.ContainsFunc(row.Stages, func(rec pipelinestate.StageRecord) bool {
-		return rec.Stage == pipelinestate.StageSplit && rec.Status == pipelinestate.StatusSkipped
-	})
 }
 
 // SplitReviewStage is a split stage that can name the reviews it can take back from a person.

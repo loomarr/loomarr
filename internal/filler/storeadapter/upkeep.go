@@ -2,6 +2,7 @@ package storeadapter
 
 import (
 	"context"
+	"time"
 
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
@@ -28,6 +29,17 @@ func (a Upkeep) ListReadyClips(ctx context.Context) ([]clipstore.Clip, error) {
 // ListClipPaths is every catalogued path, held, composite and removed clips included.
 func (a Upkeep) ListClipPaths(ctx context.Context) ([]string, error) {
 	return listClipPaths(ctx, a.st)
+}
+
+// RetireUncutReel retires a reel whose split was given up on and drops its proposal's artwork with
+// the proposal. It reports whether it retired the reel.
+func (a Upkeep) RetireUncutReel(ctx context.Context, hash string, gaveUpAt, at time.Time) (bool, error) {
+	proposal, err := a.st.RetireUncutReel(ctx, hash, gaveUpAt, at)
+	if err != nil || proposal == "" {
+		return false, err
+	}
+	DeleteSplitProposalArtwork(ctx, a.st, proposal)
+	return true, nil
 }
 
 // ListSplitSources is the file every waiting split proposal is cut from. A proposal that has not

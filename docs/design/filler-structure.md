@@ -228,7 +228,8 @@ dropped. Switched off, a proposal waits for a person as before.
   times is skipped, and the reel finishes with its proposal and its recording kept. An upgrade or a
   repaired tool is what changes that outcome, and a restart follows either, so each start sends
   those reels back to the rung once. A reel an operator removed, or whose recording was deleted, is
-  not retried.
+  not retried. One that has had its retry and still cannot be cut is let go when a
+  [full budget](filler.md#a-full-budget-evicts-instead-of-stopping-filler) needs its room, and only then.
 - **A cut piece is found if its reel was.** Its sidecar names the reel's acquisition, so a check that
   cannot decide drops it, as it would a downloaded ad (decision 18).
 - **A partial duplicate check is not a clean one.** A segment is marked `dedupUnchecked`, and held

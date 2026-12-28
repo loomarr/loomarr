@@ -213,6 +213,10 @@ type FillerPipelineStore interface {
 	// cut from it is settled (#4421): the row is reaped and kept, its files go to quarantine.
 	ListSettledReels(ctx context.Context) ([]string, error)
 	RetireSettledReel(ctx context.Context, hash string, at time.Time) (bool, error)
+	// RetireUncutReel drops the split proposal of a held reel whose split was given up on at gaveUpAt
+	// and retires it as a settled reel, in one transaction, so a full budget can evict it (#5126). It
+	// returns the dropped proposal's id, empty when the reel no longer qualifies.
+	RetireUncutReel(ctx context.Context, hash string, gaveUpAt, at time.Time) (string, error)
 	// ListPipelineWork returns non-terminal rows due at or before `now`, oldest first, with a
 	// total order so one clip cannot starve while another is worked repeatedly.
 	ListPipelineWork(ctx context.Context, now time.Time, limit int) ([]pipelinestate.ClipPipeline, error)

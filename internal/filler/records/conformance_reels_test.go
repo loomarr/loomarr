@@ -145,3 +145,126 @@ func testClipPipelineRetireSettledReel(t *testing.T, newStore NewStoreFunc) {
 		t.Fatalf("the reel's piece = %+v, %v; want it on air with its parent", piece, err)
 	}
 }
+
+// testClipPipelineRetireUncutReel pins #5126: a held reel whose split was given up on is let go
+// together with its proposal, in one transaction. Every refusal keeps the proposal, which is what a
+// retry resumes from.
+func testClipPipelineRetireUncutReel(t *testing.T, newStore NewStoreFunc) {
+	t.Helper()
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Unix(1_900_000_000, 0).UTC()
+	gaveUp := now.Add(-time.Hour)
+	saveAcquisitionRun(t, s, "run")
+	type reel struct {
+		held        bool
+		acquisition string
+		state       pipelinestate.Disposition
+		proposedAt  time.Time
+	}
+	fetched := reel{held: true, acquisition: "run", state: pipelinestate.DispositionComplete, proposedAt: gaveUp.Add(-time.Hour)}
+	add := func(name string, r reel) string {
+		t.Helper()
+		c := clipAt("uncut/"+name+".mp4", name, clips.Commercial, 30_000)
+		c.IsComposite, c.Held = true, r.held
+		if err := s.UpsertClip(ctx, Clip{Clip: c, UpdatedAt: gaveUp}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.UpsertClipPipeline(ctx, pipelinestate.ClipPipeline{
+			ClipHash: c.Hash, AcquisitionID: r.acquisition, Stage: pipelinestate.StageFinish, Status: pipelinestate.StatusDone,
+			Disposition: r.state, EnrolledAt: gaveUp, UpdatedAt: gaveUp,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.UpsertSplitProposal(ctx, splitjob.SplitProposal{
+			ID: "proposal-" + name, ClipHash: c.Hash, CreatedAt: r.proposedAt,
+			Segments: []split.Segment{{StartMs: 0, EndMs: 10_000, Name: "cut"}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return c.Hash
+	}
+	with := func(change func(*reel)) reel {
+		r := fetched
+		change(&r)
+		return r
+	}
+	claim := func(name string, expires time.Time) {
+		t.Helper()
+		if _, err := s.AcquireSplitProposalClaim(ctx, "proposal-"+name, "token", gaveUp, expires); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	uncut := add("uncut", fetched)
+	abandoned := add("abandoned claim", fetched)
+	claim("abandoned claim", now.Add(-time.Minute))
+	claimed := add("claimed", fetched)
+	claim("claimed", now.Add(time.Minute))
+	busy := add("busy", fetched)
+	piece := clipAt("uncut/piece.mp4", "piece", clips.Commercial, 30_000)
+	piece.ParentHash = busy
+	if err := s.UpsertClip(ctx, Clip{Clip: piece, UpdatedAt: gaveUp}); err != nil {
+		t.Fatal(err)
+	}
+	removed := add("removed", fetched)
+	removedClip, err := s.GetClip(ctx, removed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetClipsRemoved(ctx, []string{removedClip.Path}, gaveUp); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name, hash string
+		gaveUpAt   time.Time
+		want       string
+	}{
+		{"uncut", uncut, gaveUp, "proposal-uncut"},
+		{"abandoned claim", abandoned, gaveUp, "proposal-abandoned claim"},
+		{"claimed", claimed, gaveUp, ""},
+		{"busy", busy, gaveUp, ""},
+		{"removed", removed, gaveUp, ""},
+		{"changed since", add("changed since", fetched), gaveUp.Add(-time.Minute), ""},
+		{"by hand", add("by hand", with(func(r *reel) { r.acquisition = "" })), gaveUp, ""},
+		{"released", add("released", with(func(r *reel) { r.held = false })), gaveUp, ""},
+		{"running", add("running", with(func(r *reel) { r.state = pipelinestate.DispositionRunning })), gaveUp, ""},
+		{"proposed again", add("proposed again", with(func(r *reel) { r.proposedAt = now })), gaveUp, ""},
+		{"uncut again", uncut, gaveUp, ""},
+		{"unknown", "no-such-clip", gaveUp, ""},
+	} {
+		got, err := s.RetireUncutReel(ctx, tc.hash, tc.gaveUpAt, now)
+		if err != nil || got != tc.want {
+			t.Errorf("RetireUncutReel(%s) = %q, %v; want %q", tc.name, got, err, tc.want)
+		}
+	}
+
+	left := map[string]bool{}
+	proposals, err := s.ListSplitProposals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range proposals {
+		left[p.ID] = true
+	}
+	for _, name := range []string{"claimed", "busy", "removed", "changed since", "by hand", "released", "running", "proposed again"} {
+		if !left["proposal-"+name] {
+			t.Errorf("the refused reel %q lost its proposal", name)
+		}
+	}
+	if len(left) != 8 {
+		t.Errorf("proposals left = %v, want only the refused reels'", left)
+	}
+	row, _, err := s.GetClipPipeline(ctx, uncut)
+	if err != nil || !row.FilesDeletedAt.Equal(now) || row.Disposition != pipelinestate.DispositionComplete {
+		t.Fatalf("let-go row = %+v, %v; want complete with files deleted at %v", row, err, now)
+	}
+	live, err := s.LiveClipPaths(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, stillLive := live[uncut]; stillLive {
+		t.Error("the let-go reel is still live, want it reaped")
+	}
+}

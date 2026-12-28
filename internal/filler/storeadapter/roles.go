@@ -221,7 +221,9 @@ type UpkeepStore interface {
 	clipReader
 	clipLister
 	upkeepRows
+	imageRefDeleter
 	ListSplitProposals(ctx context.Context) ([]splitjob.SplitProposal, error)
+	RetireUncutReel(ctx context.Context, hash string, gaveUpAt, at time.Time) (string, error)
 }
 
 type catalogStore interface {
