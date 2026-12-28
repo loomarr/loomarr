@@ -15,7 +15,7 @@ One area of the [package map](../package-map.md#start-here).
 
 - **`media/bgexec`** · 7 importers · → `media/proctree`
   ONE way filler-owned code runs an external media tool (#1512 G5).
-- **`media/creative`** · 9 importers
+- **`media/creative`** · 8 importers
   Decides whether two filler clips are the same advert (#2033).
 - **`media/defects`** · 9 importers
   Measures and judges real picture and sound defects in a filler clip (#2034).

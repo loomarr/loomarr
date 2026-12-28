@@ -29,6 +29,7 @@ type identityMemStore struct {
 	merges       []InferiorCopy
 	links        [][2]string
 	wanted       []WantedCopy
+	compared     []string
 }
 
 const (
@@ -68,6 +69,10 @@ func (m *identityMemStore) LinkClipVariants(_ context.Context, a, b string) erro
 func (m *identityMemStore) MergeInferiorCopy(_ context.Context, c InferiorCopy) error {
 	m.merges = append(m.merges, c)
 	m.wanted = slices.DeleteFunc(m.wanted, func(w WantedCopy) bool { return w.ClipHash == c.ClipHash })
+	return nil
+}
+func (m *identityMemStore) MarkClipsCompared(_ context.Context, hashes []string) error {
+	m.compared = append(m.compared, hashes...)
 	return nil
 }
 func (m *identityMemStore) ListWantedCopies(context.Context) ([]WantedCopy, error) {
@@ -239,6 +244,14 @@ func TestCreativeIdentity_KeepsTheCopyAPersonAdded(t *testing.T) {
 			if got != tc.want || len(st.merges) > 1 {
 				t.Fatalf("%q survives a merge (%+v), want %q", got, st.merges, tc.want)
 			}
+			// Two copies that wait to be merged are not yet known to be ads of their own.
+			var compared []string
+			for _, hash := range st.compared {
+				compared = append(compared, named[hash])
+			}
+			if want := slices.DeleteFunc([]string{tc.want}, func(s string) bool { return s == neither }); !slices.Equal(compared, want) {
+				t.Fatalf("compared = %q, want %q", compared, want)
+			}
 		})
 	}
 }
@@ -390,6 +403,23 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
+// A pass that runs out of time leaves clips without a fingerprint, and one of them may be a copy of a
+// clip that has one. So no clip is known to be an ad of its own until every one has been measured.
+func TestCreativeIdentity_MarksNoneComparedWhileAClipWaitsToBeMeasured(t *testing.T) {
+	f := newSharedMasterFixture(t, func(*testing.T, *sharedMasterFixture) {})
+	f.store.fingerprints[f.neighbour] = f.fakeTools.byHash[f.neighbour]
+	now := time.Unix(1_800_000_000, 0).UTC()
+	slow := func() time.Time { now = now.Add(2 * identityFingerprintBudget); return now }
+	res, err := NewJob(f.store, f.fakeTools, f.dir, nil, slow, nil).Run(t.Context())
+	if err != nil || res.Pending != 2 || len(f.store.compared) != 0 {
+		t.Fatalf("pass = %+v, %v, compared %v; want two clips waiting and none compared", res, err, f.store.compared)
+	}
+	f.run(t)
+	if want := []string{f.neighbour, f.sharp}; !slices.Equal(slices.Sorted(slices.Values(f.store.compared)), slices.Sorted(slices.Values(want))) {
+		t.Errorf("compared = %v once all are measured, want %v", f.store.compared, want)
+	}
+}
+
 // The catalog can list a better copy whose file is gone or replaced since the last sync. Deleting
 // the inferior copy then would lose the ad altogether, so nothing merges until the file at the better
 // copy's path is that clip.
@@ -407,6 +437,9 @@ func TestCreativeIdentity_KeepsTheInferiorCopyWhenTheBetterOneIsNotOnDisk(t *tes
 			res, logged := f.run(t)
 			if res.Merged != 0 || len(f.store.merges) != 0 {
 				t.Errorf("pass = %+v, merges %+v, want nothing merged", res, f.store.merges)
+			}
+			if !slices.Equal(f.store.compared, []string{f.neighbour}) {
+				t.Errorf("compared = %v, want only the unrelated ad: the two copies are still to be merged", f.store.compared)
 			}
 			for _, kept := range []string{f.softFull, f.softSidecar, f.masterFull} {
 				if !fileExists(kept) {

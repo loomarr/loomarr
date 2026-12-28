@@ -54,10 +54,10 @@ func (f turnoverFixture) add(name, run string, d pipelinestate.Disposition, airi
 	return c.Hash
 }
 
-// compared fingerprints a clip, as the identity job does before it compares it with the others.
+// compared marks a clip as the identity job does once it has compared it with the others.
 func (f turnoverFixture) compared(hash string) {
 	f.t.Helper()
-	if err := f.UpsertClipFingerprint(f.t.Context(), hash, creative.Algorithm, frames(1, 2, 3)); err != nil {
+	if err := f.MarkClipsCompared(f.t.Context(), []string{hash}); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -125,6 +125,8 @@ func testClipTurnover(t *testing.T, newStore NewStoreFunc) {
 	}
 	f.want(11, nil, []string{byHand, byHandOften}) // the pipeline has yet to pass it
 	f.row(often, "run-1", pipelinestate.DispositionReady)
+	f.want(11, nil, []string{byHand, byHandOften}) // the library may have come to hold another copy
+	f.compared(often)
 	f.want(11, nil, []string{byHand, byHandOften, often})
 }
 
@@ -140,11 +142,13 @@ func testCopiesAreNotFresh(t *testing.T, newStore NewStoreFunc) {
 	}
 	f.row(c.Hash, "run-1", ready)
 	f.want(5, nil, nil)
-	if err := f.UpsertClipFingerprint(t.Context(), c.Hash, "an earlier method", frames(1, 2, 3)); err != nil {
+	// The reel splitter fingerprints the clips it checks a reel against, compared or not.
+	if err := f.UpsertClipFingerprint(t.Context(), c.Hash, creative.Algorithm, frames(1, 2, 3)); err != nil {
 		t.Fatal(err)
 	}
 	f.want(5, nil, nil)
 	f.compared(c.Hash)
+	f.row(c.Hash, "run-1", ready)
 	f.want(5, nil, []string{c.Hash})
 
 	held, better := f.add("held", "run-1", ready, 0), f.add("better", "run-1", ready, 0)

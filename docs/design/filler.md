@@ -469,7 +469,8 @@ An enabled source is checked on its effective policy and new items download with
       of a category the set has its fifth of.
       Each such download of the past week holds off one replacement its listing says it might have
       been, or more of them would be fetched at every check. It is counted by its gap key, as clips on
-      their way are. What a set is short of is never held off.
+      their way are. The pieces of a cut reel count one by one, except a piece merged with a copy the
+      library holds, which holds off nothing. What a set is short of is never held off.
     - On a disk with no room for whole sets nothing turns over: every ad counts, worn or not, and there
       is no room for a fresh one beside it. No set gives up an ad before its replacement is Ready.
   - **Clips on their way count** until they are Ready or dropped: what a queued run has still to
@@ -707,9 +708,11 @@ says how often an ad airs before it makes way (decision 25 of #3838):
     ad set. Where the place stood empty, it lets nothing go. Where a worn ad had it, that ad goes, and
     the same transaction clears the mark. Where another ad had it, nothing goes and the mark stays. With
     nothing arriving no worn ad goes.
-  - A fresh clip settles nothing before the identity job has fingerprinted it and compared it with the
-    others. Until then it may be one more copy of an ad the library holds, and merging the two would
-    leave the worn ad's place empty. The copy that survives a merge is fresh only if both were.
+  - A fresh clip settles nothing before the identity job has compared it with the others and marked it
+    `compared` on its pipeline row. Until then it may be one more copy of an ad the library holds, and
+    merging the two would leave the worn ad's place empty. While two copies are still to be merged
+    neither is marked, and none is while a clip waits to be fingerprinted. An ad that was let go and is
+    downloaded again is compared again. The copy that survives a merge is fresh only if both were.
   - This goes by the sets as they are. While only a channel of any era wants the nineties ads, fresh ads
     of any decade take their places, and a nineties channel added after that finds those gone.
   - The clips a library holds when it is upgraded are not fresh, so the upgrade itself lets none go.

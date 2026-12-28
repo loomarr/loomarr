@@ -9,7 +9,7 @@ One area of the [package map](../package-map.md#start-here).
 ## Imports from other areas
 
 - **platform** · 51 imports — the store that records sources, pulls and the catalog, the language models that screen and enrich clips, the storage governor, the diagnostics process manager, and the OpenRouter clients
-- **media** · 37 imports — ffmpeg, Whisper and the encoder for fetching and cutting clips, and the picture, sound and creative-identity checks every clip passes
+- **media** · 36 imports — ffmpeg, Whisper and the encoder for fetching and cutting clips, and the picture, sound and creative-identity checks every clip passes
 - **channels** · 3 imports — the holiday season and filler selection a channel's `channels/schedule` asks for
 
 ## Packages
@@ -54,7 +54,7 @@ One area of the [package map](../package-map.md#start-here).
   Pipeline's probe rung: it measures a clip's file and refuses the ones that are not clips.
 - **`filler/quarantine`** · 1 importer · → `filler/split`
   Where filler files Loomarr deletes on its own wait a day before their bytes go (#3855, "The goal is a 9" in #3838).
-- **`filler/records`** · 8 importers · → `filler`, `filler/acquisition`, `filler/asset`, `filler/clips`, `filler/enrichment`, `filler/pipelinestate`, `filler/pod`, `filler/research`, `filler/screening`, `filler/source`, `filler/split`, `filler/splitjob`, `filler/structure`, `filler/structure/window`, `filler/taxonomy`, `media/creative`, `platform/store`, `platform/store/clipstore`, `platform/store/operationstore`, `platform/store/storedb`
+- **`filler/records`** · 8 importers · → `filler`, `filler/acquisition`, `filler/asset`, `filler/clips`, `filler/enrichment`, `filler/pipelinestate`, `filler/pod`, `filler/research`, `filler/screening`, `filler/source`, `filler/split`, `filler/splitjob`, `filler/structure`, `filler/structure/window`, `filler/taxonomy`, `platform/store`, `platform/store/clipstore`, `platform/store/operationstore`, `platform/store/storedb`
   Persists the filler pipeline's own state: the remote source registry, the pull approvals and the acquisition runs and artifacts they start, the hosted-inference accounting and the ledgers layered over it (spoken safety, structure windows) (§10).
 - **`filler/research`** · 9 importers · → `platform/llm`
   Owns bounded external context lookup for publicly sourced filler.

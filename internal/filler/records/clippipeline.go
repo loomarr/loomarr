@@ -94,8 +94,9 @@ func scanClipPipeline(sc scannable) (pipelinestate.ClipPipeline, error) {
 // by a caller that did not know about them. The exceptions are `files_deleted_at` and
 // `files_moved_at`, which only the Retire methods, `MarkFilesMoved` and `ReadmitClip` set: a runner
 // write carrying a row read before the files went must not clear them. The `idle_` columns
-// (`MarkIdleClips`, idleclips.go) and `fresh` (turnover.go) are upkeep's: a new row starts out fresh,
-// and a runner write to one that exists leaves them all alone.
+// (`MarkIdleClips`, idleclips.go) and `fresh` (turnover.go) are upkeep's, and `compared` (turnover.go)
+// is the identity job's: a new row starts out fresh and not compared, and a runner write to one that
+// exists leaves them all alone.
 func (s *sqlStore) UpsertClipPipeline(ctx context.Context, p pipelinestate.ClipPipeline) error {
 	if err := s.writeClipPipeline(ctx, s.db, p); err != nil {
 		return fmt.Errorf("upsert clip pipeline %s: %w", p.ClipHash, err)
@@ -529,9 +530,9 @@ func (s *sqlStore) ListLetGoClips(ctx context.Context) (map[string]pipelinestate
 // a split reel's, which stays off the belt with the outcome it had: its pieces are already in the
 // catalog, and only a person splits it again. acquisitionID is the download that brought the file
 // back. With none somebody added it, so the clip is theirs: its row names no acquisition, which is
-// what keeps upkeep from ever letting it go. Like any arrival it is fresh and enrolled at the time it
-// came. It reports false, having written nothing, for a clip that is not let go or whose own files are
-// still to be moved.
+// what keeps upkeep from ever letting it go. Like any arrival it is fresh, enrolled at the time it came,
+// and to be compared with the ads the library holds by then. It reports false, having written nothing,
+// for a clip that is not let go or whose own files are still to be moved.
 func (s *sqlStore) ReadmitClip(ctx context.Context, hash, acquisitionID string, at time.Time) (bool, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -548,10 +549,10 @@ func (s *sqlStore) ReadmitClip(ctx context.Context, hash, acquisitionID string, 
 		return false, fmt.Errorf("lock clip %s to readmit: %w", hash, err)
 	}
 	if cleared, err := affectedOne(tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET
-		files_deleted_at = 0, files_moved_at = 0, idle_since = 0, idle_seen = 0, idle_reason = '', updated_at = ?, enrolled_at = ?, fresh = ?,
+		files_deleted_at = 0, files_moved_at = 0, idle_since = 0, idle_seen = 0, idle_reason = '', updated_at = ?, enrolled_at = ?, fresh = ?, compared = ?,
 		acquisition_id = (SELECT id FROM filler_acquisition_runs WHERE id = ?)
 		WHERE clip_hash = ? AND files_deleted_at > 0 AND files_moved_at > 0`),
-		epoch(at), epoch(at), true, storedb.OptionalID(acquisitionID), hash)); err != nil {
+		epoch(at), epoch(at), true, false, storedb.OptionalID(acquisitionID), hash)); err != nil {
 		return false, fmt.Errorf("readmit clip %s pipeline row: %w", hash, err)
 	} else if !cleared {
 		return false, nil

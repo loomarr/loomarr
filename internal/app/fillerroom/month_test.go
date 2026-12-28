@@ -28,7 +28,6 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/source"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/filler/upkeep"
-	"github.com/loomarr/loomarr/internal/media/creative"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -451,7 +450,7 @@ func (m *month) identify(ctx context.Context) error {
 	for _, c := range m.uncompared {
 		hash := c.row.ClipHash
 		if !c.item.copied {
-			if err := m.st.UpsertClipFingerprint(ctx, hash, creative.Algorithm, creative.Fingerprint{Video: []uint64{1}}); err != nil {
+			if err := m.st.MarkClipsCompared(ctx, []string{hash}); err != nil {
 				return err
 			}
 			continue

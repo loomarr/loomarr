@@ -153,6 +153,7 @@ type identityRows interface {
 	fingerprintRows
 	ListClipVariants(ctx context.Context) (map[string][]string, error)
 	LinkClipVariants(ctx context.Context, a, b string) error
+	MarkClipsCompared(ctx context.Context, hashes []string) error
 }
 
 // IdentityStore is what NewIdentity reaches.
