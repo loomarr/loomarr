@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
+	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/upkeep"
@@ -60,9 +61,11 @@ func (p roomPods) Standing(context.Context, []clips.Airing, time.Duration, time.
 // waitingFor is fetching that waits for this much room and for no place.
 type waitingFor int64
 
-func (w *waitingFor) WaitingForRoom() int64                       { return int64(*w) }
-func (*waitingFor) WaitingForPlaces(context.Context) (int, error) { return 0, nil }
-func (*waitingFor) PlacesMissing(int)                             {}
+func (w *waitingFor) WaitingForRoom() int64 { return int64(*w) }
+func (*waitingFor) WaitingForPlaces(context.Context) (acquisition.Places, error) {
+	return acquisition.Places{}, nil
+}
+func (*waitingFor) PlacesMissing(int) {}
 
 // Upkeep hears how the channels stand as the channels say it, reasons included, and hears of a read
 // that failed: read as "nothing is idle" it would start every clip's week over.

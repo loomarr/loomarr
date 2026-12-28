@@ -29,6 +29,22 @@ func (m *month) stoppedBy() string {
 	return status.StoppedBy
 }
 
+// fillByHand has a person check the sources until the catalog holds this many clips.
+func (m *month) fillByHand(clips int) {
+	m.t.Helper()
+	for i := 0; m.catalogSize() < clips; i++ {
+		if i == 90 {
+			m.t.Fatalf("setup: %d clips after 90 checks by hand, want %d", m.catalogSize(), clips)
+		}
+		if _, err := m.fetcher.RunSource(m.t.Context(), fmt.Sprintf("archive:reel-%d", i%3+1)); err != nil {
+			m.t.Fatal(err)
+		}
+		if err := m.prepare(m.t.Context()); err != nil {
+			m.t.Fatal(err)
+		}
+	}
+}
+
 // A household's own checks fill its catalog to the limit with ads of the decades it airs, more than its
 // sets need. Then a channel turns to a decade the catalog has none of. The surplus makes way, only as
 // much of it as the new ads take, and the set is filled (#5152, decision 13 of #3838).
@@ -48,17 +64,7 @@ func TestAFullCatalogMakesWayForWhatASetLacks(t *testing.T) {
 	gone := 0
 	for n := 1; n <= days; n++ {
 		if n == moves {
-			for i := 0; m.catalogSize() < limit; i++ {
-				if i == 60 {
-					t.Fatalf("setup: %d clips after 60 checks by hand, want the limit of %d", m.catalogSize(), limit)
-				}
-				if _, err := m.fetcher.RunSource(t.Context(), fmt.Sprintf("archive:reel-%d", i%3+1)); err != nil {
-					t.Fatal(err)
-				}
-				if err := m.prepare(t.Context()); err != nil {
-					t.Fatal(err)
-				}
-			}
+			m.fillByHand(limit)
 			m.setChannel(2, [2]int{2000, 2009})
 		}
 		d := m.day(t.Context())
@@ -84,6 +90,66 @@ func TestAFullCatalogMakesWayForWhatASetLacks(t *testing.T) {
 	for id, n := range m.downloads {
 		if n > 1 {
 			t.Errorf("%s was downloaded %d times", id, n)
+		}
+	}
+}
+
+// A channel turns to a decade the sources have none of, and their undated ads all turn out to be of the
+// decades the others air. What makes way for one check's worth is not followed by more while that
+// check's ads are the week's, or the surplus would all go for ads no set takes.
+func TestAFullCatalogKeepsItsClipsWhenNothingFitsTheSet(t *testing.T) {
+	const limit, moves, days = 320, 6, 20
+	m := newTurnover(t, pod.FreshnessNormal, 1200, 600)
+	m.catalogLimit = limit
+	for i := range 3 {
+		for n := range 600 {
+			item := m.items[fmt.Sprintf("reel-%d-item-%04d", i+1, n)]
+			year := fmt.Sprintf(" (%d)", item.era)
+			item.era = 1980 + item.era%20
+			if n < 150 { // what the catalog is filled with, and after it only ads that give no year
+				item.Title = strings.Replace(item.Title, year, fmt.Sprintf(" (%d)", item.era), 1)
+			} else {
+				item.Title = strings.TrimSuffix(item.Title, year)
+			}
+		}
+	}
+	early, short := 0, 0
+	for n := 1; n <= days; n++ {
+		if n == moves {
+			m.fillByHand(limit)
+			m.setChannel(2, [2]int{2000, 2009})
+		}
+		d := m.day(t.Context())
+		t.Logf("day %2d: %+v, %d clips, stopped by %q", n, d, m.catalogSize(), m.stoppedBy())
+		if n >= moves {
+			early, short = early+d.early, d.short
+		}
+	}
+	// A batch is ten, and the limit was passed by at most a pass of three sources.
+	if batches := (days - moves) / 7; early > batches*40 {
+		t.Errorf("%d clips were let go before they had worn, want at most a batch and an overshoot a week", early)
+	}
+	if early == 0 || short == 0 {
+		t.Errorf("%d clips let go and the sets short of %d, so the test proves nothing", early, short)
+	}
+}
+
+// A limit lowered so far that all the surplus there is would not bring the catalog under it. Nothing
+// would be fetched for what went, so nothing goes, and the overview names the limit.
+func TestACatalogFarOverItsLimitKeepsItsSurplus(t *testing.T) {
+	const moves, days = 6, 9
+	m := newTurnover(t, pod.FreshnessNormal, 1200, 600)
+	for n := 1; n <= days; n++ {
+		if n == moves {
+			m.fillByHand(420)
+			m.catalogLimit = 100
+			m.setChannel(2, [2]int{1950, 1959}) // no source has any
+		}
+		d := m.day(t.Context())
+		t.Logf("day %2d: %+v, %d clips, stopped by %q", n, d, m.catalogSize(), m.stoppedBy())
+		if n >= moves && (d.gone > 0 || d.got > 0 || d.short == 0 || m.stoppedBy() != "catalog") {
+			t.Errorf("day %d: %d clips let go, %d fetched, %d short, stopped by %q; want none, none, some, and the catalog limit named",
+				n, d.gone, d.got, d.short, m.stoppedBy())
 		}
 	}
 }

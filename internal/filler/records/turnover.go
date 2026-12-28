@@ -62,7 +62,7 @@ func (s *sqlStore) ClipTurnover(ctx context.Context, wear clips.Wear) (clips.Tur
 // library holds no more ads than before. It has the gap key of the copy that lost, and one that lost
 // but was never a download of its own, as a piece of a reel, isn't counted.
 func (s *sqlStore) CountUnplacedArrivals(ctx context.Context, since time.Time) (map[string]int, error) {
-	rows, err := s.db.QueryContext(ctx, s.ph(`SELECT gap, COUNT(*) FROM (
+	return s.countByGap(ctx, `SELECT gap, COUNT(*) FROM (
 			SELECT `+clipGap+` AS gap
 			FROM filler_clip_pipeline p JOIN clips c ON c.hash = p.clip_hash
 			WHERE p.fresh = ? AND p.enrolled_at >= ? AND p.acquisition_id <> '' AND p.disposition IN (?, ?, ?, ?)
@@ -70,11 +70,27 @@ func (s *sqlStore) CountUnplacedArrivals(ctx context.Context, since time.Time) (
 			SELECT MAX(a.gap) AS gap
 			FROM filler_inferior_copies i JOIN filler_acquisition_artifacts a ON a.clip_hash = i.clip_hash
 			WHERE i.decided_at >= ? GROUP BY i.clip_hash
-		) unplaced GROUP BY gap`),
+		) unplaced GROUP BY gap`,
 		true, epoch(since), string(pipelinestate.DispositionReady), string(pipelinestate.DispositionReview),
 		string(pipelinestate.DispositionRejected), string(pipelinestate.DispositionDismissed), epoch(since))
+}
+
+// CountPlacedArrivals counts the downloads that arrived since then and took a place in an ad set, by the
+// gap key they were recorded with. One counts once upkeep has settled it.
+func (s *sqlStore) CountPlacedArrivals(ctx context.Context, since time.Time) (map[string]int, error) {
+	return s.countByGap(ctx, `SELECT gap, COUNT(*) FROM (
+			SELECT `+clipGap+` AS gap
+			FROM filler_clip_pipeline p JOIN clips c ON c.hash = p.clip_hash
+			WHERE p.fresh = ? AND p.enrolled_at >= ? AND p.acquisition_id <> '' AND p.disposition = ?
+		) placed GROUP BY gap`,
+		false, epoch(since), string(pipelinestate.DispositionReady))
+}
+
+// countByGap reads the counts a query gives for each gap key.
+func (s *sqlStore) countByGap(ctx context.Context, query string, args ...any) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx, s.ph(query), args...)
 	if err != nil {
-		return nil, fmt.Errorf("count filler arrivals without a place: %w", err)
+		return nil, fmt.Errorf("count filler arrivals: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	out := map[string]int{}
@@ -82,12 +98,12 @@ func (s *sqlStore) CountUnplacedArrivals(ctx context.Context, since time.Time) (
 		var gap string
 		var n int
 		if err := rows.Scan(&gap, &n); err != nil {
-			return nil, fmt.Errorf("scan filler arrivals without a place: %w", err)
+			return nil, fmt.Errorf("scan filler arrivals: %w", err)
 		}
 		out[gap] = n
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("count filler arrivals without a place: %w", err)
+		return nil, fmt.Errorf("count filler arrivals: %w", err)
 	}
 	return out, nil
 }

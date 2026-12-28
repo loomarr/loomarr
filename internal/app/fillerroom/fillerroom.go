@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
+	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/upkeep"
@@ -135,9 +136,9 @@ type Timeline interface {
 type Waiting interface {
 	// WaitingForRoom is the library room it lacks, in bytes.
 	WaitingForRoom() int64
-	// WaitingForPlaces is how many clips have to leave the catalog for it to fit under its limit.
-	WaitingForPlaces(ctx context.Context) (int, error)
-	// PlacesMissing tells it how many of those places could not be made.
+	// WaitingForPlaces is the places it lacks in a catalog at its limit.
+	WaitingForPlaces(ctx context.Context) (acquisition.Places, error)
+	// PlacesMissing tells it how many of those no clip may be let go for.
 	PlacesMissing(n int)
 }
 

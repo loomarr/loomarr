@@ -49,9 +49,28 @@ type roomAsks struct {
 	// bySource is the library room each source's last check left unmet.
 	bySource map[string]int64
 	// places is how many clips an unattended pass would have asked for had the catalog not been at its
-	// limit, and noPlaces whether upkeep found too few clips to let go for them.
-	places   int
+	// limit, and rest whether none is to be let go for them yet (Places.Rest).
+	places int
+	rest   bool
+	// noPlaces is whether upkeep found too few clips that may go for them, and heard when it last said
+	// either way, or when the wait began.
 	noPlaces bool
+	heard    time.Time
+}
+
+// unheard is how long fetching waits for places without a word from upkeep before the limit is named.
+// Upkeep runs every hour and says nothing when it can't tell which clips may go.
+const unheard = 24 * time.Hour
+
+// Places are the places in a full catalog that fetching waits for. The zero value is none.
+type Places struct {
+	// Leave is how many clips have to leave the catalog for all of them.
+	Leave int
+	// Over is how many of those only bring the catalog back to its limit, and make no place.
+	Over int
+	// Rest is set while most of the past week's downloads for what the sets lack took no place in them,
+	// and there were as many such as a check takes. More of the same would come, so no clip is let go yet.
+	Rest bool
 }
 
 // set replaces what a source asks for; 0 is nothing.
@@ -73,20 +92,27 @@ func (r *roomAsks) clear() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	clear(r.bySource)
-	r.places, r.noPlaces = 0, false
+	r.places, r.rest, r.noPlaces = 0, false, false
 }
 
 // setPlaces records that the catalog is at its limit with this many clips wanted, so that no source is
-// asked and none waits for disk; 0 is a catalog with a place. Every pass asks again while it is full, so
-// what upkeep found stands until there is a place.
-func (r *roomAsks) setPlaces(n int) {
+// asked and none waits for disk. Every pass asks again while it is full, so what upkeep found stands
+// until one finds a place.
+func (r *roomAsks) setPlaces(n int, rest bool, now time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.places = n; n == 0 {
-		r.noPlaces = false
-		return
-	}
 	clear(r.bySource)
+	if n == 0 || r.places == 0 { // it waits for none, or begins to wait
+		r.noPlaces, r.heard = false, now
+	}
+	r.places, r.rest = n, rest
+}
+
+// clearPlaces records that no source waits for a place in the catalog.
+func (r *roomAsks) clearPlaces() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.places, r.rest, r.noPlaces = 0, false, false
 }
 
 // keep forgets the asks of sources that have no automatic check to come, which nothing would replace.
@@ -101,9 +127,6 @@ func (r *roomAsks) keep(srcs []FetchSource, now time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	maps.DeleteFunc(r.bySource, func(id string, _ int64) bool { return !on[id] })
-	if len(on) == 0 {
-		r.places, r.noPlaces = 0, false
-	}
 }
 
 // WaitingForRoom is the library room that ads the channels' sets are short of are waiting for, 0 when
@@ -120,35 +143,39 @@ func (f *Fetcher) WaitingForRoom() int64 {
 	return most
 }
 
-// WaitingForPlaces is how many clips have to leave the catalog before the next check fits under its
-// limit, 0 while no check waits for that. It is worked out from the catalog as it stands, so once the
-// places are made it is 0 however often it is asked. Like WaitingForRoom it ends once no set is short.
-func (f *Fetcher) WaitingForPlaces(ctx context.Context) (int, error) {
+// WaitingForPlaces is the places in the catalog the next check waits for, none while it waits for no
+// place. They are worked out from the catalog as it stands, so once they are made there are none however
+// often it is asked. Like WaitingForRoom it ends once no set is short.
+func (f *Fetcher) WaitingForPlaces(ctx context.Context) (Places, error) {
 	f.room.mu.Lock()
-	wanted := f.room.places
+	wanted, rest := f.room.places, f.room.rest
 	f.room.mu.Unlock()
 	limit := f.limits.MaxCatalogClips()
 	if wanted == 0 || limit <= 0 {
-		return 0, nil
+		return Places{}, nil
 	}
 	have, err := f.store.CatalogSize(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("count catalog: %w", err)
+		return Places{}, fmt.Errorf("count catalog: %w", err)
 	}
-	return max(have+wanted-limit, 0), nil
+	if have+wanted <= limit {
+		return Places{}, nil
+	}
+	return Places{Leave: have + wanted - limit, Over: max(have-limit, 0), Rest: rest}, nil
 }
 
-// PlacesMissing records how many of the places fetching waits for could not be made, 0 for none. Then
-// the limit is too small for the channels, which Status reports.
+// PlacesMissing records how many of the places fetching waits for no clip may be let go for, 0 for none.
+// Then the limit is too small for the channels, which Status reports.
 func (f *Fetcher) PlacesMissing(n int) {
 	f.room.mu.Lock()
 	defer f.room.mu.Unlock()
-	f.room.noPlaces = f.room.places > 0 && n > 0
+	f.room.noPlaces, f.room.heard = f.room.places > 0 && n > 0, f.now()
 }
 
-// tooSmall reports whether fetching waits for a place in the catalog that no clip can make.
-func (r *roomAsks) tooSmall() bool {
+// tooSmall reports whether fetching waits for places in the catalog that too few clips can make, or has
+// waited for a day without upkeep being able to tell.
+func (r *roomAsks) tooSmall(now time.Time) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.noPlaces
+	return r.noPlaces || r.places > 0 && now.Sub(r.heard) >= unheard
 }

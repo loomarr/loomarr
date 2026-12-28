@@ -252,8 +252,14 @@ func (m *month) gaps(ctx context.Context) (acquisition.CoverageGaps, error) {
 	if err != nil {
 		return acquisition.CoverageGaps{}, err
 	}
-	arrivals, err := m.st.CountUnplacedArrivals(ctx, m.now.Add(-acquisition.ArrivalRest))
-	return acquisition.NewCoverageGaps(acquisition.HoldOff(needs, arrivals), onTheWay), err
+	unplaced, err := m.st.CountUnplacedArrivals(ctx, m.now.Add(-acquisition.ArrivalRest))
+	if err != nil {
+		return acquisition.CoverageGaps{}, err
+	}
+	placed, err := m.st.CountPlacedArrivals(ctx, m.now.Add(-acquisition.ArrivalRest))
+	gaps := acquisition.NewCoverageGaps(acquisition.HoldOff(needs, unplaced), onTheWay)
+	gaps.CountArrivals(placed, unplaced)
+	return gaps, err
 }
 
 // Ingest reserves room as the app does and then downloads at once: each item becomes a clip the
@@ -380,6 +386,9 @@ func (m *month) prepare(ctx context.Context) error {
 		if c.item.unusable {
 			row.Disposition, row.RejectReason = pipelinestate.DispositionRejected, pipelinestate.ReasonUnplayable
 			if err := m.st.UpsertClipPipeline(ctx, row); err != nil {
+				return err
+			}
+			if _, err := m.st.SetClipsRemoved(ctx, []string{cliplibrary.ClipRelPath(row.ClipHash, ".mp4")}, m.now); err != nil {
 				return err
 			}
 			continue

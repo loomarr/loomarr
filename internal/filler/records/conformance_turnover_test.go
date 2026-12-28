@@ -251,7 +251,18 @@ func testCountUnplacedArrivals(t *testing.T, newStore NewStoreFunc) {
 			t.Fatalf("%s: arrivals = %v, want %v", when, got, want)
 		}
 	}
+	placed := func(when string, since time.Time, want map[string]int) {
+		t.Helper()
+		got, err := f.CountPlacedArrivals(ctx, since)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !maps.Equal(got, want) {
+			t.Fatalf("%s: arrivals with a place = %v, want %v", when, got, want)
+		}
+	}
 	want("an empty store", f.t0, map[string]int{})
+	placed("an empty store", f.t0, map[string]int{})
 
 	arrive := func(name, gap string, d pipelinestate.Disposition) string {
 		t.Helper()
@@ -283,11 +294,14 @@ func testCountUnplacedArrivals(t *testing.T, newStore NewStoreFunc) {
 	}
 	want("before any is settled", f.t0, map[string]int{"era:1994": 2, "": 1, "role:psa:1994": 1})
 	want("later", f.t0.Add(time.Second), map[string]int{})
+	placed("before any is settled", f.t0, map[string]int{})
 
 	if err := f.SettleClips(ctx, []string{ready}); err != nil {
 		t.Fatal(err)
 	}
 	want("with one in its place", f.t0, map[string]int{"era:1994": 1, "": 1, "role:psa:1994": 1})
+	placed("with one in its place", f.t0, map[string]int{"era:1994": 1})
+	placed("later", f.t0.Add(time.Second), map[string]int{})
 
 	// One that comes back arrives when it does, not when it first came.
 	later := f.t0.Add(time.Hour)
@@ -305,6 +319,7 @@ func testCountUnplacedArrivals(t *testing.T, newStore NewStoreFunc) {
 	f.merge(arrive("repost", "era:1996", pipelinestate.DispositionReady), ready, later)
 	f.merge(f.add("a copy without a download", "", pipelinestate.DispositionReady, 0), ready, later)
 	want("after two were merged away", later, map[string]int{"era:1996": 1})
+	placed("after two were merged away", f.t0, map[string]int{"era:1994": 1})
 	want("after that", later.Add(time.Second), map[string]int{})
 }
 

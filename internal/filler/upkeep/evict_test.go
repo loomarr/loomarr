@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/quarantine"
 	"github.com/loomarr/loomarr/internal/media/tools"
@@ -216,29 +217,39 @@ func TestRoomIsMadeInOrderAndStopsWhenItIsEnough(t *testing.T) {
 
 // Places in a full catalog are made by clips on air alone, in the same order, since rejects and reels
 // don't count toward its limit (#5152). With disk short as well, a clip that makes a place counts toward
-// both. Fetching is told how many places could not be made.
+// both. Fetching is told how many places too few clips may go for.
+//
+// None goes when all four that may would only bring the catalog back to its limit, since fetching would
+// still be stopped, nor while more of the same would be fetched. The disk's room is made all the same.
 func TestPlacesAreMadeByClipsOnAir(t *testing.T) {
 	onAir := []string{"idle, most aired", "idle, less aired", "surplus, most aired", "surplus, less aired"}
 	offAir := []string{"reject, older", "reject, newer", "uncut reel, older", "uncut reel, newer"}
 	for _, tc := range []struct {
 		name    string
-		places  int
+		places  acquisition.Places
 		short   int // clips' worth of disk
 		want    []string
 		missing int
 	}{
-		{name: "one place", places: 1, want: onAir[:1]},
-		{name: "three places", places: 3, want: onAir[:3]},
-		{name: "more places than clips that may go", places: 9, want: onAir, missing: 5},
-		{name: "a place, and disk that rejects free", places: 1, short: 2, want: slices.Concat(offAir[:2], onAir[:1])},
-		{name: "a place and more disk", places: 1, short: 6, want: slices.Concat(offAir, onAir[:2])},
-		{name: "two places and less disk", places: 2, short: 5, want: slices.Concat(offAir, onAir[:2])},
+		{name: "one place", places: acquisition.Places{Leave: 1}, want: onAir[:1]},
+		{name: "three places", places: acquisition.Places{Leave: 3}, want: onAir[:3]},
+		{name: "more places than clips that may go", places: acquisition.Places{Leave: 9}, want: onAir, missing: 5},
+		{name: "a place, and disk that rejects free", places: acquisition.Places{Leave: 1}, short: 2, want: slices.Concat(offAir[:2], onAir[:1])},
+		{name: "a place and more disk", places: acquisition.Places{Leave: 1}, short: 6, want: slices.Concat(offAir, onAir[:2])},
+		{name: "two places and less disk", places: acquisition.Places{Leave: 2}, short: 5, want: slices.Concat(offAir, onAir[:2])},
+		{name: "over the limit by less than may go", places: acquisition.Places{Leave: 6, Over: 3}, want: onAir, missing: 2},
+		{name: "over the limit by all that may go", places: acquisition.Places{Leave: 6, Over: 4}, missing: 6},
+		{name: "over the limit by all that may go, and disk", places: acquisition.Places{Leave: 6, Over: 4}, short: 5, want: slices.Concat(offAir, onAir[:1]), missing: 6},
+		{name: "resting", places: acquisition.Places{Leave: 3, Rest: true}},
+		{name: "resting, with too few that may go", places: acquisition.Places{Leave: 9, Rest: true}, missing: 5},
+		{name: "resting, and disk", places: acquisition.Places{Leave: 3, Rest: true}, short: 5, want: slices.Concat(offAir, onAir[:1])},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRoomFixture(t)
+			r.surplus = r.surplus[1:] // no channel Loomarr keeps has a clip it pinned to spare
 			job := r.job(int64(tc.short)*r.clipSize, func() time.Time { return t0 })
 			told := -1
-			job.room.Places = func(context.Context) (int, error) { return tc.places, nil }
+			job.room.Places = func(context.Context) (acquisition.Places, error) { return tc.places, nil }
 			job.room.PlacesMissing = func(n int) { told = n }
 			res, err := job.Run(t.Context())
 			if err != nil {
@@ -263,10 +274,10 @@ func TestFetchingIsOnlyToldOfPlacesAPassLookedFor(t *testing.T) {
 		want error
 	}{
 		"none asked for": {edit: func(_ *roomFixture, room *Room) {
-			room.Places = func(context.Context) (int, error) { return 0, nil }
+			room.Places = func(context.Context) (acquisition.Places, error) { return acquisition.Places{}, nil }
 		}},
 		"the catalog cannot be counted": {edit: func(_ *roomFixture, room *Room) {
-			room.Places = func(context.Context) (int, error) { return 2, down }
+			room.Places = func(context.Context) (acquisition.Places, error) { return acquisition.Places{Leave: 2}, down }
 		}, want: down},
 		"the channels cannot be read": {edit: func(_ *roomFixture, room *Room) {
 			room.Standing = func(context.Context) (Standing, error) { return Standing{}, down }
@@ -279,7 +290,7 @@ func TestFetchingIsOnlyToldOfPlacesAPassLookedFor(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := newRoomFixture(t)
 			job := r.job(0, func() time.Time { return t0 })
-			job.room.Places = func(context.Context) (int, error) { return 2, nil }
+			job.room.Places = func(context.Context) (acquisition.Places, error) { return acquisition.Places{Leave: 2}, nil }
 			job.room.PlacesMissing = func(n int) { t.Errorf("told that %d places are missing", n) }
 			tc.edit(r, &job.room)
 			res, err := job.Run(t.Context())
@@ -296,7 +307,7 @@ func TestNoPlaceIsMadeWithoutATimeline(t *testing.T) {
 	job := r.job(0, func() time.Time { return t0 })
 	job.room.InBreak = nil
 	told := 0
-	job.room.Places = func(context.Context) (int, error) { return 2, nil }
+	job.room.Places = func(context.Context) (acquisition.Places, error) { return acquisition.Places{Leave: 2}, nil }
 	job.room.PlacesMissing = func(n int) { told = n }
 	if res, err := job.Run(t.Context()); err != nil || told != 2 || res.PlacesMissing != 2 || len(r.gone()) != 0 {
 		t.Errorf("Run = %+v, %v, fetching told of %d, want both places missing", res, err, told)
@@ -311,7 +322,7 @@ func TestACatalogLimitTooSmallIsWarnedAboutOnceADay(t *testing.T) {
 	job := r.job(0, func() time.Time { return clock })
 	var logs bytes.Buffer
 	job.log = slog.New(slog.NewTextHandler(&logs, nil))
-	job.room.Places = func(context.Context) (int, error) { return places, nil }
+	job.room.Places = func(context.Context) (acquisition.Places, error) { return acquisition.Places{Leave: places}, nil }
 	for _, step := range []struct {
 		after        time.Duration
 		places, want int

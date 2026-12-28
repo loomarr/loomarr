@@ -1074,29 +1074,41 @@ func fullCatalog(t *testing.T) (*fetchStub, *acquisition.CoverageGaps, *acquisit
 }
 
 // A full catalog waits for places for one source's check, or for what the sets lack when that is less.
-// Once the places are there no more are asked for, whether or not another pass has run (#5152).
+// Once the places are there no more are asked for, whether or not another pass has run (#5152). They rest
+// while most of the last downloads for what the sets lack took no place, once those are a check's worth.
 func TestFetch_WaitsForPlacesInAFullCatalog(t *testing.T) {
 	stub, gaps, fetcher := fullCatalog(t)
-	waits := func(what string, want int) {
+	waits := func(what string, want acquisition.Places) {
 		t.Helper()
 		if got, err := fetcher.WaitingForPlaces(t.Context()); err != nil || got != want {
-			t.Errorf("%s: waiting for %d places, %v, want %d", what, got, err, want)
+			t.Errorf("%s: waiting for %+v, %v, want %+v", what, got, err, want)
 		}
 	}
-	waits("a batch of three", 3)
+	waits("a batch of three", acquisition.Places{Leave: 3})
 	stub.paths = append(stub.paths, "6", "7")
-	waits("two clips over the limit", 5)
+	waits("two clips over the limit", acquisition.Places{Leave: 5, Over: 2})
 	stub.paths = stub.paths[:3]
-	waits("two places made", 1)
+	waits("two places made", acquisition.Places{Leave: 1})
 	stub.paths = stub.paths[:2]
-	waits("all three made", 0)
+	waits("all three made", acquisition.Places{})
 
 	stub.paths = []string{"1", "2", "3", "4", "5"}
-	*gaps = gapsOf(ads(nineties, 2))
-	if _, err := fetcher.Run(t.Context()); err != nil {
-		t.Fatal(err)
+	pass := func(needs acquisition.CoverageGaps, placed, unplaced map[string]int) {
+		t.Helper()
+		needs.CountArrivals(placed, unplaced)
+		*gaps = needs
+		if _, err := fetcher.Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 	}
-	waits("the sets lack two", 2)
+	pass(gapsOf(ads(nineties, 2)), nil, nil)
+	waits("the sets lack two", acquisition.Places{Leave: 2})
+	pass(gapsOf(ads(nineties, 9)), nil, map[string]int{"era:1994": 2, "era:1984": 5, "role:psa:1994": 5})
+	waits("two missed, and others were for something else", acquisition.Places{Leave: 3})
+	pass(gapsOf(ads(nineties, 9)), map[string]int{"era:1994": 2, "era:1984": 5}, map[string]int{"era:1994": 2, "": 1})
+	waits("three missed, one of them undated, and two took a place", acquisition.Places{Leave: 3, Rest: true})
+	pass(gapsOf(ads(nineties, 9)), map[string]int{"era:1994": 3}, map[string]int{"era:1994": 2, "": 1})
+	waits("as many took a place as missed", acquisition.Places{Leave: 3})
 }
 
 // Places are waited for only while a set needs them and something would fetch for it, and only then is
@@ -1113,6 +1125,9 @@ func TestFetch_WaitsForPlacesOnlyWhileASetNeedsThem(t *testing.T) {
 		"the source is switched off": {end: func(s *fetchStub, _ *acquisition.CoverageGaps) { s.sources[0].Enabled = false }},
 		"it is checked by hand only": {end: func(s *fetchStub, _ *acquisition.CoverageGaps) { s.sources[0].NeverFetch = true }},
 		"the catalog has a place":    {end: func(s *fetchStub, _ *acquisition.CoverageGaps) { s.paths = s.paths[:4] }},
+		"no source is due": {end: func(s *fetchStub, _ *acquisition.CoverageGaps) {
+			s.sources[0].LastCheckedAt, s.sources[0].Every = time.Now(), 7*24*time.Hour
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			stub, gaps, fetcher := fullCatalog(t)
@@ -1131,8 +1146,8 @@ func TestFetch_WaitsForPlacesOnlyWhileASetNeedsThem(t *testing.T) {
 			stub.paths = []string{"1", "2", "3", "4", "5"}
 			stub.sources[0].Enabled, stub.sources[0].NeverFetch = true, false
 			got, err := fetcher.WaitingForPlaces(t.Context())
-			if err != nil || got != tc.want {
-				t.Errorf("waiting for %d places, %v, want %d", got, err, tc.want)
+			if err != nil || got.Leave != tc.want {
+				t.Errorf("waiting for %+v, %v, want %d clips to leave", got, err, tc.want)
 			}
 			status, err := fetcher.Status(t.Context())
 			if named := status.StoppedBy == "catalog"; err != nil || named != (tc.want > 0) {
@@ -1155,8 +1170,39 @@ func TestFetch_APersonsCheckWaitsForNoPlace(t *testing.T) {
 	if _, err := fetcher.RunSource(t.Context(), "s1"); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := fetcher.WaitingForPlaces(t.Context()); err != nil || got != 0 {
-		t.Errorf("waiting for %d places, %v, want none", got, err)
+	if got, err := fetcher.WaitingForPlaces(t.Context()); err != nil || got != (acquisition.Places{}) {
+		t.Errorf("waiting for %+v, %v, want no place", got, err)
+	}
+}
+
+// The limit is named too once a day has gone by in which upkeep could not tell what may go, as while
+// Tunarr is away: fetching is stopped, and nothing else on the page says so. Hearing from upkeep, or no
+// longer waiting, starts the day again.
+func TestFetchStatus_NamesTheLimitAfterADayWithoutAnAnswer(t *testing.T) {
+	stub, gaps, f := fullCatalog(t)
+	now := time.Now()
+	f.WithClock(func() time.Time { return now })
+	after := func(d time.Duration, what, want string) {
+		t.Helper()
+		now = now.Add(d)
+		if _, err := f.Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if status, err := f.Status(t.Context()); err != nil || status.StoppedBy != want {
+			t.Errorf("%s: status = %+v, %v, want stopped by %q", what, status, err, want)
+		}
+	}
+	after(23*time.Hour, "most of a day without a word", "")
+	f.PlacesMissing(0)
+	after(23*time.Hour, "most of a day since upkeep spoke", "")
+	after(2*time.Hour, "over a day since", "catalog")
+	*gaps = gapsOf()
+	after(time.Hour, "no set is short", "")
+	*gaps = gapsOf(ads(nineties, 9))
+	after(time.Hour, "a set is short again", "")
+	after(25*time.Hour, "a day later", "catalog")
+	if len(stub.queued) != 0 {
+		t.Errorf("%v queued at the limit, want nothing", stub.queued)
 	}
 }
 
