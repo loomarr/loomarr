@@ -9,7 +9,11 @@ import (
 // searchOpen comes after the sources (#2059 decision 10): only an unattended pass the sources left
 // short asks the whole provider, and only for nearby stations in the eras it is short of.
 func (p *fetchPass) searchOpen(ctx context.Context) error {
-	if !p.gaps.Only || p.f.open == nil || p.gaps.Met() || len(p.gaps.Stations) == 0 || len(p.gaps.Eras()) == 0 {
+	if !p.gaps.Only || p.f.open == nil {
+		return nil
+	}
+	p.f.room.set(OpenSearchSourceID, 0) // this pass says again what its search lacks room for, if it searches
+	if p.gaps.Met() || len(p.gaps.Stations) == 0 || len(p.gaps.Eras()) == 0 {
 		return nil
 	}
 	provider := string(p.f.open.Provider())
@@ -97,13 +101,14 @@ func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[
 	if len(items) == 0 {
 		return nil, nil
 	}
-	_, err = f.ingest.Ingest(ctx, NewSourceIngest(OpenSearchSourceID, string(f.open.Provider()), items))
+	fit, wants, err := f.ingestWhatFits(ctx, OpenSearchSourceID, string(f.open.Provider()), items)
+	f.room.set(OpenSearchSourceID, wants)
 	if err != nil {
 		f.log.Warn("filler auto-fetch: queueing open-search hits failed", "err", err)
 		return nil, nil
 	}
-	f.log.Info("filler auto-fetch: open search", "searched", n, "queued", len(items), "refused", refused)
-	return selection.Selected, nil
+	f.log.Info("filler auto-fetch: open search", "searched", n, "queued", fit, "refused", refused)
+	return selection.Selected[:fit], nil
 }
 
 // logStop reports a limit that ended a pass. ⚠ At Info, not Debug: this is the answer to "why

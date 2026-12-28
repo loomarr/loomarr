@@ -48,7 +48,7 @@ One area of the [package map](../package-map.md#start-here).
   Adapter that makes internal playout work (§9.1): where three separately-verified pieces finally compose.
 - **`playout/subtitles`** · 4 importers · → `media/bgexec`, `platform/langcode`
   Serves a channel's soft subtitles beside its stream (#2088 decision 5): the text subtitle tracks the programme on air carries, and the chosen track's cues on the channel's wall clock.
-- **`playout/timeline`** · 8 importers · → `channels/schedule`, `library/provision`, `playout/packager`
+- **`playout/timeline`** · 9 importers · → `channels/schedule`, `library/provision`, `playout/packager`
   Cycle arithmetic over a channel's accepted schedule (design §9.1).
 - **`playout/tunarr`** · 5 importers · → `channels/schedule`, `platform/httpx`, `platform/metrics`
   Programmer boundary (design §6/§9): the port the scheduler drives to make a Loomarr channel real, plus its only v1 implementation, a thin hand-written Tunarr client (§6: "hand-write a thin client against only the endpoints we use" — not codegen against Tunarr's churny pre-1.0 spec).

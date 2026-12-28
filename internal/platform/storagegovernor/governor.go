@@ -167,6 +167,12 @@ func (g *Governor) LibraryShortfall(ctx context.Context, path string, domain Dom
 	g.mu.Lock()
 	asked := g.refused[domain]
 	g.mu.Unlock()
+	return g.ShortOf(ctx, path, domain, asked)
+}
+
+// ShortOf is how many bytes the domain's library allowance is short of the room asked for, 0 when it
+// has that room or nothing is asked.
+func (g *Governor) ShortOf(ctx context.Context, path string, domain Domain, asked int64) int64 {
 	if asked <= 0 {
 		return 0
 	}

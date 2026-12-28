@@ -1,4 +1,4 @@
-package app
+package fillerroom
 
 import (
 	"context"
@@ -37,7 +37,7 @@ func (p roomPods) Standing(context.Context, []clips.Airing, time.Duration, time.
 
 // Upkeep hears how the channels stand as the channels say it, reasons included, and hears of a read
 // that failed: read as "nothing is idle" it would start every clip's week over.
-func TestFillerRoomPassesOnHowTheChannelsStand(t *testing.T) {
+func TestTheRoomPassesOnHowTheChannelsStand(t *testing.T) {
 	dir := t.TempDir()
 	governor, err := storagegovernor.NewFilesystem(
 		[]storagegovernor.ManagedRoot{{Path: dir, Domain: storagegovernor.DomainFiller}},
@@ -46,7 +46,7 @@ func TestFillerRoomPassesOnHowTheChannelsStand(t *testing.T) {
 		t.Fatal(err)
 	}
 	read := func(pods roomPods) (upkeep.Standing, error) {
-		room := fillerRoom(governor, dir, roomStore{}, pods, nil, func() time.Duration { return time.Hour }, time.Now)
+		room := New(governor, func() int64 { return 0 }, dir, roomStore{}, pods, nil, func() time.Duration { return time.Hour }, time.Now)
 		return room.Standing(context.Background())
 	}
 
@@ -63,6 +63,45 @@ func TestFillerRoomPassesOnHowTheChannelsStand(t *testing.T) {
 	down := errors.New("catalog down")
 	if _, err := read(roomPods{standingErr: down}); !errors.Is(err, down) {
 		t.Fatalf("error = %v, want %v", err, down)
+	}
+}
+
+// Upkeep makes room for whichever is more, the reservation the governor refused or what fetching waits
+// for, less the room there already is (#5142).
+func TestTheRoomIsShortOfWhatFetchingWaitsFor(t *testing.T) {
+	const mib = int64(1 << 20)
+	dir := t.TempDir()
+	governor, err := storagegovernor.NewFilesystem(
+		[]storagegovernor.ManagedRoot{{Path: dir, Domain: storagegovernor.DomainFiller}},
+		func(storagegovernor.Domain) storagegovernor.Policy {
+			return storagegovernor.Policy{SoftBudgetBytes: 100 * mib}
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var waiting int64
+	room := New(governor, func() int64 { return waiting }, dir, roomStore{}, roomPods{}, nil,
+		func() time.Duration { return time.Hour }, time.Now)
+	short := func() int64 { return room.Shortfall(t.Context()) / mib }
+
+	if got := short(); got != 0 {
+		t.Fatalf("short of %d MiB with nothing waiting, want 0", got)
+	}
+	waiting = 90 * mib
+	if got := short(); got != 0 {
+		t.Fatalf("short of %d MiB with room for all that waits, want 0", got)
+	}
+	waiting = 160 * mib
+	if got := short(); got != 60 {
+		t.Fatalf("short of %d MiB, want the 60 that what waits lacks", got)
+	}
+	if lease, _ := governor.Reserve(t.Context(), storagegovernor.Request{
+		Path: dir, Domain: storagegovernor.DomainFiller, EstimatedBytes: 180 * mib, Mode: storagegovernor.Automatic,
+	}); lease != nil {
+		t.Fatal("setup: a reservation over the allowance was granted")
+	}
+	if got := short(); got != 80 {
+		t.Fatalf("short of %d MiB, want the 80 the larger, refused reservation lacks", got)
 	}
 }
 

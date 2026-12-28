@@ -228,7 +228,7 @@ var areas = []area{
 			"is the composition root that builds every other area and hands them to it. " +
 			"`api/httpcore` is the plumbing every part of the HTTP surface shares: problem responses, " +
 			"request ids, roles and the route-role marker.",
-		Packages:       []string{"api", "api/agents", "api/catalog", "api/channels", "api/filler", "api/guide", "api/httpcore", "api/images", "api/library", "api/ops", "api/people", "api/playout", "api/proposals", "api/setup", "api/system", "app", "app/connectiontest", "app/nownext"},
+		Packages:       []string{"api", "api/agents", "api/catalog", "api/channels", "api/filler", "api/guide", "api/httpcore", "api/images", "api/library", "api/ops", "api/people", "api/playout", "api/proposals", "api/setup", "api/system", "app", "app/connectiontest", "app/fillerroom", "app/nownext"},
 		ImportsAnyArea: true,
 	},
 	{

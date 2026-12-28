@@ -192,6 +192,47 @@ func TestPrepareRollsBackEarlierReservationsWhenBatchCannotFit(t *testing.T) {
 	}
 }
 
+// A refused batch says how much of it fits, and how much room the rest wants of the library: each item
+// as large as the one refused, up to what one item of unknown size reserves.
+func TestPrepareSaysWhatFitsAndWhatTheRestWants(t *testing.T) {
+	t.Parallel()
+	const mib = int64(1 << 20)
+	for name, tc := range map[string]struct {
+		item, budget, free int64
+		fits               int
+		wants              int64
+	}{
+		"part fits":              {item: 100 * mib, budget: 250 * mib, free: 80 * storagegovernor.GiB, fits: 2, wants: 200 * mib},
+		"none fits":              {item: 100 * mib, budget: 50 * mib, free: 80 * storagegovernor.GiB, wants: 400 * mib},
+		"large items":            {item: 300 * mib, budget: 350 * mib, free: 80 * storagegovernor.GiB, fits: 1, wants: 512 * mib},
+		"one item over the most": {item: 900 * mib, budget: 50 * mib, free: 80 * storagegovernor.GiB, wants: 900 * mib},
+		"the host's reserve":     {item: 100 * mib, budget: 6 * storagegovernor.GiB, free: 13*storagegovernor.GiB + 50*mib},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			meter := &capacityMeter{measurement: storagegovernor.Measurement{ID: "disk", TotalBytes: 130 * storagegovernor.GiB, FreeBytes: tc.free}}
+			governor := storagegovernor.New(meter, func(storagegovernor.Domain) storagegovernor.Policy {
+				return storagegovernor.Policy{SoftBudgetBytes: tc.budget}
+			})
+			ingestor := fetch.New(fetch.Downloaders{fetch.YouTube: estimatingDownloader{
+				budget: storagegovernor.MediaBudget{WriteCeilingBytes: tc.item, ReservationBytes: tc.item},
+			}}, t.TempDir(), &testkit.ArtifactWriter{}, discardLog()).WithStorageGovernor(governor)
+			batch := make([]fetch.Source, 4)
+			for i := range batch {
+				batch[i] = fetch.Source{Kind: fetch.YouTube, URL: "https://example.invalid/item"}
+			}
+			_, err := ingestor.Prepare(t.Context(), batch, storagegovernor.Automatic)
+			var refused acquisition.NoRoom
+			if !errors.As(err, &refused) {
+				t.Fatalf("Prepare error = %v, want a refusal for room", err)
+			}
+			if refused.Fits() != tc.fits || refused.Wants() != tc.wants {
+				t.Fatalf("fits %d and wants %d, want %d and %d (%v)", refused.Fits(), refused.Wants(), tc.fits, tc.wants, err)
+			}
+		})
+	}
+}
+
 func TestPreparedYtDlpOverrunStopsProcessAndRemovesPrivateStaging(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

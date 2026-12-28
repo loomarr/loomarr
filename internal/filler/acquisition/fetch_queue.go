@@ -38,7 +38,13 @@ func (p *fetchPass) checkSource(ctx context.Context, src FetchSource) (done bool
 		return false, nil
 	}
 	p.res.SourcesPolled++
-	return false, c.run(ctx, lister, b)
+	err = c.run(ctx, lister, b)
+	if p.gaps.Only {
+		// Only what a set is short of may have room made for it, and only this pass is held to that: a
+		// person's own check takes more than the sets need, and nothing fetches the rest of it later.
+		p.f.room.set(src.ID, c.wants)
+	}
+	return false, err
 }
 
 // reportInert says once per provider that its sources are skipped because the provider is not
@@ -66,6 +72,8 @@ type sourceCheck struct {
 	left    map[string]source.Item
 	waiting []source.Item
 	settled []string
+	// wants is the library room the selection lacked.
+	wants int64
 }
 
 // run lists the source through its provider, selects from the listing and from what earlier checks
@@ -123,7 +131,7 @@ func (c *sourceCheck) run(ctx context.Context, lister source.Lister, b sourceBud
 	if len(selection.Selected) == 0 {
 		return c.complete(ctx)
 	}
-	return c.queue(ctx, selection.Selected, b)
+	return c.queue(ctx, selection.Selected, offered, b)
 }
 
 // listRequest is this check's terms for its provider: the budget, the station searches of a short
@@ -207,9 +215,11 @@ func candidateOf(id RemoteIdentity, item source.Item) Candidate {
 	}
 }
 
-// queue hands the selection to ingest and, once it is queued, records it: in-pass state, the
-// pass's counts and the source's last-fetched stamp.
-func (c *sourceCheck) queue(ctx context.Context, selected []Decision, b sourceBudget) error {
+// queue hands the selection to ingest and records what of it was queued: in-pass state, the pass's
+// counts and the source's last-fetched stamp. What there was no room for waits like an item the
+// selection passed over, and is chosen again only if a set still needs it. offered is what the listing
+// held; the rest of the selection was waiting already.
+func (c *sourceCheck) queue(ctx context.Context, selected []Decision, offered map[string]source.Item, b sourceBudget) error {
 	p, f, src := c.pass, c.pass.f, c.src
 	items := make([]source.Item, 0, len(selected))
 	for _, decision := range selected {
@@ -221,10 +231,20 @@ func (c *sourceCheck) queue(ctx context.Context, selected []Decision, b sourceBu
 			Gap: decision.Gap,
 		})
 	}
-	_, err := f.ingest.Ingest(ctx, NewSourceIngest(src.ID, src.Kind, items))
+	fit, wants, err := f.ingestWhatFits(ctx, src.ID, src.Kind, items)
+	c.wants = wants
 	if err != nil {
 		return c.fail(ctx, "queue", "queue", "filler auto-fetch: queueing failed", err)
 	}
+	if fit < len(items) {
+		p.res.StoppedBy = "room"
+	}
+	for _, item := range items[fit:] {
+		if listed, fresh := offered[item.ID]; fresh {
+			c.waiting = append(c.waiting, listed)
+		}
+	}
+	items, selected = items[:fit], selected[:fit]
 	for _, item := range items {
 		c.settled = append(c.settled, item.ID)
 	}

@@ -98,20 +98,24 @@ func (f *Fetcher) retryDownloads(ctx context.Context, res *FetchResult) error {
 	}
 	for _, g := range order {
 		items := byGroup[g]
-		_, err := f.ingest.Ingest(ctx, NewSourceIngest(g.sourceID, g.kind, items))
-		if err != nil {
-			f.log.Warn("filler auto-fetch: could not queue failed downloads for a retry; they wait",
-				"source", g.sourceID, "items", len(items), "err", err)
-			for _, item := range items {
-				d := DownloadItem{Kind: g.kind, SourceID: g.sourceID, RemoteID: item.ID, URL: item.URL,
-					DurationMS: int64(item.DurationMS), Height: item.Height, Gap: item.Gap}
-				if derr := f.downloads.DeferDownload(ctx, d, "could not be queued: "+err.Error(), now.Add(DownloadWait), now); derr != nil {
-					f.log.Warn("filler auto-fetch: could not schedule a waiting download", "err", derr)
-				}
-			}
+		fit, _, err := f.ingestWhatFits(ctx, g.sourceID, g.kind, items)
+		res.Queued += fit
+		if fit == len(items) {
 			continue
 		}
-		res.Queued += len(items)
+		why := "waiting for room"
+		if err != nil {
+			why = "could not be queued: " + err.Error()
+			f.log.Warn("filler auto-fetch: could not queue failed downloads for a retry; they wait",
+				"source", g.sourceID, "items", len(items), "err", err)
+		}
+		for _, item := range items[fit:] {
+			d := DownloadItem{Kind: g.kind, SourceID: g.sourceID, RemoteID: item.ID, URL: item.URL,
+				DurationMS: int64(item.DurationMS), Height: item.Height, Gap: item.Gap}
+			if derr := f.downloads.DeferDownload(ctx, d, why, now.Add(DownloadWait), now); derr != nil {
+				f.log.Warn("filler auto-fetch: could not schedule a waiting download", "err", derr)
+			}
+		}
 	}
 	return nil
 }

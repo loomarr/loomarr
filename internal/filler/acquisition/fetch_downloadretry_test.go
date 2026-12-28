@@ -3,6 +3,7 @@ package acquisition_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -147,6 +148,26 @@ func TestFetch_ARetryThatCannotBeQueuedCountsNothing(t *testing.T) {
 	due, err := fx.ledger.ClaimDueDownloads(t.Context(), fx.now, fx.now.Add(time.Hour), 5)
 	if err != nil || len(due) != 1 || due[0].Failures != 1 {
 		t.Fatalf("due = %+v %v, want the item back after the wait with still one failure", due, err)
+	}
+}
+
+// Retries there is room for only some of are queued as far as they fit; the rest wait an hour.
+func TestFetch_RetriesTakeWhatThereIsRoomFor(t *testing.T) {
+	fx := newRetryFixture(t)
+	for _, id := range []string{"item-a", "item-b", "item-c"} {
+		fx.fail(t, id)
+	}
+	fx.now = fx.now.Add(7 * time.Hour)
+	fx.stub.room = 2
+
+	res := fx.run(t)
+	if res.Queued != 2 || len(fx.stub.queued) != 2 {
+		t.Fatalf("result = %+v queued = %v, want the two there was room for", res, fx.stub.queued)
+	}
+	fx.now = fx.now.Add(acquisition.DownloadWait + time.Minute)
+	due, err := fx.ledger.ClaimDueDownloads(t.Context(), fx.now, fx.now.Add(time.Hour), 5)
+	if err != nil || len(due) != 1 || due[0].Failures != 1 || slices.Contains(fx.stub.queued, due[0].URL) {
+		t.Fatalf("due = %+v %v after %v were queued, want only the third, still with one failure", due, err, fx.stub.queued)
 	}
 }
 

@@ -4071,10 +4071,11 @@ components:
           format: int64
           type: integer
         stoppedBy:
-          description: Capacity ceiling that stopped the pass
+          description: Capacity ceiling that stopped the pass; room when the filler storage had room for only part of what it found
           enum:
             - catalog
             - provider
+            - room
           type: string
         total:
           format: int64

@@ -213,7 +213,16 @@ func (i *Ingestor) WithStorageGovernor(governor *storagegovernor.Governor) *Inge
 // parse downloader or filesystem diagnostics.
 type CapacityError struct {
 	Decision storagegovernor.Decision
+	// Fitting and Wanted are what a refused batch says of itself; see acquisition.NoRoom.
+	Fitting int
+	Wanted  int64
 }
+
+// Fits is how many sources of the batch, from its first, there was room for.
+func (e *CapacityError) Fits() int { return e.Fitting }
+
+// Wants is the room the others need of the library.
+func (e *CapacityError) Wants() int64 { return e.Wanted }
 
 func (e *CapacityError) Error() string {
 	if e == nil {
@@ -249,8 +258,9 @@ type AcquisitionPlan interface {
 }
 
 // Prepare estimates and reserves the selected items. Capacity is atomic from the caller's
-// perspective: any capacity refusal releases every earlier lease. An item's own size problem is
-// NOT a capacity problem and never fails the batch (#1394):
+// perspective: any capacity refusal releases every earlier lease, and says how many items fit and how
+// much room the rest want. An item's own size problem is NOT a capacity problem and never fails the
+// batch (#1394):
 //
 //   - nothing to fetch (ErrNothingToFetch): dropped from the plan, counted as skipped, no reservation;
 //   - size unknown (ErrEstimateUnavailable): planned with a bounded fallback — the discovery hints
@@ -269,7 +279,7 @@ func (i *Ingestor) Prepare(ctx context.Context, sources []Source, mode storagego
 	}
 	plan := &Plan{ingestor: i, sources: make([]plannedSource, 0, len(sources))}
 	var estimateFailures error
-	for _, source := range sources {
+	for index, source := range sources {
 		if err := ctx.Err(); err != nil {
 			plan.Release()
 			return nil, err
@@ -292,7 +302,14 @@ func (i *Ingestor) Prepare(ctx context.Context, sources []Source, mode storagego
 		})
 		if lease == nil {
 			plan.Release()
-			return nil, &CapacityError{Decision: decision}
+			refusal := &CapacityError{Decision: decision}
+			if len(plan.sources) > 0 {
+				refusal.Fitting = index
+			}
+			if decision.Snapshot.Reason == storagegovernor.ReasonLibraryLimit {
+				refusal.Wanted = wanted(budget.ReservationBytes, len(sources)-index)
+			}
+			return nil, refusal
 		}
 		source.writeCeilingBytes = budget.WriteCeilingBytes
 		source.storageLease = lease
@@ -302,6 +319,13 @@ func (i *Ingestor) Prepare(ctx context.Context, sources []Source, mode storagego
 		return nil, estimateFailures
 	}
 	return plan, nil
+}
+
+// wanted is the room for the items a batch has left, each taken to be as large as the one refused:
+// sizing them costs a request to their provider each. It stops at what one item of unknown size
+// reserves, so a batch of those does not ask for gigabytes it will not use.
+func wanted(refusedBytes int64, items int) int64 {
+	return max(refusedBytes, min(refusedBytes*int64(items), storagegovernor.UnknownAcquisitionCeilingBytes))
 }
 
 // budgetFor sizes one source. A provider that cannot size an item is not a storage fault, so the

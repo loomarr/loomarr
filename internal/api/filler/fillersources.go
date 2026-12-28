@@ -781,7 +781,7 @@ type fetchFillerSourceOutput struct {
 		Queued        int                          `json:"queued" doc:"New remote items queued for acquisition"`
 		Skipped       int                          `json:"skipped" doc:"Remote items already known to the catalog or acquisition history"`
 		MaxPerCheck   int                          `json:"maxPerCheck" doc:"Effective clip limit for this selected source"`
-		StoppedBy     string                       `json:"stoppedBy,omitempty" enum:"catalog,provider" doc:"Capacity ceiling that stopped the pass"`
+		StoppedBy     string                       `json:"stoppedBy,omitempty" enum:"catalog,provider,room" doc:"Capacity ceiling that stopped the pass; room when the filler storage had room for only part of what it found"`
 		Outcomes      *FillerSourceCheckSummaryDTO `json:"outcomes,omitempty"`
 		Total         int                          `json:"total"`
 		Added         int                          `json:"added"`

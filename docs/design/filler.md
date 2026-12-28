@@ -763,11 +763,20 @@ The hourly `filler-upkeep` job (#3855) has fixed numbers and no setting (decisio
 ### A full budget evicts instead of stopping filler
 
 A full library budget never stops filler (#3855, decision 13 of #3838). The governor remembers the
-largest reservation it refused for `library_limit`, the **shortfall**: that reservation less the
+largest reservation it refused for `library_limit`, until one as large succeeds, and automatic
+fetching remembers the room its batches lacked. The **shortfall** is the larger of the two less the
 room the allowance has left, counting any overage as well (an allowance lowered below what the
-library holds). A reservation as large succeeding clears it, so work that stops asking stops freeing
-space. A refusal for `host_reserve` is never answered this way: the host's reserve is not the
-library's to spend.
+library holds). A refusal for `host_reserve` is never answered this way: the host's reserve is not
+the library's to spend.
+
+A batch the disk has room for only part of is cut to that part, and the rest waits with its source,
+to be taken once there is room if a set still needs it (#5142). What the rest needs is what fetching
+remembers: each item as large as the one refused, up to 512 MiB in all. Without it a batch of ten
+with room for one would wait for good, since one item is short of nothing. A source's next check
+replaces what it asked for, and all fetching asked for ends once no ad set is short or the source is
+no longer checked on its own, so a batch that is done or that nobody wants frees nothing. A person's
+own check of a source leaves no such ask, since nothing fetches the rest of it later; like any other
+work it can still leave the governor the one reservation it refused.
 
 The hourly `filler-upkeep` job reads the shortfall after its other steps and, while it is
 positive, frees room in this order, stopping at the first rung that is enough:
