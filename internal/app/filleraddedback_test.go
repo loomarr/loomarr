@@ -334,6 +334,35 @@ func TestNeitherOfTwoDownloadsClaimsAnAdAddedBack(t *testing.T) {
 	}
 }
 
+// An ad refused before it was encoded, mended by somebody and put back with its old sidecar, has bytes
+// no download fetched. The sidecar still names one, and must not make the mended copy Loomarr's.
+func TestAMendedAdAddedBackWithItsOldSidecarIsKept(t *testing.T) {
+	f := newAddedBack(t)
+	sidecar, err := os.ReadFile(tools.SidecarPathFor(f.path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.upkeep(t)
+
+	f.bytes = []byte("the same ad with its sound mended")
+	mended := f.drop(t, filepath.Join(f.layout.WatchDir(), "Old Ad 1988.mp4"))
+	if err := os.WriteFile(tools.SidecarPathFor(mended), sidecar, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if f.hash, err = asset.ClipID(mended); err != nil {
+		t.Fatal(err)
+	}
+	if f.path, err = cliplibrary.ClipPath(f.layout.ClipDir(), f.hash, ".mp4"); err != nil {
+		t.Fatal(err)
+	}
+	if res := f.sync(t); res.Added != 1 {
+		t.Fatalf("sync = %+v; want the mended ad catalogued", res)
+	}
+	if tags, ok := asset.ReadSidecarTags(f.path); !ok || tags.AcquisitionID != "" {
+		t.Fatalf("sidecar = %+v, %v; want it kept, naming no download", tags, ok)
+	}
+}
+
 // A download held in the watch folder for repair never delivered the clip, so letting the clip go
 // does not release its file from there.
 func TestADownloadHeldForRepairStaysHeldWhenTheClipGoes(t *testing.T) {

@@ -24,6 +24,10 @@ func (a *consumedAcquisitionAuthority) AcquisitionArtifactForClip(
 	return a.artifact, clipHash == a.artifact.ClipHash, nil
 }
 
+func (a *consumedAcquisitionAuthority) AcquisitionHasArtifacts(_ context.Context, acquisitionID string) (bool, error) {
+	return acquisitionID == a.artifact.AcquisitionID, nil
+}
+
 func (a *consumedAcquisitionAuthority) AcquiredBytes(_ context.Context, acquisitionID, sha256 string) (acquisition.Artifact, bool, error) {
 	return a.artifact, acquisitionID == a.artifact.AcquisitionID && sha256 == a.artifact.MediaSHA256, nil
 }

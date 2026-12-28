@@ -585,7 +585,8 @@ The hourly `filler-upkeep` job (#3855) has fixed numbers and no setting (decisio
     for a later sync. The same goes for a new file no manifest claims whose sidecar leads to a
     download marked `files_gone_at`, found by the digest of the original: the original itself put back
     with its sidecar, or an earlier encode of it. While the download's files are kept, such a file is
-    one Loomarr made or left behind. A piece of a reel is not looked up.
+    one Loomarr made or left behind. A file that comes from nothing the download fetched, such as
+    a copy somebody mended, is theirs too. A piece of a reel is not looked up.
   - Most ads air as a re-encode with a hash of its own, so the original added back is a new clip until
     it encodes to the bytes that were let go. The re-key then replaces the old row: play counts,
     airings and download records carry over, and everything else is the new clip's. It is refused

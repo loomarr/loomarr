@@ -52,6 +52,8 @@ type AcquisitionManifestStore interface {
 	UpsertAcquisitionArtifacts(ctx context.Context, artifacts []acquisition.Artifact) error
 	// AcquiredBytes is the manifest of the file with this digest that an acquisition downloaded.
 	AcquiredBytes(ctx context.Context, acquisitionID, mediaSHA256 string) (acquisition.Artifact, bool, error)
+	// AcquisitionHasArtifacts reports whether any manifest records the acquisition.
+	AcquisitionHasArtifacts(ctx context.Context, acquisitionID string) (bool, error)
 }
 
 // Syncer reconciles the clip catalog against the scanned clip folder and registered sources.
@@ -347,13 +349,14 @@ func (s *Syncer) downloadFor(ctx context.Context, path, clipHash string) (acquis
 	return artifact, true, nil
 }
 
-// borrowsItsSidecar reports whether a file no download claims came with a sidecar naming one whose
-// files Loomarr has let go. That is a file somebody added with the sidecar it had before: enrolment
-// reads the download from the sidecar, and would make the clip Loomarr's to let go. The download is
-// found by the bytes of the original, which every encode's sidecar records, so an earlier encode is
-// recognised too. While that download's files are kept, the file is one Loomarr made or left behind
-// itself. A sidecar whose download has no manifest is trusted, because a rebuilt database holds none,
-// and a piece's names the download of the reel it was cut from.
+// borrowsItsSidecar reports whether a file no download claims came with a sidecar that names one all
+// the same. That is a file somebody added with the sidecar an ad had before: enrolment reads the
+// download from the sidecar, and would make the clip Loomarr's to let go. The download is found by the
+// bytes of the original, which every encode's sidecar records, so an earlier encode is recognised too.
+// While that download's files are kept, the file is one Loomarr made or left behind itself. A file
+// that comes from nothing the download fetched is somebody's own, such as a copy they mended. A
+// sidecar whose download has no manifest is trusted, because a rebuilt database holds none, and a
+// piece's names the download of the reel it was cut from.
 func (s *Syncer) borrowsItsSidecar(ctx context.Context, rc cliplibrary.RawClip) (bool, error) {
 	if s.acquisitions == nil || rc.AcquisitionID == "" || rc.ParentHash != "" {
 		return false, nil
@@ -368,11 +371,16 @@ func (s *Syncer) borrowsItsSidecar(ctx context.Context, rc cliplibrary.RawClip) 
 			return false, fmt.Errorf("hash clip %s to find its download: %w", rc.ID, err)
 		}
 	}
-	artifact, found, err := s.acquisitions.AcquiredBytes(ctx, rc.AcquisitionID, original)
+	artifact, borrowed, err := s.acquisitions.AcquiredBytes(ctx, rc.AcquisitionID, original)
+	if borrowed {
+		borrowed = !artifact.FilesGoneAt.IsZero()
+	} else if err == nil {
+		borrowed, err = s.acquisitions.AcquisitionHasArtifacts(ctx, rc.AcquisitionID)
+	}
 	if err != nil {
 		return false, fmt.Errorf("look up the download the sidecar of clip %s names: %w", rc.ID, err)
 	}
-	return found && !artifact.FilesGoneAt.IsZero(), nil
+	return borrowed, nil
 }
 
 // encodedFrom is the clip whose original the file at rc was encoded from, by its sidecar. It is empty
