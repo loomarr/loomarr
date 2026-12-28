@@ -71,6 +71,10 @@ func (m *manifestAuthority) AcquisitionArtifactForClip(_ context.Context, _, cli
 	return m.artifact, m.found && clipHash == m.artifact.ClipHash, nil
 }
 
+func (m *manifestAuthority) AcquisitionHasArtifacts(_ context.Context, acquisitionID string) (bool, error) {
+	return m.found && acquisitionID == m.artifact.AcquisitionID, nil
+}
+
 func (m *manifestAuthority) UpsertAcquisitionArtifacts(_ context.Context, artifacts []acquisition.Artifact) error {
 	if len(artifacts) == 1 {
 		m.artifact = artifacts[0]

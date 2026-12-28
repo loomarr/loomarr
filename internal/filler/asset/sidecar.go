@@ -343,35 +343,35 @@ var earlierCopyKeys = []string{
 // sidecar beside it (#5129). It names no download any more, because the clip is theirs. When the
 // original and other copies it lists are not all there as described, it forgets those too, so the
 // file is prepared as a new arrival instead of failing on an original that is gone. What it says
-// about the ad itself is kept. It reports whether it forgot the copies.
-func DisownSidecar(ctx context.Context, clipDir, clipPath, clipHash string) (forgotCopies bool, err error) {
+// about the ad itself is kept.
+func DisownSidecar(ctx context.Context, clipDir, clipPath, clipHash string) error {
 	mediaPath := filepath.Join(clipDir, filepath.FromSlash(clipPath))
 	defer LockSidecar(mediaPath)()
 	path := tools.SidecarPathFor(mediaPath)
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+		return nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("read sidecar %s: %w", path, err)
+		return fmt.Errorf("read sidecar %s: %w", path, err)
 	}
 	tags, state, present := DecodeSidecarTags(raw)
 	if state != SidecarValid {
-		return false, fmt.Errorf("sidecar %s is not readable; leaving it untouched", path)
+		return fmt.Errorf("sidecar %s is not readable; leaving it untouched", path)
 	}
 	if !present {
-		return false, nil
+		return nil
 	}
 	forgetCopies := tags.MediaAssets != nil && tags.MediaAssets.ValidateReuseFiles(ctx, clipDir, clipPath, clipHash) != nil
 	if err := ctx.Err(); err != nil {
-		return false, err // a cancelled check says nothing about the copies
+		return err // a cancelled check says nothing about the copies
 	}
 	if tags.AcquisitionID == "" && !forgetCopies {
-		return false, nil
+		return nil
 	}
 	var doc map[string]any
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return false, fmt.Errorf("read sidecar %s: %w", path, err)
+		return fmt.Errorf("read sidecar %s: %w", path, err)
 	}
 	ours, _ := doc[loomarrKey].(map[string]any)
 	delete(ours, "acquisitionId")
@@ -380,7 +380,7 @@ func DisownSidecar(ctx context.Context, clipDir, clipPath, clipHash string) (for
 			delete(ours, key)
 		}
 	}
-	return forgetCopies, writeSidecarDoc(path, doc)
+	return writeSidecarDoc(path, doc)
 }
 
 func writeSidecarDoc(path string, doc map[string]any) error {

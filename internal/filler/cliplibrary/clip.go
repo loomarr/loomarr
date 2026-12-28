@@ -27,6 +27,9 @@ type RawClip struct {
 	// Source is the registered source id restored from Loomarr's sidecar. Empty is a hand-copied
 	// or legacy clip and resolves through the folder source policy.
 	Source string
+	// AcquisitionID is the download Loomarr's sidecar says fetched the clip. Empty for a clip added
+	// by hand. The sidecar travels with the file, so only the download's manifest can confirm it.
+	AcquisitionID string
 	// ParentHash is restored only from Loomarr's conditioning lineage sidecar. It reconnects a
 	// reviewed child to its composite after the rebuildable clip catalog is empty.
 	ParentHash string

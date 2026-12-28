@@ -193,27 +193,24 @@ func testClipIdentityReplacementOntoLetGoClip(t *testing.T, newStore NewStoreFun
 				if proposals, err := s.ListSplitProposals(ctx); err != nil || len(proposals) != 1 || proposals[0].ID != "p-"+live.Hash {
 					t.Errorf("split proposals = %+v, %v; want only the live clip's", proposals, err)
 				}
-				// The first download still blocks fetching the ad again, and only a clip nobody
-				// downloaded is out of its reach.
-				if after, found, err := s.AcquisitionArtifactForClip(ctx, "", encoded.Hash); err != nil || !found || after.ID != download.ID {
-					t.Errorf("artifact = %+v, found=%v err=%v; want the first download kept", after, found, err)
-				}
-				standing, err := s.ListLetGoClips(ctx)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if back := standing[encoded.Hash].State == pipelinestate.LetGoAddedBack; back != (run == "") || (run != "" && len(standing) != 0) {
-					t.Errorf("standing = %v; want the clip marked as added back only when nobody downloaded it", standing)
+				if standing, err := s.ListLetGoClips(ctx); err != nil || len(standing) != 0 {
+					t.Errorf("ListLetGoClips = %v, %v; want the live clip not among them", standing, err)
 				}
 
-				// The mark follows the clip through a later re-encode.
+				// The first download still blocks fetching the ad again, and its mark that its files
+				// are gone follows the clip through a later re-encode.
 				again := encoded
 				again.Hash, again.Path = "encoded-again", clipPathFor("encoded-again")
-				if err := s.ReplaceClipIdentity(ctx, encoded.Hash, again); err != nil {
-					t.Fatal(err)
-				}
-				if standing, err = s.ListLetGoClips(ctx); err != nil || (standing[again.Hash].State == pipelinestate.LetGoAddedBack) != (run == "") {
-					t.Errorf("standing after a later re-key = %v, %v", standing, err)
+				for _, hash := range []string{encoded.Hash, again.Hash} {
+					if hash == again.Hash {
+						if err := s.ReplaceClipIdentity(ctx, encoded.Hash, again); err != nil {
+							t.Fatal(err)
+						}
+					}
+					after, found, err := s.AcquisitionArtifactForClip(ctx, "", hash)
+					if err != nil || !found || after.ID != download.ID || !after.FilesGoneAt.Equal(now) {
+						t.Errorf("artifact of %s = %+v, found=%v err=%v; want the first download, its files gone", hash, after, found, err)
+					}
 				}
 			})
 		}

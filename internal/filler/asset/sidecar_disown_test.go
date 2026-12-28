@@ -1,6 +1,7 @@
 package asset
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -16,18 +17,21 @@ import (
 func TestDisownSidecarKeepsWhatIsAboutTheAd(t *testing.T) {
 	// An original with no path is one upkeep released.
 	const missingCopies = `"mezzanine": "h264-crf20-aac192", "splitPublicationToken": "token",
+		"mediaQuality": {}, "supersededByHash": "another",
+		"conditioningLineage": {"childHash": "SHA", "parentHash": "SHA", "intendedStartMs": 0, "intendedEndMs": 30000},
+		"conditioning": {"beforeRewriteHash": "SHA", "afterRewriteHash": "SHA"},
+		"conditioningPublication": {"state": "pending", "owner": "owner", "sourceHash": "SHA", "targetHash": "SHA"},
+		"segmentScreening": {"schemaVersion": 1, "subjectSha256": "SHA", "evidenceSha256": "SHA"},
 		"mediaAssets": {"version": 1, "sourceMaster": {"role": "source_master", "sha256": "SHA", "bytes": 9,
 			"clipHash": "SHA"}},`
 	for name, tc := range map[string]struct {
 		sidecar string
-		forgot  bool
 		want    map[string]any
 		wantErr bool
 	}{
 		"copies gone": {
 			sidecar: `{"title": "Soda Splash", "formats": [1], "loomarr": {` + missingCopies + `
 				"fetchedBy": "loomarr", "sourceId": "archive:classic", "acquisitionId": "run-1", "originalName": "Soda 1991", "era": 1991}}`,
-			forgot: true,
 			want: map[string]any{"title": "Soda Splash", "formats": []any{1.0}, "loomarr": map[string]any{
 				"fetchedBy": "loomarr", "sourceId": "archive:classic", "originalName": "Soda 1991", "era": 1991.0}},
 		},
@@ -51,9 +55,8 @@ func TestDisownSidecarKeepsWhatIsAboutTheAd(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			forgot, err := DisownSidecar(t.Context(), dir, "ad.mp4", strings.Repeat("b", 64))
-			if (err != nil) != tc.wantErr || forgot != tc.forgot {
-				t.Fatalf("DisownSidecar = %v, %v; want %v, error %v", forgot, err, tc.forgot, tc.wantErr)
+			if err := DisownSidecar(t.Context(), dir, "ad.mp4", strings.Repeat("b", 64)); (err != nil) != tc.wantErr {
+				t.Fatalf("DisownSidecar = %v; want error %v", err, tc.wantErr)
 			}
 			after, err := os.ReadFile(sidecar)
 			if before == "" {
@@ -79,5 +82,24 @@ func TestDisownSidecarKeepsWhatIsAboutTheAd(t *testing.T) {
 				t.Fatalf("sidecar = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// A check cut off by a shutdown says nothing about the copies, so it forgets none of them.
+func TestDisownSidecarLeavesTheSidecarOnACancelledCheck(t *testing.T) {
+	dir := t.TempDir()
+	sidecar := tools.SidecarPathFor(filepath.Join(dir, "ad.mp4"))
+	before := `{"loomarr": {"acquisitionId": "run-1", "mediaAssets": {"version": 1, "sourceMaster": {
+		"role": "source_master", "sha256": "` + strings.Repeat("a", 64) + `", "bytes": 9, "clipHash": "` + strings.Repeat("a", 64) + `"}}}}`
+	if err := os.WriteFile(sidecar, []byte(before), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := DisownSidecar(ctx, dir, "ad.mp4", strings.Repeat("b", 64)); err == nil {
+		t.Fatal("DisownSidecar did not report the cancellation")
+	}
+	if after, err := os.ReadFile(sidecar); err != nil || string(after) != before {
+		t.Fatalf("sidecar = %s, %v; want it untouched", after, err)
 	}
 }

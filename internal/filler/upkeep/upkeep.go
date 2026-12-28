@@ -293,6 +293,8 @@ func (j *Job) setAside(ctx context.Context, hash string, referenced **identity.A
 		if err := j.store.MarkFilesMoved(ctx, hash, j.now().UTC()); err != nil {
 			return moved, err
 		}
+		// The same ad can come back under this hash with an original of its own.
+		delete(j.settled, hash)
 	}
 	return moved, nil
 }

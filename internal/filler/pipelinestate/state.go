@@ -202,23 +202,14 @@ func (p ClipPipeline) OwesFileMove() bool {
 	return !p.FilesDeletedAt.IsZero() && p.FilesMovedAt.IsZero()
 }
 
-// LetGo is where a clip Loomarr let go stands (#5129), and when it was let go or added back. A clip
-// never let go has none.
-type LetGo struct {
-	State LetGoState
-	At    time.Time
-}
-
-// LetGoState is how far a clip has gone.
-type LetGoState string
+// LetGo is where a clip Loomarr let go stands (#5129). A clip that was not let go has none.
+type LetGo string
 
 const (
 	// LetGoMoving: the clip is let go and its own files may still be in place.
-	LetGoMoving LetGoState = "moving"
+	LetGoMoving LetGo = "moving"
 	// LetGoGone: its files have all gone, so a file with its identity is a new arrival.
-	LetGoGone LetGoState = "gone"
-	// LetGoAddedBack: somebody added its file back, and the clip is theirs.
-	LetGoAddedBack LetGoState = "added_back"
+	LetGoGone LetGo = "gone"
 )
 
 // RestoreRefusal returns a refused row — a machine rejection or an operator dismissal — to review:

@@ -2,9 +2,11 @@ package records
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 )
@@ -75,7 +77,7 @@ func testClipPipelineReadmit(t *testing.T, newStore NewStoreFunc) {
 			t.Fatalf("ListLetGoClips = %v, want %v", got, want)
 		}
 		for hash, w := range want {
-			if got[hash].State != w.State || !got[hash].At.Equal(w.At) {
+			if got[hash] != w {
 				t.Fatalf("ListLetGoClips = %v, want %v", got, want)
 			}
 		}
@@ -90,8 +92,7 @@ func testClipPipelineReadmit(t *testing.T, newStore NewStoreFunc) {
 	all := []string{reject, evicted, fetchedAgain, reel}
 	moving, gone := map[string]pipelinestate.LetGo{}, map[string]pipelinestate.LetGo{}
 	for _, hash := range all {
-		moving[hash] = pipelinestate.LetGo{State: pipelinestate.LetGoMoving, At: now}
-		gone[hash] = pipelinestate.LetGo{State: pipelinestate.LetGoGone, At: now}
+		moving[hash], gone[hash] = pipelinestate.LetGoMoving, pipelinestate.LetGoGone
 	}
 
 	standing(moving)
@@ -128,9 +129,7 @@ func testClipPipelineReadmit(t *testing.T, newStore NewStoreFunc) {
 	readmit(fetchedAgain, "run-2", true)
 	readmit(reel, "", true)
 	readmit(reject, "", false)
-	// The one a download brought back is Loomarr's as before, so it is not listed at all.
-	back := pipelinestate.LetGo{State: pipelinestate.LetGoAddedBack, At: later}
-	standing(map[string]pipelinestate.LetGo{reject: back, evicted: back, reel: back})
+	standing(nil)
 
 	live, err := s.LiveClipPaths(ctx)
 	if err != nil {
@@ -171,5 +170,86 @@ func testClipPipelineReadmit(t *testing.T, newStore NewStoreFunc) {
 	}
 	if settled, err := s.ListSettledReels(ctx); err != nil || len(settled) != 0 {
 		t.Fatalf("ListSettledReels = %v, %v; want a reel added back kept for good", settled, err)
+	}
+}
+
+// testFilesMovedMarksTheDownload pins what keeps a download from claiming a file somebody adds after
+// its own were let go (#5129). The mark lands with the clip's, on the downloads that delivered it and
+// no others, no later write of the download clears it, and a download with files of its own to
+// deliver answers for the clip first.
+func testFilesMovedMarksTheDownload(t *testing.T, newStore NewStoreFunc) {
+	t.Helper()
+	s := newStore(t)
+	ctx := context.Background()
+	now := time.Unix(1_900_000_000, 0).UTC()
+	saveAcquisitionRun(t, s, "run-1")
+	run, err := s.GetAcquisitionRun(ctx, "run-1", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clip := clipAt("marked/ad.mp4", "ad", clips.Commercial, 30_000)
+	other := clipAt("marked/other.mp4", "other", clips.Commercial, 30_000)
+	for _, c := range []clips.Clip{clip, other} {
+		if err := s.UpsertClip(ctx, Clip{Clip: c, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.UpsertClipPipeline(ctx, pipelinestate.ClipPipeline{
+			ClipHash: c.Hash, AcquisitionID: "run-1", Stage: pipelinestate.StageFinish, Status: pipelinestate.StatusDone,
+			Disposition: pipelinestate.DispositionReady, EnrolledAt: now, UpdatedAt: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	artifact := func(id, hash string, state acquisition.ArtifactState) acquisition.Artifact {
+		a := acquisition.Artifact{
+			ID: id, AcquisitionID: "run-1", SourceID: run.SourceID, Provider: "archive",
+			SourceURL: "https://archive.example/details/" + id, RemoteID: id, MediaPath: id + ".mp4",
+			MediaSHA256: strings.Repeat("a", 64), MediaBytes: 42, ClipHash: hash,
+			State: state, CompletedAt: now, UpdatedAt: now,
+		}
+		if state == acquisition.ArtifactRepair {
+			a.RepairReason = acquisition.ArtifactIdentityMismatch
+		}
+		return a
+	}
+	delivered := artifact("delivered", clip.Hash, acquisition.ArtifactConsumed)
+	delivered.UpdatedAt = now.Add(time.Hour) // the latest, so only the mark puts another first
+	if err := s.UpsertAcquisitionArtifacts(ctx, []acquisition.Artifact{
+		delivered, artifact("in-repair", clip.Hash, acquisition.ArtifactRepair),
+		artifact("on-its-way", clip.Hash, acquisition.ArtifactPublished),
+		artifact("another-clips", other.Hash, acquisition.ArtifactConsumed),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	wantGone := func(want map[string]time.Time) {
+		t.Helper()
+		for id, at := range want {
+			got, found, err := s.AcquisitionArtifactForClip(ctx, id+".mp4", "")
+			if err != nil || !found || !got.FilesGoneAt.Equal(at) {
+				t.Fatalf("the download %s = %v, found=%v err=%v; want its files gone at %v", id, got.FilesGoneAt, found, err, at)
+			}
+		}
+	}
+	none := map[string]time.Time{"delivered": {}, "in-repair": {}, "on-its-way": {}, "another-clips": {}}
+
+	if err := s.MarkFilesMoved(ctx, clip.Hash, now); err != nil {
+		t.Fatal(err)
+	}
+	wantGone(none) // the clip is not let go
+	if retired, err := s.RetireReadyClip(ctx, clip.Hash, now); err != nil || !retired {
+		t.Fatalf("RetireReadyClip = %v, %v", retired, err)
+	}
+	wantGone(none) // its files are still in place
+	if err := s.MarkFilesMoved(ctx, clip.Hash, now); err != nil {
+		t.Fatal(err)
+	}
+	marked := map[string]time.Time{"delivered": now, "in-repair": now, "on-its-way": {}, "another-clips": {}}
+	wantGone(marked)
+	if err := s.UpsertAcquisitionArtifacts(ctx, []acquisition.Artifact{delivered}); err != nil {
+		t.Fatal(err)
+	}
+	wantGone(marked)
+	if got, _, err := s.AcquisitionArtifactForClip(ctx, "", clip.Hash); err != nil || got.ID != "on-its-way" {
+		t.Fatalf("the clip's download = %s, %v; want the one still on its way in", got.ID, err)
 	}
 }

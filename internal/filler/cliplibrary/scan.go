@@ -244,6 +244,7 @@ func scanDir(ctx context.Context, dir, watchDir string, probe tools.Prober, prob
 			Name:             name,
 			NameSource:       nameSource,
 			Source:           tags.SourceID,
+			AcquisitionID:    tags.AcquisitionID,
 			ParentHash:       parentHash,
 			LineageInvalid:   lineageInvalid,
 			ConditioningHold: conditioningHold,

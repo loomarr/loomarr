@@ -121,8 +121,8 @@ func (s *Store) replaceClipIdentityTx(ctx context.Context, tx storedb.Tx, oldHas
 // whose original is added again encodes to the bytes it aired as before, and that hash still belongs
 // to the row kept as the record of why it went. The live clip takes the hash: the old row and what
 // was kept about it go, its play counts carry over, and the records of its downloads and airings
-// stay, since they are about the same ad. A clip nobody downloaded is marked as added back, so the
-// old download does not claim it.
+// stay, since they are about the same ad. Those downloads carry their own mark that their files are
+// gone, so none of them claims the live clip.
 //
 // It changes nothing when the hash is free. A clip whose own files are still to be moved keeps its
 // row, because upkeep would take the live clip's file with them, and so does a split reel, whose
@@ -145,11 +145,7 @@ func (s *Store) replaceLetGoClipTx(ctx context.Context, tx storedb.Tx, oldHash s
 	if movedAt == 0 {
 		return fmt.Errorf("replace clip identity %s: the files of %s, which was let go, are still to be moved", oldHash, c.Hash)
 	}
-	steps := []identityStep{
-		playCountsMove(c.Hash, oldHash),
-		{`UPDATE filler_clip_pipeline SET added_back_at = ?
-		  WHERE clip_hash = ? AND acquisition_id IS NULL AND added_back_at = 0`, []any{epoch(c.UpdatedAt), oldHash}},
-	}
+	steps := []identityStep{playCountsMove(c.Hash, oldHash)}
 	for _, ref := range clipReferences {
 		if !ref.outlivesClip && (ref.rekey == rekeyMove || ref.rekey == rekeyDrop) {
 			steps = append(steps, identityStep{`DELETE FROM ` + ref.table + ` WHERE ` + ref.column + ` = ?`, []any{c.Hash}})

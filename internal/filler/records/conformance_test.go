@@ -111,6 +111,7 @@ func RunConformance(t *testing.T, newStore NewStoreFunc) {
 		t.Run("ClipPipelineRetireSettledReel", func(t *testing.T) { testClipPipelineRetireSettledReel(t, newStore) })
 		t.Run("ClipPipelineRetireUncutReel", func(t *testing.T) { testClipPipelineRetireUncutReel(t, newStore) })
 		t.Run("ClipPipelineReadmit", func(t *testing.T) { testClipPipelineReadmit(t, newStore) })
+		t.Run("ClipPipelineFilesMovedMarksTheDownload", func(t *testing.T) { testFilesMovedMarksTheDownload(t, newStore) })
 		t.Run("ClipIdentityReplacementOntoLetGoClip", func(t *testing.T) { testClipIdentityReplacementOntoLetGoClip(t, newStore) })
 		t.Run("IncomingConveyorCount", func(t *testing.T) { testIncomingConveyorCount(t, newStore) })
 		t.Run("Taxonomy", func(t *testing.T) { testTaxonomy(t, newStore) })

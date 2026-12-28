@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,7 +63,7 @@ func newReencodedAd(t *testing.T) *reencodedAd {
 	a.stage.store = storeadapter.NewPipelineClips(st)
 	a.stage.now = func() time.Time { return a.now }
 
-	a.encoded = a.transcode(t, a.download(t, "run-1", "listing-1"), "run-1")
+	a.encoded = a.transcode(t, a.download(t, "run-1", "listing-1"))
 	if err := filepath.WalkDir(layout.ClipDir(), func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -77,10 +78,8 @@ func newReencodedAd(t *testing.T) *reencodedAd {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	a.enrol(t, a.encoded.Hash, "run-1", pipelinestate.DispositionRejected)
 	a.sync(t)
-	a.now = a.now.Add(upkeep.RejectRest + time.Hour)
-	if res := a.upkeep(t); res.LetGo != 1 || res.Quarantined != 1 {
+	if res := a.refuseAndWait(t, a.encoded.Hash); res.LetGo != 1 || res.Quarantined != 1 {
 		t.Fatalf("upkeep = %+v; want the encode let go and its files moved", res)
 	}
 	return a
@@ -127,22 +126,47 @@ func (a *reencodedAd) write(t *testing.T, path, body string) string {
 	return path
 }
 
-func (a *reencodedAd) enrol(t *testing.T, hash, run string, d pipelinestate.Disposition) {
+// putBack writes the kept files whose path under the clip folder pick chooses.
+func (a *reencodedAd) putBack(t *testing.T, pick func(rel string) bool) {
 	t.Helper()
-	row := pipelinestate.Enrolled(hash, run, a.now)
-	if row.Disposition = d; d == pipelinestate.DispositionRejected {
-		row.RejectReason = pipelinestate.ReasonTooQuiet
+	for rel, body := range a.files {
+		if pick(rel) {
+			a.write(t, filepath.Join(a.layout.ClipDir(), rel), string(body))
+		}
 	}
-	if err := a.st.UpsertClipPipeline(t.Context(), row); err != nil {
+}
+
+// clipAndSidecar picks the clip let go and its sidecar, without the original and evidence copy.
+func (a *reencodedAd) clipAndSidecar(rel string) bool {
+	media := filepath.FromSlash(a.encoded.Path)
+	return rel == media || rel == tools.SidecarPathFor(media)
+}
+
+// addOriginal drops the original into the watch folder as somebody does, and returns its hash.
+func (a *reencodedAd) addOriginal(t *testing.T) string {
+	t.Helper()
+	hash, err := asset.ClipID(a.write(t, filepath.Join(a.layout.WatchDir(), "Old Ad 1988.mp4"), originalBytes))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hash
+}
+
+// enrol puts every clip without a row on the belt, reading who fetched it from its sidecar.
+func (a *reencodedAd) enrol(t *testing.T) {
+	t.Helper()
+	if _, err := filler.NewPipeline(a.st, storeadapter.NewPipelineClips(a.st), []filler.Stage{a.stage}, filler.Budget{}, nil,
+		func() time.Time { return a.now }, slog.New(slog.NewTextHandler(io.Discard, nil))).
+		WithRewind(storeadapter.NewRewind(a.st), a.layout.ClipDir()).EnrolMissing(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // transcode catalogues what is in the watch folder and runs the rung on the clip at hash.
-func (a *reencodedAd) transcode(t *testing.T, hash, run string) clipstore.Clip {
+func (a *reencodedAd) transcode(t *testing.T, hash string) clipstore.Clip {
 	t.Helper()
 	a.sync(t)
-	a.enrol(t, hash, run, pipelinestate.DispositionRunning)
+	a.enrol(t)
 	out, err := a.stage.Run(t.Context(), a.clip(t, hash))
 	if err != nil {
 		t.Fatalf("transcode: %v", err)
@@ -170,16 +194,34 @@ func (a *reencodedAd) row(t *testing.T, hash string) pipelinestate.ClipPipeline 
 
 func (a *reencodedAd) sync(t *testing.T) filler.SyncResult {
 	t.Helper()
-	source := cliplibrary.DirSource{Layout: a.layout, Probe: func(context.Context, string) (tools.Probed, error) {
-		return tools.Probed{DurationMs: 30_000, Height: 480}, nil
-	}}
-	res, err := filler.NewSyncer(source, storeadapter.NewSync(a.st), a.layout, func() time.Time { return a.now },
-		slog.New(slog.NewTextHandler(io.Discard, nil))).
-		WithAcquisitionManifests(a.st).WithInferiorCopies(a.st).WithLetGoClips(a.st).Sync(t.Context())
+	res, err := a.syncWith(t.Context(), a.st, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return res
+}
+
+// syncWith is one sync that calls scanned between reading the clip folder and cataloguing it.
+func (a *reencodedAd) syncWith(ctx context.Context, letGo filler.LetGoStore, scanned func()) (filler.SyncResult, error) {
+	source := scanThen{then: scanned, DirSource: cliplibrary.DirSource{
+		Layout: a.layout, Probe: func(context.Context, string) (tools.Probed, error) {
+			return tools.Probed{DurationMs: 30_000, Height: 480}, nil
+		},
+	}}
+	return filler.NewSyncer(source, storeadapter.NewSync(a.st), a.layout, func() time.Time { return a.now },
+		slog.New(slog.NewTextHandler(io.Discard, nil))).
+		WithAcquisitionManifests(a.st).WithInferiorCopies(a.st).WithLetGoClips(letGo).Sync(ctx)
+}
+
+type scanThen struct {
+	cliplibrary.DirSource
+	then func()
+}
+
+func (s scanThen) ScanLocalClips(ctx context.Context) (cliplibrary.LocalScan, error) {
+	out, err := s.DirSource.ScanLocalClips(ctx)
+	s.then()
+	return out, err
 }
 
 func (a *reencodedAd) upkeep(t *testing.T) upkeep.Result {
@@ -214,12 +256,26 @@ func TestAnOriginalAddedBackTakesTheIdentityItEncodesTo(t *testing.T) {
 		arrive func(*testing.T, *reencodedAd) string
 		letGo  int
 	}{
-		"by hand": {arrive: func(t *testing.T, a *reencodedAd) string {
-			hash, err := asset.ClipID(a.write(t, filepath.Join(a.layout.WatchDir(), "Old Ad 1988.mp4"), originalBytes))
-			if err != nil {
-				t.Fatal(err)
+		"by hand": {arrive: func(t *testing.T, a *reencodedAd) string { return a.addOriginal(t) }},
+		// Enrolment reads who fetched a clip from its sidecar, and each of these names run-1.
+		"by hand with the download's sidecar": {arrive: func(t *testing.T, a *reencodedAd) string {
+			a.write(t, filepath.Join(a.layout.WatchDir(), "Old Ad 1988.info.json"),
+				`{"title": "Old Ad", "loomarr": {"fetchedBy": "loomarr", "sourceId": "archive:classic", "acquisitionId": "run-1"}}`)
+			return a.addOriginal(t)
+		}},
+		"by hand with the sidecar kept beside the original": {arrive: func(t *testing.T, a *reencodedAd) string {
+			for rel, body := range a.files {
+				if strings.Contains(rel, asset.MasterDirName) && strings.HasSuffix(rel, ".info.json") {
+					a.write(t, filepath.Join(a.layout.WatchDir(), "Old Ad 1988.info.json"), string(body))
+					return a.addOriginal(t)
+				}
 			}
-			return hash
+			t.Fatal("no sidecar was kept beside the original")
+			return ""
+		}},
+		"by hand beside the clip it encoded to": {arrive: func(t *testing.T, a *reencodedAd) string {
+			a.putBack(t, a.clipAndSidecar)
+			return a.addOriginal(t)
 		}},
 		"by another download": {run: "run-2", letGo: 1, arrive: func(t *testing.T, a *reencodedAd) string {
 			return a.download(t, "run-2", "listing-2")
@@ -227,7 +283,7 @@ func TestAnOriginalAddedBackTakesTheIdentityItEncodesTo(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := newReencodedAd(t)
-			back := a.transcode(t, tc.arrive(t, a), tc.run)
+			back := a.transcode(t, tc.arrive(t, a))
 			if back.Hash != a.encoded.Hash {
 				t.Fatalf("encoded to %s, want the bytes let go, %s", back.Hash, a.encoded.Hash)
 			}
@@ -269,7 +325,7 @@ func TestAnEncodeWaitingForItsReKeyIsNotAnAdAddedBack(t *testing.T) {
 	a := newReencodedAd(t)
 	hash := a.download(t, "run-2", "listing-2")
 	a.sync(t)
-	a.enrol(t, hash, "run-2", pipelinestate.DispositionRunning)
+	a.enrol(t)
 	a.stage.store = &failOnce{ClipStore: a.stage.store}
 	if _, err := a.stage.Run(t.Context(), a.clip(t, hash)); err == nil {
 		t.Fatal("the re-key was meant to fail")
@@ -289,18 +345,156 @@ func TestAnEncodeWaitingForItsReKeyIsNotAnAdAddedBack(t *testing.T) {
 	}
 }
 
+// A sync between an ordinary download's encode and its re-key finds a file no manifest knows whose
+// sidecar names the download. Nobody added that one either, so its sidecar is left alone.
+func TestAnEncodeWaitingForItsReKeyKeepsItsDownload(t *testing.T) {
+	a := newReencodedAd(t)
+	a.stage = derivativeStage(t, a.layout.ClipDir(), nil, "an encode nobody has seen before")
+	a.stage.store = &failOnce{ClipStore: storeadapter.NewPipelineClips(a.st)}
+	hash := a.download(t, "run-2", "listing-2")
+	a.sync(t)
+	a.enrol(t)
+	if _, err := a.stage.Run(t.Context(), a.clip(t, hash)); err == nil {
+		t.Fatal("the re-key was meant to fail")
+	}
+	a.sync(t)
+	media, err := filepath.Glob(filepath.Join(a.layout.ClipDir(), "*", "*", "*.mp4"))
+	if err != nil || len(media) != 2 {
+		t.Fatalf("filed media = %v, %v; want the original and its encode", media, err)
+	}
+	for _, path := range media {
+		if tags, _ := asset.ReadSidecarTags(path); tags.AcquisitionID != "run-2" {
+			t.Errorf("the sidecar of %s names %q; want run-2", filepath.Base(path), tags.AcquisitionID)
+		}
+	}
+}
+
+// Who a clip belongs to outlives its row. An ad added back leaves the catalog when its file is away
+// for one sync, or when its re-key commits between a sync's scan and its prune, and comes back as
+// the same person's.
+func TestAnAdAddedBackIsTheirsAfterItsRowIsPruned(t *testing.T) {
+	away := func(keepSidecar bool) func(*testing.T, *reencodedAd) {
+		return func(t *testing.T, a *reencodedAd) {
+			a.transcode(t, a.addOriginal(t))
+			a.sync(t)
+			media := filepath.Join(a.layout.ClipDir(), filepath.FromSlash(a.encoded.Path))
+			aside := filepath.Join(t.TempDir(), "aside.mp4")
+			if err := os.Rename(media, aside); err != nil {
+				t.Fatal(err)
+			}
+			// Another ad, because a sync that finds no files at all prunes nothing.
+			a.write(t, filepath.Join(a.layout.WatchDir(), "other.mp4"), "some other ad")
+			if res := a.sync(t); res.Pruned != 1 {
+				t.Fatalf("sync = %+v; want the clip pruned while its file is away", res)
+			}
+			if err := os.Rename(aside, media); err != nil {
+				t.Fatal(err)
+			}
+			if !keepSidecar {
+				if err := os.Remove(tools.SidecarPathFor(media)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	for name, lose := range map[string]func(*testing.T, *reencodedAd){
+		"away for one sync":                     away(true),
+		"away for one sync without its sidecar": away(false),
+		"away for one sync, back with the sidecar from before": func(t *testing.T, a *reencodedAd) {
+			away(false)(t, a)
+			a.putBack(t, func(rel string) bool { return rel == tools.SidecarPathFor(filepath.FromSlash(a.encoded.Path)) })
+		},
+		"re-keyed during a sync": func(t *testing.T, a *reencodedAd) {
+			hash := a.addOriginal(t)
+			a.sync(t)
+			a.enrol(t)
+			res, err := a.syncWith(t.Context(), a.st, func() {
+				if _, err := a.stage.Run(t.Context(), a.clip(t, hash)); err != nil {
+					t.Errorf("transcode: %v", err)
+				}
+			})
+			if err != nil || res.Pruned != 1 {
+				t.Fatalf("sync = %+v, %v; want the re-keyed clip pruned", res, err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newReencodedAd(t)
+			lose(t, a)
+			a.sync(t)
+			a.enrol(t)
+			if row := a.row(t, a.encoded.Hash); row.AcquisitionID != "" {
+				t.Fatalf("pipeline row = %+v; want a clip added by hand", row)
+			}
+			if res := a.refuseAndWait(t, a.encoded.Hash); res.LetGo != 0 {
+				t.Fatalf("upkeep = %+v; want a clip added by hand kept", res)
+			}
+		})
+	}
+}
+
+// interrupted is a let-go store that shuts the sync down once a clip is taken back.
+type interrupted struct {
+	filler.LetGoStore
+	shutDown context.CancelFunc
+}
+
+func (s interrupted) ReadmitClip(ctx context.Context, hash, run string, at time.Time) (bool, error) {
+	defer s.shutDown()
+	return s.LetGoStore.ReadmitClip(ctx, hash, run, at)
+}
+
+// The old sidecar is settled before the clip is taken back. A sync cut off in between, or one that
+// cannot write the sidecar, leaves something the next one finishes.
+func TestAnAdAddedBackSurvivesAnInterruptedSync(t *testing.T) {
+	for name, interrupt := range map[string]func(*testing.T, *reencodedAd){
+		"shut down once the clip is back": func(t *testing.T, a *reencodedAd) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if _, err := a.syncWith(ctx, interrupted{LetGoStore: a.st, shutDown: cancel}, func() {}); err == nil {
+				t.Fatal("the sync was meant to be cut off")
+			}
+			a.sync(t)
+		},
+		"the sidecar cannot be written": func(t *testing.T, a *reencodedAd) {
+			// The replacement sidecar is written here first.
+			blocked := tools.SidecarPathFor(filepath.Join(a.layout.ClipDir(), filepath.FromSlash(a.encoded.Path))) + ".tmp"
+			if err := os.Mkdir(blocked, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if res := a.sync(t); res.AddedBack != 0 || res.Pruned != 0 {
+				t.Fatalf("sync = %+v; want the file to wait", res)
+			}
+			if err := os.Remove(blocked); err != nil {
+				t.Fatal(err)
+			}
+			if res := a.sync(t); res.AddedBack != 1 {
+				t.Fatalf("sync = %+v; want the clip taken back", res)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newReencodedAd(t)
+			a.putBack(t, a.clipAndSidecar)
+			interrupt(t, a)
+			out, err := a.stage.Run(t.Context(), a.clip(t, a.encoded.Hash))
+			if err != nil || out.Verdict != pipelinestate.VerdictContinue {
+				t.Fatalf("transcode = %+v, %v; want the clip prepared", out, err)
+			}
+			if row := a.row(t, out.Clip.Hash); row.AcquisitionID != "" || !row.FilesDeletedAt.IsZero() {
+				t.Fatalf("pipeline row = %+v; want a clip added by hand", row)
+			}
+		})
+	}
+}
+
 // Putting back only the clip and its sidecar leaves a sidecar naming an original that is gone. The
 // clip is prepared from the file that is there. With every file back there is nothing to redo.
 func TestAnAdAddedBackWithItsOldSidecarIsPrepared(t *testing.T) {
 	for name, everything := range map[string]bool{"the clip and its sidecar": false, "every file": true} {
 		t.Run(name, func(t *testing.T) {
 			a := newReencodedAd(t)
-			media := filepath.FromSlash(a.encoded.Path)
-			for rel, body := range a.files {
-				if everything || rel == media || rel == tools.SidecarPathFor(media) {
-					a.write(t, filepath.Join(a.layout.ClipDir(), rel), string(body))
-				}
-			}
+			a.putBack(t, func(rel string) bool { return everything || a.clipAndSidecar(rel) })
 			if res := a.sync(t); res.AddedBack != 1 {
 				t.Fatalf("sync = %+v; want the clip taken back", res)
 			}

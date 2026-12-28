@@ -1586,6 +1586,7 @@ One row per file a download produced, tracking it from download to the clip fold
 | `provider_archive_committed` | 1 once that line has been saved to the downloader's record. | `BOOLEAN` |
 | `remote_id` | The provider's id for the item. Empty for older downloads and typed URLs. | `TEXT` |
 | `gap` | The channel coverage gap the download was for, such as era:1990-1999. Empty when it was not chosen for a gap. | `TEXT` |
+| `files_gone_at` | When Loomarr let go of the clip this file became and moved its files to quarantine, in Unix seconds. The row still stops the item being downloaded again, but a file found with the same contents after this was added by somebody else. 0 while the files are kept. | `INTEGER` |
 
 ### filler_download_failures
 
@@ -1639,7 +1640,6 @@ Each clip's preparation: which step it is at, how that step is going, and the cl
 | `files_deleted_at` | When Loomarr let go of a clip it fetched, in Unix seconds: one it rejected a week earlier, one evicted for room, or a split reel that is done with. The row stays as the record of why. 0 while the files are kept. | `INTEGER` |
 | `acquisition_id` | The download run that brought the clip in, pointing at filler_acquisition_runs, which is kept while this row names it. NULL for clips dropped into the folder by hand, and for a file whose sidecar names a run the database doesn't hold; checks that read this column don't count either as Loomarr's own download. | `TEXT` · may be empty · → `filler_acquisition_runs.id` |
 | `files_moved_at` | When the files of a clip let go had all been moved to quarantine, in Unix seconds. 0 while some may still be in place. A file found at the clip's path after this was added back. | `INTEGER` |
-| `added_back_at` | When Loomarr took back a clip it had let go because somebody added its file again, in Unix seconds. The clip then counts as added by hand. 0 for every other clip. | `INTEGER` |
 
 ### filler_clip_variants
 

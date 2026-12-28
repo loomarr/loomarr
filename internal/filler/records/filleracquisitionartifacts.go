@@ -13,11 +13,14 @@ import (
 
 const acquisitionArtifactSelect = `SELECT id, acquisition_id, source_id, provider, source_url, remote_id,
 	staging_path, media_path, sidecar_path, media_sha256, media_bytes, clip_hash, state,
-	repair_reason, completed_at, updated_at, provider_archive_entry, provider_archive_committed, gap
+	repair_reason, completed_at, updated_at, provider_archive_entry, provider_archive_committed, gap,
+	files_gone_at
 	FROM filler_acquisition_artifacts`
 
 // UpsertAcquisitionArtifacts records one downloader result atomically. Publication may begin only
 // after this returns, so partial manifest persistence can never make only part of a source visible.
+// It never writes files_gone_at, which only MarkFilesMoved sets: a caller holding an artifact it read
+// before the files went must not clear the mark.
 func (s *sqlStore) UpsertAcquisitionArtifacts(ctx context.Context, artifacts []acquisition.Artifact) error {
 	for _, artifact := range artifacts {
 		if err := artifact.Validate(); err != nil {
@@ -66,16 +69,17 @@ func (s *sqlStore) UpsertAcquisitionArtifacts(ctx context.Context, artifacts []a
 func scanAcquisitionArtifact(sc scannable) (acquisition.Artifact, error) {
 	var artifact acquisition.Artifact
 	var state string
-	var completedAt, updatedAt int64
+	var completedAt, updatedAt, filesGoneAt int64
 	if err := sc.Scan(
 		&artifact.ID, &artifact.AcquisitionID, &artifact.SourceID, &artifact.Provider,
 		&artifact.SourceURL, &artifact.RemoteID, &artifact.StagingPath, &artifact.MediaPath, &artifact.SidecarPath,
 		&artifact.MediaSHA256, &artifact.MediaBytes, &artifact.ClipHash, &state,
 		&artifact.RepairReason, &completedAt, &updatedAt, &artifact.ProviderArchiveEntry,
-		&artifact.ProviderArchiveCommitted, &artifact.Gap,
+		&artifact.ProviderArchiveCommitted, &artifact.Gap, &filesGoneAt,
 	); err != nil {
 		return acquisition.Artifact{}, err
 	}
+	artifact.FilesGoneAt = fromEpoch(filesGoneAt)
 	artifact.State = acquisition.ArtifactState(state)
 	artifact.CompletedAt = fromEpoch(completedAt)
 	artifact.UpdatedAt = fromEpoch(updatedAt)
@@ -86,7 +90,8 @@ func scanAcquisitionArtifact(sc scannable) (acquisition.Artifact, error) {
 // or the catalog hash bound before intake moves the file. The sidecar path deliberately retains
 // the original publication name until successful consumption; it is therefore the durable retry
 // binding when intake has recorded the destination but the filesystem move then fails. Newest wins
-// only to tolerate an operator deliberately reusing a filename across separate acquisition runs.
+// only to tolerate an operator deliberately reusing a filename across separate acquisition runs, and
+// one whose files Loomarr let go answers only when no other does.
 func (s *sqlStore) AcquisitionArtifactForClip(
 	ctx context.Context,
 	mediaPath, clipHash string,
@@ -94,7 +99,7 @@ func (s *sqlStore) AcquisitionArtifactForClip(
 	sidecarPath := strings.TrimSuffix(mediaPath, filepath.Ext(mediaPath)) + ".info.json"
 	artifact, err := scanAcquisitionArtifact(s.db.QueryRowContext(ctx, s.ph(acquisitionArtifactSelect+`
 		WHERE media_path = ? OR sidecar_path = ? OR (? <> '' AND clip_hash = ?)
-		ORDER BY updated_at DESC, id DESC LIMIT 1`), mediaPath, sidecarPath, clipHash, clipHash))
+		ORDER BY CASE WHEN files_gone_at > 0 THEN 1 ELSE 0 END, updated_at DESC, id DESC LIMIT 1`), mediaPath, sidecarPath, clipHash, clipHash))
 	if errors.Is(err, sql.ErrNoRows) {
 		return acquisition.Artifact{}, false, nil
 	}

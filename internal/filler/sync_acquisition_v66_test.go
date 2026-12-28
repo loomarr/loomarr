@@ -24,6 +24,10 @@ func (a *consumedAcquisitionAuthority) AcquisitionArtifactForClip(
 	return a.artifact, clipHash == a.artifact.ClipHash, nil
 }
 
+func (a *consumedAcquisitionAuthority) AcquisitionHasArtifacts(_ context.Context, acquisitionID string) (bool, error) {
+	return acquisitionID == a.artifact.AcquisitionID, nil
+}
+
 func (a *consumedAcquisitionAuthority) UpsertAcquisitionArtifacts(
 	_ context.Context,
 	artifacts []acquisition.Artifact,
