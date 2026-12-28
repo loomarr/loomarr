@@ -134,18 +134,16 @@ func (p *fetchPass) prepare(ctx context.Context, now time.Time) (stop bool, err 
 			p.gaps, p.targeted = gaps, true
 		}
 	}
-	// An unattended pass fetches toward the pool target and stops when it is met (#2035). The
+	// An unattended pass fetches what the ad sets lack and stops when they lack nothing (#2035). The
 	// operator's click is not held to it: asking a source for more is a deliberate act.
-	if p.scheduled && p.targeted && p.gaps.Met() {
+	p.gaps.Only = p.scheduled && p.targeted
+	if p.targetMet() {
 		f.metUntil.Store(now.Add(TargetRecheck).UnixMilli())
 		p.res.StoppedBy = "target"
 		return true, nil
 	}
-	if len(p.gaps.Eras) > 0 {
-		p.gapReason = " Items from " + formatEraWindows(p.gaps.Eras) + " go first: channels there cannot fill a break from their own era."
-	}
-	if len(p.gaps.Roles) > 0 {
-		p.gapReason += " Bumpers and station IDs go first: no break has one to open or close on."
+	if !p.gaps.Met() {
+		p.gapReason = " The channels' ad sets are short of " + formatNeeds(p.gaps.Needs) + "."
 	}
 	if max := f.limits.MaxCatalogClips(); max > 0 && len(have) >= max {
 		p.res.StoppedBy = "catalog"
@@ -179,13 +177,27 @@ func (p *fetchPass) budget(src FetchSource) (b sourceBudget, ok bool) {
 		b.take, b.providerBound = remaining, true
 	}
 	b.list = b.take
-	if p.scheduled && p.targeted && p.gaps.Short > 0 && len(p.gaps.Roles) == 0 {
-		if left := p.gaps.Short - p.res.Queued; left < b.take {
-			if left < 1 {
-				return b, false
-			}
-			b.take = left
-		}
+	if p.targetMet() {
+		return b, false
+	}
+	if p.gaps.Only {
+		b.take = min(b.take, p.gaps.Short())
 	}
 	return b, true
+}
+
+// targetMet reports an unattended pass with nothing left to fetch: no ad set is short once what the
+// pass has queued arrives.
+func (p *fetchPass) targetMet() bool { return p.gaps.Only && p.gaps.Met() }
+
+// queued records a selection the ingest path accepted. Only a successful queue becomes in-pass
+// state: a failed one must leave an exact identity, and the need it was for, open to a healthy retry
+// later in this pass.
+func (p *fetchPass) queued(provider string, selected []Decision) {
+	for _, decision := range selected {
+		p.inPass[decision.Candidate.Identity.Key()] = RemoteQueued
+		p.gaps.take(decision.Candidate)
+	}
+	p.res.Queued += len(selected)
+	p.providerQueued[provider] += len(selected)
 }

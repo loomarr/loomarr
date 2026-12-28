@@ -167,13 +167,7 @@ func (c *sourceCheck) queue(ctx context.Context, selected []Decision, b sourceBu
 		return c.fail(ctx, "queue", "queue", "filler auto-fetch: queueing failed", err)
 	}
 	c.outcomes[source.OutcomeQueued] += len(items)
-	// Only a successful queue becomes in-pass state. A failed queue must leave an exact
-	// identity eligible for a healthy retry later in this pass.
-	for _, decision := range selected {
-		p.inPass[decision.Candidate.Identity.Key()] = RemoteQueued
-	}
-	p.res.Queued += len(items)
-	p.providerQueued[src.Kind] += len(items)
+	p.queued(src.Kind, selected)
 	// ⚠ Stamped only AFTER a successful queue, and only when something was actually queued —
 	// a source whose whole page was already catalogued completes in run without reaching
 	// this. "Last fetched" must mean "last brought something in", or a source that has been

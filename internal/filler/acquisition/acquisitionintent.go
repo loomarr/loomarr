@@ -176,6 +176,9 @@ const (
 	CandidateTaxonomyUnknown   CandidateDisposition = "taxonomy_unknown"
 	CandidateTaxonomyMismatch  CandidateDisposition = "taxonomy_mismatch"
 	CandidateRankedBelowLimit  CandidateDisposition = "ranked_below_limit"
+	// CandidateNotNeeded is an item an unattended pass passes over: its listing says it is for no
+	// line any ad set is short of.
+	CandidateNotNeeded CandidateDisposition = "not_needed"
 )
 
 type ExistingRemoteState string

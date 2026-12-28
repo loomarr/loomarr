@@ -2,16 +2,19 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"maps"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
-	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/operator"
 	"github.com/loomarr/loomarr/internal/filler/pod"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
+	"github.com/loomarr/loomarr/internal/library/provision"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -111,33 +114,42 @@ func TestPool_AgreesWithPerChannelCoverage(t *testing.T) {
 	}
 }
 
-// Worst first, so the strip's diagnosis line can name a channel without the caller sorting.
-// #749: the pool counts the bookends pod assembly can open and close a break on, so a catalog
-// with none reads as a role gap and acquisition takes bumpers and station IDs first.
-func TestPool_CountsTheBookendsAssemblyPicksFrom(t *testing.T) {
+// Fetching is asked for what the live channels' ad sets lack: counted against the stored catalog,
+// split over the decades by the years of the stored lineup, and nothing for a paused channel.
+func TestNeeds_ReadTheStoredCatalogAndLineup(t *testing.T) {
 	t.Parallel()
 	ident := commercial("ident.mp4", 1992, clips.General)
 	ident.Role = clips.StationID
-	chans := []channelstore.Channel{liveChannel("ch-90s", "Saturday Mornings", 42, 1990)}
-	without, _ := newPoolAdapter(t, []clips.Clip{commercial("1992/toys.mp4", 1992, clips.Kids)}, chans)
-	with, _ := newPoolAdapter(t, []clips.Clip{commercial("1992/toys.mp4", 1992, clips.Kids), ident}, chans)
-	for _, tc := range []struct {
-		a         operator.PodPreview
-		bookends  int
-		roleGapTo int
-	}{{without, 0, 2}, {with, 1, 0}} {
-		report, err := tc.a.Pool(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		roles := acquisition.CoverageGapsFrom(report, pod.PoolTargets{}, 2026).Roles
-		if report.Bookends != tc.bookends || len(roles) != tc.roleGapTo {
-			t.Fatalf("bookends = %d, role gaps = %v; want %d and %d roles", report.Bookends,
-				roles, tc.bookends, tc.roleGapTo)
-		}
+	both := liveChannel("ch-both", "Two Decades", 42, 1980)
+	both.Policy.Scope.Dates = schedule.EraDates(schedule.Range{From: 1980, To: 1999})
+	for i, year := range []int{1984, 1991, 1995, 1999} {
+		both.Lineup = append(both.Lineup, schedule.LineupEntry{
+			Key: provision.Key(fmt.Sprintf("movie:tmdb:%d", i+1)), Title: strconv.Itoa(year), Year: year,
+		})
+	}
+	paused := liveChannel("ch-paused", "Drive-In", 7, 1970)
+	paused.Status = schedule.StatusPaused
+	a, _ := newPoolAdapter(t, []clips.Clip{commercial("1992/toys.mp4", 1992, clips.General), ident},
+		[]channelstore.Channel{both, paused})
+
+	needs, err := a.Needs(context.Background(), nil, 4*time.Hour, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	short := map[string]int{}
+	for _, n := range needs {
+		short[fmt.Sprintf("%s %d", n.Line, n.Era.From)] = n.Short
+	}
+	// 60 clips of the nineties, one of them there, and 20 of the eighties.
+	want := map[string]int{
+		"commercials 1990": 49 - 1, "other 1990": 11, "commercials 1980": 16, "other 1980": 4, "bookends 0": pod.BookendsPerChannel - 1,
+	}
+	if !maps.Equal(short, want) {
+		t.Fatalf("short of %v, want %v", short, want)
 	}
 }
 
+// Worst first, so the strip's diagnosis line can name a channel without the caller sorting.
 func TestPool_ListsChannelsWorstFirst(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

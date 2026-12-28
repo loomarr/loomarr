@@ -9,25 +9,19 @@ import (
 // searchOpen comes after the sources (#2059 decision 10): only an unattended pass the sources left
 // short asks the whole provider, and only for nearby stations in the eras it is short of.
 func (p *fetchPass) searchOpen(ctx context.Context) error {
-	gaps := p.gaps
-	if !p.scheduled || !p.targeted || p.f.open == nil || p.res.StoppedBy == "target" || len(gaps.Stations) == 0 || len(gaps.Eras) == 0 {
+	if !p.gaps.Only || p.f.open == nil || p.gaps.Met() || len(p.gaps.Stations) == 0 || len(p.gaps.Eras()) == 0 {
 		return nil
 	}
-	count := p.globalPerRun
-	if gaps.Short > 0 {
-		count = min(count, gaps.Short-p.res.Queued)
-	}
 	provider := string(p.f.open.Provider())
-	count = min(count, p.providerLimit-p.providerQueued[provider])
+	count := min(p.globalPerRun, p.gaps.Short(), p.providerLimit-p.providerQueued[provider])
 	if count <= 0 {
 		return nil
 	}
-	queued, err := p.f.openSearch(ctx, gaps, p.inPass, count)
+	selected, err := p.f.openSearch(ctx, p.gaps, p.inPass, count)
 	if err != nil {
 		return err
 	}
-	p.res.Queued += queued
-	p.providerQueued[provider] += queued
+	p.queued(provider, selected)
 	return nil
 }
 
@@ -42,14 +36,15 @@ func (f *Fetcher) sharedRejection(src FetchSource, item source.Item) (source.Out
 }
 
 // openSearch searches the whole provider for up to OpenSearchesPerPass of the pass's call signs and
-// queues at most count of the hits its listing gate admits. A failed search or gate costs only the
-// open search; only a context error ends the pass.
-func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[string]ExistingRemoteState, count int) (int, error) {
+// queues at most count of the hits its listing gate admits, returning those it queued. A failed
+// search or gate costs only the open search; only a context error ends the pass.
+func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[string]ExistingRemoteState, count int) ([]Decision, error) {
 	gate, err := f.open.Gate(ctx)
 	if err != nil {
 		f.log.Warn("filler auto-fetch: open search skipped; its listing gate is unavailable", "err", err)
-		return 0, nil
+		return nil, nil
 	}
+	eras := gaps.Eras()
 	n := min(OpenSearchesPerPass, len(gaps.Stations))
 	start := int(f.now().Unix()/3600) % len(gaps.Stations)
 	seen := map[string]bool{}
@@ -57,7 +52,7 @@ func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[
 	var candidates []Candidate
 	for i := range n {
 		if err := ctx.Err(); err != nil {
-			return 0, err
+			return nil, err
 		}
 		sign := gaps.Stations[(start+i)%len(gaps.Stations)]
 		refs, err := f.open.OpenSearch(ctx, sign, count*4)
@@ -70,7 +65,7 @@ func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[
 				continue
 			}
 			seen[ref.ID] = true
-			callSign, why := gate.Admit(ref, gaps.Eras)
+			callSign, why := gate.Admit(ref, eras)
 			if why != "" {
 				refused[why]++
 				continue
@@ -86,7 +81,7 @@ func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[
 	}
 	if len(candidates) == 0 {
 		f.log.Info("filler auto-fetch: open search admitted nothing", "searched", n, "refused", refused)
-		return 0, nil
+		return nil, nil
 	}
 	selection, err := PlanAcquisitionFor(AcquisitionIntent{
 		Count:         count,
@@ -94,7 +89,7 @@ func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[
 	}, candidates, inPass, gaps)
 	if err != nil {
 		f.log.Warn("filler auto-fetch: open-search hits could not be selected", "err", err)
-		return 0, nil
+		return nil, nil
 	}
 	items := make([]source.Item, 0, len(selection.Selected))
 	for _, decision := range selection.Selected {
@@ -104,18 +99,15 @@ func (f *Fetcher) openSearch(ctx context.Context, gaps CoverageGaps, inPass map[
 			DurationMS: c.DurationMS, Height: c.Height, Gap: decision.Gap})
 	}
 	if len(items) == 0 {
-		return 0, nil
+		return nil, nil
 	}
 	_, err = f.ingest.Ingest(ctx, NewSourceIngest(OpenSearchSourceID, string(f.open.Provider()), items))
 	if err != nil {
 		f.log.Warn("filler auto-fetch: queueing open-search hits failed", "err", err)
-		return 0, nil
-	}
-	for _, decision := range selection.Selected {
-		inPass[decision.Candidate.Identity.Key()] = RemoteQueued
+		return nil, nil
 	}
 	f.log.Info("filler auto-fetch: open search", "searched", n, "queued", len(items), "refused", refused)
-	return len(items), nil
+	return selection.Selected, nil
 }
 
 // logStop reports a limit that ended a pass. ⚠ At Info, not Debug: this is the answer to "why

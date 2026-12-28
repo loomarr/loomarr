@@ -30,9 +30,9 @@ func TestSizePool_ADefaultEveningUntilTheHouseholdHasFourWeeks(t *testing.T) {
 	if need := got.For(eighties, 2026); got.FromHistory || need != 80 {
 		t.Fatalf("three weeks of history sized %+v (%d), want the default evening of 80", got, need)
 	}
-	// Each decade a channel draws from takes a default evening.
-	if need := got.For([]pod.EraRange{{From: 1985, To: 1994}}, 2026); need != 160 {
-		t.Fatalf("a two-decade channel needs %d, want two default evenings", need)
+	// A channel has one evening however many decades it draws from.
+	if need := got.For([]pod.EraRange{{From: 1985, To: 1994}}, 2026); need != 80 {
+		t.Fatalf("a two-decade channel needs %d, want one default evening shared by its decades", need)
 	}
 	if need := pod.SizePool(nil, windows, 8*time.Hour, sizedAt).For(eighties, 2026); need != 107 {
 		t.Fatalf("a spacing longer than the default evening needs %d, want its own 107", need)

@@ -111,23 +111,6 @@ type CoverageReport struct {
 	DurationMs int64
 	Categories int
 	Brands     int
-	// Bookends is how many bumpers and station IDs this channel may air: in its place, its
-	// roles, its language, in season and inside its audience ceiling. Zero means its breaks open
-	// and close on nothing even when the catalog holds bookends for other channels.
-	Bookends int
-	// EraWindows is the era target the ladder read for this channel (normalized), nil when the
-	// channel takes any era. Acquisition steers by it when the channel has a gap (#749).
-	EraWindows []EraRange
-}
-
-// ExactClips is the exact rung's count: the clips a break fills from without widening.
-func (r CoverageReport) ExactClips() int {
-	for _, rung := range r.Rungs {
-		if rung.Level == MatchExact {
-			return rung.Clips
-		}
-	}
-	return 0
 }
 
 // ChannelCoverage is one channel's coverage answer, labelled for display (§10 V35).
@@ -151,6 +134,9 @@ type PoolChannel struct {
 	Name      string
 	Number    int
 	Selection Selection
+	// Years are the release years of the channel's lineup, one per title, 0 when unknown. They
+	// decide how much of the channel's evening each decade supplies.
+	Years []int
 }
 
 // OrderWorstFirst sorts channels so the weakest coverage level leads, ties broken by channel
@@ -189,11 +175,6 @@ type PoolReport struct {
 	// AI-tagging work list reads the same predicate); recomputing it in Go here would be a
 	// second definition of the word, free to drift from the job that acts on it.
 	Untagged int
-	// Bookends is the catalog's bumpers and station IDs that carry the facts a break needs: the
-	// clips a pod opens and closes on (Clip.IsBumper, what pod assembly picks from). Zero with live
-	// channels is a role gap (#749). Each channel's own count, inside its audience ceiling, is
-	// CoverageReport.Bookends.
-	Bookends int
 	// Channels is per-live-channel coverage, worst first, so the strip's diagnosis line can
 	// name a channel without the caller sorting. Empty on an install with no live channels —
 	// which is a real state (a fresh install), not a missing answer.
@@ -244,9 +225,6 @@ func levelRank(l MatchLevel) int {
 func PoolCounts(catalog []Clip, policy Policy) PoolReport {
 	report := PoolReport{Clips: len(catalog)}
 	for _, c := range catalog {
-		if c.IsBumper() && FactsComplete(c) {
-			report.Bookends++ // what pod assembly opens and closes a break on (#749 role gaps)
-		}
 		if c.EffectivePlacement() != PlacementBreakBody {
 			continue
 		}
@@ -358,12 +336,8 @@ func Coverage(catalog []Clip, w Window, policy Policy) CoverageReport {
 		Criteria:  criteria,
 
 		UndeterminedLanguage: undetermined,
-		Bookends:             len(bookendPool(catalog, w, policy, nil)),
 		Rungs:                make([]RungCoverage, 0, len(pools)),
 		Level:                MatchBumperCard,
-	}
-	if windows := w.eraWindows(); len(windows) > 0 && !windows[0].Any() {
-		report.EraWindows = NormalizeEraWindows(windows)
 	}
 	for _, p := range pools {
 		report.Rungs = append(report.Rungs, RungCoverage{Level: p.level, Clips: len(p.clips)})

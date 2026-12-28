@@ -1,7 +1,6 @@
 package pod_test
 
 import (
-	"reflect"
 	"testing"
 
 	"github.com/loomarr/loomarr/internal/filler/pod"
@@ -188,14 +187,4 @@ func sumRungs(r pod.CoverageReport) int {
 		n += rung.Clips
 	}
 	return n
-}
-
-func TestCoverageReportsTheEraTargetItRead(t *testing.T) {
-	if got := pod.Coverage(sampleCatalog(), kidsWindow(1), pod.Policy{}).EraWindows; !reflect.DeepEqual(got, []pod.EraRange{pod.Year(1992)}) {
-		t.Fatalf("era windows = %+v, want the channel's 1992 target", got)
-	}
-	anyEra := pod.Window{ChannelID: "ch", Audience: pod.Kids, GapMs: 120_000, PodMax: 4}
-	if got := pod.Coverage(sampleCatalog(), anyEra, pod.Policy{}).EraWindows; got != nil {
-		t.Fatalf("era windows = %+v, want nil for an any-era channel", got)
-	}
 }

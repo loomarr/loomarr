@@ -19,16 +19,17 @@ type Standing struct {
 	Idle []string
 	// Why is the reason most channels give for each idle clip, by hash; the first channel's wins a tie.
 	Why map[string]FitReason
-	// Surplus is the clips some channel could air but none needs: each channel keeps the
-	// evening-target clips nearest its era, least aired first, and what no channel keeps is surplus.
-	// A bumper or station ID a channel can air is never surplus, and neither is a pinned clip.
+	// Surplus is the clips some channel could air but none needs. Every clip that counts toward an ad
+	// set's recipe is needed. While a channel's recipes are short, it also keeps the clips nearest its
+	// era, least aired first, that make up its number, so its evening stays covered by more of the
+	// same until the right ones arrive. A holiday clip, a pinned clip, and a bumper or station ID a
+	// channel can air are never surplus.
 	Surplus []string
 }
 
-// StandingFor reads Standing over one catalog load. A channel's target is the evening it needs
-// (PoolTargets.For over SizePool, the same number fetching steers by): enough clips for the
-// household's longest watched evening without a repeat, and never fewer than spacing needs. With no
-// channel it reports nothing, since no channel is no reason to call every clip idle.
+// StandingFor reads Standing over one catalog load. The sets, their targets and the clips that fill
+// them are the ones fetching seeks (adSets). With no channel it reports nothing, since no channel is
+// no reason to call every clip idle.
 func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airings []clips.Airing, spacing time.Duration, now time.Time) (Standing, error) {
 	if len(channels) == 0 {
 		return Standing{}, nil
@@ -38,42 +39,28 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 		return Standing{}, err
 	}
 	pol := a.pol()
-	played := map[string]int{}
-	for _, airing := range airings {
-		played[airing.ClipHash]++
-	}
-
-	// The era windows are read as CoverageFrom reads them, so the target a channel is sized by is
-	// the one the pool strip and fetching see.
-	type live struct {
-		w       Window
-		windows []EraRange
-	}
-	lives := make([]live, len(channels))
-	eraWindows := make(map[string][]EraRange, len(channels))
-	for i, ch := range channels {
-		lives[i].w = a.fitWindow(ch.ChannelID, ch.Selection, now)
-		if ws := lives[i].w.eraWindows(); len(ws) > 0 && !ws[0].Any() {
-			lives[i].windows = NormalizeEraWindows(ws)
-		}
-		eraWindows[ch.ChannelID] = lives[i].windows
-	}
-	targets := SizePool(airings, eraWindows, spacing, now)
+	played := timesAired(airings)
+	draws, sets := a.adSets(catalog, channels, airings, spacing, now)
 
 	fits := map[string]bool{}            // some channel can air it
 	kept := map[string]bool{}            // some channel needs it
 	offSeason := map[string]bool{}       // a holiday clip out of season on a channel
 	refusals := map[string][]FitReason{} // why each channel that cannot air it cannot, in channel order
-	for _, l := range lives {
-		w, windows := l.w, l.windows
+	for _, set := range sets {
+		for hash := range set.picks {
+			kept[hash] = true
+		}
+	}
+	for _, d := range draws {
 		type candidate struct {
 			hash  string
 			rung  int
 			plays int
 		}
-		var body []candidate
+		have := 0
+		var spare []candidate
 		for _, c := range catalog {
-			fit := FitFor(c, w, pol)
+			fit := FitFor(c, d.w, pol)
 			switch {
 			case fit.Reason == FitSeason:
 				offSeason[c.ID()] = true
@@ -83,20 +70,25 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 				continue
 			}
 			fits[c.ID()] = true
-			if fit.Pinned || c.EffectivePlacement() != PlacementBreakBody {
+			seasonal, _ := seasonOf(c, d.w.Season)
+			if fit.Pinned || seasonal || c.EffectivePlacement() != PlacementBreakBody {
 				kept[c.ID()] = true // a pin is the operator's word; a bookend is not drawn from the commercial ladder
+				continue
+			}
+			if slices.ContainsFunc(d.sets, func(s *adSet) bool { return s.picks[c.ID()] }) {
+				have++
 				continue
 			}
 			rung := 1
 			if fit.Level == MatchExact {
 				rung = 0
 			}
-			body = append(body, candidate{hash: c.ID(), rung: rung, plays: played[c.ID()]})
+			spare = append(spare, candidate{hash: c.ID(), rung: rung, plays: played[c.ID()]})
 		}
-		slices.SortFunc(body, func(x, y candidate) int {
+		slices.SortFunc(spare, func(x, y candidate) int {
 			return cmp.Or(cmp.Compare(x.rung, y.rung), cmp.Compare(x.plays, y.plays), cmp.Compare(x.hash, y.hash))
 		})
-		for _, c := range body[:min(targets.For(windows, now.Year()), len(body))] {
+		for _, c := range spare[:min(max(d.need-have, 0), len(spare))] {
 			kept[c.hash] = true
 		}
 	}

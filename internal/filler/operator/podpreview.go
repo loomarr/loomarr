@@ -166,8 +166,13 @@ func (a PodPreview) channelsWhere(ctx context.Context, keep func(schedule.Channe
 		if !keep(ch.Status) {
 			continue
 		}
+		years := make([]int, len(ch.Lineup))
+		for i, entry := range ch.Lineup {
+			years[i] = entry.Year
+		}
 		out = append(out, pod.PoolChannel{
 			ChannelID: ch.ID, Name: ch.Name, Number: ch.Number, Selection: channels.SelectionForChannel(ch),
+			Years: years,
 		})
 	}
 	return out, nil
@@ -182,8 +187,17 @@ func (a PodPreview) liveChannels(ctx context.Context) ([]pod.PoolChannel, error)
 	return a.channelsWhere(ctx, schedule.ChannelStatus.Reconcilable)
 }
 
+// Needs reads what the live channels' ad sets are short of, for fetching to fill.
+func (a PodPreview) Needs(ctx context.Context, airings []clips.Airing, spacing time.Duration, now time.Time) ([]pod.Need, error) {
+	live, err := a.liveChannels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return a.pods.NeedsFor(ctx, live, airings, spacing, now)
+}
+
 // Standing reads how the channels stand toward the clips on air, for a full budget to evict by
-// (#3855): the clips that fit no channel, then the surplus beyond each channel's evening target.
+// (#3855): the clips that fit no channel, then the surplus beyond what the channels' ad sets need.
 //
 // ⚠ A paused channel still counts, unlike in the pool strip: pausing is "off air, but keep it" and
 // resumes, so evicting the clips only it can air would turn a pause into a deletion. Only a
