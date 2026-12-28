@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/loomarr/loomarr/internal/media/encode"
@@ -86,6 +87,35 @@ func TestLive_ADiscsPictureKeepsItsShape(t *testing.T) {
 					}
 				}
 			})
+		}
+	}
+}
+
+// EVERY ITEM OF A 4K HDR CHANNEL IS 3840x2160 (#4567). One of another size is another decoder
+// configuration, which the packager replaces with the slate. These widths don't divide into the
+// output evenly. Runs under the GPU lock, on the encoder premiumHost picks.
+func TestLive_ADiscFillsAnHDR10Channel(t *testing.T) {
+	bin, probe := ffmpegBin(t), ffprobeBin(t)
+	host := premiumHost(t, bin)
+	out, _ := ffargs.PremiumOutput(ffargs.Format4KHDR, ffargs.OutputProfile{FPS: 25, Quality: 22, GOPSeconds: 1, AudioKbps: 192})
+	for _, c := range []struct {
+		width int
+		sar   media.Ratio
+	}{{720, media.Ratio{Num: 32, Den: 27}}, {704, media.Ratio{Num: 40, Den: 33}}, {720, media.Ratio{Num: 8, Den: 9}}} {
+		size := fmt.Sprintf("%dx480", c.width)
+		facts := discFacts(480, c.sar)
+		facts.Width = c.width
+		item := premiumItem{size, discSource(t, bin, "color=white:size="+size+":rate=25:duration=1",
+			fmt.Sprintf("%d/%d", c.sar.Num, c.sar.Den)), facts}
+		path, _ := encodeItem(t, bin, host, item, out, 1)
+		got, err := exec.Command(probe, "-v", "error", "-select_streams", "v:0", "-show_entries",
+			"stream=width,height,sample_aspect_ratio", "-of", "csv=p=0", path).Output()
+		if err != nil {
+			t.Fatalf("ffprobe: %v", err)
+		}
+		// An MPEG-TS repeats its program map, so ffprobe can print the stream more than once.
+		if first, _, _ := strings.Cut(string(got), "\n"); strings.TrimRight(first, ",\r") != "3840,2160,1:1" {
+			t.Errorf("%s with pixels %d:%d: encoded %s, want 3840x2160 in square pixels", size, c.sar.Num, c.sar.Den, first)
 		}
 	}
 }

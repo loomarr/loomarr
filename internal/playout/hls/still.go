@@ -281,6 +281,10 @@ const sourceStillTimeout = 5 * time.Second
 // larger than a TV's 1080p surface, and a smaller JPEG is faster to land on a cold connection.
 const stillWidth = 960
 
+// stillScale fits a picture as it is displayed into stillWidth, in square pixels: a JPEG's viewer
+// ignores the shape of its pixels, so a DVD's stored frame would show squeezed (#4567).
+var stillScale = fmt.Sprintf("scale=w='trunc(min(%d,iw*sar)/2)*2':h='round(ow/dar/2)*2',setsar=1", stillWidth)
+
 // FFmpegStill builds the production extractor: decode the first frame, downscale, JPEG. Input and
 // output are pipes, so nothing touches disk.
 func FFmpegStill(ffmpegPath string, observers ...*diagnostics.ProcessManager) StillExtractor {
@@ -295,7 +299,7 @@ func FFmpegStill(ffmpegPath string, observers ...*diagnostics.ProcessManager) St
 			"-hide_banner", "-loglevel", "error",
 			"-i", "pipe:0",
 			"-map", "0:v:0", "-frames:v", "1",
-			"-vf", fmt.Sprintf("scale='min(%d,iw)':-2", stillWidth),
+			"-vf", stillScale,
 			"-q:v", "5", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1",
 		}
 		return runStillFFmpeg(ctx, manager, ffmpegPath, args, media, "first_frame")
@@ -321,7 +325,7 @@ func FFmpegSourceStill(ffmpegPath string, tonemap func() bool, observers ...*dia
 	return func(ctx context.Context, source StillSource, offset time.Duration) ([]byte, error) {
 		ctx, cancel := context.WithTimeout(ctx, sourceStillTimeout)
 		defer cancel()
-		filter := fmt.Sprintf("scale='min(%d,iw)':-2", stillWidth)
+		filter := stillScale
 		if source.HDR && tonemap != nil && tonemap() {
 			filter += "," + ffargs.HDRToSDR(media.ToneCurveHable)
 		}

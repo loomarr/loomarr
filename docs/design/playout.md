@@ -40,7 +40,8 @@ guide stills are `internal/playout/hls`; the engine does not import it.
   Item commands drop source metadata and chapters (`-map_metadata -1`, `-map_chapters -1`) so the init
   never inherits a source's tags. The picture is fitted in the shape it is shown, counting the shape of
   its stored pixels (`reset_sar=1`), so a widescreen DVD's 720x480 fills a 16:9 output and a 4:3 one is
-  pillarboxed (#4567). What Go places on the picture, the watermark and the subtitle canvas, reads the
+  pillarboxed (#4567). An HDR10 picture that fills the output is not padded, so its scale states the
+  output's size: ffmpeg's own fit rounds such a DVD to 3838 of 3840. What Go places on the picture, the watermark and the subtitle canvas, reads the
   same shape from the source's measured facts; a file whose facts don't cover it is measured once more
   when it next plays. The builder then sets a square sample aspect ratio (`setsar=1`) so a scope film
   and a 16:9 episode write identical SPS fields. There is no live loudness filter; filler clips get one
@@ -622,8 +623,8 @@ draws them over the picture:
     where the bug is blended: `overlay_cuda` on NVENC (cropping the aligned rows before the
     passthrough scale), the bug's `program_opencl` kernel on VAAPI. Both are gated by the bug's
     overlay self-check. The canvas is fitted into the output as its own frame, so a cropped film's
-    subtitles land in the letterbox. A DVD's canvas (at most 720 wide) has pixels of the video's
-    shape; a Blu-ray's are square.
+    subtitles land in the letterbox. A canvas at most 720 wide is taken as a DVD's, with pixels of
+    the video's shape; a Blu-ray's are square.
   - *Why not ffmpeg's own route:* `[0:s:N]` into an overlay re-sends and re-converts the whole
     canvas on every video frame (a quarter of a core per stream); stills cost only at a change
     (measured ~0.005 cores on the GeForce, ~0.009 on the household Arc). Seeking a sparse stream

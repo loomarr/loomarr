@@ -277,6 +277,23 @@ func TestBuild_SDRToHDR10(t *testing.T) {
 	}
 }
 
+// TestBuild_HDR10FillStatesItsSize (#4567): an HDR10 picture that fills the output gets no pad, so
+// the scale must land on the output's size. From a widescreen DVD's pixels FFmpeg's own fit stops at
+// 3838, another decoder configuration than the channel's.
+func TestBuild_HDR10FillStatesItsSize(t *testing.T) {
+	src := premiumSources()["h264-1080p-sdr-25"]
+	src.Width, src.Height, src.SampleAspect = 720, 480, media.Ratio{Num: 32, Den: 27}
+	for hostName, scale := range map[string]string{"vaapi-intel": "scale_vaapi", "nvenc-opencl": "scale_cuda"} {
+		p, err := Build(testHosts()[hostName], src, premiumOutput(t, Format4KHDR))
+		if err != nil {
+			t.Fatalf("%s: %v", hostName, err)
+		}
+		if want := scale + "=w=3840:h=2160:format="; !strings.Contains(p.VideoFilter, want) || strings.Contains(p.VideoFilter, "pad") {
+			t.Errorf("%s: want %s and no pad: %q", hostName, want, p.VideoFilter)
+		}
+	}
+}
+
 // TestBuild_PremiumRefusals: software and generic hosts never produce a premium; a 4K SDR premium
 // never tone-maps an HDR item at 4K (0.69x on NVIDIA, spike 0b).
 func TestBuild_PremiumRefusals(t *testing.T) {
