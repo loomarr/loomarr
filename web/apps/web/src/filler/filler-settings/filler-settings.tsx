@@ -1,29 +1,17 @@
 import * as fillerApi from "@loomarr/api/endpoints/filler";
-import type { FillerStorageStatusDTO } from "@loomarr/api/models/fillerStorageStatusDTO";
 import { SettingKey } from "@loomarr/api/models/settingKey";
 import type { SettingPreset } from "@loomarr/api/models/settingPreset";
 import { unwrap } from "@loomarr/api/unwrap";
-import { formatBytes, goDurationMinutes } from "@loomarr/core/format";
-import {
-  Action,
-  Card,
-  Grid,
-  Icon,
-  icons,
-  PressableRow,
-  Stack,
-  Surface,
-  Text,
-  TextLink,
-} from "@loomarr/design-system";
+import { goDurationMinutes } from "@loomarr/core/format";
+import { Action, Card, Grid, Icon, icons, PressableRow, Stack, Text, TextLink } from "@loomarr/design-system";
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { ReactNode } from "react";
 import { BrowserSelectControl } from "@/client-adapters";
 import { type SettingsBlock, SettingsPage } from "@/settings/settings-page";
 import { useSettingsEntries } from "@/settings/use-settings-entries";
 import { ClipDetailsSettings } from "../clip-details-settings";
 import { type FillerSettingsSection, SETTINGS_SECTIONS } from "../filler-settings-section";
 import { useFillerProviders } from "../use-filler-providers";
+import { StorageSummary } from "./storage-summary";
 
 // The interval named as the field's own choices name it: the registry preset's label when the value
 // is one of them, otherwise the custom interval spelled out.
@@ -46,84 +34,6 @@ const downloadIntervalLabel = (value: string, presets: readonly SettingPreset[])
     return `Every ${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
   }
   return `Every ${value}`;
-};
-
-const storagePauseMessage = (pausedBy?: FillerStorageStatusDTO["pausedBy"]): string | undefined => {
-  switch (pausedBy) {
-    case "library_limit":
-      return "New filler is paused because the library reached its allowance. Remove clips or increase it.";
-    case "host_reserve":
-      return "New filler is paused because this drive is running low. Free some space to continue.";
-    case "capacity_unavailable":
-      return "Loomarr cannot safely check this folder's available space. Check the drive or choose another folder.";
-    case "estimate_unknown":
-      return "A download could not be sized safely and was stopped. The folder is fine; Loomarr will try again.";
-    default:
-      return undefined;
-  }
-};
-
-// The quiet strip a summary sits in: a muted wash with 8px corners, 16px by 12px of room.
-const QuietStrip = ({ children }: { children: ReactNode }) => (
-  <Card paddingHorizontal={16} paddingVertical={12}>
-    {children}
-  </Card>
-);
-
-const StorageSummary = ({ storage }: { storage?: FillerStorageStatusDTO }) => {
-  if (!storage) {
-    return (
-      <QuietStrip>
-        <Text as="p" aria-live="polite" textRole="compact" tone="secondary">
-          Checking this drive…
-        </Text>
-      </QuietStrip>
-    );
-  }
-  const pauseMessage = storagePauseMessage(storage.pausedBy);
-  // The server owns the warning threshold (storage state); a nearly full or full allowance offers
-  // the way out (#2737), which is the allowance field just above.
-  const allowanceFull = storage.state === "approaching" || storage.pausedBy === "library_limit";
-  const body = (
-    <>
-      <Text as="p" textRole="cardLabel">
-        {storage.automatic ? "Automatic" : "Custom"} {formatBytes(storage.softBudgetBytes)} allowance
-      </Text>
-      <Text as="p" style={{ marginTop: 4 }} textRole="body" tone={allowanceFull ? "warning" : "muted"}>
-        {formatBytes(storage.managedBytes)} used · {formatBytes(storage.availableBytes)} available to Loomarr.
-        Loomarr keeps at least {formatBytes(storage.hardReserveBytes)} free for this device.
-      </Text>
-      {pauseMessage ? (
-        <Stack marginTop={8}>
-          <Text as="p" textRole="compact" tone="warning">
-            {pauseMessage}
-          </Text>
-        </Stack>
-      ) : null}
-      {allowanceFull ? (
-        <Surface alignItems="flex-start" backgroundColor="transparent" borderWidth={0} marginTop={12}>
-          <Action
-            variant="outline"
-            onPress={() =>
-              document.getElementById(`setting-${SettingKey.FillerStorageLibraryBudgetGb}`)?.focus()
-            }
-          >
-            Raise allowance
-          </Action>
-        </Surface>
-      ) : null}
-    </>
-  );
-  // A full or paused allowance is a caution: the DS caution frame. Otherwise it is the quiet strip.
-  return pauseMessage || allowanceFull ? (
-    <Card borderRadius={8} paddingHorizontal={16} paddingVertical={12} role="status" tone="caution">
-      {body}
-    </Card>
-  ) : (
-    <Card paddingHorizontal={16} paddingVertical={12} role="status">
-      {body}
-    </Card>
-  );
 };
 
 const FillerSettingsTaskSwitcher = ({ section }: { section: FillerSettingsSection }) => {
@@ -297,14 +207,14 @@ const FillerSettings = ({ section = "downloads" }: { section?: FillerSettingsSec
             ? "No enabled sources are currently downloading automatically."
             : `Across ${sourceCount} enabled ${sourceCount === 1 ? "source" : "sources"}, one full check can add up to ${fullCheckMax} ${fullCheckMax === 1 ? "clip" : "clips"}.`;
         return (
-          <QuietStrip>
+          <Card paddingHorizontal={16} paddingVertical={12}>
             <Text as="p" textRole="compact" tone="secondary">
               {cadence} {round}{" "}
               <TextLink render={<Link to="/filler/settings/$section" params={{ section: "storage" }} />}>
                 Storage limits
               </TextLink>
             </Text>
-          </QuietStrip>
+          </Card>
         );
       },
     },
