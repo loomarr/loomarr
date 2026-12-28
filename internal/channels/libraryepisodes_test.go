@@ -24,6 +24,7 @@ func TestLibraryEpisodeResolverReadsTheTables(t *testing.T) {
 				Rating: "TV-PG", Score: 7.5, Overview: "The first.", Tags: []string{"pilot"}, DurationMs: 1_320_000},
 			{ItemID: "lib-e2", Name: "Not yet read", Season: 1, Episode: 2},
 		},
+		"lib-files": {{ItemID: "lib-e3", Name: "show.s01e03.web", NamedByFile: true, Season: 1, Episode: 3, DurationMs: 1_320_000}},
 		"lib-empty": nil,
 	}
 	resolve := LibraryEpisodeResolver(fake)
@@ -39,6 +40,12 @@ func TestLibraryEpisodeResolverReadsTheTables(t *testing.T) {
 		e.Episode != 1 || e.Year != 1992 || !e.AirDate.Equal(time.Date(1992, 9, 14, 0, 0, 0, 0, time.UTC)) ||
 		e.OfficialRating == "" || e.CommunityRating != 7.5 || e.Overview != "The first." || len(e.Tags) != 1 {
 		t.Errorf("episode = %+v", e)
+	}
+	if e.TitleFromFile {
+		t.Error("a catalogue's name is marked as the file's")
+	}
+	if got, err := resolve(context.Background(), "lib-files"); err != nil || len(got) != 1 || !got[0].TitleFromFile {
+		t.Errorf("an episode named by its file = %+v, %v; want it marked", got, err)
 	}
 	for _, id := range []string{"lib-empty", "emby-show"} {
 		if got, err := resolve(context.Background(), id); err != nil || len(got) != 0 {

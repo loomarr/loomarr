@@ -1,7 +1,9 @@
 package schedule_test
 
 import (
+	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,6 +25,38 @@ func TestSeasonalExclusiveResolvesHolidaySeriesBeforeFiltering(t *testing.T) {
 	desired := schedule.ComputeDesiredAt(seasonalChannel(), entries, avail, schedule.PodFill, policy, dec20)
 	if len(desired.Slots) != 1 || desired.Slots[0].LibraryItemID != "christmas" {
 		t.Fatalf("exclusive holiday series schedule = %+v; exclusions = %+v", desired.Slots, desired.Excluded)
+	}
+}
+
+// An episode named by its file airs as "Episode 2" beside its series' name, on every surface drawn
+// from the lineup: the guide, a channel's timeline and upcoming list, and XMLTV (#4509). The file's
+// name still says which holiday the episode is for, and a catalogue's name is shown as it is.
+func TestEpisodeNamedByItsFileIsShownByNumber(t *testing.T) {
+	key := provision.Key("series:tmdb:90000456")
+	entries := []schedule.LineupEntry{{Key: key, Title: "The Mudpuddles", EpisodeSelection: schedule.EpisodeSelection{Mode: schedule.EpisodeHoliday, Holidays: []string{"christmas"}}}}
+	avail := libraryfixture.Availability{Series: map[provision.Key]schedule.EpisodeResolution{key: {Programs: []schedule.ResolvedProgram{
+		{LibraryItemID: "named", Title: "A Christmas celebration", Season: 1, Episode: 1, DurationMs: 60000},
+		{LibraryItemID: "file", Title: "mudpuddles.christmas.special.web", TitleFromFile: true, Season: 1, Episode: 2, DurationMs: 60000},
+		{LibraryItemID: "excluded", Title: "mudpuddles.s01e03.web", TitleFromFile: true, Season: 1, Episode: 3, DurationMs: 60000},
+	}}}}
+	policy := schedule.ChannelPolicy{ProposalPolicy: schedule.ProposalPolicy{Seasonal: schedule.SeasonalPolicy{
+		Mode: schedule.SeasonalExclusive, Holidays: []string{"christmas"}, OffSeason: schedule.OffSeasonDark,
+	}}}
+	desired := schedule.ComputeDesiredAt(seasonalChannel(), entries, avail, schedule.PodFill, policy, dec20)
+	got := map[string]string{}
+	for _, s := range desired.Slots {
+		if s.IsProgram() {
+			got[s.LibraryItemID] = s.SeriesTitle + ": " + s.Title
+		}
+	}
+	want := map[string]string{"named": "The Mudpuddles: A Christmas celebration", "file": "The Mudpuddles: Episode 2"}
+	if !maps.Equal(got, want) {
+		t.Errorf("shown = %v, want %v", got, want)
+	}
+	for _, x := range desired.Excluded.Items {
+		if strings.Contains(x.Title, ".web") {
+			t.Errorf("the exclusion report names the file: %q", x.Title)
+		}
 	}
 }
 

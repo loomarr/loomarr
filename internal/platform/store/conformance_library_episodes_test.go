@@ -26,9 +26,12 @@ func testLibraryEpisodes(t *testing.T, newStore NewStoreFunc) {
 	second.PremiereDate, second.Year, second.EpisodeEnd = "1990-10-25", 1990, 3
 	second.Tags = []string{"two-parter", "finale"}
 	showID := inventorySeries(t, st, show, at)
+	second.From.Name = "tmdb"
+	unnumbered := ep("s02e01", 2, 1, "/t/show/s02e01.mkv")
+	unnumbered.From.Name, unnumbered.Unnumbered = "tmdb", true
 	items := []librarystore.LibraryItem{
 		{ID: showID, Kind: "series", Name: "Show", Rating: "TV-PG", Origin: show},
-		ep("s02e01", 2, 1, "/t/show/s02e01.mkv"),
+		unnumbered,
 		second,
 		ep("s01e01", 1, 1, "/t/show/s01e01.mkv"),
 		ep("gone", 1, 4, "/t/show/s01e04.mkv"),
@@ -69,6 +72,26 @@ func testLibraryEpisodes(t *testing.T, newStore NewStoreFunc) {
 		e.PremiereDate != "1990-10-25" || e.Year != 1990 || e.EpisodeEnd != 3 || e.DurationMs != 1_320_000 ||
 		!slices.Equal(e.Tags, []string{"two-parter", "finale"}) {
 		t.Errorf("s01e02 = %+v, want its own facts and the file's duration", e)
+	}
+
+	// An episode no catalogue names, and one its show's catalogue doesn't number, go by their file's
+	// name (#4509), as a member's Library leaves them out.
+	namedByFile := func() []bool {
+		t.Helper()
+		eps, _, err := st.LibraryEpisodes(ctx, showID)
+		if err != nil || len(eps) != 3 {
+			t.Fatalf("episodes = %+v, %v", eps, err)
+		}
+		return []bool{eps[0].NamedByFile, eps[1].NamedByFile, eps[2].NamedByFile}
+	}
+	if got, want := namedByFile(), []bool{true, false, true}; !slices.Equal(got, want) {
+		t.Errorf("named by file = %v, want %v", got, want)
+	}
+	if err := st.SaveLibraryAnswer(ctx, librarystore.LibraryAnswer{Origin: show, Kind: "series", Kept: true, AnsweredAt: at}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := namedByFile(), []bool{false, false, false}; !slices.Equal(got, want) {
+		t.Errorf("a show kept as a home video: named by file = %v, want %v: its files' names are its own", got, want)
 	}
 
 	for _, id := range []string{"film", "s01e01", "90000001"} {

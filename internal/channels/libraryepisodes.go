@@ -31,6 +31,7 @@ func LibraryEpisodeResolver(st librarystore.LibraryEpisodeReader) EpisodeResolve
 			out = append(out, schedule.ResolvedProgram{
 				LibraryItemID: r.ItemID,
 				Title:         r.Name,
+				TitleFromFile: r.NamedByFile,
 				DurationMs:    r.DurationMs,
 				Season:        r.Season,
 				Year:          r.Year,

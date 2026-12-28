@@ -547,6 +547,9 @@ step 5). Nothing reads the scanner's origins until the cutover.
   read answers the same 404 as an id that names nothing; a set with none of their titles is left
   out. A member's season lists leave out an episode still named by its file (unnumbered, or with
   no catalogue name), and a season of only those; the series stays. An admin reads every listed title, unchanged.
+  Such an episode still airs. The guide, a channel's timeline and upcoming list, and XMLTV are read
+  by the whole household, so each shows it as "Episode 5" beside its show's name, to an admin too
+  (#4509). Its file's name stays evidence for the scheduler, which matches holidays and parts by it.
   A member's response is the admin's shape with the admin-only parts left out, decided once in
   the handlers from the caller's role, never by the client: a title leaves out `files` (paths,
   sizes, tracks, chapters), `match` and `detailsFrom`; a list entry, a collection's title and a
