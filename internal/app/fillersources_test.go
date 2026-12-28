@@ -441,8 +441,8 @@ type fakeArchiveCatalog struct {
 	allowed time.Duration
 }
 
-func (f *fakeArchiveCatalog) EnumerateCollection(context.Context, string, int) (fetch.DiscoveryResult, error) {
-	var out fetch.DiscoveryResult
+func (f *fakeArchiveCatalog) WalkCollection(context.Context, string, string, int) (fetch.CollectionPage, error) {
+	var out fetch.CollectionPage
 	listed := f.listed
 	if listed == nil {
 		listed = []string{"reel", "spot"}
@@ -450,7 +450,6 @@ func (f *fakeArchiveCatalog) EnumerateCollection(context.Context, string, int) (
 	for _, id := range listed {
 		out.Items = append(out.Items, fetch.DiscoveredItem{ID: id})
 	}
-	out.Total = len(out.Items)
 	return out, nil
 }
 

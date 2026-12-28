@@ -7,38 +7,110 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
-func TestEnumerateCollection_PaginatesWithinAHardMetadataBound(t *testing.T) {
-	var pages []int
+// addedDates serves a collection as archive.org's search does: newest first and then by identifier,
+// held to what the query asks for, and refusing any page but the first, which is what it does past
+// the 10,000th result. The items are given in that order, so item-0 is the newest.
+func addedDates(t *testing.T, added ...time.Time) *httptest.Server {
+	t.Helper()
+	after := regexp.MustCompile(`addeddate:\[\* TO "([^"]+)"\] OR \(addeddate:"([^"]+)" AND identifier:\{"([^"]+)" TO \*\}\)`)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/advancedsearch.php", func(w http.ResponseWriter, r *http.Request) {
-		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-		rows, _ := strconv.Atoi(r.URL.Query().Get("rows"))
-		pages = append(pages, page)
-		_, _ = fmt.Fprintf(w, `{"response":{"numFound":80,"docs":[`)
-		for i := 0; i < rows; i++ {
-			if i > 0 {
-				_, _ = fmt.Fprint(w, ",")
-			}
-			_, _ = fmt.Fprintf(w, `{"identifier":"page-%d-item-%d"}`, page, i)
+		q := r.URL.Query()
+		rows, _ := strconv.Atoi(q.Get("rows"))
+		if q.Get("page") != "1" || !slices.Equal(q["sort[]"], []string{"addeddate desc", "identifier asc"}) {
+			http.Error(w, "deep paging, or an order the walk can't resume in", http.StatusBadRequest)
+			return
 		}
-		_, _ = fmt.Fprint(w, `]}}`)
+		var docs []string
+		for i, at := range added {
+			id, date := fmt.Sprintf("item-%d", i), at.Format(time.RFC3339)
+			// Dates in one zone compare as text.
+			if m := after.FindStringSubmatch(q.Get("q")); m != nil && date > m[1] && (date != m[2] || id <= m[3]) {
+				continue
+			}
+			if len(docs) < rows {
+				docs = append(docs, fmt.Sprintf(`{"identifier":%q,"addeddate":%q}`, id, date))
+			}
+		}
+		_, _ = fmt.Fprintf(w, `{"response":{"numFound":%d,"docs":[%s]}}`, len(added), strings.Join(docs, ","))
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
+	return srv
+}
 
-	result, err := discoverer(t, srv.URL).EnumerateCollection(t.Context(), "classic", 60)
-	if err != nil {
-		t.Fatal(err)
+// walk follows a collection to its end and returns the items in the order they were met.
+func walk(t *testing.T, base, after string, rows int) (ids []string) {
+	t.Helper()
+	for range 50 {
+		page, err := discoverer(t, base).WalkCollection(t.Context(), "classic", after, rows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range page.Items {
+			ids = append(ids, item.ID)
+		}
+		if page.Next == "" {
+			return ids
+		}
+		after = page.Next
 	}
-	if len(result.Items) != 60 || !slices.Equal(pages, []int{1, 2, 3}) {
-		t.Fatalf("items/pages = %d/%v, want 60/[1 2 3]", len(result.Items), pages)
+	t.Fatalf("the walk did not end; it met %v", ids)
+	return nil
+}
+
+// Every item is met once, including those of a batch added in one second that fills several pages.
+func TestWalkCollection_MeetsEveryItemOnce(t *testing.T) {
+	at := func(hours int) time.Time { return time.Date(2023, 5, 1, 12-hours, 0, 0, 0, time.UTC) }
+	base := addedDates(t, at(0), at(1), at(2), at(2), at(2), at(2), at(2), at(2), at(3), at(4)).URL
+	var want []string
+	for i := range 10 {
+		want = append(want, fmt.Sprintf("item-%d", i))
+	}
+	for rows := 1; rows <= 11; rows++ {
+		if got := walk(t, base, "", rows); !slices.Equal(got, want) {
+			t.Errorf("walked %v in pages of %d, want each of %v once", got, rows, want)
+		}
+	}
+	// A place that cannot be read is no place at all: the walk starts over rather than failing.
+	for _, place := range []string{"not a date", "2023-05-01T12:00:00Z"} {
+		if got := walk(t, base, place, 4); !slices.Equal(got, want) {
+			t.Errorf("walked %v from %q, want all of %v", got, place, want)
+		}
+	}
+}
+
+// An item with no date names no place to go on from. The walk ends there rather than reading the same
+// page for ever.
+func TestWalkCollection_EndsAtAnUndatedItem(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/advancedsearch.php", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"response":{"numFound":3,"docs":[{"identifier":"dated","addeddate":"2023-05-01T12:00:00Z"},{"identifier":"undated"}]}}`)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	if got := walk(t, srv.URL, "", 2); !slices.Equal(got, []string{"dated", "undated"}) {
+		t.Fatalf("walked %v, want the one page", got)
+	}
+}
+
+func TestWalkCollection_BoundsAPage(t *testing.T) {
+	added := make([]time.Time, MaxCollectionRows+20)
+	for i := range added {
+		added[i] = time.Date(2023, 5, 1, 12, 0, 0, 0, time.UTC).Add(-time.Duration(i) * time.Minute)
+	}
+	page, err := discoverer(t, addedDates(t, added...).URL).WalkCollection(t.Context(), "classic", "", 5000)
+	if err != nil || len(page.Items) != MaxCollectionRows {
+		t.Fatalf("read %d items, %v; want one page of %d", len(page.Items), err, MaxCollectionRows)
 	}
 }
 

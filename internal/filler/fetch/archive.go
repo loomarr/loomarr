@@ -160,6 +160,9 @@ type searchDoc struct {
 	// catalogued as being FROM, which for an upload is often neither the broadcast date nor the
 	// upload date. Rendered for a human to read; never used to set a clip's era.
 	Date string `json:"date"`
+	// AddedDate is when the item was uploaded, RFC3339. Only a collection walk asks for it, as the
+	// place the walk has reached.
+	AddedDate string `json:"addeddate"`
 }
 
 // archiveAcquisition is the one acquisition a walk downloads for: the source and acquisition the

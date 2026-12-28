@@ -504,6 +504,16 @@ Unattended fetching can fill a disk, so it is bounded by limits that fail toward
   start, resumes after the former, and commits the watermark on reaching it, exhaustion or the
   lookback. Exact identity deduplication handles inserted entries; a missing cursor restarts the
   bounded sweep; failures do not advance the checkpoint.
+- **An archive.org collection is walked from newest to oldest across checks** (#5142), then from the
+  start again, so every item of a collection of thousands is offered in time. The checkpoint is the
+  last item read, by the date it was added and its identifier. Asking for the items after that place,
+  rather than for a page number, has no depth limit (archive.org's search stops at 10,000 results)
+  and keeps its place while items come and go. A check walks past items it already has, reads at most
+  four pages, and stops once it has several times its budget to choose from. While compilations wait,
+  pages are small, because each new item's runtime is read; a page there was no time to measure is
+  left for the next check. A walk of thousands of items takes weeks, and an item uploaded meanwhile
+  waits for the next one: these are archives of old advertising, where what was added last week is no
+  likelier to fill a set than what was added years ago.
 - Before download, YouTube entries are rejected when duration is unknown, shorter than
   `filler.min_duration`, longer than `filler.autosplit.max_duration`, or live, upcoming, private,
   unavailable or incomplete. Within one sweep, titles that differ only by a duration suffix prefer

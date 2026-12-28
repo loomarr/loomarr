@@ -476,6 +476,45 @@ func TestFetch_OpenSearchRunsOnlyWhenTheSourcesLeaveThePassShort(t *testing.T) {
 	}
 }
 
+// askedLister is a provider that offers the same items to every check and keeps each check's terms.
+type askedLister struct {
+	items []source.Item
+	asked []source.ListRequest
+}
+
+func (*askedLister) ID() source.ID                { return "archive" }
+func (*askedLister) Describe() source.Description { return source.Description{Fetched: true} }
+func (l *askedLister) List(_ context.Context, _ source.Source, req source.ListRequest) (source.Listing, error) {
+	l.asked = append(l.asked, req)
+	return source.Listing{Items: l.items}, nil
+}
+
+// The shortfall caps what a source may take, not how much of it is looked at: the source left with one
+// item to find reads as far as the one before it.
+func TestFetch_TheShortfallCapsWhatIsTakenNotWhatIsLookedAt(t *testing.T) {
+	stub := &fetchStub{sources: []acquisition.FetchSource{
+		{ID: "s1", Kind: "archive", URI: "one", Enabled: true},
+		{ID: "s2", Kind: "archive", URI: "two", Enabled: true},
+	}}
+	lister := &askedLister{items: refs("a", "b", "c", "d", "e")}
+	providers, err := source.NewRegistry(lister)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetcher := acquisition.NewFetcher(fetchStoreWithRemoteStates{fetchStub: stub}, providers, stub, limits(2, 2000), discardLog()).
+		WithCoverageGaps(always(gapsOf(ads(eighties, 3))))
+	if _, err := fetcher.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var terms [][2]int
+	for _, req := range lister.asked {
+		terms = append(terms, [2]int{req.Take, req.List})
+	}
+	if want := [][2]int{{2, 2}, {1, 2}}; !reflect.DeepEqual(terms, want) {
+		t.Fatalf("checks were given {take, list} %v, want %v", terms, want)
+	}
+}
+
 // After a purge (#2035), an undersized pool refills unattended, without a pull or an approval: each
 // pass fetches what the pool is short, however many sources are due, and the pass after the target
 // is met fetches nothing.
@@ -496,10 +535,9 @@ func TestFetch_AnUndersizedPoolRefillsToItsTargetThenStops(t *testing.T) {
 	if res.Queued != 3 {
 		t.Fatalf("pass = %+v queued %v, want the three the pool is short", res, stub.queuedIDs)
 	}
-	// The source capped to the last one still over-lists as far as an uncapped one, and the third is
-	// not asked: what the first two queued fills the set.
-	if want := []int{8, 8}; !reflect.DeepEqual(stub.listLimits, want) {
-		t.Fatalf("listed %v, want %v: the shortfall caps what is taken, not what is looked at", stub.listLimits, want)
+	// The third source is not asked: what the first two queued fills the set.
+	if !reflect.DeepEqual(stub.listed, []string{"one", "two"}) {
+		t.Fatalf("listed %v, want the two sources that fill the set", stub.listed)
 	}
 
 	stub.queuedIDs = nil

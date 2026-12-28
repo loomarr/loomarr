@@ -1,13 +1,12 @@
 // Package archive is the archive.org source provider: a collection the operator registers, listed
 // through archive.org's search API and searched inside for the call signs of nearby stations.
 //
-// The provider owns what is particular to archive.org. A collection is thousands of items, so a
-// check reads a page several times the size it will take, because a page of items already held
-// would otherwise report nothing new while the rest of the collection sat unfetched; the search
-// carries no runtimes, so while compilation reels are held back each item's runtime is read, within
-// a time budget, to tell a reel from a single advert; and a station's call sign is searched inside
-// the collection and its hits taken ahead of the listing. Filler owns the budget, the lease, the
-// dedupe against what is already known, and the selection.
+// The provider owns what is particular to archive.org. A collection is thousands of items, so each
+// check walks on from where the previous one stopped, and the whole collection is offered in time;
+// the search carries no runtimes, so while compilation reels are held back each new item's runtime is
+// read, within a time budget, to tell a reel from a single advert; and a station's call sign is
+// searched inside the collection and its hits taken ahead of the listing. Filler owns the budget, the
+// lease, the dedupe against what is already known, and the selection.
 package archive
 
 import (
@@ -15,6 +14,7 @@ import (
 	"log/slog"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,9 +25,16 @@ import (
 // ID is the provider's persisted identity.
 const ID source.ID = "archive"
 
-// overList is how many times the budget a check reads, so a page full of items already held still
-// yields new ones.
+// overList is how many times the budget a check offers, so the selection has something to choose from.
 const overList = 4
+
+// pagesPerCheck bounds the pages one check reads. A page of items already held is walked past, so a
+// check of a source fetched before still finds new ones.
+const pagesPerCheck = 4
+
+// runtimeRows is the page size while runtimes are read: about what RuntimeBudget covers, so a check
+// that runs out of time stops close to the last item it measured.
+const runtimeRows = 25
 
 // StationSearchesPerSource bounds the station searches one source gets in one pass. The call signs
 // rotate by the hour, so a long list is worked through across passes instead of in one burst
@@ -39,7 +46,7 @@ const RuntimeBudget = 20 * time.Second
 
 // Catalog is the metadata-only half of the archive.org downloader.
 type Catalog interface {
-	EnumerateCollection(ctx context.Context, ref string, limit int) (fetch.DiscoveryResult, error)
+	WalkCollection(ctx context.Context, ref, after string, rows int) (fetch.CollectionPage, error)
 	SearchCollection(ctx context.Context, ref, query string, limit int) (fetch.DiscoveryResult, error)
 	Enrich(ctx context.Context, items []fetch.DiscoveredItem)
 }
@@ -49,10 +56,10 @@ type Config struct {
 	// Catalog lists and searches collections; nil uses the live service, uncached.
 	Catalog Catalog
 	// Runtimes reports whether items need their runtimes before selection. The collection search
-	// carries none, so while compilation reels are held back (#1773) each listed item's metadata
-	// is read to tell a reel from a single advert. nil never does.
+	// carries none, so while compilation reels are held back (#1773) the metadata of each item the
+	// walk would offer is read to tell a reel from a single advert. nil never does.
 	Runtimes func() bool
-	// Log receives a failed station search. nil discards.
+	// Log receives a failed station search and a collection read only in part. nil discards.
 	Log *slog.Logger
 	// Finder suggests collections and verifies an address; nil uses the live service.
 	Finder source.Finder
@@ -196,41 +203,87 @@ func Items(items []fetch.DiscoveredItem) []source.Item {
 	return out
 }
 
-// List reads a page of the collection, puts the hits of its station searches ahead of it, and
-// offers what req.Reject lets through. It does not resume: its checkpoint comes back as given.
+// List walks on through the collection from where the previous check stopped, newest first, and puts
+// the hits of its station searches ahead of what it finds. It offers what req.Reject lets through and
+// req.Known does not already have. At the collection's end the next check starts over.
 func (p *Provider) List(ctx context.Context, src source.Source, req source.ListRequest) (source.Listing, error) {
-	res, err := p.catalog.EnumerateCollection(ctx, src.URI, req.List*overList)
-	if err != nil {
-		return source.Listing{}, err
+	out := source.Listing{
+		Checkpoint:      source.Checkpoint{Cursor: src.Checkpoint.Cursor},
+		ReplaceOutcomes: src.Checkpoint.Cursor == "", Outcomes: source.Outcomes{},
 	}
-	if p.runtimes != nil && p.runtimes() {
-		// Archive.org throttles per-item metadata (fetch.ArchiveDownloader.Enrich: ~25 items in 15–25 s),
-		// so reading runtimes is bounded per source, and never to more than half the time
-		// left before the caller's deadline: a planned pull walks up to 12 sources inside one
-		// 90 s deadline, and runtimes must never be what makes it fail. Per item and
-		// non-fatal: a runtime not read in time stays unknown, the item is taken, and probe
-		// marks it a compilation on arrival if it is one.
+	known := func(item source.Item) bool { return req.Known != nil && req.Known(item) }
+	reject := func(item source.Item) (source.Outcome, bool) {
+		if req.Reject == nil {
+			return "", false
+		}
+		return req.Reject(item)
+	}
+	// A hit is found again by every check that searches for its station, so one that isn't offered is
+	// left for the walk to count.
+	offered := map[string]bool{}
+	for _, hit := range p.stationHits(ctx, src, req) {
+		if _, rejected := reject(hit); !rejected && !known(hit) {
+			out.Items = append(out.Items, hit)
+			offered[hit.ID] = true
+		}
+	}
+
+	// Archive.org throttles per-item metadata (fetch.ArchiveDownloader.Enrich: ~25 items in 15–25 s),
+	// so reading runtimes is bounded per source, and never to more than half the time left before the
+	// caller's deadline. A page the time ran out on, with a runtime still to read, is left for the next
+	// check, since that item might be a reel; the first is offered whatever was read, so every check
+	// moves on. An item whose
+	// runtime stays unknown is taken, and probe marks it a compilation on arrival if it is one.
+	rows, budget := fetch.MaxCollectionRows, ctx
+	runtimes := p.runtimes != nil && p.runtimes()
+	if runtimes {
 		wait := RuntimeBudget
 		if deadline, ok := ctx.Deadline(); ok {
 			wait = min(wait, time.Until(deadline)/2)
 		}
-		budget, cancel := context.WithTimeout(ctx, wait)
-		p.catalog.Enrich(budget, res.Items)
-		cancel()
+		var cancel context.CancelFunc
+		budget, cancel = context.WithTimeout(ctx, wait)
+		defer cancel()
+		rows = runtimeRows
 	}
-	items := p.withStationHits(ctx, src, Items(res.Items), req)
-
-	out := source.Listing{
-		Checkpoint: src.Checkpoint, ReplaceOutcomes: true, Outcomes: source.Outcomes{},
-	}
-	for _, item := range items {
-		if req.Reject != nil {
-			if outcome, rejected := req.Reject(item); rejected {
+	want := req.List * overList
+	for read := range pagesPerCheck {
+		page, err := p.catalog.WalkCollection(ctx, src.URI, out.Checkpoint.Cursor, rows)
+		if err != nil && read == 0 {
+			return source.Listing{}, err
+		}
+		if err != nil {
+			// What the earlier pages offered is kept, and the next check asks for this one again.
+			p.log.Warn("filler auto-fetch: collection read only in part", "source", src.ID, "pages", read, "err", err)
+			break
+		}
+		// Runtimes are read only for the items on offer: the rest need none.
+		listed := len(page.Items)
+		fresh := slices.DeleteFunc(page.Items, func(it fetch.DiscoveredItem) bool { return known(source.Item{ID: it.ID}) })
+		held := listed - len(fresh)
+		fresh = slices.DeleteFunc(fresh, func(it fetch.DiscoveredItem) bool { return offered[it.ID] })
+		if runtimes {
+			p.catalog.Enrich(budget, fresh)
+			unread := slices.ContainsFunc(fresh, func(it fetch.DiscoveredItem) bool { return it.DurationMS == 0 })
+			if read > 0 && unread && budget.Err() != nil {
+				break
+			}
+		}
+		if held > 0 {
+			out.Outcomes[source.OutcomeAlreadyKnown] += held
+		}
+		for _, item := range Items(fresh) {
+			if outcome, rejected := reject(item); rejected {
 				out.Outcomes[outcome]++
 				continue
 			}
+			out.Items = append(out.Items, item)
+			want--
 		}
-		out.Items = append(out.Items, item)
+		out.Checkpoint.Cursor = page.Next
+		if want <= 0 || page.Next == "" {
+			break
+		}
 	}
 	return out, nil
 }
@@ -244,13 +297,13 @@ func (p *Provider) Search(ctx context.Context, src source.Source, query string, 
 	return Items(res.Items), nil
 }
 
-// withStationHits searches the source for up to StationSearchesPerSource of the request's call
-// signs and puts the hits ahead of its listing, each marked with the call sign that found it. A
-// search that fails costs only its hits: the listing still runs the pass.
-func (p *Provider) withStationHits(ctx context.Context, src source.Source, items []source.Item, req source.ListRequest) []source.Item {
+// stationHits searches the source for up to StationSearchesPerSource of the request's call signs and
+// returns the hits, each marked with the call sign that found it. A search that fails costs only its
+// hits: the walk still runs the check.
+func (p *Provider) stationHits(ctx context.Context, src source.Source, req source.ListRequest) []source.Item {
 	callSigns := req.Stations
 	if len(callSigns) == 0 {
-		return items
+		return nil
 	}
 	n := min(StationSearchesPerSource, len(callSigns))
 	start := int(req.Now.Unix()/3600) % len(callSigns)
@@ -270,14 +323,6 @@ func (p *Provider) withStationHits(ctx context.Context, src source.Source, items
 			found[ref.ID] = sign
 			ref.Station = sign
 			hits = append(hits, ref)
-		}
-	}
-	if len(hits) == 0 {
-		return items
-	}
-	for _, item := range items {
-		if found[item.ID] == "" {
-			hits = append(hits, item)
 		}
 	}
 	return hits

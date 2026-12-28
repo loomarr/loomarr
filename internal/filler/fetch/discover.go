@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Discovery: listing what a remote collection HOLDS, without downloading any of it (§10, V33).
@@ -67,69 +68,102 @@ const maxDiscoverRows = 25
 // spellings `Download` accepts, because an operator pasting a URL should not have to know which
 // form a given field wants.
 func (d *ArchiveDownloader) DiscoverCollection(ctx context.Context, ref string, limit int) (DiscoveryResult, error) {
-	return d.client.discoverPage(ctx, ref, limit, 1)
+	return d.client.discover(ctx, ref, limit)
 }
 
-// EnumerateCollection is the bounded multi-page variant used by acquisition planning. The
-// operator-facing discovery endpoint above intentionally remains one request; a planner may read
-// at most four metadata pages to find enough unseen candidates behind an already-known prefix.
-func (d *ArchiveDownloader) EnumerateCollection(ctx context.Context, ref string, limit int) (DiscoveryResult, error) {
-	if limit <= 0 {
-		return DiscoveryResult{Items: []DiscoveredItem{}}, nil
-	}
-	if limit > 100 {
-		limit = 100
-	}
-	out := DiscoveryResult{Items: []DiscoveredItem{}}
-	for page := 1; len(out.Items) < limit && page <= 4; page++ {
-		pageSize := min(maxDiscoverRows, limit-len(out.Items))
-		result, err := d.client.discoverPage(ctx, ref, pageSize, page)
-		if err != nil {
-			return DiscoveryResult{}, err
-		}
-		out.Total = result.Total
-		out.Items = append(out.Items, result.Items...)
-		if len(result.Items) < pageSize || len(out.Items) >= result.Total {
-			break
-		}
-	}
-	if len(out.Items) > limit {
-		out.Items = out.Items[:limit]
-	}
-	return out, nil
+// CollectionPage is one page of a walk through a collection, newest first.
+type CollectionPage struct {
+	Items []DiscoveredItem
+	// Next is where the following page starts, "" when this is the last.
+	Next string
 }
 
-func (c *archiveClient) discoverPage(ctx context.Context, ref string, limit, page int) (DiscoveryResult, error) {
-	id := archiveIDFromURL(ref)
-	if id == "" {
-		return DiscoveryResult{}, fmt.Errorf("archive discover: %q is not an archive.org collection or item", ref)
+// MaxCollectionRows is the most items one page of a walk holds.
+const MaxCollectionRows = 100
+
+// WalkCollection reads one page of a collection, newest first, from after: a previous page's Next, or
+// "" for the start. Next names the page's last item, by the date it was added and its identifier, so
+// it holds its place while items are added or removed and can be kept for as long as the walk takes.
+//
+// ⚠ The page is asked for by that place, not by number: archive.org refuses a page past the 10,000th
+// result. Its scraping API has no such limit but can answer with another query's results, which
+// would put one collection's items under another's source.
+func (d *ArchiveDownloader) WalkCollection(ctx context.Context, ref, after string, rows int) (CollectionPage, error) {
+	return d.client.collectionPage(ctx, ref, after, rows)
+}
+
+func (c *archiveClient) collectionPage(ctx context.Context, ref, after string, rows int) (CollectionPage, error) {
+	rows = min(max(rows, 1), MaxCollectionRows)
+	res, err := c.collectionSearch(ctx, ref, itemsAfter(after), url.Values{
+		"rows": {strconv.Itoa(rows)}, "sort[]": {"addeddate desc", "identifier asc"},
+	}, "addeddate")
+	if err != nil {
+		return CollectionPage{}, err
 	}
+	page := CollectionPage{Items: toResult(res).Items}
+	if docs := res.Response.Docs; len(docs) == rows {
+		last := docs[len(docs)-1]
+		if next := last.AddedDate + " " + last.Identifier; itemsAfter(next) != "" {
+			page.Next = next // an item with no date sorts last and names no place, so the walk ends
+		}
+	}
+	return page, nil
+}
+
+// itemsAfter is the Solr clause for the items that follow a place in a walk: those added earlier, and
+// those added in the same second whose identifier sorts later. A place that can't be read gives no
+// clause, so the walk starts over.
+//
+// ⚠ The earlier items are asked for up to the second before: archive.org reads an exclusive bound on
+// a date as an inclusive one.
+func itemsAfter(place string) string {
+	date, id, _ := strings.Cut(place, " ")
+	at, err := time.Parse(time.RFC3339, date)
+	if err != nil || id == "" {
+		return ""
+	}
+	second := func(t time.Time) string { return `"` + t.UTC().Format(time.RFC3339) + `"` }
+	return ` AND (addeddate:[* TO ` + second(at.Add(-time.Second)) + `] OR (addeddate:` + second(at) +
+		` AND identifier:{"` + strings.ReplaceAll(id, `"`, `\"`) + `" TO *}))`
+}
+
+func (c *archiveClient) discover(ctx context.Context, ref string, limit int) (DiscoveryResult, error) {
 	if limit <= 0 || limit > maxDiscoverRows {
 		limit = maxDiscoverRows
 	}
+	out, err := c.collectionSearch(ctx, ref, "", url.Values{"rows": {strconv.Itoa(limit)}})
+	if err != nil {
+		return DiscoveryResult{}, err
+	}
+	return toResult(out), nil
+}
 
-	q := url.Values{}
+// collectionSearch asks for a collection's videos: those matching within, a further Solr clause, with
+// the request's own params and any fields it needs beyond the ones a listing shows.
+func (c *archiveClient) collectionSearch(ctx context.Context, ref, within string, params url.Values, fields ...string) (searchResp, error) {
+	id := archiveIDFromURL(ref)
+	if id == "" {
+		return searchResp{}, fmt.Errorf("archive discover: %q is not an archive.org collection or item", ref)
+	}
 	// ⚠ The identifier is a VALUE inside the query, so it is quoted and escaped rather than
 	// concatenated: a collection id containing a space or a colon would otherwise change the
 	// meaning of the Solr query rather than being searched for.
 	// A collection may mix movies with images, texts, audio, and software. Only movies can
 	// become filler clips. Filtering at discovery keeps impossible-to-size non-video records
 	// out of the acquisition batch without weakening the storage governor's fail-closed rule.
-	q.Set("q", `collection:"`+strings.ReplaceAll(id, `"`, `\"`)+`" AND mediatype:movies`)
+	params.Set("q", `collection:"`+strings.ReplaceAll(id, `"`, `\"`)+`" AND mediatype:movies`+within)
 	// Ask for everything a listing renders in ONE request. The download walk asks for
 	// `identifier` alone because it fetches each item's metadata anyway; a listing that did
 	// that would make N+1 requests to show N rows.
-	q["fl[]"] = []string{"identifier", "title", "licenseurl", "year", "date"}
-	q.Set("rows", strconv.Itoa(limit))
-	q.Set("page", strconv.Itoa(page))
-	q.Set("output", "json")
+	params["fl[]"] = append([]string{"identifier", "title", "licenseurl", "year", "date"}, fields...)
+	params.Set("page", "1")
+	params.Set("output", "json")
 
 	var out searchResp
-	if err := c.getJSON(ctx, c.base+"/advancedsearch.php?"+q.Encode(), &out); err != nil {
-		return DiscoveryResult{}, fmt.Errorf("archive discover %s: %w", id, err)
+	if err := c.getJSON(ctx, c.base+"/advancedsearch.php?"+params.Encode(), &out); err != nil {
+		return searchResp{}, fmt.Errorf("archive discover %s: %w", id, err)
 	}
-
-	return toResult(out), nil
+	return out, nil
 }
 
 // toResult maps a Solr response to the result both discovery paths return. Shared so a
@@ -306,7 +340,7 @@ func (c *archiveClient) searchCollection(ctx context.Context, ref, query string,
 	}
 	query = strings.TrimSpace(query)
 	if query == "" {
-		return c.discoverPage(ctx, ref, limit, 1)
+		return c.discover(ctx, ref, limit)
 	}
 	if limit <= 0 || limit > maxDiscoverRows {
 		limit = maxDiscoverRows
