@@ -126,8 +126,8 @@ func (f *fetchStub) CompleteCheck(_ context.Context, id string, _ time.Time, com
 	if f.waiting[id] == nil {
 		f.waiting[id] = map[string]source.Item{}
 	}
-	for _, taken := range completion.Taken {
-		delete(f.waiting[id], taken)
+	for _, settled := range completion.Settled {
+		delete(f.waiting[id], settled)
 	}
 	for _, item := range completion.Waiting {
 		f.waiting[id][item.ID] = item
@@ -137,8 +137,12 @@ func (f *fetchStub) CompleteCheck(_ context.Context, id string, _ time.Time, com
 }
 
 func (f *fetchStub) ListWaiting(_ context.Context, id string) ([]source.Item, error) {
-	return slices.Collect(maps.Values(f.waiting[id])), f.waitingErr
+	items := slices.SortedFunc(maps.Values(f.waiting[id]), func(a, b source.Item) int { return strings.Compare(a.ID, b.ID) })
+	return items, f.waitingErr
 }
+
+// waitingIDs are the ids of what a source has waiting.
+func (f *fetchStub) waitingIDs(id string) []string { return slices.Sorted(maps.Keys(f.waiting[id])) }
 
 func (f *fetchStub) FailCheck(_ context.Context, id string, _ time.Time, retryAt time.Time) error {
 	if f.failedChecks == nil {

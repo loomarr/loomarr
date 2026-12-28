@@ -493,8 +493,8 @@ func testFillerSources(t *testing.T, newStore NewStoreFunc) {
 }
 
 // testFillerSourceWaiting covers the items a check leaves: they are recorded with its checkpoint and
-// come back whole, one left again takes its newest listing, one taken is dropped, and they go with
-// their source.
+// come back whole, one left again takes its newest listing, a settled one is dropped, and they go
+// with their source.
 func testFillerSourceWaiting(t *testing.T, newStore NewStoreFunc) {
 	t.Helper()
 	ctx, s, at := t.Context(), newStore(t), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
@@ -533,17 +533,17 @@ func testFillerSourceWaiting(t *testing.T, newStore NewStoreFunc) {
 	}
 	bare := source.Item{ID: "b", URL: "https://example.invalid/b"}
 	waiting("one")
-	complete("one", acquisition.SourceCheckCompletion{
-		Waiting: []source.Item{bare, full}, Outcomes: source.Outcomes{source.OutcomeWaiting: 2},
-	})
+	complete("one", acquisition.SourceCheckCompletion{Waiting: []source.Item{bare, full}})
 	complete("two", acquisition.SourceCheckCompletion{Waiting: []source.Item{bare}})
 	waiting("one", full, bare)
-	if src, _ := findSource(t, s, "one"); src.LastCheckSummary[source.OutcomeWaiting] != 2 {
-		t.Fatalf("summary = %v, want two waiting", src.LastCheckSummary)
+	one, _ := findSource(t, s, "one")
+	two, _ := findSource(t, s, "two")
+	if one.Waiting != 2 || two.Waiting != 1 {
+		t.Fatalf("sources have %d and %d waiting, want 2 and 1", one.Waiting, two.Waiting)
 	}
 
 	bare.Title, bare.Station = "Named since", "WBBB"
-	complete("one", acquisition.SourceCheckCompletion{Taken: []string{"a", "never waited"}, Waiting: []source.Item{bare}})
+	complete("one", acquisition.SourceCheckCompletion{Settled: []string{"a", "never waited"}, Waiting: []source.Item{bare}})
 	waiting("one", bare)
 
 	if err := s.DeleteFillerSource(ctx, "one"); err != nil {

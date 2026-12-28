@@ -89,7 +89,7 @@ func (s *sqlStore) CompleteFillerSourceCheck(
 			return fmt.Errorf("record filler source check outcome %s/%s: %w", id, disposition, err)
 		}
 	}
-	for _, remoteID := range completion.Taken {
+	for _, remoteID := range completion.Settled {
 		if _, err := tx.ExecContext(ctx, s.ph(`DELETE FROM filler_source_listings
 			WHERE source_id = ? AND remote_id = ?`), id, remoteID); err != nil {
 			return fmt.Errorf("drop filler source listing %s/%s: %w", id, remoteID, err)

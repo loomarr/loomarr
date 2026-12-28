@@ -5,7 +5,7 @@
 // is chosen as what it will be filed as. It adds what helps a choice and would not be evidence about a
 // clip: a decade, the provider's own year. A fact the listing doesn't state stays unknown, which is
 // common and never a mismatch. A word that only might state one is read as nothing, since an item
-// wrongly passed over is not offered again until its whole collection has been.
+// wrongly passed over waits for a need it doesn't fit.
 package listing
 
 import (
@@ -45,8 +45,8 @@ type Facts struct {
 
 // Read reads a listing.
 func Read(t Text) Facts {
-	f := Facts{Role: role(t), Era: era(t), Languages: append(namedLanguages(t.Title), scriptLanguages(t.Title)...)}
-	f.Programme = isProgramme(t, f.Role)
+	f := Facts{Era: era(t), Languages: append(namedLanguages(t.Title), scriptLanguages(t.Title)...)}
+	f.Role, f.Programme = role(t)
 	// A listing that names two countries says neither.
 	switch named := countries(t); {
 	case len(named) == 1:
@@ -69,37 +69,45 @@ func (f Facts) Suits(countries, languages []string) bool {
 	return (len(countries) == 0 || slices.ContainsFunc(countries, from)) && spoken(f.Languages, languages)
 }
 
-// Words that say what an item is when nothing else in its listing does. "Promo commercial" and "full
+// Words that say what an item is when nothing else in its title does. "Promo commercial" and "full
 // episode with commercials" are what their other words say.
 var (
-	newsWords = regexp.MustCompile(`(?i)\bnewscasts?\b`)
 	// stationWords are a station's own material between programmes, filed as an interstitial: its promos,
-	// and the pieces that open, close and join its day.
-	stationWords = regexp.MustCompile(`(?i)\b(?:promos?|continuity|sign[- ]?(?:on|off)s?)\b`)
+	// and the pieces that open, close and join its day. "Sign on" is one only as the end of a phrase,
+	// since a neon sign may hang on a street.
+	stationWords = regexp.MustCompile(`(?i)\b(?:(?:promos?|continuity|sign-?(?:on|off)s?|(?:new|next) episodes?)\b|sign (?:on|off)\s*(?:$|[^\s\pL]))`)
+	newsWords    = regexp.MustCompile(`(?i)\bnewscasts?\b`)
 	// programmeWords are a programme or an event, which no break airs.
-	programmeWords = regexp.MustCompile(`(?i)\b(?:episodes?|full (?:movie|show|broadcast|game)|(?:pre|post)[- ]?game|telethon|parade)\b`)
+	programmeWords = regexp.MustCompile(`(?i)\b(?:(?:episodes?|full (?:movie|show|broadcast|game)|telethon|(?:santa claus|thanksgiving(?: day)?) parade|(?:pre|post)[- ]?game (?:show|coverage|interviews?|game))\b|(?:pre|post)[- ]?game\s*(?:$|[^\s\pL]))`)
 )
 
-func isProgramme(t Text, r clips.Role) bool {
-	return r == clips.Unclassified && programmeWords.MatchString(t.Title)
+// role is what the listing says the item is, and whether that is a programme. The words above come before
+// a role only the description states, which is often that of the tape or broadcast an item came from,
+// unless it is political.
+func role(t Text) (r clips.Role, programme bool) {
+	stated := statedRole(t.Title, t.Description)
+	if stated == clips.Political || statedRole(t.Title, "") != clips.Unclassified {
+		return stated, false
+	}
+	switch {
+	case stationWords.MatchString(t.Title):
+		return clips.Interstitial, false
+	case newsWords.MatchString(t.Title):
+		return clips.News, false
+	case programmeWords.MatchString(t.Title):
+		return clips.Unclassified, true
+	}
+	return stated, false
 }
 
-func role(t Text) clips.Role {
-	stated := clips.RoleFromName(t.Title)
-	signals := enrichment.Signals{Kind: string(stated), Title: t.Title, Description: t.Description}
+func statedRole(title, description string) clips.Role {
+	signals := enrichment.Signals{Kind: string(clips.RoleFromName(title)), Title: title, Description: description}
 	for _, state := range enrichment.AnalyzeDeterministic(signals) {
 		if state.Axis == enrichment.AxisRole && state.Value.Text != "" {
 			return clips.Role(state.Value.Text)
 		}
 	}
-	switch {
-	case newsWords.MatchString(t.Title):
-		return clips.News
-	case stationWords.MatchString(t.Title):
-		return clips.Interstitial
-	default:
-		return clips.Unclassified
-	}
+	return clips.Unclassified
 }
 
 var (

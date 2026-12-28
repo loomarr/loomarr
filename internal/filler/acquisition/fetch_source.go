@@ -71,9 +71,10 @@ type SourceCheckCompletion struct {
 	CheckedAt  time.Time
 	Checkpoint source.Checkpoint
 	// Waiting are the items the check read and left. The checkpoint is past them, so they are
-	// remembered with it. Taken are the ids it queued, which no longer wait.
+	// remembered with it. Settled are the ids that wait no longer: those it queued, and those
+	// acquired by another route.
 	Waiting         []source.Item
-	Taken           []string
+	Settled         []string
 	Outcomes        source.Outcomes
 	ReplaceOutcomes bool
 }

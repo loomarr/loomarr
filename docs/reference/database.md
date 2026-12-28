@@ -1503,14 +1503,14 @@ Counts of what source checks found, per source, for the sweep in progress or the
 | Column | What it holds | Type |
 | --- | --- | --- |
 | `source_id` | The source checked (filler_sources.id). | `TEXT` · key · → `filler_sources.id` |
-| `disposition` | What happened to the items: queued (sent for download), waiting (left for the day a channel is short of it), already_known, too_short, too_long, live (a live stream), upcoming (not yet available), private, unavailable or metadata_incomplete. | `TEXT` · key |
+| `disposition` | What happened to the items: queued (sent for download), already_known, too_short, too_long, live (a live stream), upcoming (not yet available), private, unavailable or metadata_incomplete. | `TEXT` · key |
 | `item_count` | How many items had that outcome. | `INTEGER` |
 
 ### filler_source_listings
 
 Items a source check read and did not download, because no channel was short of them or the check had taken its fill. A later check takes one when a channel is short of it, since the source's own listing has moved past it by then.
 
-**Kept:** Kept until the item is downloaded; goes with its source (deleted when that is).
+**Kept:** Kept until a check queues the item or finds it acquired; goes with its source (deleted when that is).
 
 | Column | What it holds | Type |
 | --- | --- | --- |

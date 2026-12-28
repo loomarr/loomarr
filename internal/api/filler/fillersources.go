@@ -139,6 +139,8 @@ type FillerSourceDTO struct {
 	// LastCheck explains the bounded automatic-acquisition decisions without exposing yt-dlp
 	// diagnostics or cursor mechanics. Absent until a check has observed at least one item.
 	LastCheck *FillerSourceCheckSummaryDTO `json:"lastCheck,omitempty"`
+	// Waiting is how many items the source's checks have left (records.FillerSource.Waiting).
+	Waiting int `json:"waiting,omitempty" doc:"Items its checks read and left for the day a channel is short of them"`
 	// AutomaticDownloads is the server-resolved source policy. Omitted on derived/provider rows
 	// that cannot automatically download media themselves.
 	AutomaticDownloads *SourceAutomaticDownloadsDTO `json:"automaticDownloads,omitempty"`
@@ -187,7 +189,6 @@ type FillerSourceDTO struct {
 // sweep. Fields stay explicit so generated clients and the UI cannot invent disposition strings.
 type FillerSourceCheckSummaryDTO struct {
 	Queued             int `json:"queued"`
-	Waiting            int `json:"waiting" doc:"Items left for the day a channel is short of them"`
 	AlreadyKnown       int `json:"alreadyKnown"`
 	TooShort           int `json:"tooShort"`
 	TooLong            int `json:"tooLong"`
@@ -208,7 +209,6 @@ func fillerSourceCheckSummaryDTO(summary source.Outcomes) *FillerSourceCheckSumm
 	}
 	return &FillerSourceCheckSummaryDTO{
 		Queued:             summary[source.OutcomeQueued],
-		Waiting:            summary[source.OutcomeWaiting],
 		AlreadyKnown:       summary[source.OutcomeAlreadyKnown],
 		TooShort:           summary[source.OutcomeTooShort],
 		TooLong:            summary[source.OutcomeTooLong],

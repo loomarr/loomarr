@@ -61,11 +61,11 @@ type sourceCheck struct {
 	checkpoint      source.Checkpoint
 	outcomes        source.Outcomes
 	replaceOutcomes bool
-	// left are the items earlier checks left, by id. waiting are those this one leaves and taken the
-	// ids it queued.
+	// left are the items earlier checks left, by id. waiting are those this one leaves, and settled the
+	// ids that wait no longer.
 	left    map[string]source.Item
 	waiting []source.Item
-	taken   []string
+	settled []string
 }
 
 // run lists the source through its provider, selects from the listing and from what earlier checks
@@ -102,7 +102,7 @@ func (c *sourceCheck) run(ctx context.Context, lister source.Lister, b sourceBud
 	selection, err := PlanAcquisitionFor(AcquisitionIntent{
 		Count:         b.take,
 		CatalogReason: "Bounded scheduled refresh of a registered source." + p.gapReason,
-	}, append(c.candidates(listing.Items), c.recalled(left, offered)...), p.inPass, p.gaps)
+	}, append(c.candidates(listing.Items), c.recalled(left, offered, b)...), p.inPass, p.gaps)
 	if err != nil {
 		if completeErr := c.complete(ctx); completeErr != nil {
 			return completeErr
@@ -115,14 +115,8 @@ func (c *sourceCheck) run(ctx context.Context, lister source.Lister, b sourceBud
 			p.res.Skipped++
 			c.outcomes[source.OutcomeAlreadyKnown]++
 		case CandidateNotNeeded, CandidateRankedBelowLimit:
-			id := decision.Candidate.Identity.RemoteID
-			item, fresh := offered[id]
-			if !fresh {
-				continue
-			}
-			c.waiting = append(c.waiting, item)
-			if _, counted := c.left[id]; !counted {
-				c.outcomes[source.OutcomeWaiting]++
+			if item, fresh := offered[decision.Candidate.Identity.RemoteID]; fresh {
+				c.waiting = append(c.waiting, item)
 			}
 		}
 	}
@@ -176,19 +170,32 @@ func (c *sourceCheck) candidates(items []source.Item) []Candidate {
 	return candidates
 }
 
-// recalled are the items earlier checks left that this one may take: on an unattended check those a set
-// is short of today, on a manual one all of them.
-func (c *sourceCheck) recalled(left []source.Item, offered map[string]source.Item) []Candidate {
+// recalled are the items earlier checks left that this one may take: those a set is short of today, and
+// on a manual check as many others as the new part of the listing leaves room for, since a person asks
+// for what is new first. It settles the ones acquired meanwhile by another route.
+func (c *sourceCheck) recalled(left []source.Item, offered map[string]source.Item, b sourceBudget) []Candidate {
+	room := 0
+	if !c.pass.scheduled {
+		room = b.take - len(offered)
+	}
 	var out []Candidate
 	for _, item := range left {
-		if _, again := offered[item.ID]; again || c.pass.inPass[c.identity(item).Key()] != "" {
+		if c.pass.inPass[c.identity(item).Key()] != "" {
+			c.settled = append(c.settled, item.ID)
+			continue
+		}
+		if _, again := offered[item.ID]; again {
 			continue
 		}
 		if _, rejected := c.pass.f.sharedRejection(c.src, item); rejected {
 			continue
 		}
-		if candidate := candidateOf(c.identity(item), item); !c.pass.scheduled || c.pass.gaps.wants(candidate) {
+		candidate := candidateOf(c.identity(item), item)
+		if c.pass.gaps.wants(candidate) {
 			out = append(out, candidate)
+		} else if room > 0 && !candidate.Facts.Programme {
+			out = append(out, candidate)
+			room--
 		}
 	}
 	return out
@@ -225,7 +232,7 @@ func (c *sourceCheck) queue(ctx context.Context, selected []Decision, b sourceBu
 		return c.fail(ctx, "queue", "queue", "filler auto-fetch: queueing failed", err)
 	}
 	for _, item := range items {
-		c.taken = append(c.taken, item.ID)
+		c.settled = append(c.settled, item.ID)
 	}
 	c.outcomes[source.OutcomeQueued] += len(items)
 	p.queued(src.Kind, selected)
@@ -253,7 +260,7 @@ func (c *sourceCheck) queue(ctx context.Context, selected []Decision, b sourceBu
 func (c *sourceCheck) complete(ctx context.Context) error {
 	f, res := c.pass.f, c.pass.res
 	if err := f.store.CompleteCheck(ctx, c.src.ID, c.leaseUntil, SourceCheckCompletion{
-		CheckedAt: f.now(), Checkpoint: c.checkpoint, Waiting: c.waiting, Taken: c.taken,
+		CheckedAt: f.now(), Checkpoint: c.checkpoint, Waiting: c.waiting, Settled: c.settled,
 		Outcomes: c.outcomes, ReplaceOutcomes: c.replaceOutcomes,
 	}); err != nil {
 		return fmt.Errorf("complete source %q check: %w", c.src.ID, err)

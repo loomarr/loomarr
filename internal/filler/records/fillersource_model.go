@@ -57,7 +57,9 @@ type FillerSource struct {
 	// ScanCheckpoint and LastCheckSummary are the restart-safe automatic-acquisition read model.
 	ScanCheckpoint   source.Checkpoint
 	LastCheckSummary source.Outcomes
-	CreatedAt        time.Time
+	// Waiting is how many items its checks have left for the day a channel is short of them.
+	Waiting   int
+	CreatedAt time.Time
 	// Enabled is the Sources tab's on/off switch (V35). A disabled source is not scanned, not
 	// searched and not downloaded from.
 	//

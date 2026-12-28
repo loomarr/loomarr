@@ -102,6 +102,9 @@ func (g CoverageGaps) mayFill(c Candidate, need pod.Need) bool {
 // where other news doesn't. Only gap keys and needs know it; the clip is filed as news.
 const localNews clips.Role = "local_news"
 
+// programme is the role a programme's gap key names, which no need takes. Only a manual check takes one.
+const programme clips.Role = "programme"
+
 // takesRole reports whether a need takes an item of this role.
 func takesRole(need pod.Need, role clips.Role) bool {
 	if role == localNews {
@@ -139,6 +142,9 @@ func (g *CoverageGaps) take(c Candidate) {
 // or not a need takes them, since that is what the clip will be. The station search that found it is
 // recorded only for an item that states no role.
 func (g CoverageGaps) keyOf(c Candidate) string {
+	if c.Facts.Programme {
+		return RoleGapKey(programme, c.Facts.Era)
+	}
 	switch role := g.roleOf(c); role {
 	case "":
 		return StationGapKey(c.StationSearch)

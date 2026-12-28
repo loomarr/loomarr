@@ -268,9 +268,9 @@ tables:
     columns:
       source_id: The source checked (filler_sources.id).
       disposition: >
-        What happened to the items: queued (sent for download), waiting (left for the day a channel
-        is short of it), already_known, too_short, too_long, live (a live stream), upcoming (not yet
-        available), private, unavailable or metadata_incomplete.
+        What happened to the items: queued (sent for download), already_known, too_short,
+        too_long, live (a live stream), upcoming (not yet available), private, unavailable or
+        metadata_incomplete.
       item_count: How many items had that outcome.
 
   - name: filler_source_listings
@@ -279,7 +279,8 @@ tables:
       check had taken its fill. A later check takes one when a channel is short of it, since the
       source's own listing has moved past it by then.
     retention: >
-      Kept until the item is downloaded; goes with its source (deleted when that is).
+      Kept until a check queues the item or finds it acquired; goes with its source (deleted when
+      that is).
     columns:
       source_id: The source that lists the item (filler_sources.id).
       remote_id: The item's id at the provider.

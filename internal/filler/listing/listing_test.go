@@ -30,7 +30,15 @@ func TestRead_TheRoleOfAnItem(t *testing.T) {
 		// A station's own pieces are filed as interstitials, as a cut promo is.
 		{"WAAA Halloween Promo (1979)", "", clips.Interstitial},
 		{"WAAA Sign-Off 1985", "", clips.Interstitial},
+		{"WAAA Station Sign Off 1985", "", clips.Interstitial},
 		{"WAAA 6pm Newscast (June 7, 1997)", "", clips.News},
+		{"WAAA 6pm Newscast Promo 1984", "", clips.Interstitial},
+		{"Brambly Show all new episode tonight 1996", "", clips.Interstitial},
+		// A description is often of the tape an item came from, so the title's words come before it.
+		{"WAAA Halloween Promo (1979)", "From a tape of 1979 commercials.", clips.Interstitial},
+		// A sign that hangs somewhere is not a station's.
+		{"Neon Sign on Main Street 1984", "", clips.Unclassified},
+		{"Fizzwell Stop Sign Off Road Truck 1990", "", clips.Unclassified},
 		// The words of an ad outrank them.
 		{"Brambly Movie promo commercial 1987", "", clips.Commercial},
 		{"Brambly Show full episode with commercials", "", clips.Commercial},
@@ -51,8 +59,13 @@ func TestRead_WhetherAnItemIsAProgramme(t *testing.T) {
 		"Brambly Show full episode with commercials": false,
 		"Promo for the 1st episode of Brambly":       false,
 		"Fizzwell Cola 1987":                         false,
+		"WAAA Pregame (Smith/Jones) 2003":            true,
+		"Brambly Next Episode Preview 1995":          false,
+		"Fizzwell Hit Parade Cigarettes 1957":        false,
+		"Fizzwell Pudding Pregame Snack 1988":        false,
 	} {
-		if got := listing.Read(listing.Text{Title: title}).Programme; got != want {
+		// What the description says of the broadcast doesn't make a programme an ad.
+		if got := listing.Read(listing.Text{Title: title, Description: "Original broadcast, with commercials."}).Programme; got != want {
 			t.Errorf("%q is a programme = %v, want %v", title, got, want)
 		}
 	}

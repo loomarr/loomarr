@@ -180,13 +180,11 @@ type Item struct {
 }
 
 // Outcome is a durable, user-explainable result of considering one listed item. The set is closed
-// and matches migration 00270; extractor-specific errors belong in diagnostics.
+// and matches migration 00117; extractor-specific errors belong in diagnostics.
 type Outcome string
 
 const (
-	OutcomeQueued Outcome = "queued"
-	// OutcomeWaiting is an item left for the day a channel is short of it.
-	OutcomeWaiting            Outcome = "waiting"
+	OutcomeQueued             Outcome = "queued"
 	OutcomeAlreadyKnown       Outcome = "already_known"
 	OutcomeTooShort           Outcome = "too_short"
 	OutcomeTooLong            Outcome = "too_long"

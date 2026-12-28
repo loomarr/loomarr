@@ -17,13 +17,6 @@ CREATE TABLE filler_source_listings (
     PRIMARY KEY (source_id, remote_id)
 );
 
-ALTER TABLE filler_source_check_outcomes
-    DROP CONSTRAINT filler_source_check_outcomes_disposition_check,
-    ADD CONSTRAINT filler_source_check_outcomes_disposition_check CHECK (disposition IN (
-        'queued', 'waiting', 'already_known', 'too_short', 'too_long', 'live', 'upcoming',
-        'private', 'unavailable', 'metadata_incomplete'
-    ));
-
 -- +goose Down
 -- No down: forward-only (§16).
 SELECT 1;
