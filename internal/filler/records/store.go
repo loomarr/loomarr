@@ -23,6 +23,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler"
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/asset"
+	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/enrichment"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/pod"
@@ -234,6 +235,17 @@ type FillerPipelineStore interface {
 	// commonest first.
 	MarkIdleClips(ctx context.Context, why map[string]string, at time.Time, gap time.Duration) ([]pipelinestate.IdleClip, error)
 	CountIdleClips(ctx context.Context) ([]pipelinestate.IdleCount, error)
+	// ClipTurnover reads which clips on air are worn, watched at least that many times, and which are
+	// fresh, with no place in an ad set yet (#5154). A clip added by hand is never worn, and none is
+	// fresh until MarkClipsCompared records that it is no copy of another. SettleClips
+	// records that fresh clips took places that stood empty; RetireWornClip lets a worn clip go for the
+	// fresh one that has its place, which is then settled too, or does nothing when either has changed.
+	ClipTurnover(ctx context.Context, airings int) (clips.Turnover, error)
+	MarkClipsCompared(ctx context.Context, hashes []string) error
+	SettleClips(ctx context.Context, hashes []string) error
+	RetireWornClip(ctx context.Context, hash, fresh string, at time.Time) (bool, error)
+	// CountUnplacedArrivals counts the downloads since then that took no place in a set, by their gap key.
+	CountUnplacedArrivals(ctx context.Context, since time.Time) (map[string]int, error)
 	// ListPipelineWork returns non-terminal rows due at or before `now`, oldest first, with a
 	// total order so one clip cannot starve while another is worked repeatedly.
 	ListPipelineWork(ctx context.Context, now time.Time, limit int) ([]pipelinestate.ClipPipeline, error)

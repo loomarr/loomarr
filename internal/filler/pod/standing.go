@@ -25,12 +25,18 @@ type Standing struct {
 	// same until the right ones arrive. A holiday clip, a pinned clip, and a bumper or station ID a
 	// channel can air are never surplus.
 	Surplus []string
+	// Replaced is the surplus clips that have aired enough, each with the fresh clip that lets it go
+	// (#5154).
+	Replaced []Replacement
+	// Placed is the fresh clips that have filled places in their ad sets that stood empty, so none of
+	// them lets a worn clip go.
+	Placed []string
 }
 
 // StandingFor reads Standing over one catalog load. The sets, their targets and the clips that fill
 // them are the ones fetching seeks (adSets). With no channel it reports nothing, since no channel is
 // no reason to call every clip idle.
-func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airings []clips.Airing, spacing time.Duration, now time.Time) (Standing, error) {
+func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airings []clips.Airing, turnover clips.Turnover, spacing time.Duration, now time.Time) (Standing, error) {
 	if len(channels) == 0 {
 		return Standing{}, nil
 	}
@@ -40,7 +46,7 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 	}
 	pol := a.pol()
 	played := timesAired(airings)
-	draws, sets := a.adSets(catalog, channels, airings, spacing, now)
+	draws, sets := a.adSets(catalog, channels, airings, turnover, spacing, now)
 
 	fits := map[string]bool{}            // some channel can air it
 	kept := map[string]bool{}            // some channel needs it
@@ -58,7 +64,7 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 	// which clips count toward it: a clip every live channel excludes counts for the paused one. Both
 	// readings are kept, so what goes is never what fetching would ask for.
 	if live := slices.DeleteFunc(slices.Clone(channels), func(ch PoolChannel) bool { return ch.Paused }); len(live) < len(channels) {
-		_, liveSets := a.adSets(catalog, live, airings, spacing, now)
+		_, liveSets := a.adSets(catalog, live, airings, turnover, spacing, now)
 		keepPicks(liveSets)
 	}
 	for _, d := range draws {
@@ -80,13 +86,13 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 				continue
 			}
 			fits[c.ID()] = true
+			if slices.ContainsFunc(d.sets, func(s *adSet) bool { return s.picks[c.ID()] }) {
+				have++ // a pinned one too, or each pin would keep a surplus clip in its stead
+				continue
+			}
 			seasonal, _ := seasonOf(c, d.w.Season)
 			if fit.Pinned || seasonal || c.EffectivePlacement() != PlacementBreakBody {
 				kept[c.ID()] = true // a pin is the operator's word; a bookend is not drawn from the commercial ladder
-				continue
-			}
-			if slices.ContainsFunc(d.sets, func(s *adSet) bool { return s.picks[c.ID()] }) {
-				have++
 				continue
 			}
 			rung := 1
@@ -118,6 +124,7 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 	mostAired := func(x, y string) int { return cmp.Or(cmp.Compare(played[y], played[x]), cmp.Compare(x, y)) }
 	slices.SortFunc(out.Idle, mostAired)
 	slices.SortFunc(out.Surplus, mostAired)
+	out.Replaced, out.Placed = settle(sets, out.Surplus, turnover)
 	return out, nil
 }
 

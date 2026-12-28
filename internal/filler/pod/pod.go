@@ -286,6 +286,9 @@ type Policy struct {
 	// Cooldown is a preference, never permission to leave a break empty. Rotation ranks new clips,
 	// then least-recently played clips outside this interval, then deterministically relaxes it.
 	Cooldown time.Duration
+	// WearsAfter is how many watched airings wear a clip out, so that a fresh one takes its place
+	// (Freshness.WearsAfter). 0 is never. It decides what is fetched and let go, not what a break airs.
+	WearsAfter int
 	// Calendar is the household's holiday calendar, the one programming reads (#2030): it dates
 	// each break's Window.Season.
 	Calendar schedule.Calendar

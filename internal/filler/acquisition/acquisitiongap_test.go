@@ -428,6 +428,35 @@ func TestNewCoverageGaps_CountsTheClipsOnTheirWay(t *testing.T) {
 	}
 }
 
+// A download that took no place in an ad set holds off one replacement for a worn clip that its listing
+// says it might have been. It never holds off a clip a set lacks.
+func TestHoldOff_ArrivalsWithoutAPlaceDelayReplacementsAlone(t *testing.T) {
+	due := func(need pod.Need, n int) pod.Need {
+		need.Due = n
+		return need
+	}
+	needs := []pod.Need{due(ads(nineties, 6), 4), due(others(nineties, 2), 2), ads(noughties, 3)}
+	for name, tc := range map[string]struct {
+		arrivals map[string]int
+		want     []pod.Need
+	}{
+		"nothing":                    {nil, needs},
+		"one of its years":           {map[string]int{"era:1994": 1}, []pod.Need{due(ads(nineties, 5), 3), due(others(nineties, 2), 2), ads(noughties, 3)}},
+		"undated":                    {map[string]int{"": 2}, []pod.Need{due(ads(nineties, 4), 2), due(others(nineties, 2), 2), ads(noughties, 3)}},
+		"more than are due":          {map[string]int{"": 20, "role:psa:1994": 20}, []pod.Need{ads(nineties, 2), ads(noughties, 3)}},
+		"for a set that holds fresh": {map[string]int{"era:2004": 3}, needs},
+	} {
+		if got := acquisition.HoldOff(needs, tc.arrivals); !sameNeeds(got, tc.want) {
+			t.Errorf("%s: needs = %+v, want %+v", name, got, tc.want)
+		}
+	}
+	// The clips on their way fill what the sets lack first.
+	left := acquisition.NewCoverageGaps(acquisition.HoldOff(needs, map[string]int{"era:1994": 1}), map[string]int{"era:1996": 4}).Needs
+	if want := []pod.Need{due(ads(nineties, 1), 1), due(others(nineties, 2), 2), ads(noughties, 3)}; !sameNeeds(left, want) {
+		t.Errorf("with four on their way: needs = %+v, want %+v", left, want)
+	}
+}
+
 // What a download records is what a later pass reads back, so a queued item counts once toward the
 // need it was chosen for.
 func TestPlanAcquisitionFor_TheRecordedGapCountsTheClipOnItsWay(t *testing.T) {

@@ -94,12 +94,12 @@ func (f *Fetcher) dueSources(srcs []FetchSource, sourceID string, scheduled bool
 // its catalog is full; res.StoppedBy says which.
 func (p *fetchPass) prepare(ctx context.Context, now time.Time) (stop bool, err error) {
 	f := p.f
-	have, err := f.store.CatalogPaths(ctx)
+	have, err := f.store.CatalogSize(ctx)
 	if err != nil {
-		return false, fmt.Errorf("read catalog: %w", err)
+		return false, fmt.Errorf("count catalog: %w", err)
 	}
-	// The catalog is one input to selection; source-local history and acquisition intent also
-	// determine whether a discovered item is eligible to be offered again.
+	// Source-local history and acquisition intent determine whether a discovered item is eligible to
+	// be offered again.
 	existing, err := f.store.ListAcquisitionRemoteStates(ctx)
 	if err != nil {
 		return false, fmt.Errorf("read acquisition remote states: %w", err)
@@ -143,11 +143,11 @@ func (p *fetchPass) prepare(ctx context.Context, now time.Time) (stop bool, err 
 		return true, nil
 	}
 	if !p.gaps.Met() {
-		p.gapReason = " The channels' ad sets are short of " + formatNeeds(p.gaps.Needs) + "."
+		p.gapReason = " The channels' ad sets want " + formatNeeds(p.gaps.Needs) + "."
 	}
-	if max := f.limits.MaxCatalogClips(); max > 0 && len(have) >= max {
+	if max := f.limits.MaxCatalogClips(); max > 0 && have >= max {
 		p.res.StoppedBy = "catalog"
-		f.logStop("catalog", len(have), max)
+		f.logStop("catalog", have, max)
 		return true, nil
 	}
 	return false, nil

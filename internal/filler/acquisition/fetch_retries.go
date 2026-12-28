@@ -61,11 +61,11 @@ func (f *Fetcher) retryDownloads(ctx context.Context, res *FetchResult) error {
 		kept = append(kept, d)
 	}
 	due = kept
-	paths, err := f.store.CatalogPaths(ctx)
+	have, err := f.store.CatalogSize(ctx)
 	if err != nil {
-		return fmt.Errorf("read catalog: %w", err)
+		return fmt.Errorf("count catalog: %w", err)
 	}
-	if max := f.limits.MaxCatalogClips(); max > 0 && len(paths) >= max {
+	if max := f.limits.MaxCatalogClips(); max > 0 && have >= max {
 		res.StoppedBy = "catalog"
 		return nil
 	}

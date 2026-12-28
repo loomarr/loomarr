@@ -320,6 +320,14 @@ func declaredChannelsAndFiller() []Setting {
 			Doc: "The most clips each enabled source may add in one automatic check.",
 		},
 		{
+			// The airings each choice stands for are pod.Freshness.WearsAfter.
+			Key: "filler.freshness", Label: "How often commercials change", EnvVar: "FILLER_FRESHNESS", Group: GroupFiller,
+			Kind: KindEnum, Default: "normal",
+			Enum:   []EnumOption{opt("slow", "Slowly"), opt("normal", "Normally"), opt("fast", "Quickly")},
+			Doc:    "How soon a commercial you've seen several times makes way for a new one.",
+			Detail: "Normally that is after you've watched it about 5 times, slowly after 10 and quickly after 3. A commercial goes only once a new one of the same kind is ready, and then its file is deleted. Commercials you pinned, or whose files you added yourself, always stay.",
+		},
+		{
 			// ⚠ OFF until automatic splitting is certified (#952, #963; #1773). Every filler item
 			// waiting on a person was a compilation reel whose cut points needed confirming, and
 			// review should be a last resort. Off holds back only NEW reels from sources and

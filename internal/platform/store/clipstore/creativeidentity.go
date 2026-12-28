@@ -26,7 +26,7 @@ var ErrInferiorCopyMismatch = errors.New("store: inferior copy must name two dif
 // MergeInferiorCopy folds a losing copy into the surviving copy of the same ad in one transaction:
 // the survivor takes the loser's play count and household rotation history, its variant links,
 // any copies that had lost to it, a name a person curated on it, and its channel pins and exclusions,
-// and its week without a channel starts over. The loser's catalog row and derived rows are deleted and
+// and its week without a channel starts over. It stays fresh only if both copies were. The loser's catalog row and derived rows are deleted and
 // it is remembered as an inferior copy. Its files are the caller's to delete; Sync then never
 // catalogues them again.
 func (s *Store) MergeInferiorCopy(ctx context.Context, c InferiorCopy) error {
@@ -39,13 +39,14 @@ func (s *Store) MergeInferiorCopy(ctx context.Context, c InferiorCopy) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var live int
-	if err := tx.QueryRowContext(ctx, s.h.Rebind(`SELECT COUNT(*) FROM clips WHERE hash IN (?, ?)`),
-		c.ClipHash, c.SurvivorHash).Scan(&live); err != nil {
+	// Both clips' rows, then their pipeline rows, before any write, in the order a retire takes them.
+	if live, err := s.lockPairTx(ctx, tx, `SELECT hash FROM clips WHERE hash IN (?, ?) ORDER BY hash`, c.ClipHash, c.SurvivorHash); err != nil {
 		return fmt.Errorf("merge inferior copy %s: %w", c.ClipHash, err)
-	}
-	if live != 2 {
+	} else if live != 2 {
 		return ErrInferiorCopyMismatch
+	}
+	if err := ClipsOn(s, tx).LockPipelineRows(ctx, c.ClipHash, c.SurvivorHash); err != nil {
+		return fmt.Errorf("merge inferior copy %s: %w", c.ClipHash, err)
 	}
 	loser, survivor := c.ClipHash, c.SurvivorHash
 	curated := string(clips.NameFromCurated)
@@ -63,6 +64,10 @@ func (s *Store) MergeInferiorCopy(ctx context.Context, c InferiorCopy) error {
 		// A channel may have been airing the losing copy, so the ad's week without one starts afresh (#5135).
 		{`UPDATE filler_clip_pipeline SET idle_since = 0, idle_seen = 0, idle_reason = ''
 		  WHERE clip_hash = ? AND files_deleted_at = 0`, []any{survivor}},
+		// The survivor has the place in its ad set that the loser had, so it lets no worn clip go (#5154).
+		{`UPDATE filler_clip_pipeline SET fresh = ? WHERE clip_hash = ?
+		    AND EXISTS (SELECT 1 FROM filler_clip_pipeline l WHERE l.clip_hash = ? AND l.fresh = ?)`,
+			[]any{false, survivor, loser, false}},
 		{`INSERT INTO filler_inferior_copies (clip_hash, source_hash, survivor_hash, decided_at)
 		  VALUES (?, ?, ?, ?)
 		  ON CONFLICT(clip_hash) DO UPDATE SET source_hash = excluded.source_hash,

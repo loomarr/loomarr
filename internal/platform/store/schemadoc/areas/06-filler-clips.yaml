@@ -500,6 +500,12 @@ tables:
       idle_reason: >
         Why most channels cannot air it, while idle_since is set: facts, era, role, duration, quality,
         category, audience, geography, excluded or language. Empty otherwise.
+      fresh: >
+        True from the clip's arrival until it takes a place in an ad set: an empty one, or that of a
+        clip that has aired enough, which is then let go. So each arrival lets at most one clip go.
+      compared: >
+        True once the hourly identity job has compared the clip with the others and found it to be an ad
+        of its own, not a copy still to be merged. A fresh clip lets none go before that.
 
   - name: filler_clip_variants
     about: >

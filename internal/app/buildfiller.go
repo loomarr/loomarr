@@ -508,9 +508,10 @@ func buildPodAdapter(st podStores, set resolved, calendar func() schedule.Calend
 			// V51f: the pod-eligibility duration bounds. Both default to 0s = off, so
 			// `durationEligible` returns true on an untouched install; setting one is what lets
 			// `PoolReport.Eligible` differ from `Commercials` instead of restating it.
-			MinClipMs: settings.FillerMinClipDuration.Get(set).Milliseconds(),
-			MaxClipMs: settings.FillerMaxClipDuration.Get(set).Milliseconds(),
-			Cooldown:  time.Duration(settings.FillerCooldownSeconds.Get(set)) * time.Second,
+			MinClipMs:  settings.FillerMinClipDuration.Get(set).Milliseconds(),
+			MaxClipMs:  settings.FillerMaxClipDuration.Get(set).Milliseconds(),
+			Cooldown:   time.Duration(settings.FillerCooldownSeconds.Get(set)) * time.Second,
+			WearsAfter: pod.Freshness(settings.FillerFreshness.Get(set)).WearsAfter(),
 			// The household calendar programming reads (#2030): a holiday's commercials air only
 			// in its season.
 			Calendar: calendar(),

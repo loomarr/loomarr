@@ -48,6 +48,10 @@ type Store interface {
 	ListClipVariants(ctx context.Context) (map[string][]string, error)
 	LinkClipVariants(ctx context.Context, a, b string) error
 	MergeInferiorCopy(ctx context.Context, c InferiorCopy) error
+	// MarkClipsCompared records that these clips are ads of their own: compared with every other one
+	// measured, their copies merged and their versions linked. No worn ad makes way for a clip before
+	// that (#5154).
+	MarkClipsCompared(ctx context.Context, hashes []string) error
 	// ListWantedCopies is every retired defective copy still waiting for a better one (#2036).
 	ListWantedCopies(ctx context.Context) ([]WantedCopy, error)
 	// HasAcquisition reports whether the database holds a download.
@@ -183,12 +187,14 @@ func (ci *Job) Run(ctx context.Context) (Result, error) {
 	for i := range survivorOf {
 		survivorOf[i] = i
 	}
-	for _, copies := range members {
+	unmerged := map[int]bool{} // groups with copies a later pass may yet merge
+	for root, copies := range members {
 		if len(copies) < 2 {
 			continue
 		}
 		best := slices.MinFunc(copies, func(a, b int) int { return ci.compareCopies(ctx, measured[a], measured[b]) })
 		if byHand, settled := ci.addedByHand(ctx, measured[best]); byHand && !settled {
+			unmerged[root] = true
 			continue // its lead may not hold, and the copies it would replace are deleted for good
 		}
 		for _, loser := range copies {
@@ -202,6 +208,7 @@ func (ci *Job) Run(ctx context.Context) (Result, error) {
 				ci.warn("identity: copy could not be merged", "clip", measured[loser].Hash,
 					"survivor", measured[best].Hash, "err", err)
 				survivorOf[loser] = loser
+				unmerged[root] = true
 				continue
 			}
 			res.Merged++
@@ -225,6 +232,16 @@ func (ci *Job) Run(ctx context.Context) (Result, error) {
 		}
 		existing[a], existing[b] = append(existing[a], b), append(existing[b], a)
 		res.Linked++
+	}
+	var compared []string
+	for i, c := range measured {
+		// A clip still waiting for a fingerprint may be a copy of any of them.
+		if res.Pending == 0 && survivorOf[i] == i && !unmerged[group.find(i)] {
+			compared = append(compared, c.Hash)
+		}
+	}
+	if err := ci.store.MarkClipsCompared(ctx, compared); err != nil {
+		return res, err
 	}
 	if ci.log != nil && (res.Merged > 0 || res.Linked > 0 || res.Upgraded > 0) {
 		ci.log.Info("identity: catalog holds each ad once",

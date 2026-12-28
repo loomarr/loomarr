@@ -95,6 +95,7 @@ var (
 	FillerSourceAutomatic           = BoolKey{"filler.source.automatic"}
 	FillerFetchEvery                = DurationKey{"filler.fetch.every"}
 	FillerFetchMaxPerRun            = IntKey{"filler.fetch.max_per_run"}
+	FillerFreshness                 = StringKey{"filler.freshness"}
 	FillerAcquisitionCompilations   = BoolKey{"filler.acquisition.compilations"}
 	FillerFetchMaxCatalogClips      = IntKey{"filler.fetch.max_catalog_clips"}
 	FillerStorageLibraryBudgetGb    = IntKey{"filler.storage.library_budget_gb"}

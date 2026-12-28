@@ -20,6 +20,7 @@ type PodStore interface {
 	ListChannels(ctx context.Context) ([]channelstore.Channel, error)
 	GetClip(ctx context.Context, id string) (clipstore.Clip, error)
 	CountClips(ctx context.Context, filter clipstore.ClipFilter) (int, error)
+	ClipTurnover(ctx context.Context, airings int) (clips.Turnover, error)
 }
 
 // PodPreview bridges pod.Adapter → api.PodPreviewer (§12). It exists to
@@ -194,7 +195,35 @@ func (a PodPreview) Needs(ctx context.Context, airings []clips.Airing, spacing t
 	if err != nil {
 		return nil, err
 	}
-	return a.pods.NeedsFor(ctx, live, airings, spacing, now)
+	turnover, err := a.turnover(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return a.pods.NeedsFor(ctx, live, airings, turnover, spacing, now)
+}
+
+// turnover is the clips the household has watched often enough to make way, and the fresh ones to take
+// their places (#5154). A clip some channel pins never wears out, whatever that channel's status: a
+// pin keeps the clip, so a replacement fetched for it would replace nothing.
+func (a PodPreview) turnover(ctx context.Context) (clips.Turnover, error) {
+	after := a.pods.WearsAfter()
+	if after <= 0 {
+		return clips.Turnover{}, nil
+	}
+	turnover, err := a.store.ClipTurnover(ctx, after)
+	if err != nil {
+		return clips.Turnover{}, err
+	}
+	every, err := a.channelsWhere(ctx, func(schedule.ChannelStatus) bool { return true })
+	if err != nil {
+		return clips.Turnover{}, err
+	}
+	for _, ch := range every {
+		for _, hash := range ch.Selection.Pinned {
+			delete(turnover.Worn, hash)
+		}
+	}
+	return turnover, nil
 }
 
 // Standing reads how the channels stand toward the clips on air, for a full budget to evict by
@@ -208,7 +237,11 @@ func (a PodPreview) Standing(ctx context.Context, airings []clips.Airing, spacin
 	if err != nil {
 		return pod.Standing{}, err
 	}
-	return a.pods.StandingFor(ctx, kept, airings, spacing, now)
+	turnover, err := a.turnover(ctx)
+	if err != nil {
+		return pod.Standing{}, err
+	}
+	return a.pods.StandingFor(ctx, kept, airings, turnover, spacing, now)
 }
 
 // Clips is the most clips the channels' ad sets take when nothing is missing, for the library's

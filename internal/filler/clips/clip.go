@@ -417,6 +417,15 @@ type Airing struct {
 	RecordedAt time.Time
 }
 
+// Turnover is what the ad sets go by to change the ads they hold (#5154).
+type Turnover struct {
+	// Worn is the clips that have aired enough to make way for a fresh one, by hash.
+	Worn map[string]bool
+	// Fresh is the clips that have not taken a place in an ad set yet, by hash. Taking a worn clip's
+	// place lets that clip go, and a clip does so at most once.
+	Fresh map[string]bool
+}
+
 // TranscriptNone is the sentinel a wordless clip records (§10 V44) — the transcript column's
 // analogue of the language gate's language.None.
 //

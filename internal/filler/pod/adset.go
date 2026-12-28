@@ -20,10 +20,12 @@ import (
 type adSet struct {
 	w       Window // matches the clips the set holds; it names no channel, pin or exclusion
 	want    int
+	recipe  recipe
 	draws   []*channelDraw
 	picks   map[string]bool // the clips that count toward the recipe
 	short   map[Line]int    // what the recipe lacks, by line
-	members []Clip          // everything the set could air, least aired first
+	due     map[Line]int    // how many of picks are worn, and want a fresh one in their stead, by line
+	members []Clip          // everything the set could air, worn clips last, then least aired first
 }
 
 // channelDraw is one channel and the sets it draws on.
@@ -38,7 +40,10 @@ type channelDraw struct {
 // its channels gives it, and fills each recipe from the catalog. What fetching is short of
 // (NeedsFor) and what a full budget keeps (StandingFor) both come from here, so neither can undo the
 // other.
-func (a *Adapter) adSets(catalog []Clip, channels []PoolChannel, airings []clips.Airing, spacing time.Duration, now time.Time) ([]*channelDraw, []*adSet) {
+//
+// A set counts a worn clip (#5154) only where it has nothing fresher, so it is never short for having
+// aired what it holds.
+func (a *Adapter) adSets(catalog []Clip, channels []PoolChannel, airings []clips.Airing, turnover clips.Turnover, spacing time.Duration, now time.Time) ([]*channelDraw, []*adSet) {
 	pol := a.pol()
 	played := timesAired(airings)
 	draws := make([]*channelDraw, len(channels))
@@ -49,6 +54,12 @@ func (a *Adapter) adSets(catalog []Clip, channels []PoolChannel, airings []clips
 		splits[ch.ChannelID] = draws[i].split
 	}
 	targets := sizePool(airings, splits, spacing, now)
+	wears := func(c Clip) int {
+		if turnover.Worn[c.ID()] {
+			return 1
+		}
+		return 0
+	}
 
 	var sets []*adSet
 	byKey := map[string]*adSet{}
@@ -85,9 +96,11 @@ func (a *Adapter) adSets(catalog []Clip, channels []PoolChannel, airings []clips
 			}
 		}
 		slices.SortFunc(set.members, func(x, y Clip) int {
-			return cmp.Or(cmp.Compare(played[x.ID()], played[y.ID()]), cmp.Compare(x.ID(), y.ID()))
+			return cmp.Or(cmp.Compare(wears(x), wears(y)), cmp.Compare(played[x.ID()], played[y.ID()]), cmp.Compare(x.ID(), y.ID()))
 		})
-		set.picks, set.short = recipeFor(set.want, set.w.Roles, set.w.Categories).fill(set.members)
+		set.recipe = recipeFor(set.want, set.w.Roles, set.w.Categories)
+		set.picks, set.short = set.recipe.fill(set.members)
+		set.due = set.wornPicks(turnover)
 	}
 	return draws, sets
 }
@@ -126,10 +139,13 @@ func (s *adSet) excludes(hash string) bool {
 
 // NeedsFor reads what the channels' sets lack over one catalog load, largest shortage first: each
 // line of each set's recipe over the years the set airs, then the bookends of the channel with the
-// fewest. Sets that differ only in audience, category or place within a country become one need, the
-// largest of theirs: a listing says nothing of audience, and the kids' ads a kids set takes count for
-// the family set too.
-func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings []clips.Airing, spacing time.Duration, now time.Time) ([]Need, error) {
+// fewest. A worn clip a set still counts is one it needs a replacement for, so it is lacking too.
+// Bookends never wear: a channel airs its few at every break, and an ident is part of its look.
+//
+// Sets that differ only in audience, category or place within a country become one need, the largest
+// of theirs: a listing says nothing of audience, and the kids' ads a kids set takes count for the
+// family set too.
+func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings []clips.Airing, turnover clips.Turnover, spacing time.Duration, now time.Time) ([]Need, error) {
 	if len(channels) == 0 {
 		return nil, nil
 	}
@@ -137,14 +153,14 @@ func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings 
 	if err != nil {
 		return nil, err
 	}
-	draws, sets := a.adSets(catalog, channels, airings, spacing, now)
+	draws, sets := a.adSets(catalog, channels, airings, turnover, spacing, now)
 	pol := a.pol()
 	var needs []Need
-	add := func(line Line, eras []EraRange, w Window, short int) {
-		if short <= 0 {
+	add := func(line Line, eras []EraRange, w Window, lacking, due int) {
+		if lacking+due <= 0 {
 			return
 		}
-		need := Need{Line: line, Roles: lineRoles(line, w.Roles), Eras: eras, Language: commercialLanguage(w, pol), Short: short,
+		need := Need{Line: line, Roles: lineRoles(line, w.Roles), Eras: eras, Language: commercialLanguage(w, pol), Short: lacking + due, Due: due,
 			LocalNews: line == LineOther && slices.Contains(admittedRoles(w.Roles), StationID) && len(pol.area(w.Geography).Stations) > 0}
 		need.Countries = airedCountries(w, pol)
 		same := slices.IndexFunc(needs, need.sameClips)
@@ -152,7 +168,9 @@ func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings 
 			needs = append(needs, need)
 			return
 		}
-		needs[same].Short = max(needs[same].Short, short)
+		lacking = max(lacking, needs[same].Short-needs[same].Due)
+		needs[same].Short = max(needs[same].Short, need.Short)
+		needs[same].Due = needs[same].Short - lacking
 	}
 	for _, set := range sets {
 		eras := set.w.eraWindows()
@@ -160,11 +178,11 @@ func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings 
 			eras = nil
 		}
 		for line, short := range set.short {
-			add(line, eras, set.w, short)
+			add(line, eras, set.w, short, set.due[line])
 		}
 	}
 	for _, d := range draws {
-		add(LineBookends, nil, d.w, a.bookendsShort(catalog, d.w))
+		add(LineBookends, nil, d.w, a.bookendsShort(catalog, d.w), 0)
 	}
 	slices.SortFunc(needs, func(x, y Need) int {
 		return cmp.Or(cmp.Compare(y.Short, x.Short), slices.CompareFunc(x.Eras, y.Eras, func(a, b EraRange) int {
@@ -180,7 +198,7 @@ func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings 
 // for several sets, as a kids' ad does for the family set of its decade.
 func (a *Adapter) ClipsFor(channels []PoolChannel, airings []clips.Airing, spacing time.Duration, now time.Time) int {
 	// An empty catalog is short of all of it.
-	draws, sets := a.adSets(nil, channels, airings, spacing, now)
+	draws, sets := a.adSets(nil, channels, airings, clips.Turnover{}, spacing, now)
 	total := 0
 	for _, set := range sets {
 		for _, short := range set.short {

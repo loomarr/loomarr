@@ -428,8 +428,8 @@ An enabled source is checked on its effective policy and new items download with
   never download automatically. Reset clears both overrides. Filler → Manage presents the global
   policy as **Automatic downloads** (Never, 6 h, 12 h, daily, weekly, custom) and states the
   consequence ("3 sources means at most 30 new clips per check").
-- **Fetching fills each ad set's recipe and stops when none is short** (#2035, #5142; decisions 1
-  and 16 of #3838). An **ad set** is the clips that the channels of one decade, audience, place and
+- **Fetching fills each ad set's recipe and stops when none is short or worn** (#2035, #5142, #5154;
+  decisions 1 and 16 of #3838). An **ad set** is the clips that the channels of one decade, audience, place and
   language share, so a hundred channels of ten kinds need ten sets. Channels narrowed to different
   roles or categories do not share one. A clip counts toward every set that can air it from its own
   era.
@@ -455,6 +455,24 @@ An enabled source is checked on its effective policy and new items download with
     count once. A holiday clip never counts, since the set would be short again after the holiday.
   - **Bookends** are counted for each channel: at least 6 bumpers or station IDs its audience
     ceiling admits.
+  - **An ad wears out** (#5154, decisions 2 and 25 of #3838). One the household has watched 5 times,
+    on any channel, is worn: 10 times when `filler.freshness` is slow, 3 when it is fast. A set counts
+    its worn ads last, after everything fresher, and seeks a replacement for each one it still counts.
+    So a worn ad keeps its place until a fresh one of its kind is Ready, and with nothing new to be had
+    the set airs what it holds. [Upkeep](#filler-lets-go-on-its-own) then lets the worn one go. The
+    count is `clips.play_count`, since `filler_airings` keeps only a clip's newest airings.
+    - An ad any channel pins never wears out, nor does one added by hand, so they count like any fresh
+      ad. Bookends don't either: a channel airs its few in every break, and an ident is part of its
+      look. Nor do holiday clips, which are in no set.
+    - An arrival can leave the worn ads where they are: a listing with no year turns out to be of
+      another decade, the clip is refused or merged with a copy the library holds, or it is one more ad
+      of a category the set has its fifth of.
+      Each such download of the past week holds off one replacement its listing says it might have
+      been, or more of them would be fetched at every check. It is counted by its gap key, as clips on
+      their way are. The pieces of a cut reel count one by one, except a piece merged with a copy the
+      library holds, which holds off nothing. What a set is short of is never held off.
+    - On a disk with no room for whole sets nothing turns over: every ad counts, worn or not, and there
+      is no room for a fresh one beside it. No set gives up an ad before its replacement is Ready.
   - **Clips on their way count** until they are Ready or dropped: what a queued run has still to
     download, a download waiting for intake (a day at most, since intake leaves some files in place),
     and a clip in the pipeline. Each is recorded with a gap key: the role and years its listing states
@@ -526,8 +544,11 @@ Unattended fetching can fill a disk, so it is bounded by limits that fail toward
 | --- | --- | --- |
 | `filler.fetch.every` | `6h` | default interval; `0` stops inheriting sources; custom values run from 1 minute to 7 days |
 | `filler.fetch.max_per_run` | `10` | items one source may pull per check, so a huge collection trickles in |
-| `filler.fetch.max_catalog_clips` | `2000` | whole-catalog ceiling; at the limit auto-fetch stops, while manual queueing and approved pulls still work |
+| `filler.fetch.max_catalog_clips` | `2000` | ceiling on the clips on air or held, not those let go or removed; at the limit auto-fetch stops, while manual queueing and approved pulls still work |
 | `filler.storage.library_budget_gb` | `0` (automatic) | soft allowance for managed filler media (below) |
+
+`filler.freshness` is no bound, but it sets how many replacements are fetched: an ad wears out after 10
+watched airings (`slow`), 5 (`normal`, the default) or 3 (`fast`).
 
 - One pass queues at most **50 items per provider**, a fixed internal protection. Sources left due
   are taken next pass, and a provider cannot starve others by restarting from its newest items.
@@ -646,7 +667,8 @@ reservations and the operator-facing decision.
 ### Filler lets go on its own
 
 Filler is a cache sized to the channels (#3838), so work that failed does not keep its space.
-The hourly `filler-upkeep` job (#3855) has fixed numbers and no setting (decision 25 of #3838):
+The hourly `filler-upkeep` job (#3855) has fixed numbers. The one choice is `filler.freshness`, which
+says how often an ad airs before it makes way (decision 25 of #3838):
 
 - **A clip Loomarr fetched and rejected a week ago is let go.** In one transaction the row is
   re-checked: still rejected for at least 7 days, fetched (it has an acquisition), and pinned by no
@@ -674,6 +696,27 @@ The hourly `filler-upkeep` job (#3855) has fixed numbers and no setting (decisio
     other one.
   - The Filler overview says how many clips are waiting out their week, and why (decision 20). This is
     also the one-time clean-out of an existing library: its clips get the same week.
+- **An ad that has aired enough is let go once a fresh one has its place** (#5154, decision 2 of
+  #3838). It is a worn clip that is [surplus](#a-full-budget-evicts-instead-of-stopping-filler), so no
+  ad set counts it and no channel keeps it. It goes whether or not the disk is full, retired as an
+  eviction is, with the same refusals and the same care: not while it is in a break inside the guide
+  window, not when the channels or the breaks cannot be read, and only if that still holds when asked
+  again right before it goes.
+  - **Each arrival lets at most one ad go.** Surplus alone does not say an ad was replaced: a channel
+    that takes in another decade for a day, or a set that shrinks, leaves ads surplus that nothing has
+    replaced. So a clip is `fresh` on its pipeline row from its arrival until it has taken a place in an
+    ad set. Where the place stood empty, it lets nothing go. Where a worn ad had it, that ad goes, and
+    the same transaction clears the mark. Where another ad had it, nothing goes and the mark stays. With
+    nothing arriving no worn ad goes.
+  - A fresh clip settles nothing before the identity job has compared it with the others and marked it
+    `compared` on its pipeline row. Until then it may be one more copy of an ad the library holds, and
+    merging the two would leave the worn ad's place empty. While two copies are still to be merged
+    neither is marked, and none is while a clip waits to be fingerprinted. An ad that was let go and is
+    downloaded again is compared again. The copy that survives a merge is fresh only if both were.
+  - This goes by the sets as they are. While only a channel of any era wants the nineties ads, fresh ads
+    of any decade take their places, and a nineties channel added after that finds those gone.
+  - The clips a library holds when it is upgraded are not fresh, so the upgrade itself lets none go.
+  - Any other surplus ad stays while there is room, worn or not.
 - **Its files go after the commit:** the playback file, the master and evidence copy only it names,
   then the sidecar last, since the sidecar is what names the others. Once all of them have gone the
   row records `files_moved_at`. A crash between the commit and the move leaves only bytes, and the

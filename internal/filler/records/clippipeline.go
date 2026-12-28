@@ -93,8 +93,10 @@ func scanClipPipeline(sc scannable) (pipelinestate.ClipPipeline, error) {
 // component (`filler.Pipeline`), so every column rides the update and none of them can be blanked
 // by a caller that did not know about them. The exceptions are `files_deleted_at` and
 // `files_moved_at`, which only the Retire methods, `MarkFilesMoved` and `ReadmitClip` set: a runner
-// write carrying a row read before the files went must not clear them. The `idle_`
-// columns are upkeep's (`MarkIdleClips`, idleclips.go), and a runner write leaves them too.
+// write carrying a row read before the files went must not clear them. The `idle_` columns
+// (`MarkIdleClips`, idleclips.go) and `fresh` (turnover.go) are upkeep's, and `compared` (turnover.go)
+// is the identity job's: a new row starts out fresh and not compared, and a runner write to one that
+// exists leaves them all alone.
 func (s *sqlStore) UpsertClipPipeline(ctx context.Context, p pipelinestate.ClipPipeline) error {
 	if err := s.writeClipPipeline(ctx, s.db, p); err != nil {
 		return fmt.Errorf("upsert clip pipeline %s: %w", p.ClipHash, err)
@@ -121,8 +123,8 @@ func (s *sqlStore) writeClipPipeline(ctx context.Context, exec pipelineExecer, p
 		`INSERT INTO filler_clip_pipeline (clip_hash, acquisition_id, stage, status, progress, disposition,
 		   reject_reason, reject_detail, attempts, force_run, next_run,
 		   preparation_attempt, preparation_started_at, preparation_start_reason, preparation_progress,
-		   stage_queued_at, stage_started_at, stages_json, enrolled_at, updated_at)
-		 VALUES (?, (SELECT id FROM filler_acquisition_runs WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		   stage_queued_at, stage_started_at, stages_json, enrolled_at, updated_at, fresh)
+		 VALUES (?, (SELECT id FROM filler_acquisition_runs WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(clip_hash) DO UPDATE SET
 		   acquisition_id=excluded.acquisition_id,
 		   stage=excluded.stage, status=excluded.status, progress=excluded.progress,
@@ -140,7 +142,7 @@ func (s *sqlStore) writeClipPipeline(ctx context.Context, exec pipelineExecer, p
 		p.ClipHash, storedb.OptionalID(p.AcquisitionID), string(p.Stage), string(p.Status), p.Progress, string(p.Disposition),
 		string(p.RejectReason), p.RejectDetail, p.Attempts, p.ForceRun, epoch(p.NextRun),
 		p.PreparationAttempt, epoch(p.PreparationStartedAt), string(p.PreparationStartReason), p.PreparationProgress,
-		epoch(p.StageQueuedAt), epoch(p.StageStartedAt), string(raw), epoch(p.EnrolledAt), epoch(p.UpdatedAt))
+		epoch(p.StageQueuedAt), epoch(p.StageStartedAt), string(raw), epoch(p.EnrolledAt), epoch(p.UpdatedAt), true)
 	if err != nil {
 		return err
 	}
@@ -271,12 +273,19 @@ func (s *sqlStore) RetireRejectedClip(ctx context.Context, hash string, rejected
 }
 
 // RetireReadyClip commits to deleting the files of a clip Loomarr fetched that is on air: no channel
-// could air it for a week (#5135), or a full budget evicts it for room (#3855). In one transaction it re-checks the row
-// is still Ready, fetched and not yet let go, and that no channel pins it; then it removes and reaps
-// the clip and stamps the row's files_deleted_at. The row, its fingerprint and its airings stay, and
-// the consumed acquisition still blocks a re-download. It reports whether it retired the clip; the
-// caller deletes the files after it commits.
+// could air it for a week (#5135), or a full budget evicts it for room (#3855). In one transaction it
+// re-checks the row is still Ready, fetched and not yet let go, and that no channel pins it; then it
+// removes and reaps the clip and stamps the row's files_deleted_at. The row, its fingerprint and its
+// airings stay, and the consumed acquisition still blocks a re-download. It reports whether it retired
+// the clip; the caller deletes the files after it commits.
 func (s *sqlStore) RetireReadyClip(ctx context.Context, hash string, at time.Time) (bool, error) {
+	return s.retireReadyClip(ctx, hash, "", at)
+}
+
+// retireReadyClip is RetireReadyClip and, when fresh is set, RetireWornClip. It locks the clip's row,
+// then the pipeline rows by hash, then the channels (Pinned). A merge and a re-key take them in the same
+// order, so none of them deadlocks with it.
+func (s *sqlStore) retireReadyClip(ctx context.Context, hash, fresh string, at time.Time) (bool, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("begin retire ready clip %s: %w", hash, err)
@@ -288,8 +297,11 @@ func (s *sqlStore) RetireReadyClip(ctx context.Context, hash string, at time.Tim
 	} else if err != nil {
 		return false, fmt.Errorf("lock ready clip %s: %w", hash, err)
 	}
-	query := storedb.LockRows(s.dialect, `SELECT clip_hash FROM filler_clip_pipeline
-		WHERE clip_hash = ? AND disposition = ? AND acquisition_id <> '' AND files_deleted_at = 0`)
+	if err := s.db.Clips(tx).LockPipelineRows(ctx, hash, fresh); err != nil {
+		return false, fmt.Errorf("retire ready clip %s: %w", hash, err)
+	}
+	query := `SELECT clip_hash FROM filler_clip_pipeline
+		WHERE clip_hash = ? AND disposition = ? AND acquisition_id <> '' AND files_deleted_at = 0`
 	var found string
 	err = tx.QueryRowContext(ctx, s.ph(query), hash, string(pipelinestate.DispositionReady)).Scan(&found)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -297,6 +309,16 @@ func (s *sqlStore) RetireReadyClip(ctx context.Context, hash string, at time.Tim
 	}
 	if err != nil {
 		return false, fmt.Errorf("lock ready clip %s: %w", hash, err)
+	}
+	if fresh != "" {
+		if settled, err := affectedOne(tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET fresh = ?
+			WHERE clip_hash = ? AND fresh = ? AND disposition = ? AND files_deleted_at = 0
+			  AND EXISTS (SELECT 1 FROM clips c WHERE c.hash = filler_clip_pipeline.clip_hash AND c.removed_at = 0)`),
+			false, fresh, true, string(pipelinestate.DispositionReady))); err != nil {
+			return false, fmt.Errorf("settle clip %s in the place of %s: %w", fresh, hash, err)
+		} else if !settled {
+			return false, nil
+		}
 	}
 	if pinned, err := clipTx.Pinned(ctx, hash); err != nil {
 		return false, fmt.Errorf("retire ready clip %s: %w", hash, err)
@@ -508,8 +530,9 @@ func (s *sqlStore) ListLetGoClips(ctx context.Context) (map[string]pipelinestate
 // a split reel's, which stays off the belt with the outcome it had: its pieces are already in the
 // catalog, and only a person splits it again. acquisitionID is the download that brought the file
 // back. With none somebody added it, so the clip is theirs: its row names no acquisition, which is
-// what keeps upkeep from ever letting it go. It reports false, having written nothing, for a clip
-// that is not let go or whose own files are still to be moved.
+// what keeps upkeep from ever letting it go. Like any arrival it is fresh, enrolled at the time it came,
+// and to be compared with the ads the library holds by then. It reports false, having written nothing,
+// for a clip that is not let go or whose own files are still to be moved.
 func (s *sqlStore) ReadmitClip(ctx context.Context, hash, acquisitionID string, at time.Time) (bool, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -526,10 +549,10 @@ func (s *sqlStore) ReadmitClip(ctx context.Context, hash, acquisitionID string, 
 		return false, fmt.Errorf("lock clip %s to readmit: %w", hash, err)
 	}
 	if cleared, err := affectedOne(tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET
-		files_deleted_at = 0, files_moved_at = 0, idle_since = 0, idle_seen = 0, idle_reason = '', updated_at = ?,
+		files_deleted_at = 0, files_moved_at = 0, idle_since = 0, idle_seen = 0, idle_reason = '', updated_at = ?, enrolled_at = ?, fresh = ?, compared = ?,
 		acquisition_id = (SELECT id FROM filler_acquisition_runs WHERE id = ?)
 		WHERE clip_hash = ? AND files_deleted_at > 0 AND files_moved_at > 0`),
-		epoch(at), storedb.OptionalID(acquisitionID), hash)); err != nil {
+		epoch(at), epoch(at), true, false, storedb.OptionalID(acquisitionID), hash)); err != nil {
 		return false, fmt.Errorf("readmit clip %s pipeline row: %w", hash, err)
 	} else if !cleared {
 		return false, nil

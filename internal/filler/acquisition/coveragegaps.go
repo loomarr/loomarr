@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pod"
@@ -32,6 +33,38 @@ type CoverageGaps struct {
 // gap key their download was recorded with.
 func NewCoverageGaps(needs []pod.Need, onTheWay map[string]int) CoverageGaps {
 	gaps := CoverageGaps{Needs: slices.Clone(needs)}
+	gaps.countAll(onTheWay)
+	gaps.dropFilled()
+	return gaps
+}
+
+// ArrivalRest is how long a download that took no place in an ad set holds off the next one for a worn
+// clip (HoldOff).
+const ArrivalRest = 7 * 24 * time.Hour
+
+// HoldOff is the needs less one replacement for a worn clip (Need.Due) for each of the arrivals, the
+// downloads of the last ArrivalRest that took no place in an ad set, counted by gap key. A listing says
+// little of a clip: an undated ad can turn out to be of any decade, one can be refused, and one can be
+// of a category its set has its fifth of. The set holds as many worn clips after such an arrival as
+// before, so without the wait another would be fetched at every check. What a set lacks is never held
+// off.
+func HoldOff(needs []pod.Need, arrivals map[string]int) []pod.Need {
+	due := CoverageGaps{Needs: slices.Clone(needs)}
+	for i, need := range needs {
+		due.Needs[i].Short = need.Due
+	}
+	due.countAll(arrivals)
+	out := slices.Clone(needs)
+	for i := range out {
+		left := max(due.Needs[i].Short, 0)
+		out[i].Short -= out[i].Due - left
+		out[i].Due = left
+	}
+	return slices.DeleteFunc(out, func(n pod.Need) bool { return n.Short <= 0 })
+}
+
+// countAll counts clips known only by their gap keys toward the needs. It drops none of them.
+func (g *CoverageGaps) countAll(byKey map[string]int) {
 	// The dated clips first, then those of a known role, then the rest: the less is known of a clip,
 	// the more it counts toward what the others leave.
 	unknowns := func(key string) int {
@@ -45,18 +78,17 @@ func NewCoverageGaps(needs []pod.Need, onTheWay map[string]int) CoverageGaps {
 			return 0
 		}
 	}
-	keys := slices.SortedFunc(maps.Keys(onTheWay), func(a, b string) int {
+	keys := slices.SortedFunc(maps.Keys(byKey), func(a, b string) int {
 		return cmp.Or(cmp.Compare(unknowns(a), unknowns(b)), cmp.Compare(a, b))
 	})
 	for _, key := range keys {
 		role, era := parseGapKey(key)
-		for range onTheWay[key] {
-			gaps.count(role, era, func(need pod.Need) bool {
+		for range byKey[key] {
+			g.count(role, era, func(need pod.Need) bool {
 				return (role == "" || takesRole(need, role)) && need.TakesEra(era)
 			})
 		}
 	}
-	return gaps
 }
 
 // Met reports whether no set is short of anything.
@@ -136,6 +168,7 @@ func (g CoverageGaps) knownToFill(c Candidate) bool {
 // take counts a selected item toward the needs it may fill.
 func (g *CoverageGaps) take(c Candidate) {
 	g.count(g.roleOf(c), c.Facts.Era, func(need pod.Need) bool { return g.mayFill(c, need) })
+	g.dropFilled()
 }
 
 // keyOf is the gap key to record on an item's download: the role and years its listing states, whether
@@ -156,19 +189,20 @@ func (g CoverageGaps) keyOf(c Candidate) string {
 }
 
 // count counts one clip toward the needs it may fill: every one it fills whichever of its years it is
-// from, else the largest it may turn out to fill.
+// from, else the largest it may turn out to fill. A need that is filled takes no more.
 func (g *CoverageGaps) count(role clips.Role, era pod.EraRange, mayFill func(pod.Need) bool) {
-	fills := func(need pod.Need) bool { return role != "" && mayFill(need) && need.HoldsEra(era) }
+	open := func(need pod.Need) bool { return need.Short > 0 && mayFill(need) }
+	fills := func(need pod.Need) bool { return role != "" && open(need) && need.HoldsEra(era) }
 	if slices.ContainsFunc(g.Needs, fills) {
 		g.fill(fills)
 	} else {
-		g.fillLargest(mayFill)
+		g.fillLargest(open)
 	}
 }
 
-// fill counts one clip toward the needs that take it, and drops the filled ones. A clip is for one
-// place and its listing seldom says which, so of needs for different countries or languages it counts
-// only toward those of the largest one's.
+// fill counts one clip toward the needs that take it. A clip is for one place and its listing seldom
+// says which, so of needs for different countries or languages it counts only toward those of the
+// largest one's.
 func (g *CoverageGaps) fill(takes func(pod.Need) bool) {
 	var largest pod.Need
 	for _, need := range g.Needs {
@@ -181,7 +215,6 @@ func (g *CoverageGaps) fill(takes func(pod.Need) bool) {
 			g.Needs[i].Short--
 		}
 	}
-	g.dropFilled()
 }
 
 // fillLargest counts one clip toward a single need among those that may take it: the largest of the
@@ -207,12 +240,14 @@ func (g *CoverageGaps) fillLargest(mayTake func(pod.Need) bool) {
 	}
 	if best >= 0 {
 		g.Needs[best].Short--
-		g.dropFilled()
 	}
 }
 
 func (g *CoverageGaps) dropFilled() {
 	g.Needs = slices.DeleteFunc(g.Needs, func(n pod.Need) bool { return n.Short <= 0 })
+	for i, need := range g.Needs {
+		g.Needs[i].Due = min(need.Due, need.Short) // what the set lacks is filled first
+	}
 }
 
 // roleOf is what an item is taken for: the role it states, else a commercial. "" is any role, for an

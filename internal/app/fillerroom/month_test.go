@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -55,6 +57,7 @@ type monthItem struct {
 	brand    string
 	category string
 	unusable bool // the pipeline refuses it
+	copied   bool // it is one more copy of an ad the library holds
 }
 
 // monthProvider lists its sources in order, offering what the caller does not have.
@@ -114,10 +117,19 @@ type month struct {
 	fetcher   *acquisition.Fetcher
 	governor  *storagegovernor.Governor
 	preparing []preparingClip // what the pipeline finishes at the next tick
-	downloads map[string]int
-	refused   int
-	runs      int
-	evenings  int
+	// uncompared is what has gone on air since the identity job last ran, and copies how many it merged.
+	uncompared []preparingClip
+	copies     int
+	downloads  map[string]int
+	refused    int
+	runs       int
+	evenings   int
+	// wearsAfter is how many airings wear an ad out, 0 for never.
+	wearsAfter int
+	// catalogLimit is filler.fetch.max_catalog_clips, 0 for none.
+	catalogLimit int
+	// fetchingOff is whether nothing is fetched, as when every source is switched off.
+	fetchingOff bool
 }
 
 func newMonth(t *testing.T, budget int64, supply int, eras ...[2]int) *month {
@@ -131,7 +143,7 @@ func newMonth(t *testing.T, budget int64, supply int, eras ...[2]int) *month {
 	log := slog.New(slog.DiscardHandler)
 	clock := func() time.Time { return m.now }
 	policy := func() pod.Policy {
-		return pod.Policy{Geography: pod.Geography{Country: "US"}, Cooldown: monthSpacing, PodMax: 4}
+		return pod.Policy{Geography: pod.Geography{Country: "US"}, Cooldown: monthSpacing, PodMax: 4, WearsAfter: m.wearsAfter}
 	}
 	for i, era := range eras {
 		m.channels = append(m.channels, fmt.Sprintf("ch-%d", i+1))
@@ -160,7 +172,7 @@ func newMonth(t *testing.T, budget int64, supply int, eras ...[2]int) *month {
 	m.fetcher = acquisition.NewFetcher(
 		storeadapter.NewFetch(m.st, func() time.Duration { return monthTick }, func() pod.Geography { return policy().Geography }),
 		registry, m, acquisition.FetchLimits{
-			MaxPerRun: func() int { return 10 }, MaxCatalogClips: func() int { return 0 },
+			MaxPerRun: func() int { return 10 }, MaxCatalogClips: func() int { return m.catalogLimit },
 		}, log,
 	).WithClock(clock).WithCoverageGaps(m.gaps)
 	return m
@@ -223,7 +235,11 @@ func (m *month) gaps(ctx context.Context) (acquisition.CoverageGaps, error) {
 		return acquisition.CoverageGaps{}, err
 	}
 	onTheWay, err := m.st.ClipsOnTheWay(ctx, m.now)
-	return acquisition.NewCoverageGaps(needs, onTheWay), err
+	if err != nil {
+		return acquisition.CoverageGaps{}, err
+	}
+	arrivals, err := m.st.CountUnplacedArrivals(ctx, m.now.Add(-acquisition.ArrivalRest))
+	return acquisition.NewCoverageGaps(acquisition.HoldOff(needs, arrivals), onTheWay), err
 }
 
 // Ingest reserves room as the app does and then downloads at once: each item becomes a clip the
@@ -334,6 +350,7 @@ func (m *month) prepare(ctx context.Context) error {
 		}}); err != nil {
 			return err
 		}
+		m.uncompared = append(m.uncompared, c)
 	}
 	m.preparing = nil
 	return nil
@@ -409,8 +426,10 @@ func (m *month) tick(ctx context.Context) {
 		m.t.Fatal(err)
 	}
 	m.measure()
-	if _, err := m.fetcher.Run(ctx); err != nil {
-		m.t.Fatal(err)
+	if !m.fetchingOff {
+		if _, err := m.fetcher.Run(ctx); err != nil {
+			m.t.Fatal(err)
+		}
 	}
 	clock := func() time.Time { return m.now }
 	bin := quarantine.New(m.dir, clock)
@@ -419,6 +438,41 @@ func (m *month) tick(ctx context.Context) {
 	if _, err := job.Run(ctx); err != nil {
 		m.t.Fatal(err)
 	}
+	if err := m.identify(ctx); err != nil {
+		m.t.Fatal(err)
+	}
+}
+
+// identify compares what has gone on air since the last tick with the rest, as the identity job does:
+// a copy is merged into an ad the library holds, and its file deleted. It runs after upkeep, so upkeep
+// meets every copy while it is still on air.
+func (m *month) identify(ctx context.Context) error {
+	for _, c := range m.uncompared {
+		hash := c.row.ClipHash
+		if !c.item.copied {
+			if err := m.st.MarkClipsCompared(ctx, []string{hash}); err != nil {
+				return err
+			}
+			continue
+		}
+		others := m.onAir(ctx)
+		if _, on := others[hash]; !on {
+			continue
+		}
+		for _, other := range m.uncompared {
+			delete(others, other.row.ClipHash)
+		}
+		if err := m.st.MergeInferiorCopy(ctx, clipstore.InferiorCopy{ClipHash: hash, SourceHash: hash,
+			SurvivorHash: slices.Min(slices.Collect(maps.Keys(others))), DecidedAt: m.now}); err != nil {
+			return err
+		}
+		if err := os.Remove(filepath.Join(m.dir, filepath.FromSlash(cliplibrary.ClipRelPath(hash, ".mp4")))); err != nil {
+			return err
+		}
+		m.copies++
+	}
+	m.uncompared = nil
+	return nil
 }
 
 type noStaging struct{}
@@ -432,22 +486,24 @@ type monthDay struct {
 	got     int   // clips downloaded
 	refused int   // batches there was not room for all of
 	gone    int   // clips on air in the morning that were let go by the evening
+	early   int   // those of them that had not aired enough
 	short   int   // what the sets lack at the end of the day
+	due     int   // worn ads the sets still count, for want of a fresh one
 	used    int64 // clips' worth of disk in use, quarantine included
 	repeats int   // ads that aired twice in the evening
 	ads     int   // ads that aired in the evening
 }
 
-// onAir is the clips on air.
-func (m *month) onAir(ctx context.Context) map[string]bool {
+// onAir is how often each clip on air has aired.
+func (m *month) onAir(ctx context.Context) map[string]int64 {
 	m.t.Helper()
 	list, err := m.st.ListClips(ctx, clipstore.ClipFilter{})
 	if err != nil {
 		m.t.Fatal(err)
 	}
-	out := make(map[string]bool, len(list))
+	out := make(map[string]int64, len(list))
 	for _, c := range list {
-		out[c.Hash] = true
+		out[c.Hash] = c.PlayCount
 	}
 	return out
 }
@@ -463,9 +519,12 @@ func (m *month) day(ctx context.Context) monthDay {
 	}
 	d := monthDay{got: len(m.downloads) - had, refused: m.refused - refused, used: m.used() / monthClipBytes}
 	after := m.onAir(ctx)
-	for hash := range before {
-		if !after[hash] {
+	for hash, aired := range before {
+		if _, ok := after[hash]; !ok {
 			d.gone++
+			if aired < int64(m.wearsAfter) {
+				d.early++
+			}
 		}
 	}
 	m.now = m.now.Add(time.Hour)
@@ -474,18 +533,26 @@ func (m *month) day(ctx context.Context) monthDay {
 	if d.repeats, d.ads, err = m.watch(ctx, m.channels[m.evenings%len(m.channels)], 4*time.Hour); err != nil {
 		m.t.Fatal(err)
 	}
-	gaps, err := m.gaps(ctx)
+	wanted, err := m.gaps(ctx)
 	if err != nil {
 		m.t.Fatal(err)
 	}
-	d.short = gaps.Short()
+	// Read as if nothing wore out, what is wanted is what the recipes lack.
+	wearsAfter := m.wearsAfter
+	m.wearsAfter = 0
+	lacking, err := m.gaps(ctx)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	m.wearsAfter = wearsAfter
+	d.short, d.due = lacking.Short(), wanted.Short()-lacking.Short()
 	m.now = morning.Add(24 * time.Hour)
 	return d
 }
 
-// The whole loop over five weeks, past the day the household's own evenings size its sets: fetching
-// fills them and stops, disk stays inside its allowance, and nothing is let go only to be fetched
-// again (#5142).
+// The whole loop over five weeks, past the day the household's own evenings size its sets, for ads that
+// never wear out: fetching fills the sets and stops, disk stays inside its allowance, and nothing is
+// let go only to be fetched again (#5142).
 func TestAMonthOfFetchingAndLettingGoSettles(t *testing.T) {
 	if testing.Short() || raceEnabled {
 		// Under -race it takes four minutes; CI runs it in the package's plain run (RACE_AND_PLAIN).
