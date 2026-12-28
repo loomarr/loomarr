@@ -43,6 +43,9 @@ type fetchStub struct {
 	activeChecks map[string]bool
 	failedChecks map[string]time.Time
 	completions  map[string]acquisition.SourceCheckCompletion
+	// waiting is what completed checks left, by source and id, as the store keeps it.
+	waiting      map[string]map[string]source.Item
+	waitingErr   error
 	claimCalls   int
 	catalogCalls int
 }
@@ -117,8 +120,24 @@ func (f *fetchStub) CompleteCheck(_ context.Context, id string, _ time.Time, com
 		f.completions = map[string]acquisition.SourceCheckCompletion{}
 	}
 	f.completions[id] = completion
+	if f.waiting == nil {
+		f.waiting = map[string]map[string]source.Item{}
+	}
+	if f.waiting[id] == nil {
+		f.waiting[id] = map[string]source.Item{}
+	}
+	for _, taken := range completion.Taken {
+		delete(f.waiting[id], taken)
+	}
+	for _, item := range completion.Waiting {
+		f.waiting[id][item.ID] = item
+	}
 	delete(f.activeChecks, id)
 	return nil
+}
+
+func (f *fetchStub) ListWaiting(_ context.Context, id string) ([]source.Item, error) {
+	return slices.Collect(maps.Values(f.waiting[id])), f.waitingErr
 }
 
 func (f *fetchStub) FailCheck(_ context.Context, id string, _ time.Time, retryAt time.Time) error {

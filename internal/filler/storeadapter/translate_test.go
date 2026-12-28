@@ -14,6 +14,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/research"
+	"github.com/loomarr/loomarr/internal/filler/source"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/media/defects"
 	"github.com/loomarr/loomarr/internal/platform/store"
@@ -93,6 +94,10 @@ func (s *rowStore) ClaimFillerSourceCheck(_ contextT, id string, _, _, _ time.Ti
 func (s *rowStore) CompleteFillerSourceCheck(_ contextT, id string, _ time.Time, _ acquisition.SourceCheckCompletion) error {
 	s.call("complete " + id)
 	return nil
+}
+func (s *rowStore) ListFillerSourceWaiting(_ contextT, id string) ([]source.Item, error) {
+	s.call("waiting " + id)
+	return []source.Item{{ID: "left"}}, nil
 }
 func (s *rowStore) FailFillerSourceCheck(_ contextT, id string, _, _ time.Time) error {
 	s.call("fail " + id)
@@ -190,11 +195,14 @@ func TestFetchSpeaksTheStoresSourceChecks(t *testing.T) {
 	if claimed, err := a.ClaimCheck(ctx, "src", now, now, now); !claimed || err != nil {
 		t.Errorf("claim = %v, %v", claimed, err)
 	}
+	if left, err := a.ListWaiting(ctx, "src"); err != nil || len(left) != 1 || left[0].ID != "left" {
+		t.Errorf("waiting = %v, %v", left, err)
+	}
 	if err := errors.Join(a.MarkFetched(ctx, "src", now), a.CompleteCheck(ctx, "src", now, acquisition.SourceCheckCompletion{}),
 		a.FailCheck(ctx, "src", now, now)); err != nil {
 		t.Error(err)
 	}
-	if want := []string{"claim src", "fetched src", "complete src", "fail src"}; !slices.Equal(st.calls, want) {
+	if want := []string{"claim src", "waiting src", "fetched src", "complete src", "fail src"}; !slices.Equal(st.calls, want) {
 		t.Errorf("calls = %v, want %v", st.calls, want)
 	}
 }

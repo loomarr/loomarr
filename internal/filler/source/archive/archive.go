@@ -11,6 +11,7 @@ package archive
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/url"
 	"regexp"
@@ -190,13 +191,15 @@ func (*Provider) Address(raw string) string {
 	return v
 }
 
-// Items converts archive.org's discovered items to provider items.
+// Items converts archive.org's discovered items to provider items. Of a description, which can be a
+// whole transcript, an item carries the first 2,000 characters: an uploader says what an item is at its
+// start.
 func Items(items []fetch.DiscoveredItem) []source.Item {
 	out := make([]source.Item, 0, len(items))
 	for _, it := range items {
 		out = append(out, source.Item{
 			ID: it.ID, URL: "https://archive.org/details/" + it.ID,
-			Title: it.Title, Description: it.Description, License: it.License, ObservedYear: it.Year,
+			Title: it.Title, Description: fmt.Sprintf("%.2000s", it.Description), License: it.License, ObservedYear: it.Year,
 			PublishedAt: it.Date, DurationMS: it.DurationMS, Height: it.Height,
 		})
 	}

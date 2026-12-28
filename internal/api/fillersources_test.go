@@ -301,7 +301,7 @@ func TestFillerSources_ProjectsTypedLastCheckOutcomesWithoutCursorDetails(t *tes
 		ReplaceOutcomes: true,
 		Outcomes: source.Outcomes{
 			source.OutcomeQueued: 3, source.OutcomeTooLong: 12,
-			source.OutcomeUnavailable: 2,
+			source.OutcomeUnavailable: 2, source.OutcomeWaiting: 7,
 		},
 	}); err != nil {
 		t.Fatal(err)
@@ -315,7 +315,7 @@ func TestFillerSources_ProjectsTypedLastCheckOutcomesWithoutCursorDetails(t *tes
 		}
 	}
 	if projected.LastCheck == nil || projected.LastCheck.Queued != 3 ||
-		projected.LastCheck.TooLong != 12 || projected.LastCheck.Unavailable != 2 {
+		projected.LastCheck.TooLong != 12 || projected.LastCheck.Unavailable != 2 || projected.LastCheck.Waiting != 7 {
 		t.Fatalf("last check = %+v, want typed outcome counts", projected.LastCheck)
 	}
 }

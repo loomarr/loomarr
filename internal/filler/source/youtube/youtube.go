@@ -194,7 +194,7 @@ func (*Provider) Address(raw string) string {
 }
 
 // List reads the source's newest-first sweep from just past the checkpoint's cursor and offers up
-// to req.Take of what the sweep has not yet covered.
+// to req.List of what the sweep has not yet covered.
 func (p *Provider) List(ctx context.Context, src source.Source, req source.ListRequest) (source.Listing, error) {
 	if p.enumerate == nil {
 		return source.Listing{}, fmt.Errorf("youtube enumerator is unavailable")
@@ -237,7 +237,7 @@ func read(checkpoint source.Checkpoint, items []source.Item, req source.ListRequ
 			continue
 		}
 		out.Items = append(out.Items, item)
-		if len(out.Items) == req.Take {
+		if len(out.Items) == req.List {
 			reachedCap = i < len(consider)-1
 			break
 		}

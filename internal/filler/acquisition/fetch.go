@@ -45,6 +45,9 @@ type FetchStore interface {
 	CatalogPaths(ctx context.Context) ([]string, error)
 	ClaimCheck(ctx context.Context, id string, observedLastCheck, now, leaseUntil time.Time) (bool, error)
 	CompleteCheck(ctx context.Context, id string, leaseUntil time.Time, completion SourceCheckCompletion) error
+	// ListWaiting returns the items earlier checks of a source left (SourceCheckCompletion.Waiting).
+	// One acquired since by another route is still among them.
+	ListWaiting(ctx context.Context, id string) ([]source.Item, error)
 	FailCheck(ctx context.Context, id string, leaseUntil, retryAt time.Time) error
 	// MarkFetched stamps a source that successfully queued at least one item.
 	//

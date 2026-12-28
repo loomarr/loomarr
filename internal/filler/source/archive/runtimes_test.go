@@ -55,7 +55,7 @@ func TestProvider_RuntimesAreReadOnce(t *testing.T) {
 		cached := archive.NewCachedCatalog(catalog, archive.NewRuntimeCache(path, slog.New(slog.DiscardHandler)))
 		provider := archive.New(archive.Config{Catalog: cached, Runtimes: func() bool { return true }})
 		listing, err := provider.List(t.Context(), source.Source{ID: "s", URI: "reels_collection"},
-			source.ListRequest{Take: 10, List: 10})
+			source.ListRequest{List: 10})
 		if err != nil {
 			t.Fatal(err)
 		}

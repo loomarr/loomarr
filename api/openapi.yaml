@@ -4883,8 +4883,13 @@ components:
         upcoming:
           format: int64
           type: integer
+        waiting:
+          description: Items left for the day a channel is short of them
+          format: int64
+          type: integer
       required:
         - queued
+        - waiting
         - alreadyKnown
         - tooShort
         - tooLong

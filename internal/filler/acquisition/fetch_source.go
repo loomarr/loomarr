@@ -68,8 +68,12 @@ type FetchSource struct {
 // SourceCheckCompletion is committed atomically with lease release. ReplaceOutcomes begins a new
 // sweep; otherwise Outcomes extend the summary retained by an in-progress cursor.
 type SourceCheckCompletion struct {
-	CheckedAt       time.Time
-	Checkpoint      source.Checkpoint
+	CheckedAt  time.Time
+	Checkpoint source.Checkpoint
+	// Waiting are the items the check read and left. The checkpoint is past them, so they are
+	// remembered with it. Taken are the ids it queued, which no longer wait.
+	Waiting         []source.Item
+	Taken           []string
 	Outcomes        source.Outcomes
 	ReplaceOutcomes bool
 }

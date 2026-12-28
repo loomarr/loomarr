@@ -112,11 +112,11 @@ func TestProvider_IsFetchedAndSearchable(t *testing.T) {
 	var _ source.Searcher = p
 }
 
-// A check offers whole pages, several times the budget it will take, so the selection has something
-// to choose from; the budget before the pool's shortfall cut sizes it.
-func TestList_OffersWholePagesFromTheBudgetBeforeTheShortfallCut(t *testing.T) {
+// A check offers whole pages, several times what it was asked for, so the selection has something to
+// choose from.
+func TestList_OffersWholePages(t *testing.T) {
 	catalog := &fakeCatalog{pages: [][]string{{"a", "b", "c"}, {"d", "e"}, {"f"}}}
-	got := list(t, archive.New(archive.Config{Catalog: catalog}), source.Checkpoint{}, source.ListRequest{Take: 0, List: 1})
+	got := list(t, archive.New(archive.Config{Catalog: catalog}), source.Checkpoint{}, source.ListRequest{List: 1})
 	if !reflect.DeepEqual(ids(got.Items), []string{"a", "b", "c", "d", "e"}) {
 		t.Fatalf("offered %v, want the pages that reach 4 times the budget", ids(got.Items))
 	}
@@ -141,7 +141,7 @@ func TestList_WalksTheWholeCollectionAcrossChecks(t *testing.T) {
 		{[]string{"i"}, "", false},
 		{[]string{"a", "b", "c", "d"}, "1", true},
 	} {
-		got := list(t, p, cp, source.ListRequest{Take: 1, List: 1})
+		got := list(t, p, cp, source.ListRequest{List: 1})
 		if !reflect.DeepEqual(ids(got.Items), want.offered) || got.Checkpoint != (source.Checkpoint{Cursor: want.cursor}) || got.ReplaceOutcomes != want.fresh {
 			t.Fatalf("check %d offered %v at %+v fresh=%v, want %+v", i+1, ids(got.Items), got.Checkpoint, got.ReplaceOutcomes, want)
 		}
@@ -154,7 +154,7 @@ func TestList_WalksTheWholeCollectionAcrossChecks(t *testing.T) {
 func TestList_WalksPastWhatIsHeld(t *testing.T) {
 	catalog := &fakeCatalog{pages: [][]string{{"held1"}, {"held2", "new"}, {"held3"}, {"held4"}, {"unread"}}}
 	got := list(t, archive.New(archive.Config{Catalog: catalog}), source.Checkpoint{}, source.ListRequest{
-		Take: 1, List: 1, Known: func(item source.Item) bool { return strings.HasPrefix(item.ID, "held") },
+		List: 1, Known: func(item source.Item) bool { return strings.HasPrefix(item.ID, "held") },
 	})
 	if !reflect.DeepEqual(ids(got.Items), []string{"new"}) || got.Checkpoint.Cursor != "4" {
 		t.Fatalf("offered %v at %q, want the new item and the walk after four pages", ids(got.Items), got.Checkpoint.Cursor)
@@ -169,11 +169,11 @@ func TestList_WalksPastWhatIsHeld(t *testing.T) {
 func TestList_KeepsWhatItReadBeforeAPageFailed(t *testing.T) {
 	catalog := &fakeCatalog{pages: [][]string{{"a"}, {"b"}, {"c"}}, down: "1"}
 	p := archive.New(archive.Config{Catalog: catalog})
-	got := list(t, p, source.Checkpoint{}, source.ListRequest{Take: 1, List: 1})
+	got := list(t, p, source.Checkpoint{}, source.ListRequest{List: 1})
 	if !reflect.DeepEqual(ids(got.Items), []string{"a"}) || got.Checkpoint.Cursor != "1" {
 		t.Fatalf("offered %v at %q, want the first page and the walk at the second", ids(got.Items), got.Checkpoint.Cursor)
 	}
-	if _, err := p.List(t.Context(), source.Source{URI: "coll", Checkpoint: got.Checkpoint}, source.ListRequest{Take: 1, List: 1}); err == nil {
+	if _, err := p.List(t.Context(), source.Source{URI: "coll", Checkpoint: got.Checkpoint}, source.ListRequest{List: 1}); err == nil {
 		t.Fatal("a check that could read nothing reported success")
 	}
 }
@@ -183,7 +183,7 @@ func TestList_KeepsWhatItReadBeforeAPageFailed(t *testing.T) {
 func TestList_AppliesOnlyTheCallersRejection(t *testing.T) {
 	catalog := &fakeCatalog{listed: []string{"reel", "spot"}}
 	got := list(t, archive.New(archive.Config{Catalog: catalog}), source.Checkpoint{}, source.ListRequest{
-		Take: 5, List: 5, Reject: func(item source.Item) (source.Outcome, bool) {
+		List: 5, Reject: func(item source.Item) (source.Outcome, bool) {
 			return source.OutcomeTooLong, item.ID == "reel"
 		},
 	})
@@ -201,7 +201,7 @@ func TestList_PutsStationHitsAheadOfTheListing(t *testing.T) {
 		hits:   map[string][]string{"WAAA": {"waaa-news", "waaa-ident"}, "WBBB": {"waaa-ident"}},
 	}
 	got := list(t, archive.New(archive.Config{Catalog: catalog}), source.Checkpoint{}, source.ListRequest{
-		Take: 3, List: 3, Stations: []string{"WAAA", "WBBB"}, Now: time.Unix(0, 0),
+		List: 3, Stations: []string{"WAAA", "WBBB"}, Now: time.Unix(0, 0),
 	})
 	if !reflect.DeepEqual(ids(got.Items), []string{"waaa-news", "waaa-ident", "listed"}) {
 		t.Fatalf("offered %v, want the hits ahead of the listing, none twice", ids(got.Items))
@@ -223,7 +223,7 @@ func TestList_PutsStationHitsAheadOfTheListing(t *testing.T) {
 func TestList_CountsAHeldStationHitOnce(t *testing.T) {
 	catalog := &fakeCatalog{pages: [][]string{{"a"}, {"b", "waaa-held"}}, hits: map[string][]string{"WAAA": {"waaa-held"}}}
 	p := archive.New(archive.Config{Catalog: catalog})
-	req := source.ListRequest{Take: 1, List: 0, Stations: []string{"WAAA"}, Known: func(item source.Item) bool { return item.ID == "waaa-held" }}
+	req := source.ListRequest{List: 0, Stations: []string{"WAAA"}, Known: func(item source.Item) bool { return item.ID == "waaa-held" }}
 	first := list(t, p, source.Checkpoint{}, req)
 	second := list(t, p, first.Checkpoint, req)
 	if first.Outcomes[source.OutcomeAlreadyKnown] != 0 || second.Outcomes[source.OutcomeAlreadyKnown] != 1 {
@@ -244,7 +244,7 @@ func TestList_RotatesAndBoundsItsStationSearches(t *testing.T) {
 	} {
 		catalog := &fakeCatalog{}
 		list(t, archive.New(archive.Config{Catalog: catalog}), source.Checkpoint{}, source.ListRequest{
-			Take: 1, List: 1, Stations: signs, Now: time.Unix(tc.hour*3600, 0),
+			List: 1, Stations: signs, Now: time.Unix(tc.hour*3600, 0),
 		})
 		if !reflect.DeepEqual(catalog.searched, tc.want) {
 			t.Errorf("hour %d searched %v, want %v", tc.hour, catalog.searched, tc.want)
@@ -263,7 +263,7 @@ func TestList_ASearchFailureCostsOnlyItsHits(t *testing.T) {
 	}
 	p := archive.New(archive.Config{Catalog: catalog, Log: slog.New(slog.NewTextHandler(&logged, nil))})
 	got := list(t, p, source.Checkpoint{}, source.ListRequest{
-		Take: 2, List: 2, Stations: []string{"WAAA", "WBBB"}, Now: time.Unix(0, 0),
+		List: 2, Stations: []string{"WAAA", "WBBB"}, Now: time.Unix(0, 0),
 	})
 	if !reflect.DeepEqual(ids(got.Items), []string{"wbbb-1", "listed"}) {
 		t.Fatalf("offered %v, want the surviving search's hit and the listing", ids(got.Items))
@@ -275,7 +275,7 @@ func TestList_ASearchFailureCostsOnlyItsHits(t *testing.T) {
 
 func TestList_WithoutStationsSearchesNothing(t *testing.T) {
 	catalog := &fakeCatalog{listed: []string{"a"}}
-	list(t, archive.New(archive.Config{Catalog: catalog}), source.Checkpoint{}, source.ListRequest{Take: 1, List: 1})
+	list(t, archive.New(archive.Config{Catalog: catalog}), source.Checkpoint{}, source.ListRequest{List: 1})
 	if len(catalog.searched) != 0 {
 		t.Fatalf("searched %v, want none", catalog.searched)
 	}
@@ -288,7 +288,7 @@ func TestList_ReadsRuntimesOnlyWhileCompilationsWait(t *testing.T) {
 	for _, hold := range []bool{true, false} {
 		catalog := &fakeCatalog{listed: []string{"reel", "spot"}, runtimes: map[string]int{"reel": 30 * 60 * 1000, "spot": 45 * 1000}}
 		p := archive.New(archive.Config{Catalog: catalog, Runtimes: func() bool { return hold }})
-		got := list(t, p, source.Checkpoint{}, source.ListRequest{Take: 5, List: 5})
+		got := list(t, p, source.Checkpoint{}, source.ListRequest{List: 5})
 		runtimes := map[string]int{}
 		for _, item := range got.Items {
 			runtimes[item.ID] = item.DurationMS
@@ -309,7 +309,7 @@ func TestList_LeavesThePageItHadNoTimeToMeasure(t *testing.T) {
 	p := archive.New(archive.Config{Catalog: catalog, Runtimes: func() bool { return true }})
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
-	got, err := p.List(ctx, source.Source{URI: "coll"}, source.ListRequest{Take: 1, List: 1})
+	got, err := p.List(ctx, source.Source{URI: "coll"}, source.ListRequest{List: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +331,7 @@ func TestList_ReadsRuntimesOnlyForWhatItOffers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	got, err := p.List(ctx, source.Source{URI: "coll"}, source.ListRequest{
-		Take: 1, List: 1, Known: func(item source.Item) bool { return item.ID == "held" },
+		List: 1, Known: func(item source.Item) bool { return item.ID == "held" },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -351,7 +351,7 @@ func TestList_RuntimesLeaveTheCallerTime(t *testing.T) {
 	p := archive.New(archive.Config{Catalog: catalog, Runtimes: func() bool { return true }})
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	if _, err := p.List(ctx, source.Source{URI: "coll"}, source.ListRequest{Take: 1, List: 1}); err != nil {
+	if _, err := p.List(ctx, source.Source{URI: "coll"}, source.ListRequest{List: 1}); err != nil {
 		t.Fatal(err)
 	}
 	if catalog.allowed <= 0 || catalog.allowed > 5*time.Second {

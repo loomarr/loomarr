@@ -187,6 +187,7 @@ type FillerSourceDTO struct {
 // sweep. Fields stay explicit so generated clients and the UI cannot invent disposition strings.
 type FillerSourceCheckSummaryDTO struct {
 	Queued             int `json:"queued"`
+	Waiting            int `json:"waiting" doc:"Items left for the day a channel is short of them"`
 	AlreadyKnown       int `json:"alreadyKnown"`
 	TooShort           int `json:"tooShort"`
 	TooLong            int `json:"tooLong"`
@@ -207,6 +208,7 @@ func fillerSourceCheckSummaryDTO(summary source.Outcomes) *FillerSourceCheckSumm
 	}
 	return &FillerSourceCheckSummaryDTO{
 		Queued:             summary[source.OutcomeQueued],
+		Waiting:            summary[source.OutcomeWaiting],
 		AlreadyKnown:       summary[source.OutcomeAlreadyKnown],
 		TooShort:           summary[source.OutcomeTooShort],
 		TooLong:            summary[source.OutcomeTooLong],
