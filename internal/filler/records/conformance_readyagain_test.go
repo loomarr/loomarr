@@ -80,7 +80,7 @@ func testFillerReadyAgain(t *testing.T, newStore NewStoreFunc) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				encoded.Clip.Hash, encoded.Path = clipAt(path, "clip", clips.Commercial, 30_000).Hash, path
+				encoded.Hash, encoded.Path = clipAt(path, "clip", clips.Commercial, 30_000).Hash, path
 				if err := s.ReplaceClipIdentity(ctx, hash, encoded); err != nil {
 					t.Fatal(err)
 				}
