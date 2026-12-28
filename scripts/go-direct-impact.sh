@@ -28,13 +28,13 @@ for path in "${paths[@]}"; do
 			dir="${path%/*}"
 			[[ "$dir" == "$path" ]] && dir=.
 			while [[ "$dir" != . && "$dir" != / ]]; do
-				if find "$ROOT/$dir" -maxdepth 1 -type f -name '*.go' -print -quit 2>/dev/null | grep -q .; then
+				if [[ -n "$(find "$ROOT/$dir" -maxdepth 1 -type f -name '*.go' -print -quit 2>/dev/null)" ]]; then
 					break
 				fi
 				parent="${dir%/*}"
 				if [[ "$parent" == "$dir" ]]; then dir=.; else dir="$parent"; fi
 			done
-			if [[ "$dir" == . ]] && ! find "$ROOT" -maxdepth 1 -type f -name '*.go' -print -quit | grep -q .; then
+			if [[ "$dir" == . && -z "$(find "$ROOT" -maxdepth 1 -type f -name '*.go' -print -quit)" ]]; then
 				continue
 			fi
 			;;

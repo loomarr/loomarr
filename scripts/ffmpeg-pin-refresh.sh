@@ -106,8 +106,8 @@ source_commit="$(gh api "repos/FFmpeg/FFmpeg/commits/$abbrev" --jq .sha)"
 [[ "$source_commit" == "$abbrev"* ]] || die "FFmpeg commit $abbrev did not resolve"
 base_tag="${build_id%-*-g*}"
 distance="${build_id#"$base_tag"-}"; distance="${distance%%-*}"
-gh api "repos/FFmpeg/FFmpeg/compare/$base_tag...$source_commit" --jq '"\(.ahead_by) \(.behind_by)"' \
-  | grep -qx "$distance 0" || die "$source_commit is not $distance commits after $base_tag"
+ahead_behind="$(gh api "repos/FFmpeg/FFmpeg/compare/$base_tag...$source_commit" --jq '"\(.ahead_by) \(.behind_by)"')"
+[[ "$ahead_behind" == "$distance 0" ]] || die "$source_commit is not $distance commits after $base_tag"
 
 # --- Download and verify --------------------------------------------------------------------------
 # release/ is rebuilt every run so nothing from an earlier build can be published; downloads in it are
@@ -152,7 +152,8 @@ if [[ ! -f "$cache" || "$(sha "$cache")" != "$cache_digest" ]]; then
   [[ "$(sha "$cache.partial")" == "$cache_digest" ]] || die "download-cache artifact $cache_id does not match its digest"
   mv -- "$cache.partial" "$cache"
 fi
-unzip -l "$cache" | grep -q ' cache\.tar\.gz$' || die "download-cache artifact has no cache.tar.gz"
+cache_listing="$(unzip -l "$cache")"
+grep -q ' cache\.tar\.gz$' <<<"$cache_listing" || die "download-cache artifact has no cache.tar.gz"
 cache_bytes="$(stat -c %s "$cache")"
 rm -f "$work/release/ffmpeg-original-download-cache.zip"*
 if ((cache_bytes >= part_bytes)); then

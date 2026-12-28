@@ -122,7 +122,7 @@ while :; do
 	now=$(cert_device_epoch 2>/dev/null || true)
 	case "$now" in '' | *[!0-9]*) continue ;; esac
 	[ "$now" -lt "$deadline" ] || break
-	if [ "${LAUNCH:-1}" = 1 ] && ! cert_adb shell dumpsys activity activities 2>/dev/null | grep -Eq "ResumedActivity.*$package/"; then
+	if [ "${LAUNCH:-1}" = 1 ] && ! grep -Eq "ResumedActivity.*$package/" < <(cert_adb shell dumpsys activity activities 2>/dev/null); then
 		relaunches=$((relaunches + 1))
 		cert_launch "$package" || true
 	fi

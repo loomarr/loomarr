@@ -9,7 +9,9 @@ openapi-verify: openapi ## regenerated spec must match committed (CI red on drif
 	@git diff --exit-code api/openapi.yaml
 
 ci-lint: ## actionlint over .github/workflows — catches what YAML parsing cannot
-	@$(GO) run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/*.yml
+	@# Installed first: actionlint starts one ShellCheck per run: block, all at once.
+	@./scripts/shellcheck.sh --version >/dev/null
+	@$(GO) run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck scripts/shellcheck.sh .github/workflows/*.yml
 
 retired-verify: ## retired identifiers must not appear as live instructions (CI red on drift)
 	@./scripts/check-retired.sh

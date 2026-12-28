@@ -17,7 +17,7 @@ check() {
 	out="$("$SCRIPT_DIR/agent-launch.sh" "$agent" "$role" 'literal $(false) `false` prompt' 2>/dev/null)"
 	[ "$(printf '%s\n' "$out" | sed -n 2p)" = "$model" ]
 	if [ "$agent" = codex ]; then
-		printf '%s\n' "$out" | grep -Fxq "model_reasoning_effort=\"$effort\""
+		grep -Fxq "model_reasoning_effort=\"$effort\"" <<<"$out"
 	elif [ -n "$effort" ]; then
 		[ "$(printf '%s\n' "$out" | sed -n 4p)" = "$effort" ]
 	else
@@ -37,5 +37,6 @@ check claude architecture opus high
 if "$SCRIPT_DIR/agent-launch.sh" codex unknown >/dev/null 2>&1; then
 	echo 'unknown role was accepted' >&2; exit 1
 fi
-"$SCRIPT_DIR/agent-launch.sh" --dry-run codex evidence | grep -q '^codex --model gpt-6-luna '
+out="$("$SCRIPT_DIR/agent-launch.sh" --dry-run codex evidence)"
+grep -q '^codex --model gpt-6-luna ' <<<"$out"
 echo 'agent-launch-test: ok'

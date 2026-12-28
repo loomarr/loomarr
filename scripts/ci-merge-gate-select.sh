@@ -20,7 +20,7 @@ if [[ -z "$base" ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
   exit 0
 fi
 
-if git diff --name-only "$base" HEAD | grep -Eq '\.go$|(^|/)go\.(mod|sum)$'; then
+if ! paths="$(git diff --name-only "$base" HEAD)" || grep -Eq '\.go$|(^|/)go\.(mod|sum)$' <<<"$paths"; then
   echo 'changed=true'
 else
   echo 'changed=false'

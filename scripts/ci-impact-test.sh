@@ -51,7 +51,7 @@ fi
 # that installs Node matches it, as the classifier does (fixture node-pin-every-node-gate).
 legacy_filter() {
   awk -v family="$1" '
-    index($0, "grep -qE '\''") { re = $0; sub(/.*grep -qE '\''/, "", re); sub(/'\''; then.*/, "", re) }
+    index($0, "grep -qE '\''") { re = $0; sub(/.*grep -qE '\''/, "", re); if (!sub(/'\'' <<<"\$changed"; then$/, "", re)) re = "" }
     $0 ~ "^[[:space:]]*echo \"" family "=true\" >>" { print re; exit }
   ' "$ROOT/.github/workflows/ci.yml"
 }

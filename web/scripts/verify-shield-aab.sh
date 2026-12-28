@@ -84,7 +84,8 @@ if [[ "${SIGNING_MODE}" == signed ]]; then
     exit 1
   }
 else
-  if unzip -Z1 "${AAB_PATH}" | grep -Eq '^META-INF/'; then
+  BUNDLE_ENTRIES="$(unzip -Z1 "${AAB_PATH}")"
+  if grep -Eq '^META-INF/' <<<"${BUNDLE_ENTRIES}"; then
     printf 'unsigned Shield App Bundle contains forbidden META-INF signing material\n' >&2
     exit 1
   fi

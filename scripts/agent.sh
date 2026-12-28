@@ -407,7 +407,6 @@ doctor() {
 	if [ "$docker_available" = 1 ]; then
 		tool_version 'Docker Compose' docker compose version || fail=1
 	fi
-	tool_version shellcheck shellcheck --version || fail=1
 	tool_version ffmpeg ffmpeg -version || fail=1
 	tool_version ffprobe ffprobe -version || fail=1
 	# Tests that need drawtext take this build ahead of PATH (internal/testkit/mediatool), so the
