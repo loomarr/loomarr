@@ -10,8 +10,8 @@
 //  5. once a day, sets aside the originals and evidence copies nothing leads back to (leftovers.go);
 //  6. lets go of every fetched clip on air that has fitted no channel for a week, and of every one that
 //     is worn and whose place a fresh clip has taken (idle.go);
-//  7. when a fetch was refused for library_limit, evicts clips in order until the room it asked for
-//     is on its way (evict.go).
+//  7. when a fetch was refused for library_limit, or stopped at the catalog limit with an ad set short,
+//     evicts clips in order until the room it asked for is on its way (evict.go).
 //
 // A clip added by hand (no acquisition) is never let go and keeps its original; a clip pinned by
 // a channel, or on a Tunarr channel's filler list, is never let go. A reel is not looked for on the
@@ -178,6 +178,9 @@ type Result struct {
 	Evicted      int   // clips taken off the catalog for room this pass: rejects, uncut reels and clips on air together
 	EvictedBytes int64 // bytes those clips' files put into quarantine
 	StillShort   int64 // bytes a refused fetch still lacks after everything that may go has gone; 0 when a step could not run
+	// PlacesMissing is how many places in the catalog fetching still lacks after everything that may go has
+	// gone; 0 when a step could not run.
+	PlacesMissing int
 }
 
 // New builds the upkeep job.
@@ -242,6 +245,12 @@ func (j *Job) Run(ctx context.Context) (Result, error) {
 			"still_short_bytes", res.StillShort)
 	} else if roomErr == nil {
 		j.shortage.Forget("room")
+	}
+	if res.PlacesMissing > 0 {
+		j.shortage.Warn(j.log, "places", "short", "upkeep: the catalog is at its clip limit, the channels are short of ads and nothing else may be let go for them; raise filler.fetch.max_catalog_clips or remove clips",
+			"missing_places", res.PlacesMissing)
+	} else if roomErr == nil {
+		j.shortage.Forget("places")
 	}
 	// held_back is what to read when rejects pile up and none go: a clip row something keeps
 	// rewriting is never "unchanged for a week".

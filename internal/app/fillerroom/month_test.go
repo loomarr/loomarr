@@ -534,7 +534,7 @@ func (m *month) tick(ctx context.Context) {
 	clock := func() time.Time { return m.now }
 	bin := quarantine.New(m.dir, clock)
 	job := upkeep.New(storeadapter.NewUpkeep(m.st), bin, noStaging{}, m.dir, clock, slog.New(slog.DiscardHandler)).
-		WithRoom(New(m.governor, m.fetcher.WaitingForRoom, m.dir, m.st, m.preview, monthTimeline{}, lists, func() time.Duration { return monthSpacing }, clock))
+		WithRoom(New(m.governor, m.fetcher, m.dir, m.st, m.preview, monthTimeline{}, lists, func() time.Duration { return monthSpacing }, clock))
 	if _, err := job.Run(ctx); err != nil {
 		m.t.Fatal(err)
 	}

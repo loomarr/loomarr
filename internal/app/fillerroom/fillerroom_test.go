@@ -57,6 +57,13 @@ func (p roomPods) Standing(context.Context, []clips.Airing, time.Duration, time.
 	return p.standing, p.standingErr
 }
 
+// waitingFor is fetching that waits for this much room and for no place.
+type waitingFor int64
+
+func (w *waitingFor) WaitingForRoom() int64                       { return int64(*w) }
+func (*waitingFor) WaitingForPlaces(context.Context) (int, error) { return 0, nil }
+func (*waitingFor) PlacesMissing(int)                             {}
+
 // Upkeep hears how the channels stand as the channels say it, reasons included, and hears of a read
 // that failed: read as "nothing is idle" it would start every clip's week over.
 func TestTheRoomPassesOnHowTheChannelsStand(t *testing.T) {
@@ -68,7 +75,7 @@ func TestTheRoomPassesOnHowTheChannelsStand(t *testing.T) {
 		t.Fatal(err)
 	}
 	read := func(pods roomPods) (upkeep.Standing, error) {
-		room := New(governor, func() int64 { return 0 }, dir, roomStore{}, pods, nil, Tunarr{}, func() time.Duration { return time.Hour }, time.Now)
+		room := New(governor, new(waitingFor), dir, roomStore{}, pods, nil, Tunarr{}, func() time.Duration { return time.Hour }, time.Now)
 		return room.Standing(context.Background())
 	}
 
@@ -101,8 +108,8 @@ func TestTheRoomIsShortOfWhatFetchingWaitsFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var waiting int64
-	room := New(governor, func() int64 { return waiting }, dir, roomStore{}, roomPods{clips: new(int)}, nil, Tunarr{},
+	var waiting waitingFor
+	room := New(governor, &waiting, dir, roomStore{}, roomPods{clips: new(int)}, nil, Tunarr{},
 		func() time.Duration { return time.Hour }, time.Now)
 	short := func() int64 {
 		bytes, err := room.Shortfall(t.Context())
@@ -115,11 +122,11 @@ func TestTheRoomIsShortOfWhatFetchingWaitsFor(t *testing.T) {
 	if got := short(); got != 0 {
 		t.Fatalf("short of %d MiB with nothing waiting, want 0", got)
 	}
-	waiting = 90 * mib
+	waiting = waitingFor(90 * mib)
 	if got := short(); got != 0 {
 		t.Fatalf("short of %d MiB with room for all that waits, want 0", got)
 	}
-	waiting = 160 * mib
+	waiting = waitingFor(160 * mib)
 	if got := short(); got != 60 {
 		t.Fatalf("short of %d MiB, want the 60 that what waits lacks", got)
 	}
@@ -141,9 +148,9 @@ func TestTheRoomGrowsWithTheChannels(t *testing.T) {
 	governor := storagegovernor.New(roomDisk{}, func(storagegovernor.Domain) storagegovernor.Policy {
 		return storagegovernor.Policy{AutomaticBudget: true}
 	})
-	pods := roomPods{clips: new(int)}
+	pods, waiting := roomPods{clips: new(int)}, waitingFor(30*gib)
 	room := func(pods roomPods) upkeep.Room {
-		return New(governor, func() int64 { return 30 * gib }, "/clips", roomStore{}, pods, nil, Tunarr{},
+		return New(governor, &waiting, "/clips", roomStore{}, pods, nil, Tunarr{},
 			func() time.Duration { return time.Hour }, time.Now)
 	}
 	if short, err := room(roomPods{}).Shortfall(t.Context()); err == nil || short != 0 {
@@ -288,7 +295,7 @@ func TestTheRoomNamesTheClipsOnTunarrLists(t *testing.T) {
 	const own, theirs = schedule.PlayoutBackendInternal, schedule.PlayoutBackendTunarr
 	var backends []string
 	var backendErr error
-	room := New(governor, func() int64 { return 0 }, "", st, roomPods{}, nil, Tunarr{
+	room := New(governor, new(waitingFor), "", st, roomPods{}, nil, Tunarr{
 		Lists: server.FillerListPrograms, Backends: func(context.Context) ([]string, error) { return backends, backendErr },
 	}, func() time.Duration { return time.Hour }, time.Now)
 	// A switch of the household from one player to the other has channels on both until it is done.

@@ -87,7 +87,8 @@ type Fetcher struct {
 	// claims no source, so every source stays due and each minute's wake would otherwise re-read
 	// every channel's coverage and the household's airings.
 	metUntil atomic.Int64
-	// room is what the last checks lacked disk for (WaitingForRoom).
+	// room is what the last checks lacked disk or a place in the catalog for (WaitingForRoom,
+	// WaitingForPlaces).
 	room roomAsks
 }
 
@@ -155,7 +156,9 @@ type FetchResult struct {
 // same live catalog limit Run uses, so the UI does not infer health from a
 // stale last-run log line.
 type FetchStatus struct {
-	Enabled      bool
+	Enabled bool
+	// StoppedBy is "catalog" when the catalog is at its limit, a set is short, and no clip can make way.
+	// A catalog at its limit whose sets are full, or that has clips to spare, needs nobody's attention.
 	StoppedBy    string
 	CatalogClips int
 	MaxCatalog   int
@@ -177,7 +180,7 @@ func (f *Fetcher) Status(ctx context.Context) (FetchStatus, error) {
 		return status, fmt.Errorf("count catalog: %w", err)
 	}
 	status.MaxCatalog = f.limits.MaxCatalogClips()
-	if status.Enabled && status.MaxCatalog > 0 && status.CatalogClips >= status.MaxCatalog {
+	if status.Enabled && status.MaxCatalog > 0 && status.CatalogClips >= status.MaxCatalog && f.room.tooSmall() {
 		status.StoppedBy = "catalog"
 	}
 	return status, nil
@@ -244,8 +247,18 @@ func (f *Fetcher) run(ctx context.Context, sourceID string, scheduled bool) (Fet
 	if err != nil {
 		return res, err
 	}
+	switch {
+	case !scheduled: // a person's own check says nothing of what the sets wait for
+	case stop && res.StoppedBy == "catalog":
+		// One source's share and not all the sets lack: whether any source has more is only known once it
+		// is asked, and a clip that has made way for nothing is lost. Sets that can't be read lack 0.
+		f.room.setPlaces(min(p.gaps.Short(), p.globalPerRun))
+	case stop:
+		f.room.clear() // nothing is fetched until a set is short again
+	default:
+		f.room.setPlaces(0)
+	}
 	if stop {
-		f.room.clear() // nothing is fetched until a set is short, or the catalog has a place, again
 		return res, nil
 	}
 	for _, src := range due {

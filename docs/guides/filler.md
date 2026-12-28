@@ -90,9 +90,10 @@ commercials stay as they are until you raise it.
 
 ## Limits
 
-Automatic fetching stops at a clip count or a storage size, and the **Filler** page names the
-limit it hit. Clips you add by hand, and pulls you approve, still work. Tidy the library or raise
-the limit to resume.
+Automatic fetching keeps to a clip count and a storage size. At either limit, clips your channels don't
+need make way for ones they do. If that isn't enough, the **Filler** page names the limit that is too
+small: raise it, or remove clips you don't want. Clips you add by hand, and pulls you approve, still
+work at the clip limit.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -102,7 +103,7 @@ the limit to resume.
 | `filler.source.automatic` | off | Let Loomarr switch on sources that suit your channels |
 | `filler.fetch.every` | 6h | How often enabled sources are checked |
 | `filler.fetch.max_per_run` | 10 | Most new clips per source per check |
-| `filler.fetch.max_catalog_clips` | 2000 | Stop fetching automatically at this many clips |
+| `filler.fetch.max_catalog_clips` | 2000 | Most clips Loomarr keeps when it downloads on its own |
 | `filler.freshness` | normal | How soon a commercial you've seen several times makes way for a new one |
 
 All of them, and the storage limit, are in the

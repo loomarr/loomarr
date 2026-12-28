@@ -1,0 +1,117 @@
+package fillerroom
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/loomarr/loomarr/internal/filler/pod"
+	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
+)
+
+// catalogSize is how many clips count toward the catalog limit.
+func (m *month) catalogSize() int {
+	m.t.Helper()
+	n, err := m.st.CountClips(m.t.Context(), clipstore.ClipFilter{IncludeHeld: true})
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	return n
+}
+
+// stoppedBy is the limit the overview says has paused fetching.
+func (m *month) stoppedBy() string {
+	m.t.Helper()
+	status, err := m.fetcher.Status(m.t.Context())
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	return status.StoppedBy
+}
+
+// A household's own checks fill its catalog to the limit with ads of the decades it airs, more than its
+// sets need. Then a channel turns to a decade the catalog has none of. The surplus makes way, only as
+// much of it as the new ads take, and the set is filled (#5152, decision 13 of #3838).
+func TestAFullCatalogMakesWayForWhatASetLacks(t *testing.T) {
+	// The three sets, with the bumpers the channels can air, need about 290 once the third has moved.
+	const limit, moves, days = 320, 8, 22
+	m := newTurnover(t, pod.FreshnessNormal, 1200, 600)
+	m.catalogLimit = limit
+	for i := range 3 {
+		for n := range 150 { // what the sources list first is of the two decades aired at first
+			item := m.items[fmt.Sprintf("reel-%d-item-%04d", i+1, n)]
+			era := 1980 + item.era%20
+			item.Title = strings.Replace(item.Title, fmt.Sprintf("(%d)", item.era), fmt.Sprintf("(%d)", era), 1)
+			item.era = era
+		}
+	}
+	gone := 0
+	for n := 1; n <= days; n++ {
+		if n == moves {
+			for i := 0; m.catalogSize() < limit; i++ {
+				if i == 60 {
+					t.Fatalf("setup: %d clips after 60 checks by hand, want the limit of %d", m.catalogSize(), limit)
+				}
+				if _, err := m.fetcher.RunSource(t.Context(), fmt.Sprintf("archive:reel-%d", i%3+1)); err != nil {
+					t.Fatal(err)
+				}
+				if err := m.prepare(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			m.setChannel(2, [2]int{2000, 2009})
+		}
+		d := m.day(t.Context())
+		size := m.catalogSize()
+		t.Logf("day %2d: %+v, %d clips, stopped by %q", n, d, size, m.stoppedBy())
+		// A pass that finds a place asks every source that is due for a batch of ten.
+		if size >= limit+30 {
+			t.Errorf("day %d: %d clips, want no more than a pass over the limit of %d", n, size, limit)
+		}
+		if n >= moves {
+			gone += d.gone
+		}
+		if n >= moves+7 && d.short > 0 {
+			t.Errorf("day %d: the sets are short of %d clips, want surplus to have made way for them", n, d.short)
+		}
+		if by := m.stoppedBy(); by != "" {
+			t.Errorf("day %d: the overview says fetching is stopped by %q, want nothing while clips make way", n, by)
+		}
+	}
+	if gone == 0 {
+		t.Error("nothing was let go, so the test proves nothing")
+	}
+	for id, n := range m.downloads {
+		if n > 1 {
+			t.Errorf("%s was downloaded %d times", id, n)
+		}
+	}
+}
+
+// A limit below what the sets need. Every clip is needed, so none makes way and the overview says the
+// limit is what stops fetching. With the limit raised the sets fill and it says so no longer.
+func TestALimitTooSmallForTheSetsIsNamed(t *testing.T) {
+	const small, raised, days = 100, 12, 20
+	m := newTurnover(t, pod.FreshnessNormal, 1200, 300)
+	m.catalogLimit = small
+	for n := 1; n <= days; n++ {
+		if n == raised {
+			m.catalogLimit = 400
+		}
+		d := m.day(t.Context())
+		t.Logf("day %2d: %+v, %d clips, stopped by %q", n, d, m.catalogSize(), m.stoppedBy())
+		switch {
+		case n >= 7 && n < raised:
+			if d.gone > 0 || d.short == 0 || m.stoppedBy() != "catalog" {
+				t.Errorf("day %d: %d clips let go, %d short, stopped by %q; want none, some, and the catalog limit named", n, d.gone, d.short, m.stoppedBy())
+			}
+		case n >= raised:
+			if by := m.stoppedBy(); by != "" {
+				t.Errorf("day %d: stopped by %q, want nothing with the limit raised", n, by)
+			}
+			if n >= raised+6 && d.short > 0 {
+				t.Errorf("day %d: the sets are still short of %d clips", n, d.short)
+			}
+		}
+	}
+}

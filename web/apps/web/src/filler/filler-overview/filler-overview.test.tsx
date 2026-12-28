@@ -28,7 +28,7 @@ describe("FillerOverview", () => {
     ["enable_fetch", "Turn on automatic sourcing", "Review automation", "/filler/settings/$section"],
     [
       "free_catalog_capacity",
-      "Make room in the filler catalog",
+      "The clip limit is too small for your channels",
       "Review limits",
       "/filler/settings/$section",
     ],

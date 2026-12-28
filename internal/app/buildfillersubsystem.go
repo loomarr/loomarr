@@ -436,7 +436,7 @@ func buildFillerSubsystem(
 		// settled: its GPU may only be late.
 		return settings.PlayoutEncoder.Get(set) != "" ||
 			playoutHost != nil && playoutHost.DetectReady() && !playoutHost.HardwareMissing()
-	}).WithRoom(fillerroom.New(storageGovernor, autoFetch.WaitingForRoom, layout.ClipDir(), st,
+	}).WithRoom(fillerroom.New(storageGovernor, autoFetch, layout.ClipDir(), st,
 		operator.NewPodPreview(st, pods), playoutGuide, fillerroom.Tunarr{
 			Backends: func(ctx context.Context) ([]string, error) {
 				snapshot, err := checkpoint(ctx)
