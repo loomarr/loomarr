@@ -602,15 +602,15 @@ reservations and the operator-facing decision.
 
 - **Hard free-space reserve:** `clamp(10% of filesystem capacity, 2 GiB, 20 GiB)`.
 - **Automatic filler allowance:** what the channels' ad sets need, or `min(10% of capacity, 20 GiB)`
-  when they need less, and never more than half of what the disk can give (decision 13 of #3838). A
-  positive `filler.storage.library_budget_gb` replaces it.
+  when they need less, ending 1 GiB short of the hard reserve (decision 13 of #3838). A positive `filler.storage.library_budget_gb` replaces it.
   - The need is the most clips the [sets](#automatic-fetching) and the channels' bookends take, paused
     channels included, at 64 MiB each, the average measured over a household's library. Half as much
     again covers downloads, reels waiting to be cut, and files in quarantine. It is read at start and
     by each hourly `filler-upkeep` pass, so the allowance follows the channels.
-  - What the disk can give is what filler holds and what is free above the hard reserve together.
-    Taking half keeps the allowance the limit met first, even on a disk other files have mostly
-    filled: eviction makes room under a full allowance and cannot under a full disk.
+  - Ending short of the reserve keeps the allowance the limit met first, even on a disk other files
+    have mostly filled: eviction makes room under a full allowance and cannot under a full disk. As
+    other files take the room the allowance shrinks no further than 1 GiB below what filler holds, so
+    they cost the library little more than the room it asks for.
 - Availability is the smaller of the remaining allowance and free bytes above the hard reserve, less
   active reservations on that filesystem. A smaller allowance pauses new automatic work and deletes
   nothing itself; a reservation it refuses is then answered by

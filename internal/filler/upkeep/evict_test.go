@@ -55,13 +55,13 @@ func TestAFullBudgetDoesNotStopFiller(t *testing.T) {
 	clock := t0
 	now := func() time.Time { return clock }
 	job := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil).WithRoom(Room{
-		Shortfall: func(ctx context.Context) int64 {
+		Shortfall: func(ctx context.Context) (int64, error) {
 			g := budgetGovernor(f.dir, budget)
 			if lease, _ := g.Reserve(ctx, storagegovernor.Request{Path: f.dir, EstimatedBytes: ask}); lease != nil {
 				lease.Release()
-				return 0
+				return 0, nil
 			}
-			return g.LibraryShortfall(ctx, f.dir, storagegovernor.DomainFiller)
+			return g.LibraryShortfall(ctx, f.dir, storagegovernor.DomainFiller), nil
 		},
 		Standing: func(context.Context) (Standing, error) { return Standing{}, nil },
 		InBreak:  func(context.Context) (map[string]bool, error) { return nil, nil },
@@ -150,7 +150,7 @@ func (r *roomFixture) job(short int64, now func() time.Time) *Job {
 	job := New(r.store, quarantine.New(r.dir, now), nil, r.dir, func() time.Time { return clock() }, nil)
 	clock = now
 	return job.WithRoom(Room{
-		Shortfall: func(context.Context) int64 { return short },
+		Shortfall: func(context.Context) (int64, error) { return short, nil },
 		Standing:  func(context.Context) (Standing, error) { return Standing{Idle: r.idle, Surplus: r.surplus}, nil },
 		InBreak:   func(context.Context) (map[string]bool, error) { return r.inBreak, nil },
 	})
@@ -265,10 +265,21 @@ func TestAnUncutReelStaysUntilRoomIsAskedFor(t *testing.T) {
 	reel := f.uncutReel(t, hashOf("uncut"), "run-1", t0.Add(time.Hour))
 	now := t0
 	job := New(f.store, quarantine.New(f.dir, func() time.Time { return now }), nil, f.dir, func() time.Time { return now }, nil).
-		WithRoom(Room{Shortfall: func(context.Context) int64 { return 0 }})
+		WithRoom(Room{Shortfall: func(context.Context) (int64, error) { return 0, nil }})
 	now = t0.Add(30 * 24 * time.Hour)
 	if res, err := job.Run(context.Background()); err != nil || res.Evicted != 0 || !exists(reel) {
 		t.Fatalf("Run = %+v, %v; want the reel kept", res, err)
+	}
+}
+
+// A pass that cannot tell what the library is short of lets nothing go for room, and says why.
+func TestNothingIsEvictedWhileTheShortfallCannotBeRead(t *testing.T) {
+	r := newRoomFixture(t)
+	down := errors.New("channels down")
+	job := r.job(0, func() time.Time { return t0 })
+	job.room.Shortfall = func(context.Context) (int64, error) { return 1 << 40, down }
+	if res, err := job.Run(context.Background()); !errors.Is(err, down) || res.Evicted != 0 {
+		t.Fatalf("Run = %+v, %v; want nothing evicted and the reason", res, err)
 	}
 }
 
@@ -387,7 +398,7 @@ func TestAnEvictionInterruptedAtAnyStepIsFinishedByTheNextPass(t *testing.T) {
 			playback := f.ready(t, hashOf("evicted"), "run-1", master)
 			standing := Standing{Idle: []string{hashOf("evicted")}}
 			room := Room{
-				Shortfall: func(context.Context) int64 { return 1 },
+				Shortfall: func(context.Context) (int64, error) { return 1, nil },
 				Standing:  func(context.Context) (Standing, error) { return standing, nil },
 				InBreak:   func(context.Context) (map[string]bool, error) { return nil, nil },
 			}

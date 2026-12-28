@@ -79,16 +79,16 @@ func New(
 		return upkeep.Room{}
 	}
 	room := upkeep.Room{
-		Shortfall: func(ctx context.Context) int64 {
-			// Sized again first, since the channels change. While they cannot be read nothing is let go for
-			// room: against an allowance sized for no channel, a library that fits its channels reads as over.
+		Shortfall: func(ctx context.Context) (int64, error) {
+			// Sized again first, since the channels change. While they cannot be read there is no answer:
+			// against an allowance sized for no channel, a library that fits its channels reads as over.
 			if err := Size(ctx, governor, st, pods, spacing(), now()); err != nil {
-				return 0
+				return 0, err
 			}
 			// The governor knows only the largest single reservation it refused, and with room for one item
 			// it reads short of nothing though the rest of a batch still waits (#5142).
 			return max(governor.LibraryShortfall(ctx, clipDir, storagegovernor.DomainFiller),
-				governor.ShortOf(ctx, clipDir, storagegovernor.DomainFiller, waiting()))
+				governor.ShortOf(ctx, clipDir, storagegovernor.DomainFiller, waiting())), nil
 		},
 		Standing: func(ctx context.Context) (upkeep.Standing, error) {
 			airings, err := st.FillerAirings(ctx)

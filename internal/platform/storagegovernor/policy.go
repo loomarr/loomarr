@@ -7,6 +7,8 @@ const (
 	minimumHostReserve = 2 * GiB
 	maximumHostReserve = 20 * GiB
 	maximumBaseBudget  = 20 * GiB
+	// automaticBudgetMargin is how far short of the hard reserve an automatic allowance ends.
+	automaticBudgetMargin = GiB
 )
 
 // Domain names the managed owner of bytes. Domains share the hard host reserve
@@ -44,22 +46,23 @@ func HardReserveBytes(totalBytes int64) int64 {
 
 // AutomaticBudgetBytes is the allowance a domain gets when nobody set one: the
 // bytes it needs (Governor.Need), or ten percent of the filesystem up to twenty GiB when it needs
-// less, so there is room to start with. It is never more than half of spareBytes, what the domain
-// holds and what is free above the hard reserve together.
+// less, so there is room to start with. It ends short of attainableBytes, what the domain holds
+// and what is free above the hard reserve together.
 //
-// The half keeps the allowance the limit met first, however full other files make the disk.
+// Ending short keeps the allowance the limit met first, however full other files make the disk.
 // Letting go of what is not needed makes room under a full allowance, and nothing does on a full
-// disk. What the domain writes moves between the two parts of spareBytes and leaves it as it was.
-func AutomaticBudgetBytes(totalBytes, spareBytes, neededBytes int64) int64 {
-	return max(min(max(neededBytes, min(totalBytes/10, maximumBaseBudget)), spareBytes/2), 0)
+// disk.
+func AutomaticBudgetBytes(totalBytes, attainableBytes, neededBytes int64) int64 {
+	wanted := max(neededBytes, min(totalBytes/10, maximumBaseBudget))
+	return max(min(wanted, attainableBytes-automaticBudgetMargin), 0)
 }
 
-func (p Policy) budget(totalBytes, spareBytes, neededBytes int64) (int64, bool) {
+func (p Policy) budget(totalBytes, attainableBytes, neededBytes int64) (int64, bool) {
 	if p.SoftBudgetBytes > 0 {
 		return p.SoftBudgetBytes, true
 	}
 	if p.AutomaticBudget {
-		return AutomaticBudgetBytes(totalBytes, spareBytes, neededBytes), true
+		return AutomaticBudgetBytes(totalBytes, attainableBytes, neededBytes), true
 	}
 	return 0, false
 }

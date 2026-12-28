@@ -83,7 +83,7 @@ func TestRepresentativeVolumePolicy(t *testing.T) {
 }
 
 // An automatic allowance follows what the domain needs, not below what it gets for needing nothing,
-// and never past half of what the disk can give it. One the operator set does not move.
+// and ends 1 GiB short of what the disk can give it. One the operator set does not move.
 func TestAutomaticAllowanceFollowsTheNeed(t *testing.T) {
 	t.Parallel()
 	const gib = storagegovernor.GiB
@@ -95,10 +95,11 @@ func TestAutomaticAllowanceFollowsTheNeed(t *testing.T) {
 		{name: "needs nothing", free: 900, wantAllowanceGB: 20},
 		{name: "needs less than it starts with", free: 900, need: 5, wantAllowanceGB: 20},
 		{name: "needs more", free: 900, need: 70, wantAllowanceGB: 70},
-		{name: "needs more than half the room there is", free: 60, need: 70, wantAllowanceGB: 20},
-		{name: "keeps its half once it has filled some", free: 45, managed: 15, need: 70, wantAllowanceGB: 20},
-		{name: "a disk others have nearly filled", free: 30, wantAllowanceGB: 5},
-		{name: "a disk others have filled", free: 10, need: 70, wantAllowanceGB: 0},
+		{name: "needs more than there is", free: 60, need: 70, wantAllowanceGB: 39},
+		{name: "the same once it has filled some", free: 45, managed: 15, need: 70, wantAllowanceGB: 39},
+		{name: "a disk others have nearly filled", free: 30, wantAllowanceGB: 9},
+		{name: "a disk others have filled", free: 10, managed: 30, need: 70, wantAllowanceGB: 29},
+		{name: "a full disk with none of its own", free: 10, need: 70, wantAllowanceGB: 0},
 		{name: "set by the operator", free: 60, set: 200, need: 70, wantAllowanceGB: 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -121,7 +122,7 @@ func TestAFullAutomaticAllowanceIsMetBeforeTheDisk(t *testing.T) {
 	const gib = storagegovernor.GiB
 	for _, ask := range []int64{2 * gib, 100 * gib} {
 		m := &meter{byPath: map[string]storagegovernor.Measurement{}, managed: map[string]map[storagegovernor.Domain]int64{}}
-		m.update("/clips", storagegovernor.Measurement{ID: "disk", TotalBytes: 1000 * gib, FreeBytes: 41 * gib}, 19*gib)
+		m.update("/clips", storagegovernor.Measurement{ID: "disk", TotalBytes: 1000 * gib, FreeBytes: 22 * gib}, 38*gib)
 		governor := storagegovernor.New(m, nil)
 		governor.Need(storagegovernor.DomainFiller, 75*gib)
 		if lease, d := governor.Reserve(t.Context(), storagegovernor.Request{Path: "/clips", EstimatedBytes: ask}); lease != nil ||

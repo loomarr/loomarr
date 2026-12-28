@@ -361,7 +361,7 @@ func (g *Governor) snapshotLocked(ctx context.Context, path string, domain Domai
 	filesystemReserved, domainReserved := g.reservedLocked(measurement.ID, domain, excludedLease)
 	hardReserve := HardReserveBytes(measurement.TotalBytes)
 	softBudget, softLimit := g.policy(domain).budget(
-		measurement.TotalBytes, managed+measurement.FreeBytes-hardReserve, g.needed[domain])
+		measurement.TotalBytes, managed+subtractFloor(measurement.FreeBytes, hardReserve), g.needed[domain])
 	snapshot := Snapshot{
 		Domain: domain, FilesystemID: measurement.ID, TotalBytes: measurement.TotalBytes,
 		FreeBytes: measurement.FreeBytes, ManagedBytes: managed, ReservedBytes: domainReserved,

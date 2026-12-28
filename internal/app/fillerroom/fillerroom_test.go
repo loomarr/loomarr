@@ -90,7 +90,13 @@ func TestTheRoomIsShortOfWhatFetchingWaitsFor(t *testing.T) {
 	var waiting int64
 	room := New(governor, func() int64 { return waiting }, dir, roomStore{}, roomPods{clips: new(int)}, nil,
 		func() time.Duration { return time.Hour }, time.Now)
-	short := func() int64 { return room.Shortfall(t.Context()) / mib }
+	short := func() int64 {
+		bytes, err := room.Shortfall(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return bytes / mib
+	}
 
 	if got := short(); got != 0 {
 		t.Fatalf("short of %d MiB with nothing waiting, want 0", got)
@@ -115,7 +121,7 @@ func TestTheRoomIsShortOfWhatFetchingWaitsFor(t *testing.T) {
 
 // Asking what the library is short of sizes an automatic allowance for the channels as they are, so
 // one more channel makes room rather than costing another its clips. While the channels cannot be
-// read nothing is short, since the allowance may be sized for none of them.
+// read there is no answer, since the allowance may be sized for none of them.
 func TestTheRoomGrowsWithTheChannels(t *testing.T) {
 	const gib = storagegovernor.GiB
 	governor := storagegovernor.New(roomDisk{}, func(storagegovernor.Domain) storagegovernor.Policy {
@@ -126,15 +132,15 @@ func TestTheRoomGrowsWithTheChannels(t *testing.T) {
 		return New(governor, func() int64 { return 30 * gib }, "/clips", roomStore{}, pods, nil,
 			func() time.Duration { return time.Hour }, time.Now)
 	}
-	if got := room(roomPods{}).Shortfall(t.Context()); got != 0 {
-		t.Fatalf("short of %d GiB with the channels unread, want 0", got/gib)
+	if short, err := room(roomPods{}).Shortfall(t.Context()); err == nil || short != 0 {
+		t.Fatalf("short of %d GiB, %v with the channels unread, want an error", short/gib, err)
 	}
-	if got := room(pods).Shortfall(t.Context()); got != 10*gib {
-		t.Fatalf("short of %d GiB with no channel, want the 10 past the starting 20", got/gib)
+	if short, err := room(pods).Shortfall(t.Context()); err != nil || short != 10*gib {
+		t.Fatalf("short of %d GiB, %v with no channel, want the 10 past the starting 20", short/gib, err)
 	}
 	*pods.clips = 400
-	if got := room(pods).Shortfall(t.Context()); got != 0 {
-		t.Fatalf("short of %d GiB with channels that need 400 clips, want 0", got/gib)
+	if short, err := room(pods).Shortfall(t.Context()); err != nil || short != 0 {
+		t.Fatalf("short of %d GiB, %v with channels that need 400 clips, want 0", short/gib, err)
 	}
 	got := governor.Snapshot(t.Context(), "/clips").Snapshot.SoftBudgetBytes
 	if want := 400 * int64(clipBytes) * 3 / 2; got != want {
