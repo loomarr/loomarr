@@ -39,7 +39,7 @@ func TestDemoteTonemap_VAAPIFallsToCPU(t *testing.T) {
 		t.Fatalf("want OpenCL, then the end of the ladder: %d attempts, first %q", len(attempts), attempts[0].VideoFilter)
 	}
 	p := attempts[1]
-	if !strings.Contains(p.VideoFilter, "scale_vaapi=w=1920:h=1080:force_original_aspect_ratio=decrease:force_divisible_by=2:format=p010,hwdownload,format=p010le,"+ffargs.HDRToSDR(media.DefaultToneCurve)) ||
+	if !strings.Contains(p.VideoFilter, "scale_vaapi=w=1920:h=1080:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1:format=p010,hwdownload,format=p010le,"+ffargs.HDRToSDR(media.DefaultToneCurve)) ||
 		!slices.Equal(p.Fallbacks, []string{"tonemap: no GPU tone-mapper runs hable on this host"}) {
 		t.Errorf("demoted VAAPI must CPU tone-map after the GPU downscale, declared: %q %q", p.VideoFilter, p.Fallbacks)
 	}

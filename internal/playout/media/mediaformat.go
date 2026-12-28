@@ -5,6 +5,7 @@ package media
 
 import (
 	"context"
+	"strconv"
 	"strings"
 )
 
@@ -19,6 +20,7 @@ type MediaFormat struct {
 	VideoCodec    string // e.g. "h264", "hevc", "mpeg2video" — lowercased; empty when no video
 	Width         int
 	Height        int
+	SampleAspect  Ratio   // a stored pixel's width to its height, e.g. 32:27 on a widescreen DVD
 	FrameRate     float64 // frames/sec, from avg_frame_rate; 0 when unknown
 	PixelFormat   string  // e.g. "yuv420p", "yuv420p10le" — the 10le suffix signals 10-bit
 	ColorTransfer string  // e.g. "smpte2084" (HDR10/PQ), "arib-std-b67" (HLG); "" for SDR
@@ -41,6 +43,21 @@ type MediaFormat struct {
 	Container string  // format_name, e.g. "matroska,webm", "mov,mp4,…"; "" when unknown
 	Duration  float64 // seconds; 0 when unknown
 	Bitrate   int64   // overall bit/s; 0 when unknown
+}
+
+// Ratio is Num to Den. The zero Ratio is unknown, which a pixel's shape reads as square.
+type Ratio struct{ Num, Den int }
+
+// ParseRatio reads ffprobe's "32:27". Anything that is not two positive numbers, such as the "0:1"
+// and "N/A" it prints for unknown, is the zero Ratio.
+func ParseRatio(s string) Ratio {
+	n, d, _ := strings.Cut(strings.TrimSpace(s), ":")
+	num, errN := strconv.Atoi(n)
+	den, errD := strconv.Atoi(d)
+	if errN != nil || errD != nil || num <= 0 || den <= 0 {
+		return Ratio{}
+	}
+	return Ratio{Num: num, Den: den}
 }
 
 // IsHEVCCodec reports whether a codec-name string names HEVC/H.265. ffprobe emits "hevc" but

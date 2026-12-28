@@ -240,7 +240,7 @@ func validateSourceFacts(facts *SourceFacts) error {
 		}
 		seen[stream.Index] = true
 		for _, value := range []string{stream.Codec, stream.Profile, stream.Level, stream.Language,
-			stream.Title, stream.ChannelLayout, stream.FrameRate, stream.PixelFormat, stream.ColorSpace,
+			stream.Title, stream.ChannelLayout, stream.SampleAspect, stream.FrameRate, stream.PixelFormat, stream.ColorSpace,
 			stream.ColorTransfer, stream.ColorPrimaries, stream.SubtitleFormat} {
 			if !bounded(value) {
 				return ErrInvalid

@@ -372,8 +372,14 @@ func (b *builder) hdr10Convert() (string, error) {
 	return sdrToHDR10, nil
 }
 
-func (b *builder) fit() string {
-	return fmt.Sprintf("w=%d:h=%d:force_original_aspect_ratio=decrease:force_divisible_by=2", b.out.Width, b.out.Height)
+func (b *builder) fit() string { return fitInto(b.out.Width, b.out.Height) }
+
+// fitInto is the scaler options that fit the picture as it is displayed into w×h, in square pixels.
+// force_original_aspect_ratio alone keeps the shape of the STORED frame, so a 720x480 DVD picture
+// whose pixels are 32:27 airs at 3:2 with bars instead of at 16:9 (#4567); reset_sar counts the
+// pixels' shape in.
+func fitInto(w, h int) string {
+	return fmt.Sprintf("w=%d:h=%d:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1", w, h)
 }
 
 // tail is every family's last hardware-agnostic step: square pixels, the channel cadence and the
@@ -664,7 +670,7 @@ func (b *builder) nvenc() error {
 
 // exactFit reports whether the source, fitted to the output, fills it: no letterbox to add.
 func (b *builder) exactFit() bool {
-	w, h, ok := fitSize(b.src.Width, b.src.Height, b.out.Width, b.out.Height)
+	w, h, ok := fitSource(b.src, b.out)
 	return ok && w == b.out.Width && h == b.out.Height
 }
 
@@ -674,7 +680,7 @@ func (b *builder) exactFit() bool {
 // bars (#1673: Y 142 at row 279 on the Arc, 124 on the GeForce). ok is false when the picture fills
 // the output (the GPU upscales it after, the faster path) or its geometry is unknown.
 func (b *builder) outputBox() (string, bool) {
-	w, h, ok := fitSize(b.src.Width, b.src.Height, b.out.Width, b.out.Height)
+	w, h, ok := fitSource(b.src, b.out)
 	if !ok || (w == b.out.Width && h == b.out.Height) {
 		return "", false
 	}
@@ -688,7 +694,7 @@ func (b *builder) outputBox() (string, bool) {
 // size; h264_videotoolbox uploads it. scale_vt has no aspect-fit option, so the fitted size is
 // computed here from the source facts. UNVERIFIED on a real Mac.
 func (b *builder) videotoolbox() error {
-	fw, fh, sized := fitSize(b.src.Width, b.src.Height, b.out.Width, b.out.Height)
+	fw, fh, sized := fitSource(b.src, b.out)
 	var f []string
 	hardwareDecode := sized && b.hardwareDecodes()
 	if hardwareDecode && b.src.Interlaced && !b.host.VideoToolboxDeinterlace {
@@ -766,8 +772,7 @@ func (b *builder) software() error {
 	lines = min(lines, b.out.Height)
 	// HDR always scales before the tone-map: tone-mapping a 4K frame costs several times more.
 	if lines > 0 && (lines < b.out.Height || b.tonemap) {
-		f = append(f, fmt.Sprintf("scale=w=%d:h=%d:force_original_aspect_ratio=decrease:force_divisible_by=2",
-			even(b.out.Width*lines/b.out.Height), lines))
+		f = append(f, "scale="+fitInto(even(b.out.Width*lines/b.out.Height), lines))
 	}
 	if b.tonemap {
 		f = append(f, b.cpuChain())
@@ -849,16 +854,25 @@ func headerContainer(c string) bool {
 	return strings.Contains(c, "matroska") || strings.Contains(c, "mp4") || strings.Contains(c, "mov")
 }
 
-// fitSize is force_original_aspect_ratio=decrease:force_divisible_by=2 computed in Go, for scalers
-// without the option. ok is false when the source geometry is unknown.
-func fitSize(srcW, srcH, w, h int) (int, int, bool) {
+// fitSize is fitInto computed in Go, for scalers without the options and for what is placed on the
+// fitted picture. sar is the shape of the source's pixels. ok is false when the source geometry is
+// unknown.
+func fitSize(srcW, srcH int, sar media.Ratio, w, h int) (int, int, bool) {
 	if srcW <= 0 || srcH <= 0 {
 		return 0, 0, false
+	}
+	if sar.Num > 0 && sar.Den > 0 {
+		srcW, srcH = srcW*sar.Num, srcH*sar.Den
 	}
 	if srcW*h > srcH*w { // wider than the output: width-bound
 		return w, even(srcH * w / srcW), true
 	}
 	return even(srcW * h / srcH), h, true
+}
+
+// fitSource is where fitInto puts the item's picture in the output.
+func fitSource(src media.MediaFormat, out OutputProfile) (int, int, bool) {
+	return fitSize(src.Width, src.Height, src.SampleAspect, out.Width, out.Height)
 }
 
 func even(n int) int { return n &^ 1 }

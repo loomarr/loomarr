@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/media/encode"
+	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
 // SubtitleLead starts every subtitle list a second before the item's first frame, and the graph
@@ -49,6 +50,10 @@ func (b *builder) burning() bool {
 	return true
 }
 
+// dvdWidth is a DVD frame's widest. A canvas no wider is a DVD's frame, whose pixels have the shape of
+// the video's; a wider one is a Blu-ray's, whose pixels are square whatever the video's are.
+const dvdWidth = 720
+
 // subtitleSource is the stills: the list from the item's seek, shifted back by its lead, and the
 // track's canvas fitted into the output as its own frame and centred. The canvas is the disc's
 // frame, so a cropped encode's subtitles land in the letterbox, where the disc shows them, instead
@@ -57,7 +62,11 @@ func (b *builder) burning() bool {
 // on the GPU until the next.
 func (b *builder) subtitleSource() string {
 	s := fmt.Sprintf("movie=filename=%s:format_name=concat:format_opts=safe=0,setpts=PTS-%s/TB", b.burn.List, Seconds(SubtitleLead))
-	w, h, _ := fitSize(b.burn.Width, b.burn.Height, b.out.Width, b.out.Height)
+	var pixels media.Ratio
+	if b.burn.Width <= dvdWidth {
+		pixels = b.src.SampleAspect
+	}
+	w, h, _ := fitSize(b.burn.Width, b.burn.Height, pixels, b.out.Width, b.out.Height)
 	if w != b.burn.Width || h != b.burn.Height {
 		s += fmt.Sprintf(",scale=w=%d:h=%d", w, h)
 	}

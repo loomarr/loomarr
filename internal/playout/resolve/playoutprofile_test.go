@@ -275,6 +275,55 @@ func TestPlayoutResolver_AirtimeFormatCarriesTheMeasuredActivePicture(t *testing
 	}
 }
 
+// Stored facts that don't cover the pixels' shape (#4567) are measured again, once, when the file
+// next plays: a widescreen DVD must not air by facts that leave out its 32:27 pixels. The picture
+// area its analysis already holds still places the watermark.
+func TestPlayoutResolver_FactsWithoutThePixelsShapeAreMeasuredAgain(t *testing.T) {
+	st := testkit.MigratedSQLiteStore(t)
+	path := t.TempDir() + "/disc.mkv"
+	if err := os.WriteFile(path, []byte("one stable local revision"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	probes := 0
+	r := &Resolver{
+		inventory: inventory.New(st), analyses: st, now: time.Now,
+		probeSource: func(context.Context, string) (playout.SourceObservation, error) {
+			probes++
+			return playout.SourceObservation{Container: "matroska,webm", DurationMillis: 90_000, Streams: []playout.ObservedStream{
+				{Index: 0, Kind: "video", Codec: "mpeg2video", Width: 720, Height: 480, SampleAspect: "32:27", FrameRate: "30000/1001", PixelFormat: "yuv420p"},
+			}}, nil
+		},
+	}
+	r.measurer = r.newMeasurer(measure.Tools{}, st)
+	origin, ok := r.ensureLocalInventorySource(t.Context(), path)
+	if !ok {
+		t.Fatal("no local inventory source")
+	}
+	source, found, err := r.inventory.ResolveSource(t.Context(), inventory.SourceRequest{
+		Item: inventory.ItemRef{Origin: &origin}, Now: time.Now(), Kinds: []inventory.SourceKind{inventory.SourceLocalFile}})
+	if err != nil || !found {
+		t.Fatalf("resolve source: found %v err %v", found, err)
+	}
+	if err := r.inventory.RecordMeasurement(t.Context(), inventory.Measurement{SourceID: source.ID, Revision: source.Revision,
+		Observation: inventory.Observation[inventory.SourceFacts]{SchemaVersion: 1, ObservedAt: time.Now().Add(-time.Hour),
+			Coverage: map[string]inventory.Coverage{"streams": inventory.CoveragePresent, "audioStreams": inventory.CoverageEmpty},
+			Facts: inventory.SourceFacts{Container: "matroska,webm", Streams: []inventory.Stream{
+				{Kind: inventory.StreamVideo, Codec: "mpeg2video", Width: 720, Height: 480, FrameRate: "30000/1001", PixelFormat: "yuv420p"}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordInventoryAnalysis(t.Context(), inventory.Analysis{SourceID: source.ID, Revision: source.Revision,
+		AnalyzedAt: time.Now(), ActivePicture: &inventory.PictureArea{Y: 60, W: 720, H: 360}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, play := range []string{"first", "second"} {
+		format := r.FormatOf(t.Context(), "", path)
+		if format.SampleAspect != (media.Ratio{Num: 32, Den: 27}) || format.Active != (media.Rect{Y: 60, W: 720, H: 360}) || probes != 1 {
+			t.Errorf("%s play: pixels %v, active %+v after %d probes; want 32:27, the stored picture area and one probe",
+				play, format.SampleAspect, format.Active, probes)
+		}
+	}
+}
+
 func TestPlayoutResolver_UnmeasurableSourceKeepsFullProbe(t *testing.T) {
 	st := testkit.MigratedSQLiteStore(t)
 	path := t.TempDir() + "/movie.ts"

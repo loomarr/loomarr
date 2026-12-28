@@ -33,8 +33,9 @@ type probedStream struct {
 	Level          json.RawMessage `json:"level"`
 	Width          int             `json:"width"`
 	Height         int             `json:"height"`
-	AvgFrameRate   string          `json:"avg_frame_rate"` // "24000/1001" — a rational, parsed to fps
-	PixFmt         string          `json:"pix_fmt"`        // "yuv420p10le" → 10-bit signal
+	SampleAspect   string          `json:"sample_aspect_ratio"` // "32:27"; "0:1" or absent when unknown
+	AvgFrameRate   string          `json:"avg_frame_rate"`      // "24000/1001" — a rational, parsed to fps
+	PixFmt         string          `json:"pix_fmt"`             // "yuv420p10le" → 10-bit signal
 	ColorSpace     string          `json:"color_space"`
 	ColorTransfer  string          `json:"color_transfer"` // "smpte2084"/"arib-std-b67" → HDR
 	ColorPrimaries string          `json:"color_primaries"`
@@ -92,7 +93,7 @@ type probed struct {
 func runFFprobeObserved(ctx context.Context, bin, input string, inspectPackets bool,
 	manager *diagnostics.ProcessManager,
 ) (probed, error) {
-	entries := "stream=index,codec_type,codec_name,profile,level,width,height,avg_frame_rate,pix_fmt," +
+	entries := "stream=index,codec_type,codec_name,profile,level,width,height,sample_aspect_ratio,avg_frame_rate,pix_fmt," +
 		"color_space,color_transfer,color_primaries,field_order,channels,channel_layout,sample_rate" +
 		":stream_tags=language,title:stream_disposition=default,forced,comment,hearing_impaired,visual_impaired" +
 		":stream_side_data=side_data_type,dv_profile" +
@@ -194,6 +195,7 @@ type ObservedStream struct {
 	SampleRate      int
 	Width           int
 	Height          int
+	SampleAspect    string
 	FrameRate       string
 	PixelFormat     string
 	ColorSpace      string
@@ -249,7 +251,7 @@ func sourceObservationOf(result probed) SourceObservation {
 			Comment: stream.Disposition.Comment != 0, HearingImpaired: stream.Disposition.HearingImpaired != 0,
 			VisualImpaired: stream.Disposition.VisualImpaired != 0, DolbyVision: dolbyVision,
 			Channels: stream.Channels, ChannelLayout: stream.ChannelLayout, SampleRate: int(parseInt(stream.SampleRate)),
-			Width: stream.Width, Height: stream.Height, FrameRate: stream.AvgFrameRate,
+			Width: stream.Width, Height: stream.Height, SampleAspect: stream.SampleAspect, FrameRate: stream.AvgFrameRate,
 			PixelFormat: stream.PixFmt, ColorSpace: stream.ColorSpace, ColorTransfer: stream.ColorTransfer,
 			ColorPrimaries: stream.ColorPrimaries,
 			HDR:            stream.ColorTransfer == "smpte2084" || stream.ColorTransfer == "arib-std-b67",
@@ -393,6 +395,7 @@ func formatOf(p probed) media.MediaFormat {
 				videoIndex = s.Index
 				f.VideoCodec = strings.ToLower(s.CodecName)
 				f.Width, f.Height = s.Width, s.Height
+				f.SampleAspect = media.ParseRatio(s.SampleAspect)
 				f.FrameRate = ParseFrameRate(s.AvgFrameRate)
 				f.PixelFormat = strings.ToLower(s.PixFmt)
 				f.ColorTransfer = s.ColorTransfer

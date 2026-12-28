@@ -84,10 +84,10 @@ func (w Watermark) Position(src media.MediaFormat, out OutputProfile) (int, int)
 }
 
 // activeInOutput maps the source's active picture into the output frame: the fitted picture
-// (force_original_aspect_ratio=decrease), centred by the pad, and the measured active area scaled
-// with it. Unknown geometry is the whole frame.
+// (fitSource), centred by the pad, and the measured active area scaled with it. Unknown geometry is
+// the whole frame.
 func activeInOutput(src media.MediaFormat, out OutputProfile) media.Rect {
-	fw, fh, ok := fitSize(src.Width, src.Height, out.Width, out.Height)
+	fw, fh, ok := fitSource(src, out)
 	if !ok {
 		return media.Rect{W: out.Width, H: out.Height}
 	}

@@ -1,6 +1,10 @@
 package playout
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/loomarr/loomarr/internal/playout/media"
+)
 
 // A realistic single ffprobe payload feeding ALL three consumers: h264 video + two audio tracks
 // (different languages, one 5.1) + two subtitle tracks + container format. One fixture, one decode,
@@ -107,6 +111,26 @@ func TestFormatOf_FullFormat(t *testing.T) {
 	}
 	if f.TenBit() || f.HDR() {
 		t.Fatal("yuv420p SDR must not report 10-bit or HDR")
+	}
+}
+
+// The pixels' shape reaches both the airtime format and the stored observation. What ffprobe prints
+// for a stream that doesn't say, "0:1" or nothing, is unknown.
+func TestProbe_CarriesThePixelsShape(t *testing.T) {
+	for said, want := range map[string]media.Ratio{
+		`,"sample_aspect_ratio":"32:27"`: {Num: 32, Den: 27},
+		`,"sample_aspect_ratio":"1:1"`:   {Num: 1, Den: 1},
+		`,"sample_aspect_ratio":"0:1"`:   {},
+		`,"sample_aspect_ratio":"N/A"`:   {},
+		``:                               {},
+	} {
+		p := probeFrom(t, `{"streams":[{"codec_type":"video","codec_name":"mpeg2video","width":720,"height":480`+said+`}]}`)
+		if got := formatOf(p).SampleAspect; got != want {
+			t.Errorf("format of %q = %v, want %v", said, got, want)
+		}
+		if got := media.ParseRatio(sourceObservationOf(p).Streams[0].SampleAspect); got != want {
+			t.Errorf("observation of %q = %v, want %v", said, got, want)
+		}
 	}
 }
 
