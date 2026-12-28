@@ -278,13 +278,13 @@ func (s *sqlStore) RetireRejectedClip(ctx context.Context, hash string, rejected
 // airings stay, and the consumed acquisition still blocks a re-download. It reports whether it retired
 // the clip; the caller deletes the files after it commits.
 func (s *sqlStore) RetireReadyClip(ctx context.Context, hash string, at time.Time) (bool, error) {
-	return s.retireReadyClip(ctx, hash, at, nil)
+	return s.retireReadyClip(ctx, hash, "", at)
 }
 
-// retireReadyClip is RetireReadyClip with one more condition, when only is set. It runs in the same
-// transaction, and what it writes is undone when the clip stays. It may lock pipeline rows, so it runs
-// before Pinned locks the channels: every writer takes them in that order.
-func (s *sqlStore) retireReadyClip(ctx context.Context, hash string, at time.Time, only func(storedb.Tx) (bool, error)) (bool, error) {
+// retireReadyClip is RetireReadyClip and, when fresh is set, RetireWornClip. It locks the clip's row,
+// then the pipeline rows by hash, then the channels (Pinned). A merge and a re-key take them in the same
+// order, so none of them deadlocks with it.
+func (s *sqlStore) retireReadyClip(ctx context.Context, hash, fresh string, at time.Time) (bool, error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("begin retire ready clip %s: %w", hash, err)
@@ -296,8 +296,11 @@ func (s *sqlStore) retireReadyClip(ctx context.Context, hash string, at time.Tim
 	} else if err != nil {
 		return false, fmt.Errorf("lock ready clip %s: %w", hash, err)
 	}
-	query := storedb.LockRows(s.dialect, `SELECT clip_hash FROM filler_clip_pipeline
-		WHERE clip_hash = ? AND disposition = ? AND acquisition_id <> '' AND files_deleted_at = 0`)
+	if err := s.db.Clips(tx).LockPipelineRows(ctx, hash, fresh); err != nil {
+		return false, fmt.Errorf("retire ready clip %s: %w", hash, err)
+	}
+	query := `SELECT clip_hash FROM filler_clip_pipeline
+		WHERE clip_hash = ? AND disposition = ? AND acquisition_id <> '' AND files_deleted_at = 0`
 	var found string
 	err = tx.QueryRowContext(ctx, s.ph(query), hash, string(pipelinestate.DispositionReady)).Scan(&found)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -306,10 +309,13 @@ func (s *sqlStore) retireReadyClip(ctx context.Context, hash string, at time.Tim
 	if err != nil {
 		return false, fmt.Errorf("lock ready clip %s: %w", hash, err)
 	}
-	if only != nil {
-		if ok, err := only(tx); err != nil {
-			return false, fmt.Errorf("retire ready clip %s: %w", hash, err)
-		} else if !ok {
+	if fresh != "" {
+		if settled, err := affectedOne(tx.ExecContext(ctx, s.ph(`UPDATE filler_clip_pipeline SET fresh = ?
+			WHERE clip_hash = ? AND fresh = ? AND disposition = ? AND files_deleted_at = 0
+			  AND EXISTS (SELECT 1 FROM clips c WHERE c.hash = filler_clip_pipeline.clip_hash AND c.removed_at = 0)`),
+			false, fresh, true, string(pipelinestate.DispositionReady))); err != nil {
+			return false, fmt.Errorf("settle clip %s in the place of %s: %w", fresh, hash, err)
+		} else if !settled {
 			return false, nil
 		}
 	}

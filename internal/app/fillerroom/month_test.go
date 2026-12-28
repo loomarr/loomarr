@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -26,6 +28,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/source"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/filler/upkeep"
+	"github.com/loomarr/loomarr/internal/media/creative"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -55,6 +58,7 @@ type monthItem struct {
 	brand    string
 	category string
 	unusable bool // the pipeline refuses it
+	copied   bool // it is one more copy of an ad the library holds
 }
 
 // monthProvider lists its sources in order, offering what the caller does not have.
@@ -114,10 +118,13 @@ type month struct {
 	fetcher   *acquisition.Fetcher
 	governor  *storagegovernor.Governor
 	preparing []preparingClip // what the pipeline finishes at the next tick
-	downloads map[string]int
-	refused   int
-	runs      int
-	evenings  int
+	// uncompared is what has gone on air since the identity job last ran, and copies how many it merged.
+	uncompared []preparingClip
+	copies     int
+	downloads  map[string]int
+	refused    int
+	runs       int
+	evenings   int
 	// wearsAfter is how many airings wear an ad out, 0 for never.
 	wearsAfter int
 	// catalogLimit is filler.fetch.max_catalog_clips, 0 for none.
@@ -344,6 +351,7 @@ func (m *month) prepare(ctx context.Context) error {
 		}}); err != nil {
 			return err
 		}
+		m.uncompared = append(m.uncompared, c)
 	}
 	m.preparing = nil
 	return nil
@@ -431,6 +439,41 @@ func (m *month) tick(ctx context.Context) {
 	if _, err := job.Run(ctx); err != nil {
 		m.t.Fatal(err)
 	}
+	if err := m.identify(ctx); err != nil {
+		m.t.Fatal(err)
+	}
+}
+
+// identify compares what has gone on air since the last tick with the rest, as the identity job does:
+// a copy is merged into an ad the library holds, and its file deleted. It runs after upkeep, so upkeep
+// meets every copy while it is still on air.
+func (m *month) identify(ctx context.Context) error {
+	for _, c := range m.uncompared {
+		hash := c.row.ClipHash
+		if !c.item.copied {
+			if err := m.st.UpsertClipFingerprint(ctx, hash, creative.Algorithm, creative.Fingerprint{Video: []uint64{1}}); err != nil {
+				return err
+			}
+			continue
+		}
+		others := m.onAir(ctx)
+		if _, on := others[hash]; !on {
+			continue
+		}
+		for _, other := range m.uncompared {
+			delete(others, other.row.ClipHash)
+		}
+		if err := m.st.MergeInferiorCopy(ctx, clipstore.InferiorCopy{ClipHash: hash, SourceHash: hash,
+			SurvivorHash: slices.Min(slices.Collect(maps.Keys(others))), DecidedAt: m.now}); err != nil {
+			return err
+		}
+		if err := os.Remove(filepath.Join(m.dir, filepath.FromSlash(cliplibrary.ClipRelPath(hash, ".mp4")))); err != nil {
+			return err
+		}
+		m.copies++
+	}
+	m.uncompared = nil
+	return nil
 }
 
 type noStaging struct{}

@@ -276,6 +276,31 @@ func (c ClipTx) Readmit(ctx context.Context, hash string, at time.Time) (bool, e
 		true, true, epoch(at), hash)
 }
 
+// LockPipelineRows locks these clips' pipeline rows by hash, on Postgres, until the transaction ends. An
+// empty or unknown hash locks nothing.
+func (c ClipTx) LockPipelineRows(ctx context.Context, a, b string) error {
+	_, err := c.s.lockPairTx(ctx, c.tx, `SELECT clip_hash FROM filler_clip_pipeline WHERE clip_hash IN (?, ?) ORDER BY clip_hash`, a, b)
+	return err
+}
+
+// lockPairTx runs a query for the rows of two clips, in hash order, that locks them on Postgres until
+// the transaction ends, and counts them. Two writers of the same pair so never wait on each other.
+func (s *Store) lockPairTx(ctx context.Context, tx storedb.Querier, query, a, b string) (int, error) {
+	rows, err := tx.QueryContext(ctx, s.h.Rebind(storedb.LockRows(s.h.Dialect(), query)), a, b)
+	if err != nil {
+		return 0, fmt.Errorf("lock the rows of two clips: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	n := 0
+	for rows.Next() {
+		n++
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("lock the rows of two clips: %w", err)
+	}
+	return n, nil
+}
+
 // Pinned reports whether some channel pins the clip. On Postgres it locks the channel rows until
 // the transaction ends, so no pin can arrive between this answer and the caller's write.
 func (c ClipTx) Pinned(ctx context.Context, hash string) (bool, error) {

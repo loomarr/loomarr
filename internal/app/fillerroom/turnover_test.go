@@ -115,6 +115,37 @@ func TestAdsOfTheWrongDecadeAreNotFetchedWithoutEnd(t *testing.T) {
 	}
 }
 
+// The sources come to list nothing but copies of ads the library holds. Each is on air for a while before
+// it is found to be one and merged away, and lets no worn ad go meanwhile. Each holds off the next.
+func TestCopiesReplaceNoWornAds(t *testing.T) {
+	const days, supply = 28, 1000
+	m := newTurnover(t, pod.FreshnessNormal, 1200, supply)
+	for i := range 3 {
+		for n := 220; n < supply; n++ { // enough before these to fill the sets
+			m.items[fmt.Sprintf("reel-%d-item-%04d", i+1, n)].copied = true
+		}
+	}
+	lately, had := 0, 0
+	for n := 1; n <= days; n++ {
+		d := m.turnoverDay(n)
+		if n >= 7 && d.short > 0 {
+			t.Errorf("day %d: the sets are short of %d clips, want the worn ads to stay", n, d.short)
+		}
+		if n > days-14 {
+			lately += d.got
+		}
+		if n == days-7 {
+			had = len(m.onAir(t.Context()))
+		}
+	}
+	if has := len(m.onAir(t.Context())); has < had {
+		t.Errorf("%d ads are left of %d a week before, and copies were all that came", has, had)
+	}
+	if m.copies == 0 || lately > 2*165 {
+		t.Errorf("%d copies were merged and %d ads downloaded in the last two weeks, want some, and at most one a week for each worn ad", m.copies, lately)
+	}
+}
+
 // With nothing to replace them no worn ad goes, even while a channel takes in another decade for two
 // days, so that it needs half as many ads of its own.
 func TestWornAdsStayWhenNothingIsFetched(t *testing.T) {

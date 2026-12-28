@@ -21,6 +21,7 @@ func TestPostgresConformance(t *testing.T) {
 	RunConformance(t, newStore)
 	t.Run("CuratedSwitchWaitsForAnOperatorsEdit", func(t *testing.T) { testCuratedSwitchWaitsForAnOperatorsEdit(t, newStore) })
 	t.Run("RetireWornClipWaitsWithoutTheChannels", func(t *testing.T) { testRetireWornClipWaitsWithoutTheChannels(t, newStore) })
+	t.Run("RetireWornClipAndMergeDoNotDeadlock", func(t *testing.T) { testRetireWornClipAndMergeDoNotDeadlock(t, newStore) })
 }
 
 // A pass that meets an operator's edit half done waits for it and then leaves the switch theirs.
@@ -53,7 +54,7 @@ func testCuratedSwitchWaitsForAnOperatorsEdit(t *testing.T, newStore NewStoreFun
 		_, _, err := s.SwitchCuratedSources(ctx, nil, map[string]bool{id: true})
 		pass <- err
 	}()
-	untilItWaits(t, db, pass)
+	untilWaiting(t, db, 1, pass)
 	if err := edit.Commit(); err != nil {
 		t.Fatal(err)
 	}
@@ -65,10 +66,10 @@ func testCuratedSwitchWaitsForAnOperatorsEdit(t *testing.T, newStore NewStoreFun
 	}
 }
 
-// untilItWaits returns once the call that reports on done waits for a row somebody else has locked.
-func untilItWaits(t *testing.T, db storedb.Querier, done <-chan error) {
+// untilWaiting returns once n calls, the last of which reports on done, wait for rows others have locked.
+func untilWaiting(t *testing.T, db storedb.Querier, n int, done <-chan error) {
 	t.Helper()
-	for waiting := 0; waiting == 0; {
+	for waiting := 0; waiting < n; {
 		select {
 		case err := <-done:
 			t.Fatalf("the call finished (%v) while its row was locked, want it to wait", err)
@@ -78,6 +79,49 @@ func untilItWaits(t *testing.T, db storedb.Querier, done <-chan error) {
 			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// The identity job can merge a worn clip and the fresh one in its place, as two copies of one ad, while
+// upkeep lets the worn one go for the fresh one. Whichever is first wins, and neither fails.
+func testRetireWornClipAndMergeDoNotDeadlock(t *testing.T, newStore NewStoreFunc) {
+	for name, wornLoses := range map[string]bool{"the worn copy loses": true, "the fresh copy loses": false} {
+		t.Run(name, func(t *testing.T) {
+			f := newTurnoverFixture(t, newStore)
+			ctx := t.Context()
+			worn := f.add("worn", "run-1", pipelinestate.DispositionReady, 5)
+			fresh := f.add("fresh", "run-1", pipelinestate.DispositionReady, 0)
+			pair := InferiorCopy{ClipHash: fresh, SourceHash: fresh, SurvivorHash: worn, DecidedAt: f.t0}
+			if wornLoses {
+				pair.ClipHash, pair.SourceHash, pair.SurvivorHash = worn, worn, fresh
+			}
+			db := f.Combined.(extended).db
+			hold, err := db.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = hold.Rollback() }()
+			if _, err := hold.ExecContext(ctx, `SELECT 1 FROM filler_clip_pipeline WHERE clip_hash = $1 FOR UPDATE`, pair.SurvivorHash); err != nil {
+				t.Fatal(err)
+			}
+			merge, retire := make(chan error, 1), make(chan error, 1)
+			go func() { merge <- f.MergeInferiorCopy(ctx, pair) }()
+			untilWaiting(t, db, 1, merge)
+			go func() {
+				_, err := f.RetireWornClip(ctx, worn, fresh, f.t0)
+				retire <- err
+			}()
+			untilWaiting(t, db, 2, retire)
+			if err := hold.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-merge; err != nil {
+				t.Errorf("merge: %v", err)
+			}
+			if err := <-retire; err != nil {
+				t.Errorf("retire: %v", err)
+			}
+		})
 	}
 }
 
@@ -107,7 +151,7 @@ func testRetireWornClipWaitsWithoutTheChannels(t *testing.T, newStore NewStoreFu
 		}
 		retire <- err
 	}()
-	untilItWaits(t, db, retire)
+	untilWaiting(t, db, 1, retire)
 	if _, err := rekey.ExecContext(ctx, `SELECT 1 FROM channels FOR UPDATE NOWAIT`); err != nil {
 		t.Fatalf("the channels are locked while the fresh clip's row is waited for: %v", err)
 	}

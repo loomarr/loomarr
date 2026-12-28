@@ -9,6 +9,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
+	"github.com/loomarr/loomarr/internal/media/creative"
 )
 
 // turnoverFixture is a store of clips that air, arriving at t0 on the download run-1.
@@ -42,6 +43,7 @@ func (f turnoverFixture) add(name, run string, d pipelinestate.Disposition, airi
 		f.t.Fatal(err)
 	}
 	f.row(c.Hash, run, d)
+	f.compared(c.Hash)
 	// Thirty days apart, so most of the airing rows are past the age they are kept for.
 	for i := range airings {
 		at := f.t0.Add(time.Duration(i) * 30 * 24 * time.Hour)
@@ -50,6 +52,21 @@ func (f turnoverFixture) add(name, run string, d pipelinestate.Disposition, airi
 		}
 	}
 	return c.Hash
+}
+
+// compared fingerprints a clip, as the identity job does before it compares it with the others.
+func (f turnoverFixture) compared(hash string) {
+	f.t.Helper()
+	if err := f.UpsertClipFingerprint(f.t.Context(), hash, creative.Algorithm, frames(1, 2, 3)); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f turnoverFixture) merge(loser, survivor string, at time.Time) {
+	f.t.Helper()
+	if err := f.MergeInferiorCopy(f.t.Context(), InferiorCopy{ClipHash: loser, SourceHash: loser, SurvivorHash: survivor, DecidedAt: at}); err != nil {
+		f.t.Fatal(err)
+	}
 }
 
 func (f turnoverFixture) want(airings int, worn, fresh []string) {
@@ -109,6 +126,42 @@ func testClipTurnover(t *testing.T, newStore NewStoreFunc) {
 	f.want(11, nil, []string{byHand, byHandOften}) // the pipeline has yet to pass it
 	f.row(often, "run-1", pipelinestate.DispositionReady)
 	f.want(11, nil, []string{byHand, byHandOften, often})
+}
+
+// testCopiesAreNotFresh pins that an ad the library already holds never counts as a fresh one (#5154).
+// Whether it does is known once the clip has been compared with the others, and when two copies are
+// merged the one that stays has the place of the one that goes.
+func testCopiesAreNotFresh(t *testing.T, newStore NewStoreFunc) {
+	f := newTurnoverFixture(t, newStore)
+	ready := pipelinestate.DispositionReady
+	c := clipAt("turnover/new.mp4", "new", clips.Commercial, 30_000)
+	if err := f.UpsertClip(t.Context(), Clip{Clip: c, UpdatedAt: f.t0}); err != nil {
+		t.Fatal(err)
+	}
+	f.row(c.Hash, "run-1", ready)
+	f.want(5, nil, nil)
+	if err := f.UpsertClipFingerprint(t.Context(), c.Hash, "an earlier method", frames(1, 2, 3)); err != nil {
+		t.Fatal(err)
+	}
+	f.want(5, nil, nil)
+	f.compared(c.Hash)
+	f.want(5, nil, []string{c.Hash})
+
+	held, better := f.add("held", "run-1", ready, 0), f.add("better", "run-1", ready, 0)
+	if err := f.SettleClips(t.Context(), []string{held}); err != nil {
+		t.Fatal(err)
+	}
+	f.merge(held, better, f.t0)
+	f.want(5, nil, []string{c.Hash})
+
+	repost := f.add("repost", "run-1", ready, 0)
+	f.merge(repost, better, f.t0)
+	f.want(5, nil, []string{c.Hash})
+
+	// Of two that are both new, one is.
+	twin := f.add("twin", "run-1", ready, 0)
+	f.merge(twin, c.Hash, f.t0)
+	f.want(5, nil, []string{c.Hash})
 }
 
 // testCountUnplacedArrivals pins which downloads hold off the next replacement (#5154): the recent ones
@@ -175,6 +228,13 @@ func testCountUnplacedArrivals(t *testing.T, newStore NewStoreFunc) {
 	}
 	f.row(gone, "run-1", pipelinestate.DispositionReady)
 	want("after one came back", later, map[string]int{"era:1994": 1})
+
+	// Two copies of an ad are one ad, so one of the two downloads replaced nothing.
+	later = later.Add(time.Hour)
+	f.merge(arrive("repost", "era:1996", pipelinestate.DispositionReady), ready, later)
+	f.merge(f.add("a copy without a download", "", pipelinestate.DispositionReady, 0), ready, later)
+	want("after two were merged away", later, map[string]int{"era:1996": 1})
+	want("after that", later.Add(time.Second), map[string]int{})
 }
 
 // testRetireWornClip pins that one fresh clip lets one worn clip go and no more, and that nothing is

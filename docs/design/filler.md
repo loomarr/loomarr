@@ -465,7 +465,8 @@ An enabled source is checked on its effective policy and new items download with
       ad. Bookends don't either: a channel airs its few in every break, and an ident is part of its
       look. Nor do holiday clips, which are in no set.
     - An arrival can leave the worn ads where they are: a listing with no year turns out to be of
-      another decade, the clip is refused, or it is one more ad of a category the set has its fifth of.
+      another decade, the clip is refused or merged with a copy the library holds, or it is one more ad
+      of a category the set has its fifth of.
       Each such download of the past week holds off one replacement its listing says it might have
       been, or more of them would be fetched at every check. It is counted by its gap key, as clips on
       their way are. What a set is short of is never held off.
@@ -706,6 +707,9 @@ says how often an ad airs before it makes way (decision 25 of #3838):
     ad set. Where the place stood empty, it lets nothing go. Where a worn ad had it, that ad goes, and
     the same transaction clears the mark. Where another ad had it, nothing goes and the mark stays. With
     nothing arriving no worn ad goes.
+  - A fresh clip settles nothing before the identity job has fingerprinted it and compared it with the
+    others. Until then it may be one more copy of an ad the library holds, and merging the two would
+    leave the worn ad's place empty. The copy that survives a merge is fresh only if both were.
   - This goes by the sets as they are. While only a channel of any era wants the nineties ads, fresh ads
     of any decade take their places, and a nineties channel added after that finds those gone.
   - The clips a library holds when it is upgraded are not fresh, so the upgrade itself lets none go.
