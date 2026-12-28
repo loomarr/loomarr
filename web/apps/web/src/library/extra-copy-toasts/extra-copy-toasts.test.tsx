@@ -1,8 +1,8 @@
-import { renderUi } from "@loomarr/test-support";
-import { act, screen, waitFor } from "@testing-library/react";
+import { cleanup, renderUi } from "@loomarr/test-support";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppToaster } from "@/components/loomarr/feedback/app-toaster";
 import { toastRemoved, toastRestoreFailed, toastRestoreRefused } from "./extra-copy-toasts";
 
@@ -15,14 +15,16 @@ const show = (say: () => void) => {
 };
 
 describe("extra copy toasts", () => {
-  // A dismissed toast unmounts on a timer. Waiting for it keeps that timer from firing after jsdom
-  // is gone, which fails the whole run.
-  afterEach(async () => {
+  // Sonner never clears the timer that removes a pressed toast, and one that fires after jsdom is
+  // gone fails the whole run. On fake timers it is dropped with the test that started it.
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    cleanup();
+    // Sonner shows a toast nobody dismissed to the next toaster that mounts.
+    toast.dismiss();
     vi.useRealTimers();
-    act(() => {
-      toast.dismiss();
-    });
-    await waitFor(() => expect(document.querySelector("[data-sonner-toast]")).toBeNull());
   });
 
   it("offers Undo on a removal, and runs it once", async () => {
@@ -34,7 +36,6 @@ describe("extra copy toasts", () => {
   });
 
   it("keeps a removal's Undo up for 30 seconds", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
     show(() => toastRemoved("Echo DVD.mkv", () => {}));
     await screen.findByRole("button", { name: "Undo" });
     await act(() => vi.advanceTimersByTimeAsync(29_000));
