@@ -60,6 +60,7 @@ const healthyReadiness = () =>
     },
     pool: { clips: 0, breakBody: 0, eligible: 0, untagged: 0, channels: [] },
     acquisitions: [],
+    unused: [],
   });
 
 // ⚠ `listed` replaces a `calls: string[]` array that recorded every url and was then searched for

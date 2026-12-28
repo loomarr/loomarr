@@ -55,8 +55,11 @@ type Store interface {
 // IdentityClip is a catalog clip and when it was admitted, the last tie-break between copies.
 type IdentityClip struct {
 	clipstore.Clip
-	// Defects is the clip's current defect assessment; nil until the floor has measured it.
-	Defects *defects.Assessment
+	// Defects is what the defect floor makes of the clip; nil until it has measured it.
+	Defects *defects.Record
+	// AcquisitionID is the download the clip's pipeline row names. It is empty for a clip added by
+	// hand, and for one whose download the database does not hold, which its sidecar still names.
+	AcquisitionID string
 }
 
 // WantedCopy is an ad whose only copy failed the defect floor and was retired. Its row keeps the
@@ -183,6 +186,9 @@ func (ci *Job) Run(ctx context.Context) (Result, error) {
 			continue
 		}
 		best := slices.MinFunc(copies, func(a, b int) int { return ci.compareCopies(measured[a], measured[b]) })
+		if byHand, settled := ci.addedByHand(measured[best]); byHand && !settled {
+			continue // its lead may not hold, and the copies it would replace are deleted for good
+		}
 		for _, loser := range copies {
 			if loser == best || !same[[2]int{min(loser, best), max(loser, best)}] {
 				// Only reachable through another copy, e.g. a trimmed edit matching the full one
@@ -247,7 +253,7 @@ func (ci *Job) upgradeWanted(ctx context.Context, cached map[string]creative.Fin
 			if survivorOf[i] != i || creative.Compare(fp, fps[c.Hash]) != creative.Same {
 				continue
 			}
-			if c.Defects != nil && c.Defects.Outcome == defects.Fail {
+			if c.Defects != nil && c.Defects.Refuses() {
 				continue // no upgrade: the floor retires it in turn
 			}
 			if best < 0 || ci.compareCopies(c, measured[best]) < 0 {
@@ -274,11 +280,21 @@ func identityCandidate(c clips.Clip) bool {
 	return !c.IsComposite && !c.Held && c.RemovedAt.IsZero() && c.Placement != clips.PlacementNotPlayable
 }
 
-// compareCopies orders two copies of one ad best first: the cleaner copy, with fewer checks near
-// or past their bar (#2036), then the higher resolution, then the copy needing less air-time
-// loudness correction (within 1 dB is a tie), then the more complete edit, then the earlier
-// admission. An unmeasured copy ranks after every measured one on the first rung.
+// compareCopies orders two copies of one ad best first: a copy a person added, then the cleaner copy,
+// with fewer checks near or past their bar (#2036), then the higher resolution, then the copy needing
+// less air-time loudness correction (within 1 dB is a tie), then the more complete edit, then the
+// earlier admission. An unmeasured copy ranks after every measured one on the second rung.
+//
+// The copy that loses is deleted, and a clip added by hand is never deleted for a fetched one
+// (decision 15 of #3838). One the defect floor refuses gets no such lead: the floor retires it.
 func (ci *Job) compareCopies(a, b IdentityClip) int {
+	ha, _ := ci.addedByHand(a)
+	if hb, _ := ci.addedByHand(b); ha != hb {
+		if ha {
+			return -1
+		}
+		return 1
+	}
 	if d := cmp.Compare(defectsFound(a), defectsFound(b)); d != 0 {
 		return d
 	}
@@ -291,6 +307,27 @@ func (ci *Job) compareCopies(a, b IdentityClip) int {
 	return cmp.Or(cmp.Compare(b.DurationMs, a.DurationMs), a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.Hash, b.Hash))
 }
 
+// addedByHand reports whether a person added a copy and the defect floor has not refused it. It is
+// theirs unless its row or its sidecar names a download: a piece cut from a fetched reel, and a clip
+// whose download the database does not hold, are named only by the sidecar.
+//
+// settled is false while that can still change, so that no other copy is deleted on the strength of
+// it: the sidecar cannot be read, or the floor has yet to pass the copy and may retire it.
+func (ci *Job) addedByHand(c IdentityClip) (byHand, settled bool) {
+	if c.AcquisitionID != "" || (c.Defects != nil && c.Defects.Refuses()) {
+		return false, true
+	}
+	full, err := cliplibrary.ClipPath(ci.clipDir, c.Path, filepath.Ext(c.Path))
+	if err != nil {
+		return true, false
+	}
+	tags, state := asset.ReadSidecarTagsState(full)
+	if tags.AcquisitionID != "" {
+		return false, true
+	}
+	return true, state != asset.SidecarInvalid && c.Defects != nil && c.Defects.Admits()
+}
+
 // defectsFound counts a copy's findings short of a clean pass, a failing one counting for more
 // than any number of borderline ones. An unmeasured copy counts as worst.
 func defectsFound(c IdentityClip) int {
@@ -298,7 +335,7 @@ func defectsFound(c IdentityClip) int {
 		return math.MaxInt
 	}
 	n := 0
-	for _, f := range c.Defects.Findings {
+	for _, f := range c.Defects.Assessment.Findings {
 		switch f.Outcome {
 		case defects.Fail:
 			n += 1000

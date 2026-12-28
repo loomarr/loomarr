@@ -25,9 +25,10 @@ var ErrInferiorCopyMismatch = errors.New("store: inferior copy must name two dif
 
 // MergeInferiorCopy folds a losing copy into the surviving copy of the same ad in one transaction:
 // the survivor takes the loser's play count and household rotation history, its variant links,
-// any copies that had lost to it, a name a person curated on it, and its channel pins and
-// exclusions. The loser's catalog row and derived rows are deleted and it is remembered as an
-// inferior copy. Its files are the caller's to delete; Sync then never catalogues them again.
+// any copies that had lost to it, a name a person curated on it, and its channel pins and exclusions,
+// and its week without a channel starts over. The loser's catalog row and derived rows are deleted and
+// it is remembered as an inferior copy. Its files are the caller's to delete; Sync then never
+// catalogues them again.
 func (s *Store) MergeInferiorCopy(ctx context.Context, c InferiorCopy) error {
 	if c.ClipHash == "" || c.SurvivorHash == "" || c.SourceHash == "" || c.ClipHash == c.SurvivorHash {
 		return ErrInferiorCopyMismatch
@@ -59,6 +60,9 @@ func (s *Store) MergeInferiorCopy(ctx context.Context, c InferiorCopy) error {
 	}
 	steps = append(steps, identityHistoryMoves(loser, survivor)...)
 	steps = append(steps, []identityStep{
+		// A channel may have been airing the losing copy, so the ad's week without one starts afresh (#5135).
+		{`UPDATE filler_clip_pipeline SET idle_since = 0, idle_seen = 0, idle_reason = ''
+		  WHERE clip_hash = ? AND files_deleted_at = 0`, []any{survivor}},
 		{`INSERT INTO filler_inferior_copies (clip_hash, source_hash, survivor_hash, decided_at)
 		  VALUES (?, ?, ?, ?)
 		  ON CONFLICT(clip_hash) DO UPDATE SET source_hash = excluded.source_hash,

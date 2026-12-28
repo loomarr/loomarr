@@ -58,6 +58,7 @@ const renderSettings = (
       },
       pool: { clips: 12, breakBody: 10, eligible: 10, untagged: 0, channels: [] },
       acquisitions: [],
+      unused: [],
     }),
     getSettingsListMockHandler({
       features: { filler: true },

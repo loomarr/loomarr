@@ -119,7 +119,7 @@ func TestCreativeIdentity_MergesOnlyCopiesThatMatchTheSurvivorDirectly(t *testin
 	}{{a, "480p"}, {b, "240p"}, {c, "240p"}} {
 		hash := writeContentAddressedClip(t, dir, []byte{byte(i), 'x'}, ".mp4")
 		hashes[hash] = spec.fp
-		ic := IdentityClip{CreatedAt: t0.Add(time.Duration(i) * time.Hour)}
+		ic := IdentityClip{CreatedAt: t0.Add(time.Duration(i) * time.Hour), AcquisitionID: "run"}
 		ic.Hash, ic.Path, ic.Quality, ic.DurationMs, ic.Role = hash, cliplibrary.ClipRelPath(hash, ".mp4"), spec.quality, 30_000, clips.Commercial
 		ic.Placement = clips.PlacementBreakBody
 		pool = append(pool, ic)
@@ -137,6 +137,94 @@ func TestCreativeIdentity_MergesOnlyCopiesThatMatchTheSurvivorDirectly(t *testin
 	}
 }
 
+// floorRecord is what the defect floor keeps for a clip it assessed and, for a borderline one, asked
+// the judge about.
+func floorRecord(a defects.Assessment, j *defects.Judgement) *defects.Record {
+	verdict, _ := defects.Decide(a, j)
+	return &defects.Record{Assessment: a, Judgement: j, Verdict: verdict}
+}
+
+// A copy a person added outlives a better fetched one (#5135): the copy that loses is deleted, and a
+// hand-added clip is never deleted for one Loomarr found. A clip whose sidecar names a download is
+// Loomarr's even when its row names none, a hand-added copy the defect floor refuses is going anyway,
+// and two of a kind go by quality. While the floor has not passed the hand-added copy, or its sidecar
+// cannot be read, neither copy goes: it may yet be retired, and the other would be lost with it.
+func TestCreativeIdentity_KeepsTheCopyAPersonAdded(t *testing.T) {
+	ctx := context.Background()
+	t0 := time.Unix(1_800_000_000, 0).UTC()
+	const softer, sharper, neither = "the softer copy", "the sharper copy", ""
+	pass := floorRecord(defects.Assessment{Outcome: defects.Pass}, nil)
+	fail := floorRecord(defects.Assessment{Outcome: defects.Fail, Findings: []defects.Finding{{Check: defects.CheckBlur, Outcome: defects.Fail}}}, nil)
+	borderline := func(j *defects.Judgement) *defects.Record {
+		return floorRecord(defects.Assessment{Outcome: defects.Borderline, Findings: []defects.Finding{{Check: defects.CheckBlur, Outcome: defects.Borderline}}}, j)
+	}
+	type copyOf struct {
+		run        string // the download its row names
+		sidecarRun string // the download its sidecar names
+		unreadable bool   // whether its sidecar is damaged
+		floor      *defects.Record
+	}
+	fetched, byHand, sidecarOnly := copyOf{run: "run", floor: pass}, copyOf{floor: pass}, copyOf{sidecarRun: "run", floor: pass}
+	for name, tc := range map[string]struct {
+		soft, sharp copyOf
+		want        string // the copy that survives, or neither merged
+	}{
+		"added by hand against a sharper download": {soft: byHand, sharp: fetched, want: softer},
+		"both downloaded":                          {soft: fetched, sharp: fetched, want: sharper},
+		"both added by hand":                       {soft: byHand, sharp: byHand, want: sharper},
+		"downloaded against a sharper one by hand": {soft: fetched, sharp: byHand, want: sharper},
+		"only the sidecar names the download":      {soft: sidecarOnly, sharp: fetched, want: sharper},
+		"added by hand against one only the sidecar calls downloaded": {
+			soft: byHand, sharp: sidecarOnly, want: softer},
+		"refused by the detectors":      {soft: copyOf{floor: fail}, sharp: fetched, want: sharper},
+		"refused by the judge":          {soft: copyOf{floor: borderline(&defects.Judgement{Ruling: defects.RulingFail})}, sharp: fetched, want: sharper},
+		"passed by the judge":           {soft: copyOf{floor: borderline(&defects.Judgement{Ruling: defects.RulingPass})}, sharp: fetched, want: softer},
+		"waiting for the judge":         {soft: copyOf{floor: borderline(nil)}, sharp: fetched, want: neither},
+		"not measured yet":              {soft: copyOf{}, sharp: fetched, want: neither},
+		"its sidecar cannot be read":    {soft: copyOf{unreadable: true, floor: pass}, sharp: fetched, want: neither},
+		"no model to judge it by":       {soft: copyOf{floor: borderline(&defects.Judgement{Ruling: defects.RulingNoJudge})}, sharp: fetched, want: neither},
+		"a download not measured yet":   {soft: copyOf{run: "run"}, sharp: fetched, want: sharper},
+		"by hand, not the best of them": {soft: copyOf{floor: borderline(nil)}, sharp: byHand, want: sharper},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			clip := func(body, quality string, c copyOf) IdentityClip {
+				t.Helper()
+				hash := writeContentAddressedClip(t, dir, []byte(body), ".mp4")
+				ic := IdentityClip{CreatedAt: t0, AcquisitionID: c.run, Defects: c.floor}
+				ic.Hash, ic.Path, ic.Quality, ic.DurationMs, ic.Role = hash, cliplibrary.ClipRelPath(hash, ".mp4"), quality, 30_000, clips.Commercial
+				ic.Placement = clips.PlacementBreakBody
+				full := filepath.Join(dir, ic.Path)
+				if c.sidecarRun != "" {
+					if err := asset.WriteSidecarTags(full, asset.SidecarTags{AcquisitionID: c.sidecarRun}, true); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if c.unreadable {
+					if err := os.WriteFile(tools.SidecarPathFor(full), []byte("{"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return ic
+			}
+			soft, sharp := clip("soft", "240p", tc.soft), clip("sharp", "480p", tc.sharp)
+			st := &identityMemStore{clips: []IdentityClip{soft, sharp}, fingerprints: map[string]creative.Fingerprint{}, variants: map[string][]string{}}
+			fakeTools := &identityTools{byHash: map[string]creative.Fingerprint{soft.Hash: identitySpot(1), sharp.Hash: identitySpot(1)}}
+			if _, err := NewJob(st, fakeTools, dir, nil, func() time.Time { return t0 }, nil).Run(ctx); err != nil {
+				t.Fatal(err)
+			}
+			named := map[string]string{soft.Hash: softer, sharp.Hash: sharper}
+			got := neither
+			if len(st.merges) == 1 {
+				got = named[st.merges[0].SurvivorHash]
+			}
+			if got != tc.want || len(st.merges) > 1 {
+				t.Fatalf("%q survives a merge (%+v), want %q", got, st.merges, tc.want)
+			}
+		})
+	}
+}
+
 // One pass over a catalog holding an ad twice and a cut-down of it: the sharper copy survives even
 // though the other arrived first, the other is merged with its source identity and its own files
 // (media, sidecar, source master) deleted, and the cut-down is linked to the survivor.
@@ -149,7 +237,10 @@ func TestCreativeIdentity_UpgradesAWantedAdAndPrefersTheCleanerCopy(t *testing.T
 	t0 := time.Unix(1_800_000_000, 0).UTC()
 	clip := func(body, quality string, a *defects.Assessment) IdentityClip {
 		hash := writeContentAddressedClip(t, dir, []byte(body), ".mp4")
-		c := IdentityClip{CreatedAt: t0, Defects: a}
+		c := IdentityClip{CreatedAt: t0, AcquisitionID: "run"}
+		if a != nil {
+			c.Defects = floorRecord(*a, nil)
+		}
 		c.Hash, c.Path, c.Quality, c.DurationMs, c.Role = hash, cliplibrary.ClipRelPath(hash, ".mp4"), quality, 30_000, clips.Commercial
 		c.Placement = clips.PlacementBreakBody
 		return c
@@ -248,7 +339,7 @@ func newSharedMasterFixture(t *testing.T, neighbour func(t *testing.T, f *shared
 	neighbour(t, f)
 
 	clip := func(hash, quality string, created time.Time) IdentityClip {
-		c := IdentityClip{CreatedAt: created}
+		c := IdentityClip{CreatedAt: created, AcquisitionID: "run"}
 		c.Hash, c.Path, c.Quality, c.DurationMs, c.Role = hash, cliplibrary.ClipRelPath(hash, ".mp4"), quality, 30_000, clips.Commercial
 		c.Placement = clips.PlacementBreakBody
 		return c
@@ -486,7 +577,7 @@ func TestCreativeIdentity_KeepsTheBestCopyAndLinksTheCutDown(t *testing.T) {
 	masterFull := filepath.Join(dir, filepath.FromSlash(master.Path))
 
 	clip := func(hash, quality string, durationMs int64, created time.Time) IdentityClip {
-		c := IdentityClip{CreatedAt: created}
+		c := IdentityClip{CreatedAt: created, AcquisitionID: "run"}
 		c.Hash, c.Path, c.Quality, c.DurationMs, c.Role = hash, cliplibrary.ClipRelPath(hash, ".mp4"), quality, durationMs, clips.Commercial
 		c.Placement = clips.PlacementBreakBody
 		return c

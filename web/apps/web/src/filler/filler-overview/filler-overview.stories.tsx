@@ -52,6 +52,7 @@ const readiness: FillerReadinessDTO = {
     ],
   },
   acquisitions: [],
+  unused: [],
 };
 
 // The Overview reads readiness and, since #1908, who is looking: a member sees the state but no
@@ -129,6 +130,20 @@ export const SharedPool: Story = {
           number,
         })),
       },
+    }),
+  ],
+};
+
+// Clips no channel can play are waiting out their week, and the page says how many and why (#5135).
+export const UnusedClips: Story = {
+  decorators: [
+    withReadiness({
+      ...readiness,
+      unused: [
+        { reason: "era", clips: 124 },
+        { reason: "facts", clips: 58 },
+        { reason: "audience", clips: 9 },
+      ],
     }),
   ],
 };

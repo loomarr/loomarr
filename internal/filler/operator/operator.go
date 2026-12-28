@@ -88,6 +88,7 @@ type ReadinessStore interface {
 	ListAcquisitionRuns(context.Context, int, time.Time) ([]acquisition.AcquisitionRun, error)
 	AcquisitionRepairSummary(context.Context) (acquisition.RepairSummary, error)
 	CountReadySplitProposals(context.Context) (int, error)
+	CountIdleClips(context.Context) ([]pipelinestate.IdleCount, error)
 }
 
 // Fetcher prepares a download plan. It is nil unless the running image carries the ingest tooling.
@@ -224,9 +225,13 @@ func (a *Operator) Readiness(ctx context.Context) (filler.Readiness, error) {
 	if err != nil {
 		return filler.Readiness{}, err
 	}
+	unused, err := a.c.Readiness.CountIdleClips(ctx)
+	if err != nil {
+		return filler.Readiness{}, err
+	}
 	return filler.ProjectReadiness(filler.ReadinessInput{
 		Fetch: fetch, Storage: storage, Pipeline: pipeline, Pool: pool, Runs: runs, Repairs: repairs,
-		NeedsYou: needsYou,
+		NeedsYou: needsYou, Unused: unused,
 	}), nil
 }
 

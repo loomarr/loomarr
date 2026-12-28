@@ -117,8 +117,14 @@ audio, which a gain change does not move.
   it has not measured and caches each fingerprint by algorithm. It also groups the copies of each
   ad and keeps the best copy: higher resolution first, then the copy needing less air-time loudness
   correction (within 1 dB is a tie), then the longer edit, then the earlier arrival. #2034 adds
-  measured defects ahead of these. A copy merges only into a survivor it matches directly. Same
-  tolerates a few seconds of difference, so a chain of matches is not one ad.
+  measured defects ahead of these. Ahead of them all, a copy added by hand beats a fetched one (#5135),
+  since the losing copy is deleted and a clip added by hand never is for one Loomarr found (decision
+  15 of #3838). A copy whose row or sidecar names a download counts as fetched, so a piece cut from a
+  fetched reel does too, and a hand-added copy the [defect floor](#the-defect-floor-2034) refuses loses
+  that lead. Until the floor has passed the hand-added copy, or while its sidecar cannot be read, no
+  copy is merged into it: it may yet be retired, and the ad would go with it. A copy merges only into a
+  survivor it matches directly. Same tolerates a few seconds of difference, so a chain of matches is
+  not one ad.
 - **A transform that files new bytes** (transcode, conditioning) carries the ad's airings, variant
   links and the copies that lost to it onto the new hash, in the same transaction as the re-key.
 - **Merging an inferior copy is one transaction.** The survivor gains its play count, later
@@ -567,6 +573,24 @@ The hourly `filler-upkeep` job (#3855) has fixed numbers and no setting (decisio
   `RetireDefectiveCopy` does) and its pipeline row records `files_deleted_at`. The row keeps its
   reason, so "why did this go?" stays answerable, and it is no longer offered for retry or restore.
   A clip added by hand is never let go, and the consumed acquisition still blocks a re-download.
+- **A clip on air that has fitted no channel for a week is let go** (#5135, decision 4 of #3838). Each
+  pass asks how the channels stand toward every clip on air. A fetched, unpinned Ready clip that fits
+  none gets `idle_since` and `idle_reason` on its pipeline row, the reason being the one most channels
+  give. The first pass that finds a channel able to air it, or finds it off the air, clears both, so
+  its week starts over. Runner writes leave them alone and a re-key carries them along. After 7 days
+  the clip is retired as an [eviction](#a-full-budget-evicts-instead-of-stopping-filler) is, with the
+  same refusals, and the row keeps both as the record of why.
+  - What counts as fitting is what eviction counts: a paused channel does, a detached one does not,
+    and a holiday clip out of season is not idle. With no channel nothing is idle.
+  - A clip in a break inside the guide window waits until it is in none.
+  - A failed read lets nothing go. When the channels cannot be read the marks stay as they were too.
+    The channels are asked again right before anything goes, so a change made during the pass counts.
+  - The week is one somebody watched. `idle_seen` is the last pass that found the clip idle; more than
+    two days since then, or a clock that went backwards, starts the week over.
+  - Merging copies starts the surviving copy's week over, since a channel may have been airing the
+    other one.
+  - The Filler overview says how many clips are waiting out their week, and why (decision 20). This is
+    also the one-time clean-out of an existing library: its clips get the same week.
 - **Its files go after the commit:** the playback file, the master and evidence copy only it names,
   then the sidecar last, since the sidecar is what names the others. Once all of them have gone the
   row records `files_moved_at`. A crash between the commit and the move leaves only bytes, and the
@@ -680,7 +704,8 @@ positive, frees room in this order, stopping at the first rung that is enough:
    transaction, and it is then let go as a settled reel is. A cut list newer than the giving up, one
    being worked, or a piece not yet settled keeps the reel. So does a person's request since to split
    it again, for the week its record is kept.
-4. **Clips that fit no channel**, without waiting out their week. A paused channel still counts,
+4. **Clips that fit no channel**, without waiting out
+   [their week](#filler-lets-go-on-its-own). A paused channel still counts,
    since pausing resumes and must not become a deletion; a detached channel does not. A holiday
    clip out of season is not one: it is kept through the off-season (decision 9).
 5. **Surplus beyond the evening target**, most aired first. A channel's evening target is the pool
@@ -1016,9 +1041,9 @@ inputs. Its verdicts are enforced at admission and on every re-check (see
   the list in the creative-identity pass. A copy that is the same ad as a wanted one takes its
   place through the ordinary merge: the wanted row's airings, plays and pins move to it, so the
   ad returns to rotation where it left, and leaves the list.
-- **The best copy is the cleanest.** Creative identity ranks copies of one ad by their defect
-  findings first: fewer checks near or past their bar wins, then resolution and the rest of the
-  ladder. A cleaner copy of an ad already on air replaces it the same way, keeping its history.
+- **The best copy is the cleanest.** After a copy added by hand, creative identity ranks copies of one
+  ad by their defect findings: fewer checks near or past their bar wins, then resolution and the rest
+  of the ladder. A cleaner copy of an ad already on air replaces it the same way, keeping its history.
 - **An admitted clip keeps its playback copy, and its source master until upkeep releases it.** The
   floor's next pass drops its evidence copy: the sidecar stops naming it first, then the file goes
   once no sidecar names it. Screening and split read evidence before admission, and every later

@@ -4699,6 +4699,11 @@ components:
           $ref: "#/components/schemas/AcquisitionRepairSummaryDTO"
         storage:
           $ref: "#/components/schemas/FillerStorageStatusDTO"
+        unused:
+          description: Clips Loomarr downloaded that no channel can air, by reason, the commonest first. Each is deleted once no channel has been able to air it for seven days
+          items:
+            $ref: "#/components/schemas/UnusedClipsDTO"
+          type: array
       required:
         - ready
         - nextAction
@@ -4708,6 +4713,7 @@ components:
         - pool
         - acquisitions
         - repairs
+        - unused
       type: object
     FillerResearchStatusDTO:
       additionalProperties: false
@@ -14351,6 +14357,30 @@ components:
         - key
         - title
         - reason
+      type: object
+    UnusedClipsDTO:
+      additionalProperties: false
+      properties:
+        clips:
+          format: int64
+          type: integer
+        reason:
+          description: Why most channels cannot air them
+          enum:
+            - facts
+            - era
+            - role
+            - duration
+            - quality
+            - category
+            - audience
+            - geography
+            - excluded
+            - language
+          type: string
+      required:
+        - reason
+        - clips
       type: object
     UpcomingOutputBody:
       additionalProperties: false

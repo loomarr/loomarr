@@ -66,7 +66,7 @@ func (s *DefectsStage) Run(ctx context.Context, c clipstore.Clip) (filler.StageR
 	case defects.VerdictUndecided:
 		return filler.StageResult{Verdict: pipelinestate.VerdictContinue, Note: "too little picture to judge against the floor"}, nil
 	case defects.VerdictFail:
-		if definitiveFail(rec) {
+		if rec.Refuses() {
 			return filler.StageResult{Verdict: pipelinestate.VerdictReject, Reason: pipelinestate.ReasonDefect, Detail: defectDetail(rec)}, nil
 		}
 		// No judge could rule: none is configured, or it would not answer. A judge that looked and abstained could not decide about THIS clip, which the pipeline
@@ -78,17 +78,6 @@ func (s *DefectsStage) Run(ctx context.Context, c clipstore.Clip) (filler.StageR
 	default:
 		return filler.StageResult{Verdict: pipelinestate.VerdictDefer, Note: "waiting for the judge to rule on a borderline picture"}, nil
 	}
-}
-
-// definitiveFail is a failing verdict that stands: the detectors' own, or the judge's ruling. A
-// borderline clip failed only because no judge could rule (none configured, or it abstained) is
-// not a definitive fail: with no judge it waits for one, and after an abstention a clip Loomarr
-// found is rejected as undecided while an operator's clip waits for the operator.
-func definitiveFail(rec defects.Record) bool {
-	if rec.Verdict != defects.VerdictFail {
-		return false
-	}
-	return rec.Assessment.Outcome == defects.Fail || rec.Judgement != nil && rec.Judgement.Ruling == defects.RulingFail
 }
 
 // defectDetail is the measured fact behind a refusal: each failing check against its bar, or the

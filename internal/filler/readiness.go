@@ -51,6 +51,8 @@ type ReadinessInput struct {
 	Pool     pod.PoolReport
 	Runs     []acquisition.AcquisitionRun
 	Repairs  acquisition.RepairSummary
+	// Unused is the clips that fit no channel and wait out their week, by reason (#5135).
+	Unused []pipelinestate.IdleCount
 	// NeedsYou is Incoming's needs-help total: the choices Incoming lists. Review asks for a
 	// choice only when Incoming has one to show (#2733).
 	NeedsYou int
@@ -71,12 +73,13 @@ type Readiness struct {
 	Pool     pod.PoolReport
 	Runs     []acquisition.AcquisitionRun
 	Repairs  acquisition.RepairSummary
+	Unused   []pipelinestate.IdleCount
 }
 
 // ProjectReadiness chooses one next action in impact order. Machine blockage precedes operator
 // decisions, and an empty airable pool precedes quality improvements to a pool that already works.
 func ProjectReadiness(in ReadinessInput) Readiness {
-	out := Readiness{Fetch: in.Fetch, Storage: in.Storage, Pipeline: in.Pipeline, Pool: in.Pool, Runs: in.Runs, Repairs: in.Repairs}
+	out := Readiness{Fetch: in.Fetch, Storage: in.Storage, Pipeline: in.Pipeline, Pool: in.Pool, Runs: in.Runs, Repairs: in.Repairs, Unused: in.Unused}
 	switch {
 	case !in.Fetch.Enabled:
 		out.Next = ReadinessEnableFetch

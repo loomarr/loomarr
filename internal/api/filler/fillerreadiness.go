@@ -90,6 +90,13 @@ type FillerReadinessDTO struct {
 	Pool         PoolDTO                     `json:"pool"`
 	Acquisitions []FillerAcquisitionRunDTO   `json:"acquisitions"`
 	Repairs      AcquisitionRepairSummaryDTO `json:"repairs"`
+	Unused       []UnusedClipsDTO            `json:"unused" doc:"Clips Loomarr downloaded that no channel can air, by reason, the commonest first. Each is deleted once no channel has been able to air it for seven days"`
+}
+
+// UnusedClipsDTO is how many clips no channel can air for one reason (#5135).
+type UnusedClipsDTO struct {
+	Reason string `json:"reason" enum:"facts,era,role,duration,quality,category,audience,geography,excluded,language" doc:"Why most channels cannot air them"`
+	Clips  int    `json:"clips"`
 }
 
 type FillerStorageStatusDTO struct {
@@ -196,6 +203,10 @@ func fillerReadinessDTO(readiness filler.Readiness) FillerReadinessDTO {
 	for _, run := range readiness.Runs {
 		runs = append(runs, acquisitionRunDTO(run))
 	}
+	unused := make([]UnusedClipsDTO, 0, len(readiness.Unused))
+	for _, u := range readiness.Unused {
+		unused = append(unused, UnusedClipsDTO{Reason: u.Reason, Clips: u.Clips})
+	}
 	return FillerReadinessDTO{
 		Ready: readiness.Ready, NextAction: string(readiness.Next),
 		ChannelID: readiness.ChannelID, ActionCount: readiness.Count,
@@ -215,6 +226,7 @@ func fillerReadinessDTO(readiness filler.Readiness) FillerReadinessDTO {
 		Pipeline: pipelineOverviewDTO(readiness.Pipeline), Pool: poolDTO(readiness.Pool),
 		Acquisitions: runs,
 		Repairs:      AcquisitionRepairSummaryDTO{Count: readiness.Repairs.Count, LatestReason: readiness.Repairs.LatestReason},
+		Unused:       unused,
 	}
 }
 

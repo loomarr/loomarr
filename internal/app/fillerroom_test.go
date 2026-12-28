@@ -3,12 +3,15 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pod"
+	"github.com/loomarr/loomarr/internal/filler/upkeep"
+	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 	"github.com/loomarr/loomarr/internal/playout/timeline"
 )
@@ -21,13 +24,46 @@ func (s roomStore) ListChannels(context.Context) ([]channelstore.Channel, error)
 func (roomStore) FillerAirings(context.Context) ([]clips.Airing, error) { return nil, nil }
 
 type roomPods struct {
-	slots map[string][]pod.BreakSlot // what each channel was asked to assemble
-	pods  map[string][]pod.Pod
-	err   error
+	slots       map[string][]pod.BreakSlot // what each channel was asked to assemble
+	pods        map[string][]pod.Pod
+	err         error
+	standing    pod.Standing
+	standingErr error
 }
 
-func (roomPods) Standing(context.Context, []clips.Airing, time.Duration, time.Time) (pod.Standing, error) {
-	return pod.Standing{}, nil
+func (p roomPods) Standing(context.Context, []clips.Airing, time.Duration, time.Time) (pod.Standing, error) {
+	return p.standing, p.standingErr
+}
+
+// Upkeep hears how the channels stand as the channels say it, reasons included, and hears of a read
+// that failed: read as "nothing is idle" it would start every clip's week over.
+func TestFillerRoomPassesOnHowTheChannelsStand(t *testing.T) {
+	dir := t.TempDir()
+	governor, err := storagegovernor.NewFilesystem(
+		[]storagegovernor.ManagedRoot{{Path: dir, Domain: storagegovernor.DomainFiller}},
+		func(storagegovernor.Domain) storagegovernor.Policy { return storagegovernor.Policy{} })
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(pods roomPods) (upkeep.Standing, error) {
+		room := fillerRoom(governor, dir, roomStore{}, pods, nil, func() time.Duration { return time.Hour }, time.Now)
+		return room.Standing(context.Background())
+	}
+
+	got, err := read(roomPods{standing: pod.Standing{
+		Idle: []string{"ad-1"}, Why: map[string]pod.FitReason{"ad-1": pod.FitEra}, Surplus: []string{"ad-2"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Idle, []string{"ad-1"}) || got.Why["ad-1"] != "era" || !slices.Equal(got.Surplus, []string{"ad-2"}) {
+		t.Fatalf("standing = %+v, want ad-1 idle for its era and ad-2 surplus", got)
+	}
+
+	down := errors.New("catalog down")
+	if _, err := read(roomPods{standingErr: down}); !errors.Is(err, down) {
+		t.Fatalf("error = %v, want %v", err, down)
+	}
 }
 
 func (p roomPods) PreviewAtMany(_ context.Context, channelID string, slots []pod.BreakSlot) ([]pod.Pod, error) {

@@ -9,13 +9,16 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/clips"
 )
 
-// Standing is how the channels stand toward the clips on air, read when a full budget needs
-// room (#3855, decision 13 of #3838). Each list is ordered most-aired first, ties by hash, so the
-// clip a household has seen most goes first and the order is the same on every read.
+// Standing is how the channels stand toward the clips on air, read to let go of clips no channel has
+// been able to air for a week (#5135) and when a full budget needs room (#3855, decision 13 of
+// #3838). Each list is ordered most-aired first, ties by hash, so the clip a household has seen most
+// goes first and the order is the same on every read.
 type Standing struct {
 	// Idle is the clips that fit no channel. A holiday clip out of season is not idle: it is
 	// kept through the off-season (decision 9), so it is in neither list.
 	Idle []string
+	// Why is the reason most channels give for each idle clip, by hash; the first channel's wins a tie.
+	Why map[string]FitReason
 	// Surplus is the clips some channel could air but none needs: each channel keeps the
 	// evening-target clips nearest its era, least aired first, and what no channel keeps is surplus.
 	// A bumper or station ID a channel can air is never surplus, and neither is a pinned clip.
@@ -57,9 +60,10 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 	}
 	targets := SizePool(airings, eraWindows, spacing, now)
 
-	fits := map[string]bool{}      // some channel can air it
-	kept := map[string]bool{}      // some channel needs it
-	offSeason := map[string]bool{} // a holiday clip out of season on a channel
+	fits := map[string]bool{}            // some channel can air it
+	kept := map[string]bool{}            // some channel needs it
+	offSeason := map[string]bool{}       // a holiday clip out of season on a channel
+	refusals := map[string][]FitReason{} // why each channel that cannot air it cannot, in channel order
 	for _, l := range lives {
 		w, windows := l.w, l.windows
 		type candidate struct {
@@ -75,6 +79,7 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 				offSeason[c.ID()] = true
 				continue
 			case fit.Reason != "":
+				refusals[c.ID()] = append(refusals[c.ID()], fit.Reason)
 				continue
 			}
 			fits[c.ID()] = true
@@ -96,13 +101,14 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 		}
 	}
 
-	var out Standing
+	out := Standing{Why: map[string]FitReason{}}
 	for _, c := range catalog {
 		hash := c.ID()
 		switch {
 		case offSeason[hash] && !fits[hash]:
 		case !fits[hash]:
 			out.Idle = append(out.Idle, hash)
+			out.Why[hash] = mostGiven(refusals[hash])
 		case !kept[hash]:
 			out.Surplus = append(out.Surplus, hash)
 		}
@@ -111,4 +117,19 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 	slices.SortFunc(out.Idle, mostAired)
 	slices.SortFunc(out.Surplus, mostAired)
 	return out, nil
+}
+
+// mostGiven is the reason that appears most often, the earliest of those that tie.
+func mostGiven(reasons []FitReason) FitReason {
+	var most FitReason
+	counts := map[FitReason]int{}
+	for _, r := range reasons {
+		counts[r]++
+	}
+	for _, r := range reasons {
+		if counts[r] > counts[most] {
+			most = r
+		}
+	}
+	return most
 }

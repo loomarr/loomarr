@@ -279,12 +279,17 @@ func (c ClipTx) Readmit(ctx context.Context, hash string, at time.Time) (bool, e
 // Pinned reports whether some channel pins the clip. On Postgres it locks the channel rows until
 // the transaction ends, so no pin can arrive between this answer and the caller's write.
 func (c ClipTx) Pinned(ctx context.Context, hash string) (bool, error) {
-	pinned, err := c.s.pinnedClipsTx(ctx, c.tx)
+	pinned, err := c.PinnedClips(ctx)
 	if err != nil {
 		return false, err
 	}
 	_, ok := pinned[hash]
 	return ok, nil
+}
+
+// PinnedClips is every clip some channel pins, under the same lock as Pinned.
+func (c ClipTx) PinnedClips(ctx context.Context) (map[string]struct{}, error) {
+	return c.s.pinnedClipsTx(ctx, c.tx)
 }
 
 // Reap takes a held clip off the catalog for good before its files are deleted: removed, so
