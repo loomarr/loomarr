@@ -98,8 +98,9 @@ func (s *Store) GetInteractiveOperation(ctx context.Context, id string) (Interac
 }
 
 // PurgeFinishedInteractiveOperations deletes operations that succeeded or failed before `before`.
-// A row exists so a page can pick its operation up again after a reconnect; once finished and
-// old, nothing will ask for it. Queued and running ones are never purged.
+// A row exists so a page can pick its operation up again after a reconnect, and a split request also
+// keeps its reel from being let go for room (records.RetireUncutReel); purging it ends that. Queued
+// and running ones are never purged.
 func (s *Store) PurgeFinishedInteractiveOperations(ctx context.Context, before time.Time) (int, error) {
 	res, err := s.h.ExecContext(ctx, s.h.Rebind(`DELETE FROM interactive_operations
 		WHERE status IN (?, ?) AND completed_at < ?`),
