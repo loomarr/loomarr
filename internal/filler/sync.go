@@ -50,8 +50,8 @@ type Store interface {
 type AcquisitionManifestStore interface {
 	AcquisitionArtifactForClip(ctx context.Context, mediaPath, clipHash string) (acquisition.Artifact, bool, error)
 	UpsertAcquisitionArtifacts(ctx context.Context, artifacts []acquisition.Artifact) error
-	// AcquisitionHasArtifacts reports whether any manifest records the download.
-	AcquisitionHasArtifacts(ctx context.Context, acquisitionID string) (bool, error)
+	// AcquiredBytes is the manifest of the file with this digest that an acquisition downloaded.
+	AcquiredBytes(ctx context.Context, acquisitionID, mediaSHA256 string) (acquisition.Artifact, bool, error)
 }
 
 // Syncer reconciles the clip catalog against the scanned clip folder and registered sources.
@@ -347,29 +347,32 @@ func (s *Syncer) downloadFor(ctx context.Context, path, clipHash string) (acquis
 	return artifact, true, nil
 }
 
-// borrowsItsSidecar reports whether a file no download claims came with a sidecar that says one
-// fetched it. That is a file somebody added with the sidecar it had before: enrolment reads the
-// download from the sidecar, and would make the clip Loomarr's to let go. A sidecar whose download
-// has no manifest at all is trusted, because a rebuilt database holds none, and a piece's names the
-// download of the reel it was cut from. An encode's names the download of its original, and no
-// manifest knows the encode until its clip is re-keyed onto it, so one counts only when the manifest
-// that does know it says its files are gone.
+// borrowsItsSidecar reports whether a file no download claims came with a sidecar naming one whose
+// files Loomarr has let go. That is a file somebody added with the sidecar it had before: enrolment
+// reads the download from the sidecar, and would make the clip Loomarr's to let go. The download is
+// found by the bytes of the original, which every encode's sidecar records, so an earlier encode is
+// recognised too. While that download's files are kept, the file is one Loomarr made or left behind
+// itself. A sidecar whose download has no manifest is trusted, because a rebuilt database holds none,
+// and a piece's names the download of the reel it was cut from.
 func (s *Syncer) borrowsItsSidecar(ctx context.Context, rc cliplibrary.RawClip) (bool, error) {
 	if s.acquisitions == nil || rc.AcquisitionID == "" || rc.ParentHash != "" {
 		return false, nil
 	}
-	if s.encodedFrom(rc) != "" {
-		artifact, found, err := s.acquisitions.AcquisitionArtifactForClip(ctx, rc.Path, rc.ID)
-		if err != nil {
-			return false, fmt.Errorf("look up the download of clip %s: %w", rc.ID, err)
+	path := filepath.Join(s.dir, filepath.FromSlash(rc.Path))
+	var original string
+	if tags, _ := asset.ReadSidecarTags(path); tags.MediaAssets != nil {
+		original = tags.MediaAssets.SourceMaster.SHA256
+	} else {
+		var err error
+		if original, _, err = asset.FileSHA256(path); err != nil {
+			return false, fmt.Errorf("hash clip %s to find its download: %w", rc.ID, err)
 		}
-		return found && !artifact.FilesGoneAt.IsZero(), nil
 	}
-	recorded, err := s.acquisitions.AcquisitionHasArtifacts(ctx, rc.AcquisitionID)
+	artifact, found, err := s.acquisitions.AcquiredBytes(ctx, rc.AcquisitionID, original)
 	if err != nil {
 		return false, fmt.Errorf("look up the download the sidecar of clip %s names: %w", rc.ID, err)
 	}
-	return recorded, nil
+	return found && !artifact.FilesGoneAt.IsZero(), nil
 }
 
 // encodedFrom is the clip whose original the file at rc was encoded from, by its sidecar. It is empty
@@ -550,7 +553,9 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 			added := standing == pipelinestate.LetGoGone
 			if !found && !added {
 				if added, err = s.borrowsItsSidecar(ctx, rc); err != nil {
-					return res, err
+					s.quarantined.Warn(s.log, rc.Path, err.Error(), "filler: a new file waits, because what fetched it is not known",
+						"clip", rc.Path, "err", err)
+					continue
 				}
 			}
 			if added && !s.disown(ctx, rc) {
@@ -675,9 +680,15 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 				// Tunarr-backed channel on the next reconcile.
 				merged.TunarrProgramID = existing.TunarrProgramID
 			}
-			// A download that brought a let-go clip back is still to be consumed below.
-			if serverFieldsUnchanged(existing.Clip, merged.Clip) && !(readmitted && acquired) {
-				continue // idempotent: nothing changed, skip the write
+			if serverFieldsUnchanged(existing.Clip, merged.Clip) {
+				// Idempotent: nothing changed, skip the write. The download can still be a new one, of
+				// an ad that is in the catalog already.
+				if acquired {
+					if err := s.consume(ctx, rc, artifact); err != nil {
+						return res, err
+					}
+				}
+				continue
 			}
 			res.Updated++
 		} else {
@@ -701,15 +712,9 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 		if err := s.store.UpsertClip(ctx, merged); err != nil {
 			return res, fmt.Errorf("upsert clip %s: %w", rc.ID, err)
 		}
-		if acquired && artifact.State != acquisition.ArtifactConsumed {
-			artifact.State = acquisition.ArtifactConsumed
-			artifact.MediaPath = rc.Path
-			artifact.SidecarPath = strings.TrimSuffix(rc.Path, filepath.Ext(rc.Path)) + ".info.json"
-			artifact.ClipHash = rc.ID
-			artifact.RepairReason = ""
-			artifact.UpdatedAt = s.now().UTC()
-			if err := s.acquisitions.UpsertAcquisitionArtifacts(ctx, []acquisition.Artifact{artifact}); err != nil {
-				return res, fmt.Errorf("consume acquisition artifact %s: %w", artifact.ID, err)
+		if acquired {
+			if err := s.consume(ctx, rc, artifact); err != nil {
+				return res, err
 			}
 		}
 	}
@@ -860,6 +865,24 @@ func (s *Syncer) bindAcquisitionArtifact(ctx context.Context) func(sourcePath, d
 		}
 		return nil
 	}
+}
+
+// consume records that a download's file is the catalogued clip rc. One already consumed is left as
+// it is.
+func (s *Syncer) consume(ctx context.Context, rc cliplibrary.RawClip, artifact acquisition.Artifact) error {
+	if artifact.State == acquisition.ArtifactConsumed {
+		return nil
+	}
+	artifact.State = acquisition.ArtifactConsumed
+	artifact.MediaPath = rc.Path
+	artifact.SidecarPath = strings.TrimSuffix(rc.Path, filepath.Ext(rc.Path)) + ".info.json"
+	artifact.ClipHash = rc.ID
+	artifact.RepairReason = ""
+	artifact.UpdatedAt = s.now().UTC()
+	if err := s.acquisitions.UpsertAcquisitionArtifacts(ctx, []acquisition.Artifact{artifact}); err != nil {
+		return fmt.Errorf("consume acquisition artifact %s: %w", artifact.ID, err)
+	}
+	return nil
 }
 
 // warnQuarantined reports a claimed file that stays out of the catalog. Sync revisits the same

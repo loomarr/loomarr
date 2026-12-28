@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -42,14 +43,20 @@ func testFillerFilesMovedMigration(t *testing.T, s *sqlStore, migrationDir strin
 		VALUES ('run', 'url', 1, 1)`); err != nil {
 		t.Fatal(err)
 	}
-	for id, artifact := range map[string][2]string{
-		"delivered": {"let-go", "consumed"}, "in repair": {"let-go", "repair"},
-		"on its way": {"let-go", "published"}, "kept": {"kept", "consumed"}, "never catalogued": {"", "consumed"},
+	filed := "ab/cd/" + strings.Repeat("ab", 32) + ".mp4"
+	for id, artifact := range map[string][3]string{
+		"delivered":        {"let-go", "consumed", "one.mp4"},
+		"filed, in repair": {"let-go", "repair", ".loomarr-media/masters/" + filed},
+		"filed":            {"let-go", "published", filed},
+		"held for repair":  {"let-go", "repair", "one.mp4"},
+		"on its way":       {"let-go", "published", "one.mp4"},
+		"kept":             {"kept", "consumed", filed},
+		"never catalogued": {"", "consumed", "one.mp4"},
 	} {
 		if _, err := s.db.ExecContext(ctx, s.ph(`INSERT INTO filler_acquisition_artifacts
 			(id, acquisition_id, provider, source_url, media_path, media_sha256, media_bytes, clip_hash, state, completed_at, updated_at)
-			VALUES (?, 'run', 'archive', 'https://archive.example/details/one', 'one.mp4', 'digest', 1, ?, ?, 1, 1)`),
-			id, artifact[0], artifact[1]); err != nil {
+			VALUES (?, 'run', 'archive', 'https://archive.example/details/one', ?, 'digest', 1, ?, ?, 1, 1)`),
+			id, artifact[2], artifact[0], artifact[1]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -66,16 +73,22 @@ func testFillerFilesMovedMigration(t *testing.T, s *sqlStore, migrationDir strin
 			t.Fatalf("%s after 266: files_moved_at=%d; want %d", hash, movedAt, want)
 		}
 	}
-	for id, want := range map[string]int64{
-		"delivered": letGoAt, "in repair": letGoAt, "on its way": 0, "kept": 0, "never catalogued": 0,
+	type download struct {
+		goneAt int64
+		state  string
+	}
+	for id, want := range map[string]download{
+		"delivered": {letGoAt, "consumed"}, "filed, in repair": {letGoAt, "repair"}, "filed": {letGoAt, "consumed"},
+		"held for repair": {0, "repair"}, "on its way": {0, "published"},
+		"kept": {0, "consumed"}, "never catalogued": {0, "consumed"},
 	} {
-		var goneAt int64
-		if err := s.db.QueryRowContext(ctx, s.ph(`SELECT files_gone_at FROM filler_acquisition_artifacts
-			WHERE id = ?`), id).Scan(&goneAt); err != nil {
+		var got download
+		if err := s.db.QueryRowContext(ctx, s.ph(`SELECT files_gone_at, state FROM filler_acquisition_artifacts
+			WHERE id = ?`), id).Scan(&got.goneAt, &got.state); err != nil {
 			t.Fatal(err)
 		}
-		if goneAt != want {
-			t.Fatalf("the download %s after 266: files_gone_at=%d; want %d", id, goneAt, want)
+		if got != want {
+			t.Fatalf("the download %s after 266 = %+v; want %+v", id, got, want)
 		}
 	}
 }

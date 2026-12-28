@@ -109,6 +109,21 @@ func (s *sqlStore) AcquisitionArtifactForClip(
 	return artifact, true, nil
 }
 
+// AcquiredBytes is the artifact an acquisition downloaded with these exact bytes. One whose files
+// Loomarr let go answers only when no other does.
+func (s *sqlStore) AcquiredBytes(ctx context.Context, acquisitionID, mediaSHA256 string) (acquisition.Artifact, bool, error) {
+	artifact, err := scanAcquisitionArtifact(s.db.QueryRowContext(ctx, s.ph(acquisitionArtifactSelect+`
+		WHERE acquisition_id = ? AND media_sha256 = ?
+		ORDER BY CASE WHEN files_gone_at > 0 THEN 1 ELSE 0 END, updated_at DESC, id DESC LIMIT 1`), acquisitionID, mediaSHA256))
+	if errors.Is(err, sql.ErrNoRows) {
+		return acquisition.Artifact{}, false, nil
+	}
+	if err != nil {
+		return acquisition.Artifact{}, false, fmt.Errorf("look up what acquisition %s downloaded: %w", acquisitionID, err)
+	}
+	return artifact, true, nil
+}
+
 // AcquisitionHasArtifacts reports whether any artifact row records the acquisition. None means it
 // predates the artifact manifest. An empty id has none.
 func (s *sqlStore) AcquisitionHasArtifacts(ctx context.Context, acquisitionID string) (bool, error) {

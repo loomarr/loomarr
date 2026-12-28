@@ -158,10 +158,10 @@ the application persists it before the file is eligible for intake.
   repair, never a match. After intake the row binds the clip hash.
 - If durable acquisition state claims the bytes, the clip is held. A missing or damaged sidecar
   cannot weaken that; unprovable bytes stay quarantined with a repair reason and are never deleted
-  for it. Once Loomarr has let the clip go and moved its files, the consumed and repair manifests
-  that delivered it record `files_gone_at` and claim no file any more: the bytes they named are gone.
-  The mark is on the manifest because a clip's row can be replaced or pruned. A manifest still staged
-  or published is not marked.
+  for it. Once Loomarr has let the clip go and moved its files, every manifest that delivered it
+  records `files_gone_at` and claims no file any more: the bytes it named are gone. The mark is on the
+  manifest because a clip's row can be replaced or pruned. A manifest whose own file is still outside
+  the clip folder, on its way in or held for repair, has delivered nothing and is not marked.
 - Operator drops keep their own policy: intake never claims unmanifested files, and a copied
   third-party sidecar cannot create a manifest.
 - Provider deduplication advances only after the manifests are durable. Startup recovery is
@@ -582,9 +582,10 @@ The hourly `filler-upkeep` job (#3855) has fixed numbers and no setting (decisio
   - A sidecar put back with the file stops naming the download. When the original or other copies it
     lists are not all there, it forgets those too, and the file is prepared like one with no sidecar.
     This is settled before the clip is catalogued, and a file whose sidecar cannot be settled waits
-    for a later sync. The same goes for a new file no manifest claims whose sidecar names a download
-    that has manifests, such as an original put back with the sidecar kept beside it. An encode that
-    is filed but not yet re-keyed is not one, and neither is a piece of a reel.
+    for a later sync. The same goes for a new file no manifest claims whose sidecar leads to a
+    download marked `files_gone_at`, found by the digest of the original: the original itself put back
+    with its sidecar, or an earlier encode of it. While the download's files are kept, such a file is
+    one Loomarr made or left behind. A piece of a reel is not looked up.
   - Most ads air as a re-encode with a hash of its own, so the original added back is a new clip until
     it encodes to the bytes that were let go. The re-key then replaces the old row: play counts,
     airings and download records carry over, and everything else is the new clip's. It is refused

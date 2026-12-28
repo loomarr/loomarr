@@ -10,10 +10,15 @@ ALTER TABLE filler_acquisition_artifacts ADD COLUMN files_gone_at BIGINT NOT NUL
 -- was cut short comes back as added by hand, which keeps the file; the other way round a file
 -- somebody added back would be deleted.
 UPDATE filler_clip_pipeline SET files_moved_at = files_deleted_at WHERE files_deleted_at > 0;
-UPDATE filler_acquisition_artifacts SET files_gone_at = (
-        SELECT p.files_deleted_at FROM filler_clip_pipeline p
-        WHERE p.clip_hash = filler_acquisition_artifacts.clip_hash)
-    WHERE state IN ('consumed', 'repair')
+-- A download delivered a clip's files once it was consumed or its own was filed in the clip folder,
+-- where a file is named by the 64-character hash of its bytes.
+UPDATE filler_acquisition_artifacts SET
+        files_gone_at = (
+            SELECT p.files_deleted_at FROM filler_clip_pipeline p
+            WHERE p.clip_hash = filler_acquisition_artifacts.clip_hash),
+        state = CASE WHEN state = 'published' THEN 'consumed' ELSE state END
+    WHERE (state = 'consumed'
+        OR media_path LIKE '%__/__/________________________________________________________________.%')
       AND clip_hash IN (SELECT clip_hash FROM filler_clip_pipeline WHERE files_deleted_at > 0);
 
 CREATE INDEX idx_filler_clip_pipeline_let_go

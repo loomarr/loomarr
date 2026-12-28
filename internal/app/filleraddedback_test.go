@@ -304,6 +304,61 @@ func TestADownloadOfALetGoClipStaysLoomarrs(t *testing.T) {
 	}
 }
 
+// The same ad downloaded twice is one clip, and both downloads are done with once it is filed. When
+// it is let go neither claims a copy somebody adds, with or without a restart in between.
+func TestNeitherOfTwoDownloadsClaimsAnAdAddedBack(t *testing.T) {
+	for name, restart := range map[string]bool{"same process": false, "restarted": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newAddedBack(t)
+			f.download(t, "run-2", "artifact-2")
+			f.sync(t)
+			if second, found, err := f.st.AcquisitionArtifactForClip(t.Context(), "", f.hash); err != nil || !found ||
+				second.ID != "artifact-2" || second.State != acquisition.ArtifactConsumed {
+				t.Fatalf("artifact = %+v found=%v err=%v; want artifact-2 consumed", second, found, err)
+			}
+			if res := f.upkeep(t); res.LetGo != 1 {
+				t.Fatalf("upkeep = %+v; want the reject let go", res)
+			}
+			if restart {
+				if res, err := fetch.RecoverAcquisitionArtifacts(t.Context(), f.layout.WatchDir(), f.layout.ClipDir(), f.st,
+					func() time.Time { return f.now }); err != nil || res.Repair != 0 {
+					t.Fatalf("recovery = %+v, %v", res, err)
+				}
+			}
+			f.drop(t, filepath.Join(f.layout.WatchDir(), "Old Ad 1988.mp4"))
+			if res := f.sync(t); res.AddedBack != 1 {
+				t.Fatalf("sync = %+v; want the clip taken back", res)
+			}
+			f.wantTheirs(t)
+		})
+	}
+}
+
+// A download held in the watch folder for repair never delivered the clip, so letting the clip go
+// does not release its file from there.
+func TestADownloadHeldForRepairStaysHeldWhenTheClipGoes(t *testing.T) {
+	f := newAddedBack(t)
+	f.download(t, "run-2", "artifact-2")
+	held, _, err := f.st.AcquisitionArtifactForClip(t.Context(), "artifact-2.mp4", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	held.State, held.RepairReason = acquisition.ArtifactRepair, "published artifact validation: no provenance"
+	if err := f.st.UpsertAcquisitionArtifacts(t.Context(), []acquisition.Artifact{held}); err != nil {
+		t.Fatal(err)
+	}
+	f.sync(t)
+	if res := f.upkeep(t); res.LetGo != 1 {
+		t.Fatalf("upkeep = %+v; want the reject let go", res)
+	}
+	if res := f.sync(t); res.AddedBack != 0 {
+		t.Fatalf("sync = %+v; want the held download left where it is", res)
+	}
+	if _, err := os.Stat(filepath.Join(f.layout.WatchDir(), "artifact-2.mp4")); err != nil {
+		t.Fatalf("the held download left the watch folder: %v", err)
+	}
+}
+
 // A download that arrives before the clip's own files have moved waits with its file: the clip's old
 // file has the same bytes, and must not be taken for the one the download brought.
 func TestADownloadWaitsForTheOldFilesToGo(t *testing.T) {

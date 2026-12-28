@@ -445,10 +445,15 @@ func (s *sqlStore) retireReelTx(ctx context.Context, tx storedb.Tx, clipTx clips
 	return true, nil
 }
 
+// filedMediaPath matches where intake files a clip (cliplibrary.ClipRelPath) and where its original is
+// kept: both name the file by a hash of its bytes, under two levels of its first characters.
+var filedMediaPath = "%__/__/" + strings.Repeat("_", 64) + ".%"
+
 // MarkFilesMoved records that the files of a clip let go have all gone to quarantine (#5129). The
 // first mark stands, and a clip that was not let go is left alone. The downloads that delivered those
 // files are marked in the same transaction, so they never claim a file somebody adds later, whatever
-// becomes of the clip's own row. A download still on its way in has files of its own to deliver.
+// becomes of the clip's own row. One whose file is still outside the clip folder is not: it has yet
+// to deliver it, or is held there for repair. One that was filed and not yet consumed has delivered.
 func (s *sqlStore) MarkFilesMoved(ctx context.Context, hash string, at time.Time) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -461,9 +466,11 @@ func (s *sqlStore) MarkFilesMoved(ctx context.Context, hash string, at time.Time
 	} else if !marked {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_acquisition_artifacts SET files_gone_at = ?
-		WHERE clip_hash = ? AND files_gone_at = 0 AND state IN (?, ?)`),
-		epoch(at), hash, string(acquisition.ArtifactConsumed), string(acquisition.ArtifactRepair)); err != nil {
+	if _, err := tx.ExecContext(ctx, s.ph(`UPDATE filler_acquisition_artifacts SET files_gone_at = ?,
+		state = CASE WHEN state = ? THEN ? ELSE state END
+		WHERE clip_hash = ? AND files_gone_at = 0 AND (state = ? OR media_path LIKE ?)`),
+		epoch(at), string(acquisition.ArtifactPublished), string(acquisition.ArtifactConsumed),
+		hash, string(acquisition.ArtifactConsumed), filedMediaPath); err != nil {
 		return fmt.Errorf("mark the downloads of clip %s: %w", hash, err)
 	}
 	if err := tx.Commit(); err != nil {

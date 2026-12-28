@@ -71,8 +71,8 @@ func (m *manifestAuthority) AcquisitionArtifactForClip(_ context.Context, _, cli
 	return m.artifact, m.found && clipHash == m.artifact.ClipHash, nil
 }
 
-func (m *manifestAuthority) AcquisitionHasArtifacts(_ context.Context, acquisitionID string) (bool, error) {
-	return m.found && acquisitionID == m.artifact.AcquisitionID, nil
+func (m *manifestAuthority) AcquiredBytes(_ context.Context, acquisitionID, sha256 string) (acquisition.Artifact, bool, error) {
+	return m.artifact, m.found && acquisitionID == m.artifact.AcquisitionID && sha256 == m.artifact.MediaSHA256, nil
 }
 
 func (m *manifestAuthority) UpsertAcquisitionArtifacts(_ context.Context, artifacts []acquisition.Artifact) error {

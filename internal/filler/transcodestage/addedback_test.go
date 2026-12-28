@@ -369,6 +369,68 @@ func TestAnEncodeWaitingForItsReKeyKeepsItsDownload(t *testing.T) {
 	}
 }
 
+// The original of an ad still in the catalog is Loomarr's own when it could not be deleted after the
+// re-key, though no manifest names it by then.
+func TestAnOriginalLeftBehindByItsReKeyStaysLoomarrs(t *testing.T) {
+	a := newReencodedAd(t)
+	hash := a.download(t, "run-2", "listing-2")
+	a.sync(t)
+	a.enrol(t)
+	original := a.clip(t, hash)
+	a.stage.removeSource = func(string) error { return errors.New("busy") }
+	if _, err := a.stage.Run(t.Context(), original); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		a.sync(t)
+	}
+	a.enrol(t)
+	if row := a.row(t, hash); row.AcquisitionID != "run-2" {
+		t.Fatalf("pipeline row = %+v; want run-2 as its download", row)
+	}
+}
+
+// An ad encoded twice is let go under its second hash. The first encode, added back with its sidecar,
+// is somebody's own all the same.
+func TestAnEarlierEncodeAddedBackIsKept(t *testing.T) {
+	a := newReencodedAd(t)
+	a.stage = derivativeStage(t, a.layout.ClipDir(), nil, "the first of two encodes")
+	a.stage.store = storeadapter.NewPipelineClips(a.st)
+	first := a.transcode(t, a.download(t, "run-2", "listing-2"))
+	media := filepath.Join(a.layout.ClipDir(), filepath.FromSlash(first.Path))
+	sidecar := tools.SidecarPathFor(media)
+	body, err := os.ReadFile(sidecar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.sync(t)
+	second := first
+	second.Hash = strings.Repeat("c", 64)
+	second.Path = filepath.ToSlash(cliplibrary.ClipRelPath(second.Hash, ".mp4"))
+	if err := a.st.ReplaceClipIdentity(t.Context(), first.Hash, second); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{media, sidecar} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if res := a.refuseAndWait(t, second.Hash); res.LetGo != 1 || res.Quarantined != 0 {
+		t.Fatalf("upkeep = %+v; want the second encode let go, with no files of its own here", res)
+	}
+
+	a.write(t, media, "the first of two encodes")
+	a.write(t, sidecar, string(body))
+	a.sync(t)
+	a.enrol(t)
+	if row := a.row(t, first.Hash); row.AcquisitionID != "" {
+		t.Fatalf("pipeline row = %+v; want a clip added by hand", row)
+	}
+	if res := a.refuseAndWait(t, first.Hash); res.LetGo != 0 {
+		t.Fatalf("upkeep = %+v; want a clip added by hand kept", res)
+	}
+}
+
 // Who a clip belongs to outlives its row. An ad added back leaves the catalog when its file is away
 // for one sync, or when its re-key commits between a sync's scan and its prune, and comes back as
 // the same person's.

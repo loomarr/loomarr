@@ -214,8 +214,19 @@ func testFilesMovedMarksTheDownload(t *testing.T, newStore NewStoreFunc) {
 	}
 	delivered := artifact("delivered", clip.Hash, acquisition.ArtifactConsumed)
 	delivered.UpdatedAt = now.Add(time.Hour) // the latest, so only the mark puts another first
+	hashed := "/ab/cd/" + strings.Repeat("ab", 32) + ".mp4"
+	filed := artifact("filed-in-repair", clip.Hash, acquisition.ArtifactRepair)
+	filed.MediaPath = hashed[1:]
+	master := artifact("original-in-repair", clip.Hash, acquisition.ArtifactRepair)
+	master.MediaPath = ".loomarr-media/masters" + hashed
+	unconsumed := artifact("filed-unconsumed", clip.Hash, acquisition.ArtifactPublished)
+	unconsumed.MediaPath = hashed[1:]
+	for _, a := range []*acquisition.Artifact{&filed, &master, &unconsumed} {
+		a.SidecarPath = a.ID + ".info.json" // as intake leaves it, which is what finds each one here
+	}
 	if err := s.UpsertAcquisitionArtifacts(ctx, []acquisition.Artifact{
-		delivered, artifact("in-repair", clip.Hash, acquisition.ArtifactRepair),
+		delivered, filed, master, unconsumed,
+		artifact("held-in-repair", clip.Hash, acquisition.ArtifactRepair),
 		artifact("on-its-way", clip.Hash, acquisition.ArtifactPublished),
 		artifact("another-clips", other.Hash, acquisition.ArtifactConsumed),
 	}); err != nil {
@@ -230,7 +241,10 @@ func testFilesMovedMarksTheDownload(t *testing.T, newStore NewStoreFunc) {
 			}
 		}
 	}
-	none := map[string]time.Time{"delivered": {}, "in-repair": {}, "on-its-way": {}, "another-clips": {}}
+	none := map[string]time.Time{
+		"delivered": {}, "filed-in-repair": {}, "original-in-repair": {}, "filed-unconsumed": {},
+		"held-in-repair": {}, "on-its-way": {}, "another-clips": {},
+	}
 
 	if err := s.MarkFilesMoved(ctx, clip.Hash, now); err != nil {
 		t.Fatal(err)
@@ -243,13 +257,34 @@ func testFilesMovedMarksTheDownload(t *testing.T, newStore NewStoreFunc) {
 	if err := s.MarkFilesMoved(ctx, clip.Hash, now); err != nil {
 		t.Fatal(err)
 	}
-	marked := map[string]time.Time{"delivered": now, "in-repair": now, "on-its-way": {}, "another-clips": {}}
+	marked := map[string]time.Time{
+		"delivered": now, "filed-in-repair": now, "original-in-repair": now, "filed-unconsumed": now,
+		"held-in-repair": {}, "on-its-way": {}, "another-clips": {},
+	}
 	wantGone(marked)
+	for id, want := range map[string]acquisition.ArtifactState{
+		"filed-unconsumed": acquisition.ArtifactConsumed, "filed-in-repair": acquisition.ArtifactRepair,
+	} {
+		if got, _, err := s.AcquisitionArtifactForClip(ctx, id+".mp4", ""); err != nil || got.State != want {
+			t.Fatalf("the download %s is %s, %v; want %s", id, got.State, err, want)
+		}
+	}
 	if err := s.UpsertAcquisitionArtifacts(ctx, []acquisition.Artifact{delivered}); err != nil {
 		t.Fatal(err)
 	}
 	wantGone(marked)
 	if got, _, err := s.AcquisitionArtifactForClip(ctx, "", clip.Hash); err != nil || got.ID != "on-its-way" {
 		t.Fatalf("the clip's download = %s, %v; want the one still on its way in", got.ID, err)
+	}
+
+	// The same for a lookup by what was downloaded, which knows no other acquisition's bytes.
+	bytes := delivered.MediaSHA256
+	if got, found, err := s.AcquiredBytes(ctx, "run-1", bytes); err != nil || !found || !got.FilesGoneAt.IsZero() {
+		t.Fatalf("AcquiredBytes = %+v, found=%v err=%v; want one whose files are kept", got, found, err)
+	}
+	for _, miss := range [][2]string{{"run-1", strings.Repeat("b", 64)}, {"run-2", bytes}} {
+		if got, found, err := s.AcquiredBytes(ctx, miss[0], miss[1]); err != nil || found {
+			t.Fatalf("AcquiredBytes(%v) = %s, found=%v err=%v; want none", miss, got.ID, found, err)
+		}
 	}
 }
