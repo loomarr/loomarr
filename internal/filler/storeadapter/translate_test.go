@@ -37,6 +37,14 @@ func (s *rowStore) RetireDefectiveCopy(contextT, string, time.Time) error { retu
 func (s *rowStore) SetClipDefectLabel(contextT, string, defects.Label, time.Time) error {
 	return s.err
 }
+
+// GetAcquisitionRun holds the one download "run".
+func (s *rowStore) GetAcquisitionRun(_ contextT, id string, _ time.Time) (acquisition.AcquisitionRun, error) {
+	if s.err == nil && id != "run" {
+		return acquisition.AcquisitionRun{}, store.ErrNotFound
+	}
+	return acquisition.AcquisitionRun{ID: id}, s.err
+}
 func (s *rowStore) GetClip(contextT, string) (clipstore.Clip, error) { return clipstore.Clip{}, s.err }
 
 // ListClips serves a held clip "b" only to a filter that asks for held clips.
@@ -240,6 +248,15 @@ func TestIdentityTranslatesCopies(t *testing.T) {
 	}
 	if clips[0].AcquisitionID != "run" || clips[1].AcquisitionID != "" {
 		t.Errorf("fetched by %q and %q, want only the first clip fetched", clips[0].AcquisitionID, clips[1].AcquisitionID)
+	}
+	for id, want := range map[string]bool{"run": true, "purged": false} {
+		if held, err := a.HasAcquisition(ctx, id); held != want || err != nil {
+			t.Errorf("holds download %q = %v, %v; want %v", id, held, err, want)
+		}
+	}
+	broken := errors.New("broken")
+	if _, err := storeadapter.NewIdentity(&rowStore{err: broken}).HasAcquisition(ctx, "run"); !errors.Is(err, broken) {
+		t.Errorf("a failed lookup = %v, want it reported", err)
 	}
 }
 

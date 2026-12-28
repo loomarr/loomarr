@@ -95,6 +95,8 @@ type SplitChildMeta interface {
 	RecordFillerEraObservation(ctx context.Context, clipHash string, era int, source research.ObservationSource, at time.Time) error
 	GetClipTags(ctx context.Context, clipHash string, leavesOnly bool) ([]string, error)
 	SetClipTags(ctx context.Context, clipHash string, leaves []string) error
+	// GetClipPipeline reads the reel's row, or a piece's from an earlier cut, for the download it names.
+	GetClipPipeline(ctx context.Context, hash string) (pipelinestate.ClipPipeline, bool, error)
 	// UpsertClipPipeline durably enrolls a reviewed child before its media name is published.
 	UpsertClipPipeline(ctx context.Context, row pipelinestate.ClipPipeline) error
 }

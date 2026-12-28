@@ -119,10 +119,12 @@ audio, which a gain change does not move.
   correction (within 1 dB is a tie), then the longer edit, then the earlier arrival. #2034 adds
   measured defects ahead of these. Ahead of them all, a copy added by hand beats a fetched one (#5135),
   since the losing copy is deleted and a clip added by hand never is for one Loomarr found (decision
-  15 of #3838). A copy whose row or sidecar names a download counts as fetched, so a piece cut from a
-  fetched reel does too, and a hand-added copy the [defect floor](#the-defect-floor-2034) refuses loses
-  that lead. Until the floor has passed the hand-added copy, or while its sidecar cannot be read, no
-  copy is merged into it: it may yet be retired, and the ad would go with it. A copy merges only into a
+  15 of #3838). A copy whose row names a download counts as fetched, so a piece cut from a fetched reel
+  does too. So does one whose sidecar names a download the database does not hold; naming one it does
+  hold changes nothing, since Loomarr then fetched the same bytes after somebody had added them. A
+  hand-added copy the [defect floor](#the-defect-floor-2034) refuses loses that lead. Until the floor
+  has passed the hand-added copy, or while its sidecar or that download cannot be read, no copy is
+  merged into it: it may yet be retired, and the ad would go with it. A copy merges only into a
   survivor it matches directly. Same tolerates a few seconds of difference, so a chain of matches is
   not one ad.
 - **A transform that files new bytes** (transcode, conditioning) carries the ad's airings, variant

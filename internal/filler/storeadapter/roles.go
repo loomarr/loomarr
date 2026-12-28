@@ -160,6 +160,7 @@ type IdentityStore interface {
 	defectRecordLister
 	ListClipPipelines(ctx context.Context, f pipelinestate.PipelineFilter) ([]pipelinestate.ClipPipeline, error)
 	ListWantedCopies(ctx context.Context) ([]clipstore.WantedCopy, error)
+	GetAcquisitionRun(ctx context.Context, id string, at time.Time) (acquisition.AcquisitionRun, error)
 	MergeInferiorCopy(ctx context.Context, c clipstore.InferiorCopy) error
 }
 

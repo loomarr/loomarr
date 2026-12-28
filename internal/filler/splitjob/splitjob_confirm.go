@@ -430,8 +430,13 @@ func (sp *Splitter) publishConfirmedSegments(ctx context.Context, proposalID str
 				return nil, err
 			}
 		}
+		acquisitionID, err := sp.pieceAcquisition(ctx, clip.Hash, c.hash)
+		if err != nil {
+			return nil, err
+		}
 		if err := sp.store.UpsertClipPipeline(ctx, pipelinestate.ClipPipeline{
-			ClipHash: c.hash, Stage: pipelinestate.StageProbe, Status: pipelinestate.StatusQueued,
+			ClipHash: c.hash, AcquisitionID: acquisitionID,
+			Stage: pipelinestate.StageProbe, Status: pipelinestate.StatusQueued,
 			Disposition: pipelinestate.DispositionReview, EnrolledAt: now, UpdatedAt: now,
 			PreparationAttempt: 1, PreparationStartedAt: now,
 			PreparationStartReason: pipelinestate.PreparationStartedByEnrollment, PreparationProgress: 0,
@@ -515,6 +520,24 @@ func (sp *Splitter) publishConfirmedSegments(ctx context.Context, proposalID str
 	}
 	publication.retain()
 	return spawned, nil
+}
+
+// pieceAcquisition is the download a piece's row names (#5136). A piece is whoever's its reel is, so
+// it names the reel's, which is none for a reel a person added. A piece already in the catalog keeps
+// what its row says: one a person put back is theirs, whatever brought the reel.
+func (sp *Splitter) pieceAcquisition(ctx context.Context, reelHash, pieceHash string) (string, error) {
+	piece, found, err := sp.store.GetClipPipeline(ctx, pieceHash)
+	if err != nil {
+		return "", fmt.Errorf("split confirm: read the row of piece %s: %w", pieceHash, err)
+	}
+	if found {
+		return piece.AcquisitionID, nil
+	}
+	reel, _, err := sp.store.GetClipPipeline(ctx, reelHash)
+	if err != nil {
+		return "", fmt.Errorf("split confirm: read the row of reel %s: %w", reelHash, err)
+	}
+	return reel.AcquisitionID, nil
 }
 
 func bindSplitLanguageEvidence(submitted, persisted []split.Segment) []split.Segment {

@@ -220,15 +220,22 @@ func (p *Pipeline) adoptOutput(ctx context.Context, row *pipelinestate.ClipPipel
 	for _, spawned := range out.Spawned {
 		// ⚠ A failed enrolment is logged, not fatal. The segment EXISTS in the catalog by this
 		// point — the cut succeeded — so failing the parent here would leave the reel looking
-		// unsplit while its adverts sit in the catalog. `enrolMissing` picks the segment up on
-		// the next pass, which is exactly what that self-healing sweep is for.
-		//
-		// A piece is whoever's the reel is, so it carries the reel's download (#5136), as the sweep
-		// reads it from the piece's sidecar.
-		if err := p.enrol(ctx, spawned, row.AcquisitionID); err != nil && p.log != nil {
+		// unsplit while its adverts sit in the catalog. `enrolMissing` picks up a segment with no
+		// row on the next pass, which is exactly what that self-healing sweep is for.
+		if err := p.enrolSpawned(ctx, spawned, row.AcquisitionID); err != nil && p.log != nil {
 			p.log.Warn("filler pipeline: could not enrol a spawned clip", "clip", spawned, "err", err)
 		}
 	}
+}
+
+// enrolSpawned gives a clip a stage made its row. A split writes its pieces' rows with the cut and
+// they stand as written: a piece a person put back names no download, whatever brought the reel
+// (#5136). A clip without a row carries its parent's download.
+func (p *Pipeline) enrolSpawned(ctx context.Context, hash, acquisitionID string) error {
+	if _, found, err := p.store.GetClipPipeline(ctx, hash); err != nil || found {
+		return err
+	}
+	return p.enrol(ctx, hash, acquisitionID)
 }
 
 // disposeVerdict applies a successful stage's verdict: reject, review, defer, or carry on.

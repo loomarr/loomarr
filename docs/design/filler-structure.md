@@ -234,7 +234,8 @@ dropped. Switched off, a proposal waits for a person as before.
 - **A cut piece is found if its reel was.** Its pipeline row and its sidecar name the reel's acquisition
   (#5136), so a check that cannot decide drops it, as it would a downloaded ad (decision 18), and
   [upkeep](filler.md#filler-lets-go-on-its-own) lets it go like one. A piece of a reel added by hand
-  names none and is the operator's.
+  names none and is the operator's. So is a piece the operator put back, and cutting its reel again
+  leaves it theirs. The cut writes the row, whether a person confirmed it or the rung made it.
 - **A partial duplicate check is not a clean one.** A segment is marked `dedupUnchecked`, and held
   from unattended confirmation, when its fingerprint could not be read, the catalog could not be
   listed, or any catalog clip could not be fingerprinted so the segment was compared with only part

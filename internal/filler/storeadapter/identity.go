@@ -3,9 +3,11 @@ package storeadapter
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/identity"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
+	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
 )
 
@@ -58,6 +60,16 @@ func (a Identity) ListWantedCopies(ctx context.Context) ([]identity.WantedCopy, 
 	}
 	return out, nil
 }
+
+// HasAcquisition reports whether the database holds a download.
+func (a Identity) HasAcquisition(ctx context.Context, id string) (bool, error) {
+	_, err := a.st.GetAcquisitionRun(ctx, id, time.Now())
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (a Identity) MergeInferiorCopy(ctx context.Context, c identity.InferiorCopy) error {
 	return a.st.MergeInferiorCopy(ctx, clipstore.InferiorCopy{
 		ClipHash: c.ClipHash, SourceHash: c.SourceHash, SurvivorHash: c.SurvivorHash, DecidedAt: c.DecidedAt,

@@ -31,6 +31,18 @@ type identityMemStore struct {
 	wanted       []WantedCopy
 }
 
+const (
+	heldRun   = "held"       // a download the database holds
+	brokenRun = "unreadable" // one it cannot look up
+)
+
+func (m *identityMemStore) HasAcquisition(_ context.Context, id string) (bool, error) {
+	if id == brokenRun {
+		return false, errors.New("the download could not be read")
+	}
+	return id == heldRun, nil
+}
+
 func (m *identityMemStore) ListIdentityClips(context.Context) ([]IdentityClip, error) {
 	return m.clips, nil
 }
@@ -145,10 +157,12 @@ func floorRecord(a defects.Assessment, j *defects.Judgement) *defects.Record {
 }
 
 // A copy a person added outlives a better fetched one (#5135): the copy that loses is deleted, and a
-// hand-added clip is never deleted for one Loomarr found. A clip whose sidecar names a download is
-// Loomarr's even when its row names none, a hand-added copy the defect floor refuses is going anyway,
-// and two of a kind go by quality. While the floor has not passed the hand-added copy, or its sidecar
-// cannot be read, neither copy goes: it may yet be retired, and the other would be lost with it.
+// hand-added clip is never deleted for one Loomarr found. A clip whose row names no download is
+// Loomarr's only if its sidecar names one the database does not hold: naming one it does, Loomarr
+// fetched the same bytes after the person added them. A hand-added copy the defect floor refuses is
+// going anyway, and two of a kind go by quality. While the floor has not passed the hand-added copy,
+// or its sidecar or download cannot be read, neither copy goes: it may yet be retired, and the other
+// would be lost with it.
 func TestCreativeIdentity_KeepsTheCopyAPersonAdded(t *testing.T) {
 	ctx := context.Background()
 	t0 := time.Unix(1_800_000_000, 0).UTC()
@@ -176,6 +190,10 @@ func TestCreativeIdentity_KeepsTheCopyAPersonAdded(t *testing.T) {
 		"only the sidecar names the download":      {soft: sidecarOnly, sharp: fetched, want: sharper},
 		"added by hand against one only the sidecar calls downloaded": {
 			soft: byHand, sharp: sidecarOnly, want: softer},
+		"added by hand, then downloaded too": {
+			soft: copyOf{sidecarRun: heldRun, floor: pass}, sharp: fetched, want: softer},
+		"its sidecar's download cannot be looked up": {
+			soft: copyOf{sidecarRun: brokenRun, floor: pass}, sharp: fetched, want: neither},
 		"refused by the detectors":      {soft: copyOf{floor: fail}, sharp: fetched, want: sharper},
 		"refused by the judge":          {soft: copyOf{floor: borderline(&defects.Judgement{Ruling: defects.RulingFail})}, sharp: fetched, want: sharper},
 		"passed by the judge":           {soft: copyOf{floor: borderline(&defects.Judgement{Ruling: defects.RulingPass})}, sharp: fetched, want: softer},

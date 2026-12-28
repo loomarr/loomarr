@@ -105,6 +105,23 @@ func testFillerReadyAgain(t *testing.T, newStore NewStoreFunc) {
 			if got, err := s.GetClip(ctx, clip.Hash); err != nil || got.Held || got.Placement != tc.placement {
 				t.Fatalf("clip = %+v, %v; want it on air as %q", got, err, tc.placement)
 			}
+			if !tc.reencoded {
+				return
+			}
+			// The file it was encoded from is added again, under the hash the re-encode left.
+			original := Clip{Clip: clipAt("ready-again/clip.mp4", "clip", clips.Commercial, 30_000), UpdatedAt: later}
+			original.Source, original.Held = source, true
+			if err := s.UpsertClip(ctx, original); err != nil {
+				t.Fatal(err)
+			}
+			if err := publish(original.Hash, "run-2", clips.PlacementBreakBody, later); err != nil {
+				t.Fatalf("publish the original beside its re-encode: %v", err)
+			}
+			for hash, run := range map[string]string{clip.Hash: tc.run, original.Hash: "run-2"} {
+				if event, found, err := s.GetFillerReadyEvent(ctx, hash); err != nil || !found || event.AcquisitionID != run {
+					t.Errorf("ready event of %s = %+v, %v, %v; want it kept and naming %q", hash, event, found, err, run)
+				}
+			}
 		})
 	}
 }

@@ -50,6 +50,8 @@ type Store interface {
 	MergeInferiorCopy(ctx context.Context, c InferiorCopy) error
 	// ListWantedCopies is every retired defective copy still waiting for a better one (#2036).
 	ListWantedCopies(ctx context.Context) ([]WantedCopy, error)
+	// HasAcquisition reports whether the database holds a download.
+	HasAcquisition(ctx context.Context, id string) (bool, error)
 }
 
 // IdentityClip is a catalog clip and when it was admitted, the last tie-break between copies.
@@ -185,8 +187,8 @@ func (ci *Job) Run(ctx context.Context) (Result, error) {
 		if len(copies) < 2 {
 			continue
 		}
-		best := slices.MinFunc(copies, func(a, b int) int { return ci.compareCopies(measured[a], measured[b]) })
-		if byHand, settled := ci.addedByHand(measured[best]); byHand && !settled {
+		best := slices.MinFunc(copies, func(a, b int) int { return ci.compareCopies(ctx, measured[a], measured[b]) })
+		if byHand, settled := ci.addedByHand(ctx, measured[best]); byHand && !settled {
 			continue // its lead may not hold, and the copies it would replace are deleted for good
 		}
 		for _, loser := range copies {
@@ -256,7 +258,7 @@ func (ci *Job) upgradeWanted(ctx context.Context, cached map[string]creative.Fin
 			if c.Defects != nil && c.Defects.Refuses() {
 				continue // no upgrade: the floor retires it in turn
 			}
-			if best < 0 || ci.compareCopies(c, measured[best]) < 0 {
+			if best < 0 || ci.compareCopies(ctx, c, measured[best]) < 0 {
 				best = i
 			}
 		}
@@ -287,9 +289,9 @@ func identityCandidate(c clips.Clip) bool {
 //
 // The copy that loses is deleted, and a clip added by hand is never deleted for a fetched one
 // (decision 15 of #3838). One the defect floor refuses gets no such lead: the floor retires it.
-func (ci *Job) compareCopies(a, b IdentityClip) int {
-	ha, _ := ci.addedByHand(a)
-	if hb, _ := ci.addedByHand(b); ha != hb {
+func (ci *Job) compareCopies(ctx context.Context, a, b IdentityClip) int {
+	ha, _ := ci.addedByHand(ctx, a)
+	if hb, _ := ci.addedByHand(ctx, b); ha != hb {
 		if ha {
 			return -1
 		}
@@ -307,13 +309,15 @@ func (ci *Job) compareCopies(a, b IdentityClip) int {
 	return cmp.Or(cmp.Compare(b.DurationMs, a.DurationMs), a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.Hash, b.Hash))
 }
 
-// addedByHand reports whether a person added a copy and the defect floor has not refused it. It is
-// theirs unless its row or its sidecar names a download: one the database does not hold is named only
-// by the sidecar.
+// addedByHand reports whether a person added a copy and the defect floor has not refused it. The row
+// decides: a copy whose row names a download is Loomarr's. A row can only name a download the
+// database holds, so for one it does not hold the sidecar decides. A sidecar naming one it does hold
+// changes nothing: Loomarr fetched the same bytes after a person had added them.
 //
 // settled is false while that can still change, so that no other copy is deleted on the strength of
-// it: the sidecar cannot be read, or the floor has yet to pass the copy and may retire it.
-func (ci *Job) addedByHand(c IdentityClip) (byHand, settled bool) {
+// it: the sidecar or the download cannot be looked up, or the floor has yet to pass the copy and may
+// retire it.
+func (ci *Job) addedByHand(ctx context.Context, c IdentityClip) (byHand, settled bool) {
 	if c.AcquisitionID != "" || (c.Defects != nil && c.Defects.Refuses()) {
 		return false, true
 	}
@@ -323,7 +327,14 @@ func (ci *Job) addedByHand(c IdentityClip) (byHand, settled bool) {
 	}
 	tags, state := asset.ReadSidecarTagsState(full)
 	if tags.AcquisitionID != "" {
-		return false, true
+		held, err := ci.store.HasAcquisition(ctx, tags.AcquisitionID)
+		if err != nil {
+			ci.warn("identity: what fetched a clip could not be looked up", "clip", c.Hash, "err", err)
+			return true, false
+		}
+		if !held {
+			return false, true
+		}
 	}
 	return true, state != asset.SidecarInvalid && c.Defects != nil && c.Defects.Admits()
 }
