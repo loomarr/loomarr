@@ -1,4 +1,5 @@
 import type { ChannelDTO } from "@loomarr/api/models/channelDTO";
+import { explainNothingToPlay } from "@loomarr/core/guide";
 import type { PlayerFailureCause, PlayerTuneReport, TuneDirection } from "@loomarr/player";
 import { useBrowserPlayer } from "@loomarr/player/browser";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -157,7 +158,7 @@ const useWatchPlayer = ({ channelId, channels, nowNext, onNavigate }: UseWatchPl
   let failureCause: PlayerFailureCause | undefined;
   if (parked) {
     status = "error";
-    error = CANT_PLAY;
+    error = requested?.nothingToPlay ? explainNothingToPlay(requested.nothingToPlay.reason) : CANT_PLAY;
   } else if (snapshot.status === "failed") {
     status = "error";
     error = snapshot.error;

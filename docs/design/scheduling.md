@@ -150,6 +150,15 @@ reshuffle on each pass, so it holds whether or not the shuffle reseeds per pass.
   reader never sees one reconcile's lineup with another's findings. An internal channel
   stops there; a Tunarr channel also diffs and patches the remote channel. `POST
   /v1/channels/{id}/reconcile` is safe any time.
+- **A channel with nothing to play says why** (#3357). The channel and its guide row carry
+  `nothingToPlay` when the saved lineup holds no programme and the findings say why its titles don't
+  air: one reason and how many titles it holds for. The first that holds is said:
+  `files_not_found` (downloaded, but the Library holds no file: check the folders),
+  `not_downloaded`, `resting` (out of season or outside the active rule, so they come back at their
+  time), then `ruled_out` (the channel's own limits, which leave out everything only when no title
+  rests). A paused, detached or building channel gives none. Home, the guide, the player and
+  Settings → Library read this field rather than working the reason out again, and a reconcile that
+  changes the reason announces the channel, so open screens follow it.
 - **The periodic sweep** (`CHANNEL_RECONCILE_EVERY`, default `10m`) makes events a latency
   optimisation only: it survives a crash between event and convergence and makes PostgreSQL replicas
   correct without cross-instance events. It also revalidates every program slot against the library,

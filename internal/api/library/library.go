@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/loomarr/loomarr/internal/api/httpcore"
+	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/library/scan"
 	"github.com/loomarr/loomarr/internal/platform/store"
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
@@ -425,6 +426,7 @@ type libraryStatusOutput struct {
 		Problems       int                 `json:"problems" doc:"Files Loomarr skips, such as disc images"`
 		Skipped        []librarySkippedDTO `json:"skipped" doc:"The files Loomarr skips, by why, each reason with its count and its first few paths"`
 		NeedsYou       int                 `json:"needsYou" doc:"Everything Needs you holds: titles Loomarr can't tell what they are, and titles that need a look"`
+		ChannelsOff    int                 `json:"channelsOff" doc:"Channels with nothing to play because Loomarr hasn't found their titles' files"`
 		Held           []libraryHeldDTO    `json:"held" doc:"Removals waiting for the maintainer, one per folder"`
 		Unreadable     []string            `json:"unreadable" doc:"Files the scan can't keep because their names aren't UTF-8, by path, each as near its name as text allows: to rename"`
 		Hooks          []libraryHookDTO    `json:"hooks" doc:"Sonarr's and Radarr's webhooks to Loomarr"`
@@ -480,6 +482,9 @@ func (s *Handlers) libraryStatus(ctx context.Context, _ *struct{}) (*libraryStat
 		b.Details.RetryAt = &at
 	}
 	b.Hooks = s.libraryHooksView()
+	if b.ChannelsOff, err = s.channelsMissingFiles(ctx); err != nil {
+		return nil, httpcore.ProblemWithCause(http.StatusInternalServerError, "Couldn't read the library status", "Try again in a moment.", err)
+	}
 
 	p := svc.Progress()
 	b.Unreadable = []string{}
@@ -496,6 +501,23 @@ func (s *Handlers) libraryStatus(ctx context.Context, _ *struct{}) (*libraryStat
 		b.Scan.LastScanAt = &at
 	}
 	return out, nil
+}
+
+// channelsMissingFiles counts the channels with nothing to play because their titles are downloaded
+// and the Library holds no file for them: what the folders on this page can put right (#3357).
+func (s *Handlers) channelsMissingFiles(ctx context.Context) (int, error) {
+	channels, err := s.store.ListChannels(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, ch := range channels {
+		why := schedule.WhyNothingToPlay(ch.Status, ch.Desired, ch.Findings)
+		if why != nil && why.Reason == schedule.NothingToPlayFilesNotFound {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // heldView groups held counts by folder, in folder order.

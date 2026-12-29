@@ -520,6 +520,63 @@ describe("LibrarySettings", () => {
     cleanup();
   });
 
+  it("says how many channels wait for their files, and what brings them back (#3357)", () => {
+    const { host, props, button, cleanup } = render({
+      health: "ok",
+      folders: [TV_IN_USE],
+      channelsOff: 3,
+    });
+    expect(host.textContent).toContain("3 channels are waiting for their files");
+    expect(host.textContent).toContain("If the folder that holds the files isn't in use below, add it.");
+    expect(host.textContent).not.toContain("All caught up");
+    act(() => button("Check files again").click());
+    expect(props.onRescan).toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("asks nothing for a waiting channel while files are still being added (#3357)", () => {
+    const { host, button, cleanup } = render({
+      health: "ok",
+      folders: [TV_IN_USE],
+      scan: READING,
+      channelsOff: 1,
+    });
+    expect(host.textContent).toContain("1 channel is waiting for its files");
+    expect(host.textContent).toContain("Loomarr is looking through your folders.");
+    expect(host.textContent).not.toContain("add it");
+    expect(() => button("Check files again")).toThrow();
+    cleanup();
+  });
+
+  it("asks for the folder again once only titles' details are being looked up (#3357)", () => {
+    const { host, cleanup } = render({
+      health: "ok",
+      folders: [TV_IN_USE],
+      scan: { ...READING, step: "lookingUp", stepNumber: 3 },
+      channelsOff: 1,
+    });
+    expect(host.textContent).toContain("If the folder that holds the files isn't in use below, add it.");
+    expect(host.textContent).not.toContain("Loomarr is looking through your folders.");
+    cleanup();
+  });
+
+  it("points a waiting channel at the folder Loomarr can't reach (#3357)", () => {
+    const offline = {
+      health: "folder_offline",
+      folders: [{ ...TV_IN_USE, readable: false }],
+      channelsOff: 2,
+    } as const;
+    const idle = render(offline);
+    expect(idle.host.textContent).toContain("may be in the folder Loomarr can't reach");
+    // Checking the files can't help until the folder answers, so only the card's own button offers it.
+    expect(idle.host.textContent?.split("Check files again")).toHaveLength(2);
+    idle.cleanup();
+    // Nor can an import of the other folders.
+    const importing = render({ ...offline, scan: READING });
+    expect(importing.host.textContent).toContain("may be in the folder Loomarr can't reach");
+    importing.cleanup();
+  });
+
   it("asks for files whose names it can't read to be renamed", () => {
     const { host, props, button, cleanup } = render({
       health: "ok",

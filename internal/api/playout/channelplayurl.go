@@ -108,7 +108,22 @@ func playRefusal(ch channelstore.Channel, checkpoint httpcore.BackendCheckpoint)
 			"Loomarr no longer manages this channel, so it can't be watched here.")
 	default:
 		// StatusEmpty: the sweep keeps reconciling it, so it goes live on its own once a program
-		// can air.
+		// can air. Missing files and the channel's own limits need a person, so they say so.
+		if why := schedule.WhyNothingToPlay(ch.Status, ch.Desired, ch.Findings); why != nil {
+			switch why.Reason {
+			case schedule.NothingToPlayFilesNotFound:
+				return httpcore.Conflict("This channel's files haven't been found",
+					"Its titles are downloaded, but Loomarr hasn't found their files yet. "+
+						"An admin can check the folders in Settings → Library.")
+			case schedule.NothingToPlayResting:
+				return httpcore.Conflict("Nothing airs on this channel right now",
+					"Its titles are out of season or kept for another time.")
+			case schedule.NothingToPlayRuledOut:
+				return httpcore.Conflict("Nothing fits this channel's limits",
+					"The channel's own limits leave out everything in its lineup. An admin can change "+
+						"them on the channel's page.")
+			}
+		}
 		return httpcore.Conflict("Getting this channel ready",
 			"Nothing can air on this channel yet. Loomarr keeps checking, and the channel starts "+
 				"as soon as a program is ready.")

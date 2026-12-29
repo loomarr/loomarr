@@ -231,7 +231,9 @@ the household's language wins over it, and a refresh after TMDB gains a translat
   filled) publishes the empty `library_roots` frame, and Settings → Library reads its folders and
   status again.
 - `GET /v1/library/status` reports `needs_folders`, `folder_offline`, `folder_empty` or `ok`, with
-  counts.
+  counts. One is `channelsOff`: the channels with nothing to play because Loomarr has found no file
+  for titles that are downloaded (#3357). Above zero it leads the status card, which asks for the
+  folder that holds them, and Home's "Needs you" line links there.
 - **Picked, not typed.** `GET /v1/library/browse` lists the folders to pick one from (admin-only):
   with no path, the folders the apps name, then this machine's mounts; with a path under one of
   them, its folders, never a file, never above a mount, never through a link that leads out of

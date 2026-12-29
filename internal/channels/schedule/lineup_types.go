@@ -24,6 +24,9 @@ type DesiredLineup struct {
 	// Unairable lists the lineup titles that put nothing into the cycle, with why (#4140), in
 	// lineup order. Reconcile records it in the channel's findings for the channel page.
 	Unairable []UnairableTitle
+	// Resting counts the titles the active rule or the seasonal bench rests for now, so a channel
+	// with nothing on says its titles come back rather than blaming its limits (#3357).
+	Resting int
 	// Applied records the relaxation-ladder steps taken this computation (§7), recorded
 	// in the channel's findings by the reconcile engine and surfaced in the UI. Empty
 	// when the eligible pool satisfied the policy with no relaxation.

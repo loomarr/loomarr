@@ -1,7 +1,7 @@
 import type { ChannelDTO } from "@loomarr/api/models/channelDTO";
 import type { GuideAiring } from "@loomarr/api/models/guideAiring";
 import type { NowNextEntry } from "@loomarr/api/models/nowNextEntry";
-import { formatProgrammeTitle } from "@loomarr/core/guide";
+import { explainNothingToPlay, formatProgrammeTitle } from "@loomarr/core/guide";
 import type { OnAirState } from "@/components/loomarr/channels/on-air-indicator";
 
 // `buildSchedule` marks the No schedule yet state, which offers an admin Build schedule (#2728).
@@ -47,6 +47,10 @@ const airStateOf = (ch: ChannelDTO, scheduled?: boolean): AirState => {
       label: "Paused",
       detail: "Off air, but kept. Resume it below whenever you like.",
     };
+  }
+  // Ahead of `drifted`: a channel that has just lost every file is that too, and has nothing on.
+  if (ch.nothingToPlay) {
+    return { dot: "off", label: "Off air", detail: explainNothingToPlay(ch.nothingToPlay.reason) };
   }
   if (ch.status === "drifted") {
     return {

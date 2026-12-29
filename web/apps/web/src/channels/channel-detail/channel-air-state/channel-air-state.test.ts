@@ -48,6 +48,26 @@ describe("airStateOf", () => {
     expect(state.buildSchedule).toBeFalsy();
   });
 
+  // "It'll go live automatically" is untrue of a channel an admin has to put right (#3357).
+  it.each(["empty", "drifted"] as const)(
+    "reads Off air with the reason for a %s channel with nothing to play",
+    (status) => {
+      const state = airStateOf(
+        channel({
+          status,
+          inAppPlayable: false,
+          nothingToPlay: { reason: "files_not_found", titles: 4 },
+        }),
+        false,
+      );
+      expect(state).toEqual({
+        dot: "off",
+        label: "Off air",
+        detail: expect.stringContaining("Settings → Library"),
+      });
+    },
+  );
+
   it("reads Not on air yet while building", () => {
     expect(airStateOf(channel({ status: "building", inAppPlayable: false })).label).toBe("Not on air yet");
   });

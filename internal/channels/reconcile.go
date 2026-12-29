@@ -208,6 +208,10 @@ type reconcilePlan struct {
 	// publishes no freshness; the retry recomputes them from the winning row.
 	desiredChangedLocally     bool
 	channelListChangedLocally bool
+	// findingsChanged says this reconcile found something else of the lineup's titles than the last,
+	// which can change why a channel has nothing to play while its lineup and status stay as they
+	// are (#3357).
+	findingsChanged bool
 }
 
 // planReconcile loads the channel and works out its desired lineup (steps 1–3). It returns a nil
@@ -283,15 +287,16 @@ func (e *Engine) planReconcile(
 	settings := e.settingsOn(globalBackend)
 	in := e.assemble(ctx, ch, now, settings, assembleReconcile)
 	chDomain, fillerIDs, turnAnchor, turned := in.Channel, in.Filler.TunarrIDs, in.TurnAnchor, in.Turned
-	avail, readFailed := e.reconcileAvailability(ctx)
+	avail := e.avail.Bind(ctx)
 	desired, err := in.compute(ctx, avail)
 	if err != nil {
 		return nil, fmt.Errorf("compute desired lineup for channel %s: %w", channelID, err)
 	}
+	findings := desired.Findings().WithLostFiles(avail.Downloaded)
 	// A lineup computed while a read was failing has titles missing that the library holds.
 	// Committing it would take them off the air, so the reconcile stops here and the channel
 	// keeps what it had.
-	if err := readFailed(); err != nil {
+	if err := avail.Err(); err != nil {
 		return nil, fmt.Errorf("compute desired lineup for channel %s: %w", channelID, err)
 	}
 	// What the channel airs right now, as the encoder walks it: the accepted cycle from its anchor.
@@ -328,7 +333,8 @@ func (e *Engine) planReconcile(
 	// titles that cannot air (#4140), for the channel page. They are saved with desired, apart
 	// from the policy, and recomputed from scratch each reconcile, so a recovered pool
 	// automatically un-relaxes to an empty list.
-	ch.Findings = desired.Findings()
+	findingsChanged := !ch.Findings.SameTitles(findings)
+	ch.Findings = findings
 
 	// Filler is not inlined into desired. An internal encoder resolves each SlotFiller
 	// at airtime; Tunarr receives it as FLEX and fills it from the attached list below.
@@ -366,6 +372,7 @@ func (e *Engine) planReconcile(
 		desired: desired, chDomain: chDomain, fillerIDs: fillerIDs, scheduled: in.Scheduled,
 		acceptedSlots: acceptedSlots, acceptedAnchor: acceptedAnchor, turned: turned,
 		desiredChangedLocally: desiredChangedLocally, channelListChangedLocally: channelListChangedLocally,
+		findingsChanged: findingsChanged,
 	}, nil
 }
 
@@ -528,10 +535,10 @@ func (e *Engine) commitReconcile(ctx context.Context, plan *reconcilePlan, run *
 
 	// Tell the UI the channel changed so it updates live (no manual refresh — the
 	// "self-maintaining" model, §9). Only a sweep that changed something emits: a status
-	// transition, a new desired lineup, or a Tunarr-side effect; a no-op sweep stays silent.
-	// Best-effort: nil notifier / a dropped frame is a latency concern, never a correctness
-	// one (GET /v1/channels is the truth on load).
-	if e.notify != nil && (previousStatus != ch.Status || channelListChanged || channelAffecting) {
+	// transition, a new desired lineup, a title that cannot air for another reason, or a
+	// Tunarr-side effect; a no-op sweep stays silent. Best-effort: nil notifier / a dropped frame
+	// is a latency concern, never a correctness one (GET /v1/channels is the truth on load).
+	if e.notify != nil && (previousStatus != ch.Status || channelListChanged || channelAffecting || plan.findingsChanged) {
 		e.notify.ChannelChanged(ch.ID, string(previousStatus), string(ch.Status))
 	}
 	if channelListChanged {

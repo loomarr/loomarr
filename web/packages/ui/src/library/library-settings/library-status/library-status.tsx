@@ -17,6 +17,15 @@ import { KeepingUp } from "../keeping-up";
 import type { LibrarySettingsProps } from "../library-settings.type";
 import { ScanActions } from "../scan-actions";
 
+// What the channels waiting for their files need (#3357). Every wording stays true for the minutes
+// between the files being found and the channels starting, and none says a check will find them.
+const filesWaiting = (health: LibrarySettingsProps["health"], addingFiles: boolean) => {
+  const start = "Channels start a few minutes after their files are found.";
+  if (health === "folder_offline") return `The files may be in the folder Loomarr can't reach. ${start}`;
+  if (addingFiles) return `Loomarr is looking through your folders. ${start}`;
+  return `If the folder that holds the files isn't in use below, add it. ${start}`;
+};
+
 const LibraryStatus = ({
   health,
   folders,
@@ -28,6 +37,7 @@ const LibraryStatus = ({
   hooks,
   details,
   needsYou = 0,
+  channelsOff = 0,
   checking,
   onCheckAgain,
   onRescan,
@@ -46,6 +56,7 @@ const LibraryStatus = ({
   | "hooks"
   | "details"
   | "needsYou"
+  | "channelsOff"
   | "checking"
   | "onCheckAgain"
   | "onRescan"
@@ -64,8 +75,11 @@ const LibraryStatus = ({
     (health !== "ok" && health !== "folder_empty") ||
     held.length > 0 ||
     unreadable.length > 0 ||
-    skippedKinds.length > 0;
+    skippedKinds.length > 0 ||
+    channelsOff > 0;
   const importing = health !== "needs_folders" && scan.step !== "idle";
+  // Looking up details comes after every file is in, so it adds none a channel could be waiting for.
+  const addingFiles = importing && scan.step !== "lookingUp";
   // Titles stuck waiting for details are said under Keeping up to date, and keep "All caught up"
   // from being said too.
   const waiting = detailsWaiting(details, scan, timeZone);
@@ -78,6 +92,25 @@ const LibraryStatus = ({
           scan={scan}
         />
       )}
+      {channelsOff > 0 ? (
+        // While files are still being added, the channels need nothing but time (#3357).
+        <Callout
+          actions={
+            importing || health === "needs_folders" || health === "folder_offline" ? undefined : (
+              <Action density={density} onPress={onRescan} tone="primary">
+                Check files again
+              </Action>
+            )
+          }
+          title={
+            channelsOff === 1
+              ? "1 channel is waiting for its files"
+              : `${channelsOff} channels are waiting for their files`
+          }
+        >
+          {filesWaiting(health, addingFiles)}
+        </Callout>
+      ) : null}
       {held.map((removal) => (
         <Callout
           actions={

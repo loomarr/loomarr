@@ -216,6 +216,7 @@ const libraryBodies: [RegExp, () => unknown][] = [
       headersPending: 0,
       problems: 0,
       needsYou: 0,
+      channelsOff: 0,
       held: [],
       hooks: [],
       scan: {

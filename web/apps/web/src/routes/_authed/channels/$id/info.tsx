@@ -79,7 +79,7 @@ const InfoScreen = () => {
           <Stack borderColor="borderDecorative" borderTopWidth={1} paddingTop={12}>
             <Text as="p" textRole="compact">
               <Text as="span" textRole="cardLabel">{`${ready} of ${pluralize(total, "title")} ready`}</Text>
-              {ready < total && (
+              {ready < total && !ch.nothingToPlay && (
                 <Text as="span" textRole="compact" tone="secondary">
                   {" "}
                   , the rest fill in as titles arrive, so the channel never goes dark.

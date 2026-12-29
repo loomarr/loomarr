@@ -64,6 +64,44 @@ describe("the guide grid's text case (#3410)", () => {
   });
 });
 
+describe("a channel with nothing to play (#3357)", () => {
+  it("says why across its row, with or without breaks in the window", () => {
+    const channel = { name: "Harbour Tales", pendingCount: 4 };
+    const layout = layoutGuide(
+      {
+        ...source,
+        channels: [
+          {
+            ...channel,
+            airings: [],
+            channelId: "lost",
+            nothingToPlay: { reason: "files_not_found", titles: 4 },
+            number: 3,
+            status: "empty",
+          },
+          {
+            ...channel,
+            airings: [{ kind: "filler", scheduleBlockId: "f1", startMs: at(19), stopMs: at(22), title: "" }],
+            channelId: "strict",
+            nothingToPlay: { reason: "ruled_out", titles: 2 },
+            number: 4,
+            status: "live",
+          },
+        ],
+      },
+      at(19, 30),
+    );
+    const html = renderToStaticMarkup(
+      <LoomarrProvider>
+        <GuideGrid layout={layout} nowMs={at(19, 30)} />
+      </LoomarrProvider>,
+    );
+    expect(html).toContain("Files not found yet");
+    expect(html).toContain("Nothing fits its limits");
+    expect(html).not.toContain("Still downloading");
+  });
+});
+
 describe("the guide grid's channel rail (#3410)", () => {
   it("lets a 24-character name wrap to two lines instead of cutting it at 1280 points", () => {
     expect(LONG_NAME).toHaveLength(24);

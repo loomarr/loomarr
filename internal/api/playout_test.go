@@ -299,10 +299,26 @@ func TestChannelPlayURLRefusalNamesWhyTheChannelCannotPlay(t *testing.T) {
 	seedChannel(t, harness.Store, "paused", "Paused", 2, "internal")
 	setChannelStatus(t, harness.Store, "paused", schedule.StatusPaused)
 	seedChannel(t, harness.Store, "tunarr", "Tunarr", 3, "tunarr")
+	saveOffAirChannel(t, harness.Store, "lost", 4, schedule.UnairableFileNotFound)
+	saveOffAirChannel(t, harness.Store, "ruled-out", 5, schedule.UnairableOverCeiling)
+	saveOffAirChannel(t, harness.Store, "coming", 6, schedule.UnairableNotInLibrary)
+	saveOffAirChannel(t, harness.Store, "winter", 7)
+	winter, err := harness.Store.GetChannel(context.Background(), "winter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	winter.Findings.Resting = 2
+	if _, err := harness.Store.SaveChannel(context.Background(), winter); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, tc := range []struct {
 		id, want, never string
 	}{
+		{id: "lost", want: "Settings → Library", never: "starts as soon as"},
+		{id: "ruled-out", want: "limits", never: "starts as soon as"},
+		{id: "coming", want: "Nothing can air on this channel yet", never: "limits"},
+		{id: "winter", want: "out of season", never: "limits"},
 		{id: "empty", want: "Nothing can air on this channel yet", never: "Tunarr"},
 		{id: "paused", want: "paused", never: "Tunarr"},
 		{id: "tunarr", want: "Tunarr streams this channel", never: "Nothing can air"},

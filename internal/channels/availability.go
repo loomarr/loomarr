@@ -26,6 +26,10 @@ type Availability interface {
 // AvailabilityRun is one reconcile's view of an Availability.
 type AvailabilityRun interface {
 	schedule.Availability
+	// Downloaded reports whether the title was downloaded, whether or not the library holds a file
+	// for it. It tells a title Loomarr has lost the file of from one that never arrived, which
+	// Resolve answers alike.
+	Downloaded(key provision.Key) bool
 	// Err is the first read that failed during the run, or nil when every answer is known.
 	Err() error
 }
@@ -384,6 +388,15 @@ func (r *availabilityRun) ResolveEpisodes(key provision.Key) schedule.EpisodeRes
 	return resolution
 }
 
+func (r *availabilityRun) Downloaded(key provision.Key) bool {
+	rec, err := r.from.title(r.ctx, key)
+	if err != nil {
+		r.note(readFailure(key, err))
+		return false
+	}
+	return rec.State == provision.Available
+}
+
 func (r *availabilityRun) note(err error) {
 	if err == nil {
 		return
@@ -408,8 +421,8 @@ func (s *storeAvailability) Bind(ctx context.Context) AvailabilityRun {
 }
 
 // Infallible adapts a fixed set of answers to Availability. Its runs read nothing, so Err is
-// always nil. Never wrap an availability that reads (the store-backed one): its failed reads
-// would vanish and the reconcile guard with them.
+// always nil, and what does not resolve was never downloaded. Never wrap an availability that reads
+// (the store-backed one): its failed reads would vanish and the reconcile guard with them.
 func Infallible(a schedule.Availability) Availability { return infallible{a} }
 
 type infallible struct{ schedule.Availability }
@@ -417,5 +430,7 @@ type infallible struct{ schedule.Availability }
 func (i infallible) Bind(context.Context) AvailabilityRun { return infallibleRun(i) }
 
 type infallibleRun struct{ schedule.Availability }
+
+func (infallibleRun) Downloaded(provision.Key) bool { return false }
 
 func (infallibleRun) Err() error { return nil }

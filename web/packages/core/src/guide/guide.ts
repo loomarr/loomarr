@@ -1,6 +1,7 @@
 import type { GuideAiring } from "@loomarr/api/models/guideAiring";
 import type { GuideChannelTimeline } from "@loomarr/api/models/guideChannelTimeline";
 import type { GuideOutputBody } from "@loomarr/api/models/guideOutputBody";
+import type { NothingToPlayReason } from "@loomarr/api/models/nothingToPlayReason";
 import type { PodEntryDTO } from "@loomarr/api/models/podEntryDTO";
 import type {
   GuideAiringLayout,
@@ -238,6 +239,40 @@ const guideWaitingForTitles = (
   return `Commercials until titles arrive · ${ready} of ${ready + channel.pendingCount} downloaded`;
 };
 
+// Short enough to show whole on a phone's channel tile.
+const NOTHING_TO_PLAY: Record<NothingToPlayReason, string> = {
+  files_not_found: "Files not found yet",
+  not_downloaded: "Titles still to arrive",
+  resting: "Nothing airs right now",
+  ruled_out: "Nothing fits its limits",
+};
+
+const NOTHING_TO_PLAY_EXPLAINED: Record<NothingToPlayReason, string> = {
+  files_not_found:
+    "Loomarr hasn't found this channel's files yet. An admin can check the folders in Settings → Library.",
+  not_downloaded:
+    "Titles this channel is waiting for haven't arrived yet. It starts when one it can air is ready.",
+  resting: "This channel's titles are out of season or kept for another time, so nothing airs right now.",
+  ruled_out:
+    "Nothing in this channel's lineup fits its limits. An admin can change them on the channel's page.",
+};
+
+/** Why a channel with nothing to play is off, and what puts it right, in full sentences (#3357). */
+const explainNothingToPlay = (reason: NothingToPlayReason): string => NOTHING_TO_PLAY_EXPLAINED[reason];
+
+/**
+ * What a channel with no programme says in place of one, the same on Home and in every guide: why
+ * it has nothing to play (#3357), or how its downloads are getting on while titles are on the way.
+ * Undefined for a channel with a programme to show, or one nothing is known about.
+ */
+const guideOffAirLabel = (
+  channel: Pick<GuideChannelTimeline, "airings" | "nothingToPlay" | "pendingCount" | "programCount">,
+): string | undefined => {
+  // A channel with a reason is off the air, so it has no commercials to promise meanwhile.
+  const why = channel.nothingToPlay?.reason;
+  return why ? NOTHING_TO_PLAY[why] : guideWaitingForTitles(channel);
+};
+
 /**
  * The programme a break leads back to: the next programme after it (#2761). A break is a badge on
  * that programme, never a title of its own. Undefined when no programme follows in the window.
@@ -254,12 +289,16 @@ const guideChannelState = (channel: GuideChannelTimeline): GuideChannelState => 
   if (channel.status === "live" || channel.status === "drifted") broadcast = "live";
   if (channel.status === "building") broadcast = "reconciling";
 
+  // A channel off for another reason isn't waiting on its downloads, even with some still to come.
+  const why = channel.nothingToPlay?.reason;
+  const waits = channel.pendingCount > 0 && (!why || why === "not_downloaded");
+
   let health: GuideChannelState["health"] = null;
   if (channel.status === "building") health = "creating";
   else if (channel.status === "drifted") health = "drift";
   else if (channel.status === "detached") health = "error";
   else if (channel.status === "paused") health = "paused";
-  else if (channel.pendingCount > 0) health = "pending-slots";
+  else if (waits) health = "pending-slots";
 
   return { broadcast, health };
 };
@@ -450,6 +489,7 @@ const moveGuideSelection = (
 export {
   DEFAULT_WINDOW_MINUTES,
   defaultGuideWindow,
+  explainNothingToPlay,
   formatGuideEpisode,
   formatGuideTime,
   formatGuideTimeRange,
@@ -463,6 +503,7 @@ export {
   guideFillerEntryLabel,
   guideFillerNowLabel,
   guideHourOf,
+  guideOffAirLabel,
   guideSelectionForChannel,
   guideTimeFormatter,
   guideWaitingForTitles,

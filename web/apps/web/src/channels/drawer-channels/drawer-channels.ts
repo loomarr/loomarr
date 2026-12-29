@@ -2,7 +2,7 @@ import { GuideAiringKind } from "@loomarr/api/models/guideAiringKind";
 import type { GuideChannelTimeline } from "@loomarr/api/models/guideChannelTimeline";
 import { GuideChannelTimelineStatus } from "@loomarr/api/models/guideChannelTimelineStatus";
 import { createChannelLineup } from "@loomarr/core/channel-lineup";
-import { formatProgrammeTitle } from "@loomarr/core/guide";
+import { formatProgrammeTitle, guideOffAirLabel } from "@loomarr/core/guide";
 import type { DrawerChannel } from "../channel-drawer";
 
 // The drawer's strip is "NOW → NEXT 2H" with a little of the show already airing before the now
@@ -13,7 +13,7 @@ const DRAWER_NOW_PERCENT = (STRIP_BEFORE_MS / (STRIP_BEFORE_MS + STRIP_AFTER_MS)
 
 // drawerChannels reads the guide the Watch page already shares with Home and the Guide into the
 // drawer's rows: what's on now, the minutes left, and the blocks from just before now to two hours
-// on. A paused or still-building channel says so instead.
+// on. A paused or still-building channel says so instead, and one with nothing to play says why.
 const drawerChannels = (timelines: GuideChannelTimeline[], nowMs: number): DrawerChannel[] => {
   const from = nowMs - STRIP_BEFORE_MS;
   const to = nowMs + STRIP_AFTER_MS;
@@ -64,6 +64,7 @@ const drawerChannels = (timelines: GuideChannelTimeline[], nowMs: number): Drawe
       now: current ? formatProgrammeTitle(current) : undefined,
       minutesLeft: current ? Math.max(1, Math.round((current.stopMs - nowMs) / 60_000)) : undefined,
       offAir,
+      offAirReason: timeline.nothingToPlay ? guideOffAirLabel(timeline) : undefined,
       blocks,
     };
   });

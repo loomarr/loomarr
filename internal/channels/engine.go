@@ -377,14 +377,6 @@ func (e *Engine) lockFor(id string) *sync.Mutex {
 	return m
 }
 
-// reconcileAvailability is the availability a reconcile computes its lineup from, and a check
-// to make once it has: an error means a read failed and the lineup must not be committed. Every
-// Availability answers through its Bind, so a wrapper keeps the check as long as it delegates.
-func (e *Engine) reconcileAvailability(ctx context.Context) (schedule.Availability, func() error) {
-	run := e.avail.Bind(ctx)
-	return run, run.Err
-}
-
 // RollingWindow is the rolling-window length a channel with this policy resolves to at `at` (rule
 // > channel > the live default), and the wall clock its grid is laid on: exactly what reconcile
 // resolves. Pure and cheap, so the playout resolver can apply the window turn (#1675) on every

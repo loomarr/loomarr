@@ -1,5 +1,6 @@
 import type { GuideChannelTimeline } from "@loomarr/api/models/guideChannelTimeline";
 import type { GuideOutputBody } from "@loomarr/api/models/guideOutputBody";
+import type { NothingToPlayReason } from "@loomarr/api/models/nothingToPlayReason";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_WINDOW_MINUTES,
@@ -16,6 +17,7 @@ import {
   guideFillerEntryLabel,
   guideFillerNowLabel,
   guideHourOf,
+  guideOffAirLabel,
   guideSelectionForChannel,
   guideWaitingForTitles,
   guideWindow,
@@ -188,6 +190,24 @@ describe("guide presentation facts", () => {
       broadcast: "off",
       health: "error",
     });
+  });
+
+  it("calls a channel with nothing to play still downloading only when that is why (#3357)", () => {
+    const health = (reason: NothingToPlayReason) =>
+      guideChannelState({
+        airings: [],
+        channelId: "harbour-tales",
+        name: "Harbour Tales",
+        nothingToPlay: { reason, titles: 4 },
+        number: 3,
+        pendingCount: 4,
+        status: "empty",
+      }).health;
+
+    expect(health("not_downloaded")).toBe("pending-slots");
+    for (const reason of ["files_not_found", "resting", "ruled_out"] as const) {
+      expect(health(reason)).toBeNull();
+    }
   });
 });
 
@@ -407,6 +427,32 @@ describe("breaks and downloading channels (#2727, #2761)", () => {
     ).toBeUndefined();
     const breaks = [block("filler", 0, 2)] as GuideChannelTimeline["airings"];
     expect(guideWaitingForTitles({ airings: breaks, pendingCount: 0, programCount: 4 })).toBeUndefined();
+  });
+});
+
+describe("guideOffAirLabel", () => {
+  const off = (reason: NothingToPlayReason, pendingCount: number) => ({
+    airings: [],
+    nothingToPlay: { reason, titles: 1 },
+    pendingCount,
+  });
+
+  it("says a missing file, a rest or a limit is why, even with titles still to come", () => {
+    expect(guideOffAirLabel(off("files_not_found", 3))).toBe("Files not found yet");
+    expect(guideOffAirLabel(off("resting", 3))).toBe("Nothing airs right now");
+    expect(guideOffAirLabel(off("ruled_out", 3))).toBe("Nothing fits its limits");
+  });
+
+  it("promises commercials meanwhile only on a channel that is on the air", () => {
+    expect(guideOffAirLabel(off("not_downloaded", 3))).toBe("Titles still to arrive");
+    expect(guideOffAirLabel(off("not_downloaded", 0))).toBe("Titles still to arrive");
+    expect(guideOffAirLabel({ airings: [], pendingCount: 2, programCount: 1 })).toBe(
+      "Commercials until titles arrive · 1 of 3 downloaded",
+    );
+  });
+
+  it("says nothing for a channel the server gave no reason for", () => {
+    expect(guideOffAirLabel({ airings: [], pendingCount: 0 })).toBeUndefined();
   });
 });
 

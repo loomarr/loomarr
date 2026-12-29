@@ -1,5 +1,6 @@
 /** Why a lineup title cannot air, as reconcile records it in the channel's findings. */
 type UnairableReason =
+  | "file_not_found"
   | "no_episodes_in_seasons"
   | "no_episodes_selected"
   | "not_in_library"

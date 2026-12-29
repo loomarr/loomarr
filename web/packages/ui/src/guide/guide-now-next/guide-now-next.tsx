@@ -5,6 +5,7 @@ import {
   type GuideChannelLayout,
   guideBreakProgramme,
   guideChannelState,
+  guideOffAirLabel,
 } from "@loomarr/core/guide";
 import { Action, ProgressTrack, Surface, semanticRadius, Text } from "@loomarr/design-system";
 import { useMemo, useState } from "react";
@@ -64,6 +65,9 @@ const rowOf = (channel: GuideChannelLayout, nowMs: number, timezone?: string): N
   // Nothing on now (#2787): an admin-paused channel says so, and an off-air one says when it is
   // back if the guide lists it. Neither draws a progress bar.
   if (health === "paused") return { kind: "paused", minutesLeft: 0, percent: 0, title: "Paused" };
+  // A channel with nothing to play says why (#3357): its breaks lead back to no programme.
+  const offAir = channel.source.nothingToPlay && guideOffAirLabel(channel.source);
+  if (offAir) return { kind: "offair", minutesLeft: 0, percent: 0, title: offAir };
   if (!now) {
     const back = airings.find((a) => a.startMs >= nowMs);
     const title = back ? `Off air · back at ${formatGuideTime(back.startMs, timezone)}` : "Off air";

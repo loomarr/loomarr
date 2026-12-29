@@ -148,7 +148,7 @@ const DrawerRow = ({
   onFavourite: (channelId: string, favourite: boolean) => void;
 }) => {
   const total = channel.blocks.reduce((sum, block) => sum + block.minutes, 0);
-  const line = channel.offAir ? OFF_AIR_LINE[channel.offAir] : channel.now;
+  const line = channel.offAirReason ?? (channel.offAir ? OFF_AIR_LINE[channel.offAir] : channel.now);
   const shownLabels = channel.blocks.flatMap((block) => shownBlockLabel(block, total) ?? []);
   return (
     <Stack marginBottom={7} position="relative">

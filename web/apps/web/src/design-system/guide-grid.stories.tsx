@@ -187,6 +187,35 @@ const DownloadingChannel: Story = {
   },
 };
 
+// A channel with nothing to play says why across its row (#3357), with no airings or only breaks.
+const NothingToPlay: Story = {
+  args: {
+    layout: layoutGuide(
+      {
+        ...evening,
+        channels: [
+          evening.channels[0] as GuideChannelTimeline,
+          {
+            ...channel(31, "Harbour Tales", "empty", []),
+            nothingToPlay: { reason: "files_not_found", titles: 4 },
+            pendingCount: 4,
+          },
+          {
+            ...channel(
+              32,
+              "Tiny Matinee",
+              "live",
+              Array.from({ length: 16 }, (_, i) => pod(at(20, i * 15), at(20, (i + 1) * 15))),
+            ),
+            nothingToPlay: { reason: "ruled_out", titles: 2 },
+          },
+        ],
+      },
+      now,
+    ),
+  },
+};
+
 // A 24-character channel name wraps to two lines in the rail, under a "Still downloading" chip
 // and beside a series name in sentence case (#3410).
 const LongName: Story = {
@@ -309,4 +338,5 @@ export {
   JumpToAFarChannel,
   Keyboard,
   LongName,
+  NothingToPlay,
 };

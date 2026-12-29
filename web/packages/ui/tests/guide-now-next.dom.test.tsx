@@ -172,6 +172,52 @@ describe("GuideNowNext", () => {
     }
   });
 
+  it("says why a channel has nothing to play, in place of off air or a break (#3357)", () => {
+    const breaks = [
+      { kind: "filler" as const, scheduleBlockId: "f0", startMs: at(-5), stopMs: at(60), title: "" },
+    ];
+    const nothing = layoutGuide(
+      {
+        fromMs: FROM,
+        toMs: at(240),
+        timezone: "UTC",
+        channels: [
+          {
+            channelId: "lost",
+            name: "Harbour Tales",
+            number: 3,
+            pendingCount: 4,
+            status: "empty" as const,
+            airings: [],
+            nothingToPlay: { reason: "files_not_found" as const, titles: 4 },
+          },
+          {
+            channelId: "strict",
+            name: "Tiny Matinee",
+            number: 4,
+            pendingCount: 0,
+            status: "live" as const,
+            airings: breaks,
+            nothingToPlay: { reason: "ruled_out" as const, titles: 2 },
+          },
+        ],
+      },
+      NOW,
+    );
+    for (const wide of [false, true]) {
+      const html = renderToStaticMarkup(
+        <LoomarrProvider>
+          <GuideNowNext layout={nothing} nowMs={NOW} onWatch={vi.fn()} wide={wide} />
+        </LoomarrProvider>,
+      );
+      expect(html).toContain("Files not found yet");
+      expect(html).toContain("Nothing fits its limits");
+      expect(html).not.toContain(">Off air<");
+      expect(html).not.toContain("Commercial break");
+      expect(html).not.toContain(PROGRESS_TRACK);
+    }
+  });
+
   it("lays the desktop list out under Channel, On now and Next, with a ⋯ per row for channel info", () => {
     const html = renderToStaticMarkup(
       <LoomarrProvider>

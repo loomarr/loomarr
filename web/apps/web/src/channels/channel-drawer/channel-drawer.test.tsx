@@ -57,6 +57,18 @@ describe("ChannelDrawer", () => {
     expect(screen.getByText("4 channels · type a number to tune direct")).toBeInTheDocument();
   });
 
+  it("says why a channel has nothing to play instead of that it is being built (#3357)", () => {
+    renderDrawer({
+      channels: [row("a", 3, "Westerns", { offAir: "building", offAirReason: "Files not found yet" })],
+      favourites: [],
+      recent: [],
+    });
+    expect(
+      screen.getByRole("button", { name: "03 Westerns, tuned, Files not found yet" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("▸ Files not found yet")).toBeInTheDocument();
+  });
+
   it("marks the tuned channel", () => {
     renderDrawer();
     const tuned = group("ALL CHANNELS").getByRole("button", { current: true });
