@@ -3,6 +3,9 @@ package fetch_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
+	"net/url"
 	"testing"
 	"time"
 
@@ -122,6 +125,43 @@ func TestPrepare_AnItemNoListingOffersThatCannotBeSizedIsRemembered(t *testing.T
 				}
 			}
 		})
+	}
+}
+
+// A provider that does not answer says nothing about the item, so an outage counts no failure: a batch
+// of nothing else is refused, and beside an item that can be fetched the unanswered one is skipped.
+func TestPrepare_AnUnansweredEstimateCountsNoFailure(t *testing.T) {
+	const silent, there = "https://archive.org/details/silent", "https://archive.org/details/there"
+	outage := &url.Error{Op: "Get", URL: silent, Err: &net.DNSError{Err: "no such host", Name: "archive.invalid"}}
+	ledger := openLedgerStore(t)
+	ing := fetch.New(fetch.Downloaders{fetch.Archive: perSourceDownloader{
+		budgets:  map[string]storagegovernor.MediaBudget{there: {WriteCeilingBytes: storagegovernor.GiB, ReservationBytes: storagegovernor.GiB}},
+		estimate: map[string]error{silent: fmt.Errorf("archive: metadata: %w", outage)},
+		download: func(context.Context, fetch.Source, string) (fetch.DownloadResult, error) {
+			return fetch.DownloadResult{Fetched: 1}, nil
+		},
+	}}, t.TempDir(), &testkit.ArtifactWriter{}, discardLog()).WithLedger(ledger).
+		WithStorageGovernor(storagegovernor.New(&capacityMeter{measurement: storagegovernor.Measurement{
+			ID: "disk", TotalBytes: 600 * storagegovernor.GiB, FreeBytes: 400 * storagegovernor.GiB,
+		}}, func(storagegovernor.Domain) storagegovernor.Policy {
+			return storagegovernor.Policy{SoftBudgetBytes: 20 * storagegovernor.GiB}
+		}))
+	retried := fetch.Source{ID: "9000a1", Kind: fetch.Archive, URL: silent, RemoteID: "silent", Retry: true}
+	wantedAgain := fetch.Source{ID: "9000a1", Kind: fetch.Archive, URL: silent, RemoteID: "silent-2", Again: true}
+	neighbour := fetch.Source{ID: "9000a1", Kind: fetch.Archive, URL: there, RemoteID: "there", Retry: true}
+
+	if _, err := ing.Prepare(t.Context(), []fetch.Source{retried, wantedAgain}, storagegovernor.Automatic); !errors.Is(err, outage) {
+		t.Fatalf("Prepare in an outage = %v, want its cause, so the batch waits", err)
+	}
+	plan, err := ing.Prepare(t.Context(), []fetch.Source{retried, wantedAgain, neighbour}, storagegovernor.Automatic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := plan.Run(t.Context()); res.Failed != 0 || res.Fetched != 1 || res.Skipped != 2 {
+		t.Fatalf("result = %+v, want the neighbour fetched and the two unanswered skipped", res)
+	}
+	if due, err := ledger.ClaimDueDownloads(t.Context(), time.Now().Add(100*24*time.Hour), time.Now(), 5); err != nil || len(due) != 0 {
+		t.Fatalf("remembered = %+v, %v; want no failure counted", due, err)
 	}
 }
 

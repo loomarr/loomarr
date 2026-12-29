@@ -829,7 +829,8 @@ says how often an ad airs before it makes way (decision 25 of #3838):
   not start a second copy; an item of a disabled source waits, and one of a deleted source is
   forgotten. A retried item that cannot be sized is a failure too, since it may be gone from its
   source for good and only a counted failure lets it rest; one a listing has just offered is only
-  skipped. A download that works deletes the row; so does the nightly purge when
+  skipped, and so is any item when the source does not answer at all (yt-dlp does not tell the two
+  apart, so there an outage counts). A download that works deletes the row; so does the nightly purge when
   the item's source is gone.
 - **A temporary cause is never a failure.** A reservation the governor no longer grants (no room:
   `library_limit`, `host_reserve`, an unmeasurable disk) or a capacity refusal during the download

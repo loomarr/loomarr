@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -282,7 +283,8 @@ type AcquisitionPlan interface {
 //   - estimate failed for another reason (provider unreachable): dropped and logged for this pass;
 //   - an item wanted again (Source.Again) or retried (Source.Retry) that has nothing to fetch or fails
 //     its estimate: the run counts it as a failed download. No listing vouches for it, so it may be
-//     gone for good, and only a counted failure ever lets it rest.
+//     gone for good, and only a counted failure ever lets it rest. A provider that gives no answer
+//     says nothing about the item, so that is dropped for this pass like any other estimate.
 //
 // Only when every item was dropped for a failure (not "nothing to fetch") does Prepare return an
 // error, so a provider outage still backs the source off instead of queueing an empty run.
@@ -305,7 +307,7 @@ func (i *Ingestor) Prepare(ctx context.Context, sources []Source, mode storagego
 			plan.Release()
 			return nil, ctx.Err()
 		}
-		if err != nil && (source.Again || source.Retry) {
+		if err != nil && (source.Again || source.Retry) && !unanswered(err) {
 			plan.lost = append(plan.lost, lostSource{source: source, cause: err})
 			continue
 		}
@@ -343,6 +345,14 @@ func (i *Ingestor) Prepare(ctx context.Context, sources []Source, mode storagego
 		return nil, estimateFailures
 	}
 	return plan, nil
+}
+
+// unanswered reports whether err is a request that got no answer: the connection, its name lookup or
+// its TLS failed, or it timed out. yt-dlp reports a failed connection only as text, as it does a
+// video that is gone, so one of its own reads as a refusal.
+func unanswered(err error) bool {
+	var n net.Error
+	return errors.As(err, &n)
 }
 
 // wanted is the room for the items a batch has left, each taken to be as large as the one refused:
