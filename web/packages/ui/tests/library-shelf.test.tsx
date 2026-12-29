@@ -874,18 +874,24 @@ describe("LibraryShelf", () => {
     cleanup();
   });
 
-  it("draws every card again when the window changes how many go across", () => {
-    const titleLink = vi.fn((id: string) => <a href={`/library/${id}`}>open</a>);
+  it("lays the rows out again when the window changes how many go across", () => {
     const titles = Array.from({ length: 12 }, (_, i) => ({ ...TITLES[0], id: `t${i}` }) as LibraryShelfTitle);
-    const { host, draw, cleanup } = render({ titleLink, titles });
-    const inFirstRow = () => host.querySelector('[data-index="0"]') as unknown as Host;
-    expect(inFirstRow().querySelectorAll('[role="listitem"]').length).toBe(6);
+    const { host, draw, cleanup } = render({ titles });
+    // A row's titles, and the empty cells that fill out a short one.
+    const inFirstRow = () => {
+      const row = host.querySelector('[data-index="0"]') as unknown as Host;
+      return {
+        titles: row.querySelectorAll('[role="listitem"]').length,
+        empty: row.querySelectorAll('[role="listitem"] ~ [aria-hidden]').length,
+      };
+    };
+    expect(inFirstRow()).toEqual({ titles: 6, empty: 0 });
     onTestFinished(() => {
       screen.width = 1440;
     });
     screen.width = 390;
     draw();
-    expect(inFirstRow().querySelectorAll('[role="listitem"]').length).toBe(3);
+    expect(inFirstRow()).toEqual({ titles: 3, empty: 0 });
     cleanup();
   });
 

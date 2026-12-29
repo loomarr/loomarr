@@ -116,6 +116,7 @@ interface LibraryShelfProps {
   titles: readonly LibraryShelfTitle[];
   /** The first page hasn't arrived: the grid draws placeholders. */
   loading: boolean;
+  /** A new function here, or in `titleLink`, redraws every card: keep the same one between renders. */
   onOpenTitle: (id: string) => void;
   /**
    * Web: the link a title's card is drawn on (the router's `Link`), so it opens in a new tab or
