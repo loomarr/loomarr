@@ -173,6 +173,9 @@ type Item struct {
 	// Again marks an item Loomarr has downloaded before and wants once more. Set only on the way to
 	// ingest: a downloader skips an item it knows otherwise.
 	Again bool
+	// Retry marks an item queued from the failed-download record rather than from a listing. Set only
+	// on the way to ingest: no listing vouches for it, so it may be gone for good.
+	Retry bool
 	// Station is the call sign whose search inside the source found this item. A provider sets it
 	// on the hits of the station searches it ran for a ListRequest.
 	Station string

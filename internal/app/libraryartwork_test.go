@@ -16,6 +16,7 @@ import (
 
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/library/metadataprovider"
+	"github.com/loomarr/loomarr/internal/library/scan"
 	"github.com/loomarr/loomarr/internal/media/images"
 	"github.com/loomarr/loomarr/internal/media/images/storeadapter"
 	"github.com/loomarr/loomarr/internal/platform/store/clipstore"
@@ -143,6 +144,56 @@ func TestLibraryPosters(t *testing.T) {
 	}
 	if err := setPoster("relative/poster.png"); err == nil {
 		t.Fatal("a relative path was accepted")
+	}
+}
+
+// A file whose own bytes are at fault is told apart from an import that may work later (#5175), and
+// neither changes the title's logo: the scanner turns to the next source only for the first.
+func TestLibraryArtworkTellsAnUnusableFileFromAFailedImport(t *testing.T) {
+	ctx, st, svc := artworkFixture(t)
+	art := libraryArtworkOf(svc, st)
+	dir := t.TempDir()
+	write := func(name string, data []byte) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	logo := filepath.Join(dir, "good.png")
+	writeClearLogo(t, logo)
+	if err := art.Art(ctx, "90000001", metadataprovider.KindClearlogo, logo); err != nil {
+		t.Fatal(err)
+	}
+	good, err := os.ReadFile(logo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.png")
+	if err := os.Symlink(logo, link); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		path     string
+		unusable bool
+	}{
+		"an SVG named .png":  {write("svg.png", []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>`)), true},
+		"an empty file":      {write("empty.png", nil), true},
+		"a cut-off PNG":      {write("cut.png", good[:len(good)/2]), true},
+		"over the cap":       {write("large.png", append(good, make([]byte, 9<<20)...)), true},
+		"over the read cap":  {write("huge.png", make([]byte, artFileMax+1)), true},
+		"a symlink":          {link, true},
+		"a folder":           {dir, true},
+		"a file gone by now": {filepath.Join(dir, "gone.png"), false},
+	} {
+		err := art.Art(ctx, "90000001", metadataprovider.KindClearlogo, c.path)
+		if err == nil || errors.Is(err, scan.ErrArtworkUnusable) != c.unusable {
+			t.Errorf("%s: err = %v, want unusable %v", name, err, c.unusable)
+		}
+	}
+	owned, err := st.ImagesForOwner(ctx, librarystore.LibraryItemImageOwner, "90000001")
+	if err != nil || len(owned) != 1 || owned[0].Hash != images.HashBytes(good) {
+		t.Errorf("owned = %+v, %v; want only the good logo", owned, err)
 	}
 }
 

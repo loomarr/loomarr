@@ -54,10 +54,15 @@ type ImportStore interface {
 // the backdrop and its clear logo (#2567), and an episode's still (#4476). kind is one of
 // ImportedArt or EpisodeArt; ref is what precedence
 // resolved for it, an image file beside the media or a provider's https URL, local first; "" is
-// none. The title owns one image per kind: the one it had before is let go.
+// none. The title owns one image per kind: the one it had before is let go. ErrArtworkUnusable is
+// a ref that will never be an image; any other error may pass.
 type Artwork interface {
 	Art(ctx context.Context, itemID, kind, ref string) error
 }
+
+// ErrArtworkUnusable is an artwork file whose own bytes are at fault: not an image the image
+// service reads, empty, too large, or no regular file. The next source's image stands in for it.
+var ErrArtworkUnusable = errors.New("library scan: unusable artwork")
 
 // ImportedArt is the artwork kinds a title's images are imported for. The rest (banner,
 // landscape, clearart, discart) stay references: nothing shows them yet.

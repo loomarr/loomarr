@@ -16,16 +16,22 @@ import (
 )
 
 // fakeArtwork keeps each title's image file name per kind; fail makes every import fail and
-// change nothing.
+// change nothing. failFiles does so for files alone, as when the worker is down: a URL is only
+// recorded, which needs no worker. A ref whose file name is in unusable is refused for its bytes.
 type fakeArtwork struct {
-	fail bool
-	held map[string]map[string]string // kind → item → file name
-	refs map[string]string            // item → the last ref it was handed, whole
+	fail      bool
+	failFiles bool
+	unusable  map[string]bool
+	held      map[string]map[string]string // kind → item → file name
+	refs      map[string]string            // item → the last ref it was handed, whole
 }
 
 func (f *fakeArtwork) Art(_ context.Context, itemID, kind, ref string) error {
-	if f.fail {
+	if f.fail || f.failFiles && filepath.IsAbs(ref) {
 		return errors.New("worker down")
+	}
+	if f.unusable[filepath.Base(ref)] {
+		return fmt.Errorf("%w: not an image", ErrArtworkUnusable)
 	}
 	if f.held == nil {
 		f.held = map[string]map[string]string{}
@@ -86,6 +92,57 @@ func TestImportFanartAndLogoBesideThePoster(t *testing.T) {
 	}
 	if len(art.held[mp.KindBanner]) != 0 {
 		t.Errorf("banner imported: %v", art.held[mp.KindBanner])
+	}
+}
+
+// A logo file beside the media that is no usable image counts as absent (#5175): the title takes the
+// logo its catalog record names, and its own once the file is a real one. With no other source it has
+// none, as when the file is deleted. An image service that is down swaps nothing for the catalog's.
+func TestImportUnusableLogoFallsBackToTheNextSource(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.im.Catalog = h.st
+	key := librarystore.LibraryCatalogKey{Provider: "tmdb", Kind: "movie", ExternalID: "90000901"}
+	if _, err := h.st.SaveLibraryCatalog(ctx, key, `{"Source":{"Provider":"tmdb","Basis":"catalog","Catalog":"tmdb"},"Kind":"movie","Descriptive":{"Title":"Alpha"},
+		"Artwork":[{"Kind":"clearlogo","Ref":"https://image.invalid/alpha-logo.png"}]}`, catalogVersions[key.Kind], "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	art := &fakeArtwork{}
+	h.im.Art, h.im.Artwork = localart.New(), art
+	const folder = "Alpha (2001) {tmdb-90000901}/"
+	h.file(folder+"Alpha (2001) {tmdb-90000901}.mkv", 10)
+	h.file(folder+"clearlogo.png", 3)
+	h.file("Bravo/Bravo.mkv", 10)
+	h.file("Bravo/logo.png", 3)
+	h.run()
+	if logos := h.art(art, mp.KindClearlogo); logos["Alpha"] != "clearlogo.png" || logos["Bravo"] != "logo.png" {
+		t.Fatalf("logos = %v, want each title's own", logos)
+	}
+
+	art.unusable = map[string]bool{"clearlogo.png": true, "logo.png": true}
+	h.file(folder+"clearlogo.png", 6)
+	h.file("Bravo/logo.png", 6)
+	h.run()
+	logos := h.art(art, mp.KindClearlogo)
+	if logos["Alpha"] != "alpha-logo.png" {
+		t.Errorf("logo beside an unusable file = %q, want the catalog's", logos["Alpha"])
+	}
+	if logos["Bravo"] != "" {
+		t.Errorf("logo with no other source = %q, want none", logos["Bravo"])
+	}
+
+	art.unusable = nil
+	h.file(folder+"clearlogo.png", 4)
+	h.run()
+	if got := h.art(art, mp.KindClearlogo)["Alpha"]; got != "clearlogo.png" {
+		t.Errorf("logo once the file is a real one = %q, want the title's own", got)
+	}
+
+	art.failFiles = true
+	h.file(folder+"clearlogo.png", 5)
+	h.run()
+	if got := h.art(art, mp.KindClearlogo)["Alpha"]; got != "clearlogo.png" {
+		t.Errorf("logo while the image service is down = %q, want the title's own kept", got)
 	}
 }
 

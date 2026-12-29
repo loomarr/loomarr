@@ -51,6 +51,7 @@ func TestIngestPerOrigin(t *testing.T) {
 		pullID     string
 		gap        string
 		again      bool
+		retry      bool
 		mode       storagegovernor.Mode // Automatic unless set
 		remembered int
 	}{
@@ -81,6 +82,13 @@ func TestIngestPerOrigin(t *testing.T) {
 				return acquisition.NewSourceIngest("s", "archive", []source.Item{{ID: "remote", URL: url}}).AskingForRoom()
 			},
 			trigger: acquisition.TriggerSource, sourceID: "s", remoteID: "remote", mode: storagegovernor.Asking,
+		},
+		{
+			name: "a source item retried",
+			req: func(func(context.Context, acquisition.AcquisitionRun) error) acquisition.IngestRequest {
+				return acquisition.NewSourceIngest("s", "archive", []source.Item{{ID: "remote", URL: url, Retry: true}})
+			},
+			trigger: acquisition.TriggerSource, sourceID: "s", remoteID: "remote", retry: true,
 		},
 		{
 			name: "pull",
@@ -136,7 +144,7 @@ func TestIngestPerOrigin(t *testing.T) {
 			}
 			if len(fetcher.prepared) != 1 || fetcher.prepared[0].URL != url ||
 				fetcher.prepared[0].ID != tt.sourceID || fetcher.prepared[0].RemoteID != tt.remoteID ||
-				fetcher.prepared[0].Again != tt.again || fetcher.mode != tt.mode {
+				fetcher.prepared[0].Again != tt.again || fetcher.prepared[0].Retry != tt.retry || fetcher.mode != tt.mode {
 				t.Errorf("prepared = %+v in mode %d", fetcher.prepared, fetcher.mode)
 			}
 			if len(registry.upserted) != tt.remembered {

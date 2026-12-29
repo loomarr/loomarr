@@ -388,10 +388,14 @@ func TestResolve_Artwork(t *testing.T) {
 		art(tmdbCat, mp.ArtworkRef{Kind: "poster", Ref: "https://c/p"}, mp.ArtworkRef{Kind: "fanart", Ref: "https://c/f"}),
 		art(sidecar, mp.ArtworkRef{Kind: "poster", Ref: "/media/poster.jpg"}),
 	}}).Artwork
-	want := []precedence.Picked[mp.ArtworkRef]{
-		{Value: mp.ArtworkRef{Kind: "poster", Ref: "/media/poster.jpg"}, From: sidecar},
-		{Value: mp.ArtworkRef{Kind: "fanart", Ref: "https://c/f"}, From: tmdbCat},
-		{Value: mp.ArtworkRef{Kind: "clearlogo", Ref: "https://m/l"}, From: radarr},
+	pick := func(from mp.Source, kind, ref string, next ...string) precedence.PickedArtwork {
+		return precedence.PickedArtwork{Picked: precedence.Picked[mp.ArtworkRef]{Value: mp.ArtworkRef{Kind: kind, Ref: ref}, From: from}, Next: next}
+	}
+	// Each keeps what the lower-ranked sources offer for its kind, in rank order.
+	want := []precedence.PickedArtwork{
+		pick(sidecar, "poster", "/media/poster.jpg", "https://c/p", "https://m/p"),
+		pick(tmdbCat, "fanart", "https://c/f", "https://m/f"),
+		pick(radarr, "clearlogo", "https://m/l"),
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("artwork = %+v, want %+v", got, want)

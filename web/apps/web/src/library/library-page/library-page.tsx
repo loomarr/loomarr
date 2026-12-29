@@ -52,6 +52,10 @@ const titleOf = (item: LibraryItemDTO): LibraryShelfTitle => ({
   poster: item.poster ? <ServedImage alt="" image={item.poster} sizes={POSTER_SIZES} /> : undefined,
 });
 
+// One function for the page's life, as is openTitle below: the wall redraws its posters when either
+// changes, and the page renders on every key typed and every import frame.
+const titleLink = (id: string) => <Link params={{ id }} to="/library/$id" />;
+
 // The search as typed, settled for a moment before it asks the server.
 const useSettled = (value: string) => {
   const [settled, setSettled] = useState(value);
@@ -246,6 +250,10 @@ const LibraryPage = ({
   const arrived = jump && !jumpLoading && jump.index < titles.length ? jump : undefined;
   // The server works the letters out again with each page, so the newest page's are current.
   const letters = items.data?.pages.at(-1)?.letters;
+  const openTitle = useCallback(
+    (id: string) => void navigate({ to: "/library/$id", params: { id } }),
+    [navigate],
+  );
 
   if (authLoading) return null;
   if (isAdmin && status.error && !current) {
@@ -256,7 +264,6 @@ const LibraryPage = ({
 
   const offline = (unwrap(roots.data)?.roots ?? []).filter((f) => f.inUse && !f.readable).map((f) => f.path);
 
-  const openTitle = (id: string) => void navigate({ to: "/library/$id", params: { id } });
   const showWall = (
     next: LibraryUrlFilters & { kind?: typeof kind; sort?: typeof recent; genre?: string },
     fromKeys?: boolean,
@@ -340,7 +347,7 @@ const LibraryPage = ({
         onGenreChange={(next) => showWall({ ...shown, genre: next })}
         onJump={(letter) => onJump(letter, items.errorUpdatedAt)}
         onOpenTitle={openTitle}
-        titleLink={(id) => <Link params={{ id }} to="/library/$id" />}
+        titleLink={titleLink}
         onSearchChange={setTyped}
         onSortChange={(next) => showWall({ ...shown, sort: next === "recent" ? next : undefined })}
         search={typed}

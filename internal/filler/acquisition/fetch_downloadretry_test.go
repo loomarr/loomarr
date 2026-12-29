@@ -100,6 +100,9 @@ func TestFetch_ADueItemIsRetriedFromItsRecord(t *testing.T) {
 		fx.stub.sourceID != "9000a1" || fx.stub.sourceKind != "archive" || fx.stub.queued[0] != "https://archive.org/details/item-a" {
 		t.Fatalf("result = %+v ingest = %s/%s %v %v, want the item queued under its own source", res, fx.stub.sourceID, fx.stub.sourceKind, fx.stub.queuedIDs, fx.stub.queued)
 	}
+	if !slices.Equal(fx.stub.queuedRetries, []string{"item-a"}) {
+		t.Errorf("queued as a retry = %v, want the item, since no listing vouches for it", fx.stub.queuedRetries)
+	}
 
 	// The download is in flight, and a slow one outlasts the wait for room: no pass starts another
 	// copy until the claim has run out.

@@ -30,14 +30,16 @@ type fetchStub struct {
 	queuedIDs   []string
 	queuedGaps  []string
 	queuedAgain []string // the items asked for although they had been downloaded before
-	sourceID    string
-	sourceKind  string
-	calls       int
-	listed      []string
-	listedKinds []string
-	listLimits  []int
-	enumErr     error
-	ingestErr   error
+	// queuedRetries are the items queued from the failed-download record rather than a listing.
+	queuedRetries []string
+	sourceID      string
+	sourceKind    string
+	calls         int
+	listed        []string
+	listedKinds   []string
+	listLimits    []int
+	enumErr       error
+	ingestErr     error
 	// room is how many items there is room for, no limit when 0. A batch over it is refused whole.
 	room int
 	// asks is whether the last batch was one whose room fetching asks for itself.
@@ -99,6 +101,9 @@ func (f *fetchStub) Ingest(_ context.Context, req acquisition.IngestRequest) (st
 		f.queued = append(f.queued, target.URL)
 		if target.Again {
 			f.queuedAgain = append(f.queuedAgain, target.RemoteID)
+		}
+		if target.Retry {
+			f.queuedRetries = append(f.queuedRetries, target.RemoteID)
 		}
 	}
 	return "job-1", nil

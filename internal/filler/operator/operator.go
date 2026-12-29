@@ -362,7 +362,8 @@ func (a *Operator) ingest(
 		sources = append(sources, fetch.Source{
 			ID: target.SourceID, AcquisitionID: jobID,
 			Kind: kind, URL: target.URL, RemoteID: target.RemoteID,
-			DurationMS: target.DurationMS, Height: target.Height, Gap: target.Gap, Again: target.Again,
+			DurationMS: target.DurationMS, Height: target.Height, Gap: target.Gap,
+			Again: target.Again, Retry: target.Retry,
 		})
 	}
 	sourceID := commonAcquisitionSource(targets)
