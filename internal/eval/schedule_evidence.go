@@ -187,7 +187,7 @@ func prepareSeriesEvidence(ctx context.Context, evidence ScheduleSeriesEvidence,
 		return Case{}, nil, err
 	}
 	want := episodeEvidencePrograms(evidence.Episodes)
-	got := withoutAirDates(live)
+	got := asSnapshotFacts(live)
 	if !reflect.DeepEqual(got, want) {
 		return Case{}, nil, fmt.Errorf("snapshot %s drifted from Library episode evidence", evidence.Key)
 	}

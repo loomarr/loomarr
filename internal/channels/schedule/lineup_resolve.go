@@ -100,7 +100,7 @@ func resolveEntryWithTrace(e LineupEntry, avail Availability, policy PendingPoli
 					Kind:          SlotProgram,
 					Key:           e.Key,
 					LibraryItemID: ep.LibraryItemID,
-					Title:         ep.Title,
+					Title:         ep.shownTitle(),
 					DurationMs:    ep.DurationMs,
 					PartGroup:     ep.PartGroup,
 					PartIndex:     ep.PartIndex,

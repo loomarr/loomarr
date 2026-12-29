@@ -133,8 +133,8 @@ func episodeLabel(e LineupEntry, ep ResolvedProgram) string {
 	if ep.Season > 0 || ep.Episode > 0 {
 		label = fmt.Sprintf("%s S%02dE%02d", label, ep.Season, ep.Episode)
 	}
-	if ep.Title != "" {
-		label += " — " + ep.Title
+	if title := ep.shownTitle(); title != "" {
+		label += " — " + title
 	}
 	return label
 }

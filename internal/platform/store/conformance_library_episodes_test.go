@@ -26,9 +26,13 @@ func testLibraryEpisodes(t *testing.T, newStore NewStoreFunc) {
 	second.PremiereDate, second.Year, second.EpisodeEnd = "1990-10-25", 1990, 3
 	second.Tags = []string{"two-parter", "finale"}
 	showID := inventorySeries(t, st, show, at)
+	second.From.Name = "tmdb"
+	sidecar := ep("s02e01", 2, 1, "/t/show/s02e01.mkv")
+	sidecar.From.Name, sidecar.Unnumbered = "nfo", true
+	catalog := librarystore.LibraryCatalogKey{Provider: "tmdb", Kind: "series", ExternalID: "90000001"}
 	items := []librarystore.LibraryItem{
-		{ID: showID, Kind: "series", Name: "Show", Rating: "TV-PG", Origin: show},
-		ep("s02e01", 2, 1, "/t/show/s02e01.mkv"),
+		{ID: showID, Kind: "series", Name: "Show", Rating: "TV-PG", Origin: show, Catalog: catalog},
+		sidecar,
 		second,
 		ep("s01e01", 1, 1, "/t/show/s01e01.mkv"),
 		ep("gone", 1, 4, "/t/show/s01e04.mkv"),
@@ -69,6 +73,43 @@ func testLibraryEpisodes(t *testing.T, newStore NewStoreFunc) {
 		e.PremiereDate != "1990-10-25" || e.Year != 1990 || e.EpisodeEnd != 3 || e.DurationMs != 1_320_000 ||
 		!slices.Equal(e.Tags, []string{"two-parter", "finale"}) {
 		t.Errorf("s01e02 = %+v, want its own facts and the file's duration", e)
+	}
+
+	// Only the episode that neither a catalogue nor a sidecar names goes by its file's name (#4509).
+	// A sidecar's title stands though the show's catalogue doesn't number the episode.
+	namedByFile := func() []bool {
+		t.Helper()
+		eps, _, err := st.LibraryEpisodes(ctx, showID)
+		if err != nil || len(eps) != 3 {
+			t.Fatalf("episodes = %+v, %v", eps, err)
+		}
+		return []bool{eps[0].NamedByFile, eps[1].NamedByFile, eps[2].NamedByFile}
+	}
+	named, none := []bool{true, false, false}, []bool{false, false, false}
+	if got := namedByFile(); !slices.Equal(got, named) {
+		t.Errorf("named by file = %v, want %v", got, named)
+	}
+	// "Keep the file names" and a home video are the household's word that the files' names are the
+	// show's own. Another order is not.
+	for _, c := range []struct {
+		answer librarystore.LibraryEpisodeOrder
+		want   []bool
+	}{
+		{librarystore.LibraryEpisodeOrder{Series: catalog, Choice: librarystore.OrderByFiles, AnsweredAt: at}, none},
+		{librarystore.LibraryEpisodeOrder{Series: catalog, Choice: librarystore.OrderByCatalog, AnsweredAt: at}, named},
+	} {
+		if err := st.SaveLibraryEpisodeOrder(ctx, c.answer); err != nil {
+			t.Fatal(err)
+		}
+		if got := namedByFile(); !slices.Equal(got, c.want) {
+			t.Errorf("answered %q: named by file = %v, want %v", c.answer.Choice, got, c.want)
+		}
+	}
+	if err := st.SaveLibraryAnswer(ctx, librarystore.LibraryAnswer{Origin: show, Kind: "series", Kept: true, AnsweredAt: at}); err != nil {
+		t.Fatal(err)
+	}
+	if got := namedByFile(); !slices.Equal(got, none) {
+		t.Errorf("a show kept as a home video: named by file = %v, want %v", got, none)
 	}
 
 	for _, id := range []string{"film", "s01e01", "90000001"} {

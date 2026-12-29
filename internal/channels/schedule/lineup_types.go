@@ -1,6 +1,7 @@
 package schedule
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/library/provision"
@@ -158,7 +159,12 @@ type EpisodeResolution struct {
 // entry's optional season range.
 type ResolvedProgram struct {
 	LibraryItemID string
-	Title         string
+	// Title is evidence as well as a name: holiday matching and multi-part detection read it. What
+	// a viewer reads is shownTitle.
+	Title string
+	// TitleFromFile is a Title the Library took from the episode's file, so no viewer is shown it
+	// (#4509).
+	TitleFromFile bool
 	DurationMs    int64
 	Season        int
 	// Year is this episode's production year (0 = unknown), used to enforce a
@@ -188,6 +194,16 @@ type ResolvedProgram struct {
 	// Persisted like OfficialRating: cached rows written before it existed decode as zero —
 	// "no date", which judges exactly as before — until the refresh sweep repopulates them.
 	AirDate time.Time `json:",omitzero"`
+}
+
+// shownTitle is the name the guide, a channel's timeline and XMLTV show for the episode, beside its
+// series' name. One the Library only knows by its file is "Episode 5", as a catalogue calls an
+// episode it has no title for.
+func (p ResolvedProgram) shownTitle() string {
+	if p.TitleFromFile && p.Episode > 0 {
+		return fmt.Sprintf("Episode %d", p.Episode)
+	}
+	return p.Title
 }
 
 // PendingPolicy is what to place where a lineup entry's title is not yet
