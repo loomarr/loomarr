@@ -44,8 +44,8 @@ interface NeedsYouInput {
 const count = (id: NeedsYouItem["id"], n: number, one: string, many: string, short: string, to: NeedTo) =>
   n > 0 ? [{ id, value: String(n), label: n === 1 ? one : many, short, to }] : [];
 
-// The counts above zero, in the mock's order after the channels that are off the air. Filler space
-// is a warning, not a to-do: it shows only once space runs short, as the share of the allowance in use.
+// The counts above zero, in the mock's order after the channels waiting for files. Filler space is a
+// warning, not a to-do: it shows only once space runs short, as the share of the allowance in use.
 const needsYouItems = ({
   approvals,
   channelsOff,
@@ -64,7 +64,7 @@ const needsYouItems = ({
       channelsOff,
       "channel waiting for its files",
       "channels waiting for their files",
-      "off the air",
+      "waiting for files",
       "/settings/library",
     ),
     ...count(

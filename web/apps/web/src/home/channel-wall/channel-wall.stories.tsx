@@ -136,7 +136,7 @@ const NothingToPlay: Story = {
         id: "channels",
         value: "1",
         label: "channel waiting for its files",
-        short: "off the air",
+        short: "waiting for files",
         link: <a href="/settings/library">Library settings</a>,
       },
     ],

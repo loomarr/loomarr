@@ -48,7 +48,7 @@ describe("needsYouItems", () => {
         id: "channels",
         value: "2",
         label: "channels waiting for their files",
-        short: "off the air",
+        short: "waiting for files",
         to: "/settings/library",
       },
       {
