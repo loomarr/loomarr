@@ -124,10 +124,10 @@ type Selection struct {
 	// Network is the channel's broadcast network (schedule.DerivedFiller.Network); a branded
 	// network piece airs only on its own network's channels. "" airs no network's.
 	Network string
-	// NetworkUnknown says Network is empty only because a series has none on record yet
-	// (schedule.DerivedFiller.NetworkUnknown). It airs no network's pieces, and StandingFor lets
-	// none go on its account.
-	NetworkUnknown bool
+	// NetworkUnsettled says the channel may turn out to be another network's once every series has
+	// its networks on record (schedule.DerivedFiller.NetworkUnsettled). What airs goes by Network;
+	// StandingFor lets no network's piece go on this channel's account.
+	NetworkUnsettled bool
 	// BreakDurationMs is a per-channel override. Zero inherits Policy.BreakDurationMs.
 	BreakDurationMs int64
 	// Spacing is the per-channel repeat spacing for one commercial. Nil inherits Policy.Cooldown;

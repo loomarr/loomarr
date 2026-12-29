@@ -31,10 +31,10 @@ carries the network's identity on screen, and on any other network's channel it 
   for keeps its last stamp, because its details can arrive after its files.
 - **A network's block is the network.** The Library can list a series under a network's children's
   block or its fuller name, so Fox Kids is Fox, PBS Kids is PBS and Kids' WB is The WB.
-- **Not knowing a channel's network lets nothing go.** While a channel has no network because a
-  series has none on record (its details have not arrived, or the channel is paused), it airs no
-  network's pieces, but a network's piece is not idle on its account: the channel may be the one
-  that airs it.
+- **A network that may still change lets nothing go.** While enough of a channel's series have no
+  network on record to put another network ahead (their details have not arrived, or the channel is
+  paused), the channel airs what its known series say, but a network's piece it would air as that
+  network's channel is not idle on its account.
 - **A break already planned follows the channel.** One that holds another network's piece is planned
   again.
 

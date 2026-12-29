@@ -1,7 +1,6 @@
 package schedule
 
 import (
-	"slices"
 	"strings"
 	"unicode"
 
@@ -19,10 +18,10 @@ type DerivedFiller struct {
 	// NetworkKey (#4432): a channel airs only that network's branded filler. "" = none, which a
 	// tie, an all-movie lineup and unstamped entries all give; such a channel airs no network's.
 	Network string
-	// NetworkUnknown says the lineup has no network yet because a series has none stamped: its
-	// details have not arrived, or the channel is paused and is not reconciled. Such a channel may
-	// turn out to be any network's, so it is no reason to let go of one's clips.
-	NetworkUnknown bool
+	// NetworkUnsettled says enough series have no network stamped to put another network ahead of
+	// Network: their details have not arrived, or the channel is paused and is not reconciled. Such a
+	// channel may turn out to be any network's, so it is no reason to let go of one's clips.
+	NetworkUnsettled bool
 }
 
 // networkBlocks names the network whose block or fuller name this is, by NetworkKey's form. A
@@ -51,29 +50,30 @@ func NetworkKey(name string) string {
 }
 
 // majorityNetwork is the network the most entries premiered on (their first network); "" when
-// none has one or two networks tie for the most.
-func majorityNetwork(lineup []LineupEntry) string {
-	counts := map[string]int{}
+// none has one or two networks tie for the most. unsettled says the series with no network stamped
+// are enough to put another one ahead.
+func majorityNetwork(lineup []LineupEntry) (network string, unsettled bool) {
+	counts, unstamped := map[string]int{}, 0
 	for _, e := range lineup {
-		if len(e.Networks) > 0 {
-			if k := NetworkKey(e.Networks[0]); k != "" {
-				counts[k]++
-			}
-		}
-	}
-	best, tied := "", false
-	for k, n := range counts {
 		switch {
-		case best == "" || n > counts[best]:
-			best, tied = k, false
-		case n == counts[best]:
-			tied = true
+		case len(e.Networks) > 0 && NetworkKey(e.Networks[0]) != "":
+			counts[NetworkKey(e.Networks[0])]++
+		case e.Key.IsSeries():
+			unstamped++
 		}
 	}
-	if tied {
-		return ""
+	most, next := 0, 0
+	for k, n := range counts {
+		if n > most {
+			network, most, next = k, n, most
+		} else {
+			next = max(next, n)
+		}
 	}
-	return best
+	if most == next {
+		network = ""
+	}
+	return network, unstamped > most-next
 }
 
 // DeriveFiller reads a channel's programming for the filler context it implies.
@@ -118,9 +118,6 @@ func DeriveFiller(policy ChannelPolicy, lineup []LineupEntry) DerivedFiller {
 	if era.From > 0 {
 		out.Era = &era
 	}
-	out.Network = majorityNetwork(lineup)
-	out.NetworkUnknown = out.Network == "" && slices.ContainsFunc(lineup, func(e LineupEntry) bool {
-		return e.Key.IsSeries() && len(e.Networks) == 0
-	})
+	out.Network, out.NetworkUnsettled = majorityNetwork(lineup)
 	return out
 }

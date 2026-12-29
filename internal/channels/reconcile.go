@@ -265,8 +265,9 @@ func (e *Engine) planReconcile(
 	// Heal each entry's metadata in place through the one lineup primitive (§9 LineupHeal):
 	// fill an empty OfficialRating (§389 — a fail-closed audience gate would otherwise drop a
 	// now-in-library title to dead air) and settle each movie's TMDB CollectionID (§5 franchise
-	// ordering), and re-stamp each title's household collections. Rating and franchise are looked
-	// up once; collections every pass, from a cached index. The healed values are stamped onto
+	// ordering), and re-stamp each title's household collections and each series' networks. Rating
+	// and franchise are looked up once; collections and networks every pass, each from a cached
+	// index. The healed values are stamped onto
 	// ch.Lineup and persisted by the SaveChannel below. Membership + order are untouched — heal
 	// only enriches.
 	ch.Lineup = schedule.ApplyLineup(ch.Lineup, nil, schedule.LineupHeal,

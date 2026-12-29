@@ -100,24 +100,31 @@ func TestStandingIdleIsWhatFitsNoChannel(t *testing.T) {
 	}
 }
 
-// A network's piece no channel can air is idle, but not while a channel's own network is unknown: a
-// paused channel, or one whose series' details have not arrived, may be the one that airs it (#4432).
-func TestStandingKeepsANetworksPieceWhileAChannelsNetworkIsUnknown(t *testing.T) {
+// A network's piece no channel can air is idle, but not while a channel's own network is unsettled: a
+// paused channel, or one whose series' details have not arrived, may be the one that airs it. A piece
+// that channel could not air even then is still idle, for that reason (#4432).
+func TestStandingKeepsANetworksPieceWhileAChannelsNetworkIsUnsettled(t *testing.T) {
 	ident := pod.Clip{Hash: "ident", Path: "ident.mp4", Role: pod.StationID, Network: "Nine Lanterns", Era: 1994, Audience: pod.General, DurationMs: 5_000}
 	promo := seasonAd("promo", 1994)
 	promo.Network = "Nine Lanterns"
-	cat := append(plainAds(3), ident, promo)
-	other, unknown := nineties1, nineties1
+	old := seasonAd("old-promo", 1955)
+	old.Network = "Nine Lanterns"
+	cat := append(plainAds(3), ident, promo, old)
+	other, unsettled := nineties1, nineties1
 	other.Selection.Network = "HARBOUREIGHT"
-	unknown.ChannelID, unknown.Paused, unknown.Selection.NetworkUnknown = "ch-b", true, true
+	unsettled.ChannelID, unsettled.Paused = "ch-b", true
+	unsettled.Selection.Network, unsettled.Selection.NetworkUnsettled = "HARBOUREIGHT", true
 
 	got := standingOf(t, cat, []pod.PoolChannel{other}, nil)
-	if !slices.Equal(got.Idle, []string{"ident", "promo"}) || got.Why["ident"] != pod.FitNetwork {
-		t.Fatalf("standing = %+v, want both pieces idle for their network", got)
+	if !slices.Equal(got.Idle, []string{"ident", "old-promo", "promo"}) || got.Why["ident"] != pod.FitNetwork {
+		t.Fatalf("standing = %+v, want every piece idle for its network", got)
 	}
-	got = standingOf(t, cat, []pod.PoolChannel{other, unknown}, nil)
-	if len(got.Idle) != 0 || len(got.Surplus) != 0 {
-		t.Fatalf("standing = %+v, want nothing let go while a channel's network is unknown", got)
+	got = standingOf(t, cat, []pod.PoolChannel{unsettled}, nil)
+	if !slices.Equal(got.Idle, []string{"old-promo"}) || got.Why["old-promo"] != pod.FitEra || len(got.Surplus) != 0 {
+		t.Fatalf("standing = %+v, want only the promo from the wrong years let go", got)
+	}
+	if got = standingOf(t, cat, []pod.PoolChannel{other, unsettled}, nil); !slices.Equal(got.Idle, []string{"old-promo"}) {
+		t.Fatalf("idle = %v, want the unsettled channel to keep what it may air", got.Idle)
 	}
 }
 

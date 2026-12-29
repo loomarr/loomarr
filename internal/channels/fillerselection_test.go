@@ -7,6 +7,7 @@ import (
 	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pod"
+	"github.com/loomarr/loomarr/internal/library/provision"
 	"github.com/loomarr/loomarr/internal/platform/store/channelstore"
 )
 
@@ -110,8 +111,14 @@ func TestSelectionForChannel_DerivesAudienceAndEraFromLineup(t *testing.T) {
 func TestSelectionForChannel_NetworkIsTheLineups(t *testing.T) {
 	ch := channelstore.Channel{Lineup: []schedule.LineupEntry{{Networks: []string{"Kestrel"}}, {Networks: []string{"Kestrel"}}, {}}}
 	ch.Policy.Filler = &schedule.FillerSelection{Audience: "general"}
-	if got := channels.SelectionForChannel(ch).Network; got != "KESTREL" {
-		t.Errorf("network = %q, want KESTREL", got)
+	if got := channels.SelectionForChannel(ch); got.Network != "KESTREL" || got.NetworkUnsettled {
+		t.Errorf("network = %q, unsettled %v; want KESTREL, settled", got.Network, got.NetworkUnsettled)
+	}
+	for _, key := range []provision.Key{"series:tvdb:90000001", "series:tvdb:90000002", "series:tvdb:90000003"} {
+		ch.Lineup = append(ch.Lineup, schedule.LineupEntry{Key: key})
+	}
+	if got := channels.SelectionForChannel(ch); got.Network != "KESTREL" || !got.NetworkUnsettled {
+		t.Errorf("network = %q, unsettled %v; want KESTREL, unsettled by three series with none on record", got.Network, got.NetworkUnsettled)
 	}
 }
 

@@ -55,24 +55,31 @@ func TestDeriveFiller_NetworkIsTheLineupsMajority(t *testing.T) {
 	}
 }
 
-// A lineup with no network because a series has none stamped yet is unknown, not networkless: it may
-// turn out to be any network's. A tie of stamped series, and a lineup of movies, are settled answers.
-func TestDeriveFiller_NetworkIsUnknownUntilEverySeriesIsStamped(t *testing.T) {
-	const show, other, film = "series:tvdb:90000001", "series:tvdb:90000002", "movie:tmdb:90000001"
+// A lineup's network is unsettled while the series with none stamped could put another network ahead.
+// Too few of them to do that, a tie of stamped series, and a lineup of movies are settled answers.
+func TestDeriveFiller_NetworkIsUnsettledWhileUnstampedSeriesCouldChangeIt(t *testing.T) {
+	series := func(networks ...string) LineupEntry {
+		return LineupEntry{Key: "series:tvdb:90000001", Networks: networks}
+	}
+	film, none := LineupEntry{Key: "movie:tmdb:90000001"}, series()
+	harbor, lantern := series("Harbor"), series("Lantern")
 	for _, tc := range []struct {
 		name   string
 		lineup []LineupEntry
 		want   bool
 	}{
-		{"no series stamped", []LineupEntry{{Key: show}, {Key: film}}, true},
-		{"a tie another series could break", []LineupEntry{{Key: show, Networks: []string{"Harbor"}}, {Key: other, Networks: []string{"Lantern"}}, {Key: "series:tvdb:90000003"}}, true},
-		{"a tie of every series", []LineupEntry{{Key: show, Networks: []string{"Harbor"}}, {Key: other, Networks: []string{"Lantern"}}}, false},
-		{"a network already", []LineupEntry{{Key: show, Networks: []string{"Harbor"}}, {Key: other}}, false},
-		{"movies alone", []LineupEntry{{Key: film}}, false},
+		{"no series stamped", []LineupEntry{none, film}, true},
+		{"a tie another series could break", []LineupEntry{harbor, lantern, none}, true},
+		{"a tie of every series", []LineupEntry{harbor, lantern}, false},
+		{"one of five stamped", []LineupEntry{harbor, none, none, none, none}, true},
+		{"enough unstamped only to tie", []LineupEntry{harbor, harbor, none, none}, false},
+		{"one short of the runner-up passing", []LineupEntry{harbor, harbor, lantern, none}, false},
+		{"the runner-up could pass", []LineupEntry{harbor, harbor, lantern, none, none}, true},
+		{"movies alone", []LineupEntry{film}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := DeriveFiller(ChannelPolicy{}, tc.lineup).NetworkUnknown; got != tc.want {
-				t.Errorf("unknown = %v, want %v", got, tc.want)
+			if got := DeriveFiller(ChannelPolicy{}, tc.lineup).NetworkUnsettled; got != tc.want {
+				t.Errorf("unsettled = %v, want %v", got, tc.want)
 			}
 		})
 	}
