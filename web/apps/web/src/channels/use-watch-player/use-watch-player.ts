@@ -158,9 +158,7 @@ const useWatchPlayer = ({ channelId, channels, nowNext, onNavigate }: UseWatchPl
   let failureCause: PlayerFailureCause | undefined;
   if (parked) {
     status = "error";
-    // Tunarr streams its own channels, so the app couldn't play one whatever its lineup held (#3357).
-    const why = requested?.tunarrId ? undefined : requested?.nothingToPlay?.reason;
-    error = why ? explainNothingToPlay(why) : CANT_PLAY;
+    error = requested?.nothingToPlay ? explainNothingToPlay(requested.nothingToPlay.reason) : CANT_PLAY;
   } else if (snapshot.status === "failed") {
     status = "error";
     error = snapshot.error;

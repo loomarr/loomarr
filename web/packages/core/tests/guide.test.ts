@@ -443,10 +443,8 @@ describe("guideOffAirLabel", () => {
     expect(guideOffAirLabel(off("ruled_out", 3))).toBe("Nothing fits its limits");
   });
 
-  it("counts the downloads while titles are on the way, and says so plainly when none is", () => {
-    expect(guideOffAirLabel(off("not_downloaded", 3))).toBe(
-      "Commercials until titles arrive · 0 of 3 downloaded",
-    );
+  it("promises commercials meanwhile only on a channel that is on the air", () => {
+    expect(guideOffAirLabel(off("not_downloaded", 3))).toBe("Titles still to arrive");
     expect(guideOffAirLabel(off("not_downloaded", 0))).toBe("Titles still to arrive");
     expect(guideOffAirLabel({ airings: [], pendingCount: 2, programCount: 1 })).toBe(
       "Commercials until titles arrive · 1 of 3 downloaded",

@@ -17,14 +17,13 @@ import { KeepingUp } from "../keeping-up";
 import type { LibrarySettingsProps } from "../library-settings.type";
 import { ScanActions } from "../scan-actions";
 
-// What the channels waiting for their files need (#3357). It stays true for the minutes between the
-// files being found and the channels starting.
+// What the channels waiting for their files need (#3357). Every wording stays true for the minutes
+// between the files being found and the channels starting, and none says a check will find them.
 const filesWaiting = (health: LibrarySettingsProps["health"], addingFiles: boolean) => {
-  if (addingFiles) return "There's nothing to play until Loomarr has added what's in your folders.";
-  if (health === "folder_offline") {
-    return "Their files may be in the folder Loomarr can't reach. The channels start a few minutes after the files are found.";
-  }
-  return "Loomarr hasn't found the downloaded files yet. If their folder isn't in use below, add it. The channels start a few minutes after the files are found.";
+  const start = "Channels start a few minutes after their files are found.";
+  if (health === "folder_offline") return `The files may be in the folder Loomarr can't reach. ${start}`;
+  if (addingFiles) return `Loomarr is looking through your folders. ${start}`;
+  return `If the folder that holds the files isn't in use below, add it. ${start}`;
 };
 
 const LibraryStatus = ({

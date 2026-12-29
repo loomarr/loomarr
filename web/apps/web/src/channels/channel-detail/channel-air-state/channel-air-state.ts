@@ -48,15 +48,16 @@ const airStateOf = (ch: ChannelDTO, scheduled?: boolean): AirState => {
       detail: "Off air, but kept. Resume it below whenever you like.",
     };
   }
+  // Ahead of `drifted`: a channel that has just lost every file is that too, and has nothing on.
+  if (ch.nothingToPlay) {
+    return { dot: "off", label: "Off air", detail: explainNothingToPlay(ch.nothingToPlay.reason) };
+  }
   if (ch.status === "drifted") {
     return {
       dot: "reconciling",
       label: "On air (catching up)",
       detail: "Something changed in your library. Loomarr is bringing the lineup back in line.",
     };
-  }
-  if (ch.nothingToPlay) {
-    return { dot: "off", label: "Off air", detail: explainNothingToPlay(ch.nothingToPlay.reason) };
   }
   if (ch.status === "live" && broadcasting && scheduled === false) {
     // Live, but the guide has nothing for it now or next (#2728): On air here would sit beside an

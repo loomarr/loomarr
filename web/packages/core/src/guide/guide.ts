@@ -250,9 +250,9 @@ const NOTHING_TO_PLAY: Record<NothingToPlayReason, string> = {
 const NOTHING_TO_PLAY_EXPLAINED: Record<NothingToPlayReason, string> = {
   files_not_found:
     "Loomarr hasn't found this channel's files yet. An admin can check the folders in Settings → Library.",
-  not_downloaded: "This channel's titles haven't arrived yet. It starts as soon as one is ready.",
-  resting:
-    "This channel's titles are out of season or kept for another time. It starts by itself when they are due.",
+  not_downloaded:
+    "Titles this channel is waiting for haven't arrived yet. It starts when one it can air is ready.",
+  resting: "This channel's titles are out of season or kept for another time, so nothing airs right now.",
   ruled_out:
     "Nothing in this channel's lineup fits its limits. An admin can change them on the channel's page.",
 };
@@ -268,11 +268,9 @@ const explainNothingToPlay = (reason: NothingToPlayReason): string => NOTHING_TO
 const guideOffAirLabel = (
   channel: Pick<GuideChannelTimeline, "airings" | "nothingToPlay" | "pendingCount" | "programCount">,
 ): string | undefined => {
+  // A channel with a reason is off the air, so it has no commercials to promise meanwhile.
   const why = channel.nothingToPlay?.reason;
-  if (!why || why === "not_downloaded") {
-    return guideWaitingForTitles(channel) ?? (why && NOTHING_TO_PLAY[why]);
-  }
-  return NOTHING_TO_PLAY[why];
+  return why ? NOTHING_TO_PLAY[why] : guideWaitingForTitles(channel);
 };
 
 /**
