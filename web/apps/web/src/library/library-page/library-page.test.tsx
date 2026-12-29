@@ -22,14 +22,15 @@ import { me } from "@/test/fixtures/users";
 import { server } from "@/test/msw/server";
 import { LibraryPage } from "./library-page";
 
-const mocks = vi.hoisted(() => ({ navigate: vi.fn(), width: 1440 }));
+const mocks = vi.hoisted(() => ({ navigate: vi.fn(), width: 1440, linkDrawn: vi.fn() }));
 // The cards' links are the real router's in library-page-links.test.tsx; here a card only has to draw.
 vi.mock("@tanstack/react-router", () => ({
   useLocation: () => undefined,
   useNavigate: () => mocks.navigate,
-  Link: ({ params, to, ...rest }: { params: { id: string }; to: string; children?: ReactNode }) => (
-    <a {...rest} href={to.replace("$id", params.id)} />
-  ),
+  Link: ({ params, to, ...rest }: { params: { id: string }; to: string; children?: ReactNode }) => {
+    mocks.linkDrawn(params.id);
+    return <a {...rest} href={to.replace("$id", params.id)} />;
+  },
 }));
 // A desktop window, where the wall draws its letter rail.
 vi.mock("react-native", async (importOriginal) => {
@@ -232,6 +233,21 @@ describe("LibraryPage", () => {
       search: { kind: "movie", q: "alp" },
       replace: true,
     });
+  });
+
+  // The page renders on every key; a wall of posters drawn for each one lags behind the typing.
+  it("draws no card again as a search is typed", async () => {
+    server.use(
+      getLibraryStatusMockHandler(libraryStatus()),
+      getListLibraryItemsMockHandler({ items: [alpha, bravo], total: 2 }),
+    );
+    renderPage();
+    await screen.findByRole("link", { name: /^Alpha/ });
+    const search = screen.getByLabelText("Search titles");
+    mocks.linkDrawn.mockClear();
+    fireEvent.change(search, { target: { value: "a" } });
+    expect(search).toHaveValue("a");
+    expect(mocks.linkDrawn).not.toHaveBeenCalled();
   });
 
   it("shows the collections on the Collections tab, and opens one to edit", async () => {
