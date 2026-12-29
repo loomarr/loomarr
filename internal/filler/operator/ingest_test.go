@@ -48,6 +48,7 @@ func TestIngestPerOrigin(t *testing.T) {
 		pullID     string
 		gap        string
 		again      bool
+		retry      bool
 		remembered int
 	}{
 		{
@@ -70,6 +71,13 @@ func TestIngestPerOrigin(t *testing.T) {
 				return acquisition.NewSourceIngest("s", "archive", []source.Item{{ID: "remote", URL: url, Again: true}})
 			},
 			trigger: acquisition.TriggerSource, sourceID: "s", remoteID: "remote", again: true,
+		},
+		{
+			name: "a source item retried",
+			req: func(func(context.Context, acquisition.AcquisitionRun) error) acquisition.IngestRequest {
+				return acquisition.NewSourceIngest("s", "archive", []source.Item{{ID: "remote", URL: url, Retry: true}})
+			},
+			trigger: acquisition.TriggerSource, sourceID: "s", remoteID: "remote", retry: true,
 		},
 		{
 			name: "pull",
@@ -125,7 +133,7 @@ func TestIngestPerOrigin(t *testing.T) {
 			}
 			if len(fetcher.prepared) != 1 || fetcher.prepared[0].URL != url ||
 				fetcher.prepared[0].ID != tt.sourceID || fetcher.prepared[0].RemoteID != tt.remoteID ||
-				fetcher.prepared[0].Again != tt.again {
+				fetcher.prepared[0].Again != tt.again || fetcher.prepared[0].Retry != tt.retry {
 				t.Errorf("prepared = %+v", fetcher.prepared)
 			}
 			if len(registry.upserted) != tt.remembered {

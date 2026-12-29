@@ -827,7 +827,9 @@ says how often an ad airs before it makes way (decision 25 of #3838):
   clips** does. The scheduled fetch pass first queues up to ten items whose retry is due, through
   the ordinary ingest path, after claiming each for six hours so a slow download or a restart does
   not start a second copy; an item of a disabled source waits, and one of a deleted source is
-  forgotten. A download that works deletes the row; so does the nightly purge when
+  forgotten. A retried item that cannot be sized is a failure too, since it may be gone from its
+  source for good and only a counted failure lets it rest; one a listing has just offered is only
+  skipped. A download that works deletes the row; so does the nightly purge when
   the item's source is gone.
 - **A temporary cause is never a failure.** A reservation the governor no longer grants (no room:
   `library_limit`, `host_reserve`, an unmeasurable disk) or a capacity refusal during the download

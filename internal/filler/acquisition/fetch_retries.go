@@ -109,7 +109,7 @@ func (f *Fetcher) retryDownloads(ctx context.Context, res *FetchResult) error {
 		}
 		byGroup[g] = append(byGroup[g], source.Item{
 			ID: d.RemoteID, URL: d.URL, DurationMS: int(d.DurationMS), Height: d.Height, Gap: d.Gap,
-			Again: returning[d.Key()],
+			Again: returning[d.Key()], Retry: true,
 		})
 	}
 	for _, g := range order {

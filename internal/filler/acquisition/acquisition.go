@@ -83,6 +83,8 @@ type AcquisitionTarget struct {
 	Gap string
 	// Again is whether the item is to be downloaded although it has been before (source.Item.Again).
 	Again bool
+	// Retry is whether the item comes from the failed-download record (source.Item.Retry).
+	Retry bool
 }
 
 // Outcome is the current lifecycle distribution of every clip enrolled from one run.

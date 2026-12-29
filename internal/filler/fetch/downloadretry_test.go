@@ -58,10 +58,19 @@ func TestRun_AnItemWantedAgainThatIsGoneIsRemembered(t *testing.T) {
 
 // One that cannot even be sized, as a deleted item cannot, counts as a failure too, so it comes to rest.
 // It does not stop its neighbours, and a batch refused for room counts nothing, since it is tried again.
-func TestPrepare_AnItemWantedAgainThatCannotBeSizedIsRemembered(t *testing.T) {
+// The same holds for one the failed-download record retries (#5160), and not for one a listing has just
+// offered.
+func TestPrepare_AnItemNoListingOffersThatCannotBeSizedIsRemembered(t *testing.T) {
 	const gone, there = "https://archive.org/details/gone", "https://archive.org/details/there"
-	for name, cause := range map[string]error{
-		"nothing to fetch": fetch.ErrNothingToFetch, "the provider refuses": errors.New("video unavailable"),
+	refused := errors.New("video unavailable")
+	for name, c := range map[string]struct {
+		cause        error
+		again, retry bool
+	}{
+		"wanted again, nothing to fetch":     {cause: fetch.ErrNothingToFetch, again: true},
+		"wanted again, the provider refuses": {cause: refused, again: true},
+		"retried, nothing to fetch":          {cause: fetch.ErrNothingToFetch, retry: true},
+		"retried, the provider refuses":      {cause: refused, retry: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ledger := openLedgerStore(t)
@@ -71,7 +80,7 @@ func TestPrepare_AnItemWantedAgainThatCannotBeSizedIsRemembered(t *testing.T) {
 			budget := int64(20 * storagegovernor.GiB)
 			ing := fetch.New(fetch.Downloaders{fetch.Archive: perSourceDownloader{
 				budgets:  map[string]storagegovernor.MediaBudget{there: {WriteCeilingBytes: storagegovernor.GiB, ReservationBytes: storagegovernor.GiB}},
-				estimate: map[string]error{gone: cause},
+				estimate: map[string]error{gone: c.cause},
 				download: func(context.Context, fetch.Source, string) (fetch.DownloadResult, error) {
 					return fetch.DownloadResult{Fetched: 1}, nil
 				},
@@ -79,8 +88,8 @@ func TestPrepare_AnItemWantedAgainThatCannotBeSizedIsRemembered(t *testing.T) {
 				WithStorageGovernor(storagegovernor.New(meter, func(storagegovernor.Domain) storagegovernor.Policy {
 					return storagegovernor.Policy{SoftBudgetBytes: budget}
 				}))
-			lost := fetch.Source{ID: "9000a1", Kind: fetch.Archive, URL: gone, RemoteID: "gone", Again: true}
-			neighbour := fetch.Source{ID: "9000a1", Kind: fetch.Archive, URL: there, RemoteID: "there", Again: true}
+			lost := fetch.Source{ID: "9000a1", Kind: fetch.Archive, URL: gone, RemoteID: "gone", Again: c.again, Retry: c.retry}
+			neighbour := fetch.Source{ID: "9000a1", Kind: fetch.Archive, URL: there, RemoteID: "there", Again: c.again, Retry: c.retry}
 
 			budget = 1
 			if _, err := ing.Prepare(t.Context(), []fetch.Source{lost, neighbour}, storagegovernor.Automatic); err == nil {
