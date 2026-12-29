@@ -121,8 +121,10 @@ func libraryOrigin(o inventory.OriginKey) librarystore.LibraryOrigin {
 
 // artwork hands the title's resolved image of each of kinds (ImportedArt for a movie or series,
 // EpisodeArt for an episode), or none, to the image service. Precedence already put a local
-// sidecar ahead of a provider's image (decision 19), so the first of a kind is the one. One that
-// cannot be imported leaves the title's image of that kind as it was until it is written again.
+// sidecar ahead of a provider's image (decision 19), so the first of a kind is the one. A file that
+// is no usable image (an SVG named .png, an empty file) counts as absent, and the next source's
+// image is used. Any other failure leaves the title's image of that kind as it was until it is
+// written again: an image service that is down must not swap a household's own logo for TMDB's.
 // A provider's image is only recorded here, never fetched: the image service's fetch job pulls
 // the bytes in bounded batches, so a series written with hundreds of episodes is no burst.
 func (b *builder) artwork(ctx context.Context, id string, kinds []string, art []inventory.ArtworkRef) {
@@ -130,19 +132,25 @@ func (b *builder) artwork(ctx context.Context, id string, kinds []string, art []
 		return
 	}
 	for _, kind := range kinds {
-		ref := ""
+		refs := []string{""}
 		for _, a := range art {
 			if a.Kind == kind && a.Season == 0 {
-				ref = a.Ref
+				refs = append([]string{a.Ref}, a.Next...)
 				break
 			}
 		}
-		if kind == mp.KindThumb {
-			// A cached record can name its still at original.
-			ref = tmdb.SmallStill(ref)
-		}
-		if err := b.im.Artwork.Art(ctx, id, kind, ref); err != nil {
-			b.im.log().Warn("library scan: artwork not imported", "item", id, "kind", kind, "err", err)
+		for _, ref := range refs {
+			if kind == mp.KindThumb {
+				// A cached record can name its still at original.
+				ref = tmdb.SmallStill(ref)
+			}
+			err := b.im.Artwork.Art(ctx, id, kind, ref)
+			if err != nil {
+				b.im.log().Warn("library scan: artwork not imported", "item", id, "kind", kind, "ref", ref, "err", err)
+			}
+			if !errors.Is(err, ErrArtworkUnusable) {
+				break
+			}
 		}
 	}
 }

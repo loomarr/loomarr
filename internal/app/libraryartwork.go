@@ -113,9 +113,12 @@ func (p libraryArtwork) PersonPhoto(ctx context.Context, personID, source, fetch
 
 // importFile reads an artwork file beside the media. It opens only a regular file, never through
 // a symlink, so a link cannot point the import outside the share. Bytes the service already holds
-// are not imported again.
+// are not imported again. A file that is no usable image is scan.ErrArtworkUnusable.
 func (p libraryArtwork) importFile(ctx context.Context, path string, role images.Role) (images.Image, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, syscall.ELOOP) {
+		return images.Image{}, fmt.Errorf("%w: a symlink: %w", scan.ErrArtworkUnusable, err)
+	}
 	if err != nil {
 		return images.Image{}, err
 	}
@@ -123,14 +126,14 @@ func (p libraryArtwork) importFile(ctx context.Context, path string, role images
 	if info, err := f.Stat(); err != nil {
 		return images.Image{}, err
 	} else if !info.Mode().IsRegular() {
-		return images.Image{}, fmt.Errorf("library artwork: %s is not a regular file", path)
+		return images.Image{}, fmt.Errorf("%w: %s is not a regular file", scan.ErrArtworkUnusable, path)
 	}
 	data, err := io.ReadAll(io.LimitReader(f, artFileMax+1))
 	if err != nil {
 		return images.Image{}, err
 	}
 	if len(data) > artFileMax {
-		return images.Image{}, fmt.Errorf("library artwork: %s is over %d bytes", path, artFileMax)
+		return images.Image{}, fmt.Errorf("%w: %s is over %d bytes", scan.ErrArtworkUnusable, path, artFileMax)
 	}
 	if rec, err := p.images.Get(ctx, images.HashBytes(data)); err == nil {
 		return rec, nil
@@ -139,7 +142,11 @@ func (p libraryArtwork) importFile(ctx context.Context, path string, role images
 	}
 	// Extracted, not upload: losing the image directory loses nothing, the file is still beside
 	// the media.
-	return p.images.Ingest(ctx, bytes.NewReader(data), images.IngestRequest{
+	rec, err := p.images.Ingest(ctx, bytes.NewReader(data), images.IngestRequest{
 		Role: role, Visibility: images.VisibilityMember, Origin: images.OriginExtracted,
 	})
+	if images.Refused(err) {
+		return images.Image{}, fmt.Errorf("%w: %w", scan.ErrArtworkUnusable, err)
+	}
+	return rec, err
 }
