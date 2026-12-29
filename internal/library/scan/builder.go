@@ -132,10 +132,11 @@ func (b *builder) artwork(ctx context.Context, id string, kinds []string, art []
 		return
 	}
 	for _, kind := range kinds {
+		// The last is none: with no usable image of the kind, the title's is let go.
 		refs := []string{""}
 		for _, a := range art {
 			if a.Kind == kind && a.Season == 0 {
-				refs = append([]string{a.Ref}, a.Next...)
+				refs = slices.Concat([]string{a.Ref}, a.Next, refs)
 				break
 			}
 		}

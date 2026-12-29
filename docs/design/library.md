@@ -595,8 +595,9 @@ step 5). Nothing reads the scanner's origins until the cutover.
   ref, and a title with none lets it go. An artwork file beside the media is one of its sidecars,
   so adding or changing one rewrites the title; a folder's own art (`poster.jpg`) counts only for
   the folder's one video. An artwork file that is no usable image counts as absent, and the next
-  source's image of that kind is used (#5175): one the worker can't read (an SVG named `.png`), an
-  empty file, one over the 8 MB cap or a symlink. The scan logs it. Any other failure, such as the
+  source's image of that kind is used, or none (#5175): one the worker can't read (an SVG named
+  `.png`), an empty file, one over the upload cap (`images.max_upload_bytes`) or a symlink. The scan
+  logs it. Any other failure, such as the
   worker being down, leaves the title as it was, and the next write tries again. A movie the walk wrote while its catalog record was still to come takes the
   record's artwork when the header stage writes it with that record.
 - **Cast and crew photos** (#4476). Every few minutes the Library adopts the photo of each person

@@ -96,8 +96,8 @@ func TestImportFanartAndLogoBesideThePoster(t *testing.T) {
 }
 
 // A logo file beside the media that is no usable image counts as absent (#5175): the title takes the
-// logo its catalog record names, and its own once the file is a real one. With no other source it
-// keeps what it had, and an image service that is down swaps nothing for the catalog's.
+// logo its catalog record names, and its own once the file is a real one. With no other source it has
+// none, as when the file is deleted. An image service that is down swaps nothing for the catalog's.
 func TestImportUnusableLogoFallsBackToTheNextSource(t *testing.T) {
 	ctx := context.Background()
 	h := newHarness(t)
@@ -107,7 +107,7 @@ func TestImportUnusableLogoFallsBackToTheNextSource(t *testing.T) {
 		"Artwork":[{"Kind":"clearlogo","Ref":"https://image.invalid/alpha-logo.png"}]}`, catalogVersions[key.Kind], "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	art := &fakeArtwork{unusable: map[string]bool{"clearlogo.png": true, "logo.png": true}}
+	art := &fakeArtwork{}
 	h.im.Art, h.im.Artwork = localart.New(), art
 	const folder = "Alpha (2001) {tmdb-90000901}/"
 	h.file(folder+"Alpha (2001) {tmdb-90000901}.mkv", 10)
@@ -115,7 +115,14 @@ func TestImportUnusableLogoFallsBackToTheNextSource(t *testing.T) {
 	h.file("Bravo/Bravo.mkv", 10)
 	h.file("Bravo/logo.png", 3)
 	h.run()
+	if logos := h.art(art, mp.KindClearlogo); logos["Alpha"] != "clearlogo.png" || logos["Bravo"] != "logo.png" {
+		t.Fatalf("logos = %v, want each title's own", logos)
+	}
 
+	art.unusable = map[string]bool{"clearlogo.png": true, "logo.png": true}
+	h.file(folder+"clearlogo.png", 6)
+	h.file("Bravo/logo.png", 6)
+	h.run()
 	logos := h.art(art, mp.KindClearlogo)
 	if logos["Alpha"] != "alpha-logo.png" {
 		t.Errorf("logo beside an unusable file = %q, want the catalog's", logos["Alpha"])
