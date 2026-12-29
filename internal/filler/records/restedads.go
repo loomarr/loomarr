@@ -28,8 +28,9 @@ var idleForGood = []string{
 //
 // An ad stays away while anything else fetched of its provider's item, by any source, is held, on air,
 // on its way or refused: one item can have come in more than once, as different bytes. So does one a
-// channel leaves out, since that choice names the clip's bytes and the ad may return as others. A reel,
-// and a piece cut from one, don't return.
+// channel leaves out, since that choice names the clip's bytes and the ad may return as others. A
+// network's own piece stays away whatever it was let go for: no set counts one, so none can want it
+// (#4432). A reel, and a piece cut from one, don't return.
 func (s *sqlStore) ListRestedAds(ctx context.Context, goneBefore time.Time) ([]acquisition.RestedAd, error) {
 	ads, held, err := s.letGoAds(ctx, goneBefore)
 	if err != nil || len(ads) == 0 {
@@ -67,7 +68,7 @@ func (s *sqlStore) ListRestedAds(ctx context.Context, goneBefore time.Time) ([]a
 func (s *sqlStore) letGoAds(ctx context.Context, goneBefore time.Time) (ads []acquisition.RestedAd, held map[string]bool, err error) {
 	rows, err := s.db.QueryContext(ctx, s.ph(`SELECT a.provider, a.source_id, a.remote_id, a.source_url, a.gap, a.clip_hash,
 			COALESCE(c.name, ''), COALESCE(c.role, ''), COALESCE(c.era, 0), COALESCE(c.country, ''),
-			COALESCE(c.language, ''), COALESCE(c.duration_ms, 0), COALESCE(p.idle_reason, ''),
+			COALESCE(c.language, ''), COALESCE(c.duration_ms, 0), COALESCE(p.idle_reason, ''), COALESCE(c.network, ''),
 			CASE WHEN a.state = ? AND c.is_composite = ? AND c.parent_hash = '' AND p.disposition = ?
 			  AND p.files_moved_at > 0 AND p.files_deleted_at > 0 AND p.files_deleted_at <= ? THEN 1 ELSE 0 END
 		FROM filler_acquisition_artifacts a
@@ -83,13 +84,13 @@ func (s *sqlStore) letGoAds(ctx context.Context, goneBefore time.Time) (ads []ac
 	held = map[string]bool{}
 	for rows.Next() {
 		var ad acquisition.RestedAd
-		var role, spoken, idle string
+		var role, spoken, idle, network string
 		var era, rested int
 		if err := rows.Scan(&ad.Kind, &ad.SourceID, &ad.RemoteID, &ad.URL, &ad.Gap, &ad.Clip, &ad.Title, &role, &era,
-			&ad.Facts.Country, &spoken, &ad.DurationMS, &idle, &rested); err != nil {
+			&ad.Facts.Country, &spoken, &ad.DurationMS, &idle, &network, &rested); err != nil {
 			return nil, nil, fmt.Errorf("scan rested ad: %w", err)
 		}
-		if rested == 0 || slices.Contains(idleForGood, idle) {
+		if rested == 0 || network != "" || slices.Contains(idleForGood, idle) {
 			held[ad.Item()] = true
 			continue
 		}

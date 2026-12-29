@@ -141,6 +141,9 @@ func mergePreserve(cur, in LineupEntry) LineupEntry {
 	if out.EpisodeSelection.Mode == "" {
 		out.EpisodeSelection = cur.EpisodeSelection
 	}
+	if len(out.Networks) == 0 {
+		out.Networks = cur.Networks
+	}
 	return out
 }
 

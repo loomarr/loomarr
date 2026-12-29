@@ -596,7 +596,7 @@ type Store interface {
 	librarystore.LibraryCollectionStore
 	librarystore.LibraryPeopleStore
 	librarystore.LibraryItemFactsReader
-	librarystore.SeriesEpisodesReader
+	librarystore.LibrarySeriesReader
 	librarystore.LibraryEvidenceReader
 	librarystore.LibraryEpisodeReader
 	librarystore.LibraryTitleReader

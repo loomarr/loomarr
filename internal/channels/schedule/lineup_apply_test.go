@@ -1,6 +1,7 @@
 package schedule_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -46,11 +47,15 @@ func TestApplyLineup_ReplacePreservesByKey(t *testing.T) {
 	current := []schedule.LineupEntry{{
 		Key: "series:tvdb:90000001", Title: "Old Title", OfficialRating: "TV-PG",
 		RuntimeSec: 1320, DurationMs: 1_320_000, CollectionID: -1, SeasonMin: 1, SeasonMax: 10,
+		Networks: []string{"Nine Lanterns"},
 	}}
 	// Incoming is DTO-derived: display fields set, rich fields zero, no season window.
 	incoming := []schedule.LineupEntry{{Key: "series:tvdb:90000001", Title: "New Title", Year: 1989}}
 
 	e := schedule.ApplyLineup(current, incoming, schedule.LineupReplace, schedule.ApplyOpts{PreserveByKey: true})[0]
+	if !slices.Equal(e.Networks, []string{"Nine Lanterns"}) {
+		t.Errorf("networks = %v, want them kept: the edit cannot send them", e.Networks)
+	}
 	if e.Title != "New Title" || e.Year != 1989 {
 		t.Errorf("display fields must come from incoming, got title=%q year=%d", e.Title, e.Year)
 	}

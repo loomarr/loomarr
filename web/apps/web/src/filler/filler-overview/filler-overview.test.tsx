@@ -97,6 +97,11 @@ describe("FillerOverview", () => {
     expect(screen.queryByText(/An admin can sort this out/)).not.toBeInTheDocument();
   });
 
+  it("names another network as the reason a clip fits no channel", async () => {
+    show(readiness({ unused: [{ reason: "network", clips: 6 }] }));
+    expect(await screen.findByText(/fit any channel/)).toHaveTextContent("6 for another network.");
+  });
+
   it("says how many clips no channel can play, why, and that they go after a week", async () => {
     show(
       readiness({

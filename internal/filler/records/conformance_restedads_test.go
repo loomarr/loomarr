@@ -102,19 +102,29 @@ func testListRestedAds(t *testing.T, newStore NewStoreFunc) {
 	want("with two fetched since", f.t0.Add(3*day), "spot")
 
 	// One no channel could air for a reason its listing would not show stays away, and so does one more
-	// than its holiday needed, since no set counts a holiday clip.
+	// than its holiday needed, since no set counts a holiday clip. Nor does one count a network's own
+	// piece, so the promo stays away though it was let go for its years.
 	local, dated := f.add("local", "run-1", ready, 0), f.add("dated", "run-1", ready, 0)
 	carol, bonfire := f.add("carol", "run-1", ready, 0), f.add("bonfire", "run-1", ready, 0)
+	branded := clipAt("turnover/promo.mp4", "Promo", clips.Interstitial, 30_000)
+	branded.Network = "Nine Lanterns"
+	if err := f.UpsertClip(ctx, Clip{Clip: branded, UpdatedAt: f.t0}); err != nil {
+		t.Fatal(err)
+	}
+	promo := branded.Hash
+	f.row(promo, "run-1", ready)
+	f.fetched("o", "promo", promo, acquisition.ArtifactConsumed)
 	f.fetched("h", "local", local, acquisition.ArtifactConsumed)
 	f.fetched("i", "dated", dated, acquisition.ArtifactConsumed)
 	f.fetched("m", "carol", carol, acquisition.ArtifactConsumed)
 	f.fetched("n", "bonfire", bonfire, acquisition.ArtifactConsumed)
 	if _, err := f.MarkIdleClips(ctx, map[string]string{
 		local: string(pod.FitGeography), dated: string(pod.FitEra), carol: string(pod.FitHoliday), bonfire: string(pod.FitSeason),
+		promo: string(pod.FitEra),
 	}, f.t0, day); err != nil {
 		t.Fatal(err)
 	}
-	for _, hash := range []string{local, dated, carol, bonfire} {
+	for _, hash := range []string{local, dated, carol, bonfire, promo} {
 		f.letGo(hash, f.t0)
 	}
 	want("with two that fitted no channel", f.t0.Add(3*day), "dated", "spot")

@@ -18,7 +18,7 @@ import (
 
 // adSet is one set: what may be in it, its target, and the clips that fill it.
 type adSet struct {
-	w       Window // matches the clips the set holds; it names no channel, pin or exclusion
+	w       Window // matches the clips the set holds; it names no channel, network, pin or exclusion
 	want    int
 	recipe  recipe
 	draws   []*channelDraw
@@ -34,6 +34,8 @@ type channelDraw struct {
 	split decadeSplit
 	need  int // the clips it needs from its sets together
 	sets  []*adSet
+	// networkUnsettled is Selection.NetworkUnsettled, for StandingFor.
+	networkUnsettled bool
 }
 
 // adSets sorts the channels into the sets they draw on, sizes each set by the largest target any of
@@ -50,7 +52,8 @@ func (a *Adapter) adSets(catalog []Clip, channels []PoolChannel, airings []clips
 	splits := make(map[string]decadeSplit, len(channels))
 	for i, ch := range channels {
 		w := a.fitWindow(ch.ChannelID, ch.Selection, now)
-		draws[i] = &channelDraw{w: w, split: splitDecades(w.eraWindows(), ch.Years, now.Year())}
+		draws[i] = &channelDraw{w: w, split: splitDecades(w.eraWindows(), ch.Years, now.Year()),
+			networkUnsettled: ch.Selection.NetworkUnsettled}
 		splits[ch.ChannelID] = draws[i].split
 	}
 	targets := sizePool(airings, splits, spacing, now)
@@ -106,9 +109,11 @@ func (a *Adapter) adSets(catalog []Clip, channels []PoolChannel, airings []clips
 }
 
 // setWindow is a channel's window narrowed to one decade, with everything that is the channel's own
-// left out: its pins and exclusions are about its breaks, not about what the set holds.
+// left out: its pins and exclusions are about its breaks, not about what the set holds. Its network is
+// its own too, so a set counts no network's pieces: the channels sharing it can be on several
+// networks, and the set holds what all of them can air.
 func setWindow(w Window, decade int) Window {
-	w.ChannelID, w.Pinned, w.Excluded = "", nil, nil
+	w.ChannelID, w.Pinned, w.Excluded, w.Network = "", nil, nil, ""
 	if decade == anyEra {
 		return w
 	}

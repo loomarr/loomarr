@@ -3,7 +3,6 @@ import { ClipDTOAudience } from "@loomarr/api/models/clipDTOAudience";
 import { ClipDTOGeographicScope } from "@loomarr/api/models/clipDTOGeographicScope";
 import { ClipDTORole } from "@loomarr/api/models/clipDTORole";
 import type { PatchClipInputBodyRole } from "@loomarr/api/models/patchClipInputBodyRole";
-import type { TaxonDTO } from "@loomarr/api/models/taxonDTO";
 import {
   Action,
   Card,
@@ -22,7 +21,7 @@ import { BrowserSelectControl } from "@/client-adapters";
 import { ErrorState } from "@/components/loomarr/feedback/error-state";
 import { LocationPicker } from "@/components/loomarr/settings/installation-location";
 import { useAppForm } from "@/lib/app-form";
-import { TAXONOMY_AXES as AXES, type TaxonomyAxis } from "../taxonomy-axes";
+import { TAXONOMY_AXES as AXES, flattenAxis, type TaxonomyAxis } from "../taxonomy-axes";
 import type { ClipDetailsEditorProps } from "./clip-details-editor.type";
 
 // Unclassified shows but cannot be picked: it means detection has not named the role yet.
@@ -58,26 +57,6 @@ const AXIS_LABEL: Record<TaxonomyAxis, string> = {
   presentation: "Presentation",
   seasonal: "Seasonal",
   "audience-cue": "Audience cue",
-};
-
-const flattenAxis = (taxa: TaxonDTO[], axis: string): Array<{ taxon: TaxonDTO; depth: number }> => {
-  const nodes = taxa.filter((taxon) => taxon.axis === axis);
-  const slugs = new Set(nodes.map((taxon) => taxon.slug));
-  const children = new Map<string, TaxonDTO[]>();
-  for (const taxon of nodes) {
-    const parent = taxon.parent && slugs.has(taxon.parent) ? taxon.parent : "";
-    children.set(parent, [...(children.get(parent) ?? []), taxon]);
-  }
-  for (const rows of children.values()) rows.sort((a, b) => a.label.localeCompare(b.label));
-  const out: Array<{ taxon: TaxonDTO; depth: number }> = [];
-  const visit = (parent: string, depth: number) => {
-    for (const taxon of children.get(parent) ?? []) {
-      out.push({ taxon, depth });
-      visit(taxon.slug, depth + 1);
-    }
-  };
-  visit("", 0);
-  return out;
 };
 
 // ClipDetailsEditor — hand-correct one clip's match tags (§10). Tags are what let the
@@ -287,6 +266,7 @@ const ClipDetailsEditor = ({ clip, onClose, onSaved }: ClipDetailsEditorProps) =
                   <Field
                     id="tag-network"
                     label="Network (optional)"
+                    description="Only for a piece that shows its network, like its ID or a promo. It then airs only on that network's channels."
                     maxLength={120}
                     onChangeText={field.handleChange}
                     placeholder="Fox"

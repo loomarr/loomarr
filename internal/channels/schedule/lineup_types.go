@@ -270,6 +270,10 @@ type LineupEntry struct {
 	// nil-vs-empty does not survive a JSON round trip. An unanswered entry passes a collection
 	// scope (boxSetOK fails open), so a channel is never emptied before the first lookup.
 	BoxSetsResolved bool
+	// Networks are a SERIES' broadcast networks from the Library, the one it premiered on first; a
+	// movie has none. Stamped by the reconcile heal, like BoxSetIDs, so the channel's network
+	// (DeriveFiller) is read with no library I/O. Internal: never on the wire.
+	Networks []string `json:"networks,omitempty"`
 	// Fit is how well this title serves the channel's intent, in (0, 1]: the confidence of the
 	// suggest or re-curation pick that added or last re-scored it. 0 means unscored (a manual
 	// add, or an entry that predates scoring) and reads as neutral (UnscoredFit) wherever a

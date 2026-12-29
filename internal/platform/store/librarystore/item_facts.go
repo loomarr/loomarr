@@ -34,11 +34,14 @@ type SeriesEpisodes struct {
 	RuntimeMs int64
 }
 
-// SeriesEpisodesReader reads every series' playable episode totals in one query, for sizing a
-// channel against what the library holds (#4333).
-type SeriesEpisodesReader interface {
+// LibrarySeriesReader reads one fact about every series at once, for what a channel decides over its
+// whole lineup: how much the library can play (#4333) and the networks it aired on (#4432).
+type LibrarySeriesReader interface {
 	// SeriesEpisodeTotals answers each series with at least one listed episode, by its item id.
 	SeriesEpisodeTotals(ctx context.Context) (map[string]SeriesEpisodes, error)
+	// LibrarySeriesNetworks lists every series the Library names a network for, with the ids a
+	// channel's lineup knows it by.
+	LibrarySeriesNetworks(ctx context.Context) ([]LibrarySeriesNetwork, error)
 }
 
 func (s *Store) SeriesEpisodeTotals(ctx context.Context) (map[string]SeriesEpisodes, error) {

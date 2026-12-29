@@ -2,6 +2,7 @@ package pod_test
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -164,6 +165,32 @@ func TestPlanBreaksReassembleWhenTheCeilingChanges(t *testing.T) {
 	stored, _ := store.LoadBreaks(context.Background(), "ch-1", planFrom, planFrom)
 	if len(stored) != 1 || stored[0].Ceiling != time.Minute {
 		t.Fatalf("stored %+v, want the break re-stored at the one minute ceiling", stored)
+	}
+}
+
+// A stored break holding a network's piece is assembled again once the channel is another network's,
+// or the piece would still air there from the plan (#4432).
+func TestPlanBreaksReassembleWhenTheNetworkChanges(t *testing.T) {
+	store := newMemoryBreaks()
+	ident := pod.Clip{Hash: "ident", Path: "ident.mp4", Role: pod.StationID, Network: "Nine Lanterns", Era: 1994, Audience: pod.General, DurationMs: 5_000}
+	adapter := planner(t, append(catalogOf(30, 30, 30), ident), store)
+	holdsIdent := func(network string) bool {
+		t.Helper()
+		if _, err := adapter.PlanBreaks(context.Background(), "ch-1", pod.Selection{Network: network}, nil, fromStart,
+			plansOf(1, 0, 2*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		stored, _ := store.LoadBreaks(context.Background(), "ch-1", planFrom, planFrom)
+		if len(stored) != 1 {
+			t.Fatalf("stored %d breaks, want 1", len(stored))
+		}
+		return slices.ContainsFunc(stored[0].Pod.Entries, func(e pod.Entry) bool { return e.Hash == "ident" })
+	}
+	if !holdsIdent("NINELANTERNS") {
+		t.Fatal("the network's own channel did not air its station ID")
+	}
+	if holdsIdent("HARBOUREIGHT") {
+		t.Error("the stored break still holds the other network's station ID")
 	}
 }
 

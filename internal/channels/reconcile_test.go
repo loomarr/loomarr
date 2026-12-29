@@ -1360,6 +1360,68 @@ func (failingBoxSets) BoxSets(context.Context, provision.Key) ([]string, bool, e
 	return nil, false, errors.New("collections unreadable")
 }
 
+type countingNetworks struct {
+	networks map[provision.Key][]string
+	err      error
+	calls    int
+}
+
+func (c *countingNetworks) Networks(_ context.Context, k provision.Key) ([]string, error) {
+	c.calls++
+	return c.networks[k], c.err
+}
+
+// A series' networks are stamped at every reconcile and persisted, so a channel's network is read
+// with no library I/O and follows a corrected match. One the Library names none for, or cannot read,
+// keeps its last stamp; a failed read is not repeated within the pass; a movie is never asked (#4432).
+func TestReconcile_StampsASeriesNetworks(t *testing.T) {
+	const show, late, film = "series:tvdb:90000011", "series:tvdb:90000012", "movie:tmdb:90000001"
+	st := newStore(t)
+	res := &countingNetworks{networks: map[provision.Key][]string{show: {"Nine Lanterns"}, film: {"Tallow Pictures"}}}
+	e := newEngineWith(st, tunarrtest.NewTunarr(), mapAvail{film: "lib-1"}, nil, channels.Config{Networks: res})
+
+	seedChannel(t, st, "networks", 8, entry(show, "A"), entry(late, "B"), entry(film, "C"))
+	networks := func() [][]string {
+		t.Helper()
+		if err := e.Reconcile(context.Background(), "networks"); err != nil {
+			t.Fatal(err)
+		}
+		got, err := st.GetChannel(context.Background(), "networks")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out [][]string
+		for _, en := range got.Lineup {
+			out = append(out, en.Networks)
+		}
+		return out
+	}
+
+	if got := networks(); !slices.Equal(got[0], []string{"Nine Lanterns"}) || len(got[1]) != 0 || len(got[2]) != 0 {
+		t.Fatalf("first pass = %v, want only the first series stamped", got)
+	}
+	res.networks[late] = []string{"Harbour Eight"}
+	if got := networks(); !slices.Equal(got[1], []string{"Harbour Eight"}) {
+		t.Errorf("second pass = %v, want the late series stamped once its details arrive", got)
+	}
+	if res.calls != 4 {
+		t.Errorf("resolver called %d times over 2 passes, want 4: the two series each time, never the movie", res.calls)
+	}
+
+	res.networks = map[provision.Key][]string{show: {"Tin Whistle"}}
+	if got := networks(); !slices.Equal(got[0], []string{"Tin Whistle"}) || !slices.Equal(got[1], []string{"Harbour Eight"}) {
+		t.Errorf("after a corrected match = %v, want the first series changed and the unanswered one kept", got)
+	}
+
+	res.err, res.calls = errors.New("library unreadable"), 0
+	if got := networks(); !slices.Equal(got[0], []string{"Tin Whistle"}) || !slices.Equal(got[1], []string{"Harbour Eight"}) {
+		t.Errorf("after a failed read = %v, want both stamps kept", got)
+	}
+	if res.calls != 1 {
+		t.Errorf("asked %d times in a pass whose first read failed, want 1", res.calls)
+	}
+}
+
 // Backfill: a pending slot is pod-filled, then the title lands and an availability
 // event places the real program IN PLACE, re-pushing the lineup.
 func TestReconcile_BackfillOnAvailabilityEvent(t *testing.T) {

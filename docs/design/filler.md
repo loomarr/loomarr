@@ -452,7 +452,8 @@ An enabled source is checked on its effective policy and new items download with
   - **What counts.** A product category counts for at most a fifth of the set and a brand for at
     most two clips, so more of the same ad leaves the set short. An unknown category or brand is held
     to neither, and a channel narrowed to chosen categories has no category limit. Versions of one ad
-    count once. A holiday clip never counts, since the set would be short again after the holiday.
+    count once. A holiday clip never counts, since the set would be short again after the holiday, and
+    nor does a network's own piece (decision 0050), since channels on several networks share the set.
   - **Bookends** are counted for each channel: at least 6 bumpers or station IDs its audience
     ceiling admits.
   - **An ad wears out** (#5154, decisions 2 and 25 of #3838). One the household has watched 5 times,
@@ -563,7 +564,8 @@ An enabled source is checked on its effective policy and new items download with
     - One let go because no channel could air it returns only if that was for its role, years or
       language, since the sets match on those. A listing would not show the other reasons (its
       facts, length, picture, category, audience, geography, or a channel leaving it out), so it would be
-      fetched only to be let go again.
+      fetched only to be let go again. A network's own piece (decision 0050) does not return whatever it
+      was let go for, since no set counts one.
     - Until its file arrives nothing else says an ad is on its way back, so it is first claimed among
       the [failed downloads](#filler-lets-go-on-its-own), as a retry is. No later check queues it twice,
       and one that fails is retried and then rests like any other. The retry comes at the start of a

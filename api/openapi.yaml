@@ -1377,6 +1377,7 @@ components:
             - category
             - audience
             - geography
+            - network
             - excluded
             - season
             - language
@@ -14423,6 +14424,7 @@ components:
             - category
             - audience
             - geography
+            - network
             - excluded
             - season
             - language

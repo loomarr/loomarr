@@ -269,8 +269,9 @@ func (e *Engine) planReconcile(
 	// Heal each entry's metadata in place through the one lineup primitive (§9 LineupHeal):
 	// fill an empty OfficialRating (§389 — a fail-closed audience gate would otherwise drop a
 	// now-in-library title to dead air) and settle each movie's TMDB CollectionID (§5 franchise
-	// ordering), and re-stamp each title's household collections. Rating and franchise are looked
-	// up once; collections every pass, from a cached index. The healed values are stamped onto
+	// ordering), and re-stamp each title's household collections and each series' networks. Rating
+	// and franchise are looked up once; collections and networks every pass, each from a cached
+	// index. The healed values are stamped onto
 	// ch.Lineup and persisted by the SaveChannel below. Membership + order are untouched — heal
 	// only enriches.
 	ch.Lineup = schedule.ApplyLineup(ch.Lineup, nil, schedule.LineupHeal,
@@ -633,15 +634,17 @@ func (e *Engine) attachFillerList(ctx context.Context, ch channelstore.Channel, 
 //     collection, -1 a resolved standalone (never re-fetched); series are skipped.
 //   - stamp the household collections each title is in, for scope.collections (§2.2),
 //     re-stamped every pass so a collection edit reaches the channel.
+//   - stamp a SERIES' Networks, which the channel's own network is read from (#4432), re-stamped
+//     every pass so a corrected match reaches the channel.
 //
 // Bounded + best-effort by design (§9 resilience): ratings and franchise ids are looked up only
-// while empty or unresolved, a not-yet-present result leaves the field to retry next pass, and a
-// lookup error never fails the reconcile — it just leaves the field as it was. A nil source
-// (ratings, franchises or collections not wired) skips that part.
+// while empty or unresolved, a not-yet-present result leaves the field to retry next pass,
+// and a lookup error never fails the reconcile — it just leaves the field as it was. A nil source
+// (one not wired) skips that part.
 func (e *Engine) healEntry(ctx context.Context) func(*schedule.LineupEntry) {
-	// Set by the first failed collections lookup. The resolver fails only when it cannot read its
-	// index, which holds for every key, so the rest of the pass does not ask again.
-	boxSetsFailed := false
+	// Set by the first failed collections or networks lookup. Each resolver fails only when it cannot
+	// read its index, which holds for every key, so the rest of the pass does not ask again.
+	boxSetsFailed, networksFailed := false, false
 	return func(en *schedule.LineupEntry) {
 		if e.ratings != nil && en.OfficialRating == "" {
 			if raw, ok, err := e.ratings.Rating(ctx, en.Key); err != nil {
@@ -666,6 +669,20 @@ func (e *Engine) healEntry(ctx context.Context) func(*schedule.LineupEntry) {
 			} else if ok {
 				en.BoxSetIDs = ids
 				en.BoxSetsResolved = true
+			}
+		}
+		// Re-stamp a series' networks every pass, so the channel's network is derived with no library
+		// I/O (#4432). The resolver answers from a cached index too. A series the Library names none
+		// for keeps its last stamp: its files can be away for a while, and the network it premiered on
+		// does not change.
+		if e.networks != nil && !networksFailed && en.Key.IsSeries() {
+			if names, err := e.networks.Networks(ctx, en.Key); err != nil {
+				networksFailed = true
+				if e.log != nil {
+					e.log.Warn("heal networks (lineup keeps its last stamps this pass)", "key", en.Key, "err", err)
+				}
+			} else if len(names) > 0 {
+				en.Networks = names
 			}
 		}
 		if e.franchises != nil && en.CollectionID == 0 && !en.Key.IsSeries() {

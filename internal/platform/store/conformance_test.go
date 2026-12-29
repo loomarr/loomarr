@@ -60,6 +60,7 @@ func RunConformance(t *testing.T, newStore NewStoreFunc) {
 		runParallel(t, "LibraryItemIDs", func(t *testing.T) { testLibraryItemIDs(t, newStore) })
 		runParallel(t, "LibraryCollections", func(t *testing.T) { testLibraryCollections(t, newStore) })
 		runParallel(t, "LibraryCollectionMemberIDs", func(t *testing.T) { testLibraryCollectionMemberIDs(t, newStore) })
+		runParallel(t, "LibrarySeriesNetworks", func(t *testing.T) { testLibrarySeriesNetworks(t, newStore) })
 		runParallel(t, "LibraryCatalog", func(t *testing.T) { testLibraryCatalog(t, newStore) })
 		runParallel(t, "LibraryCatalogChanges", func(t *testing.T) { testLibraryCatalogChanges(t, newStore) })
 		runParallel(t, "LibraryFilmography", func(t *testing.T) { testLibraryFilmography(t, newStore) })

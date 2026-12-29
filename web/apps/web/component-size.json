@@ -7,7 +7,6 @@
     "src/components/loomarr/shell/app-shell/app-shell.tsx": 431,
     "src/diagnostics/application-diagnostics/application-diagnostics.tsx": 461,
     "src/filler/channel-filler/filler-criteria/filler-criteria.tsx": 492,
-    "src/filler/clip-details-editor/clip-details-editor.tsx": 404,
     "src/filler/clip-details-settings/clip-details-settings.tsx": 501,
     "src/filler/filler-catalog/filler-catalog.tsx": 428,
     "src/filler/incoming/incoming.tsx": 432,
