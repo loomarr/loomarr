@@ -597,17 +597,19 @@ func TestFetch_WaitsForRoomOnlyWhileASetNeedsIt(t *testing.T) {
 }
 
 // The room of an unattended batch rests while most of the last downloads for what the sets lack took no
-// place in them (#5172), and wakes with the pass that finds they do. A person's own check changes neither,
-// and leaves the room it lacks to the storage governor, as no ask of its own is kept.
+// place in them (#5172), and wakes with the pass that finds they do. A pass that can't read the sets
+// changes neither the room nor the rest. Nor does a person's own check, which leaves the room it lacks to
+// the storage governor, as no ask of its own is kept.
 func TestFetch_RoomRestsWhileWhatComesFitsNoSet(t *testing.T) {
 	stub := &fetchStub{
 		sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}},
 		offers:  refs("a", "b", "c", "d", "e"), room: 2,
 	}
 	gaps := gapsOf(ads(nineties, 9))
+	var unread error
 	now := time.Unix(1_800_000_000, 0).UTC()
 	fetcher := newFetcher(t, stub, limits(5, 2000)).WithClock(func() time.Time { return now }).
-		WithCoverageGaps(func(context.Context) (acquisition.CoverageGaps, error) { return gaps, nil })
+		WithCoverageGaps(func(context.Context) (acquisition.CoverageGaps, error) { return gaps, unread })
 	arrived := func(placed, spare int) {
 		gaps = gapsOf(ads(nineties, 9))
 		gaps.CountArrivals(map[string]int{"era:1994": placed}, map[string]int{"era:1994": spare})
@@ -616,15 +618,19 @@ func TestFetch_RoomRestsWhileWhatComesFitsNoSet(t *testing.T) {
 		name          string
 		placed, spare int
 		byHand        bool
+		unread        error
 		rest          bool
 	}{
 		{name: "fewer than a batch missed", spare: 4},
 		{name: "a batch missed", spare: 5, rest: true},
 		{name: "a person checks the source", placed: 9, byHand: true, rest: true},
+		{name: "the sets can't be read", placed: 9, unread: errors.New("no channels"), rest: true},
 		{name: "as many took a place", placed: 5, spare: 5},
+		{name: "the sets can't be read again", spare: 9, unread: errors.New("no channels")},
 	} {
 		stub.queued, stub.waiting = nil, nil
 		arrived(step.placed, step.spare)
+		unread = step.unread
 		now = now.Add(24 * time.Hour)
 		var err error
 		if step.byHand {

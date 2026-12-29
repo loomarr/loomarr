@@ -254,7 +254,7 @@ func (f *Fetcher) run(ctx context.Context, sourceID string, scheduled bool) (Fet
 	if err != nil {
 		return res, err
 	}
-	if scheduled {
+	if scheduled && p.targeted { // sets that can't be read say nothing of what fits them
 		f.room.setRest(p.gaps.missing(p.globalPerRun))
 	}
 	switch {
