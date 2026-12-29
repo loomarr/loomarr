@@ -39,29 +39,34 @@ func (j *Job) releaseCopies(ctx context.Context, res *Result) error {
 		if !found {
 			continue
 		}
-		if j.listsErr != nil || j.lists[hash] {
-			waits = j.listsErr
+		live, err := j.isLive(ctx, hash)
+		if err != nil {
+			return err
+		}
+		if live {
 			continue
 		}
-		if _, state := asset.ReadSidecarTagsState(full); state == asset.SidecarInvalid {
-			// Nobody can mend the sidecar of a copy that is on no page, and while it is there no original
-			// can be told to be unshared. An original it named stays behind.
-			if _, ok := j.moveAside(hash, full, []string{full, tools.SidecarPathFor(full)}); ok {
-				res.Quarantined++
-				res.Copies++
-			}
+		// Nobody can mend the sidecar of a copy that is on no page, and while a damaged one is there no
+		// original can be told to be unshared. It goes ahead of the copy, which Tunarr plays without it.
+		// An original it named stays behind.
+		if sidecar := tools.SidecarPathFor(full); damaged(sidecar) && j.report(hash, "a retired copy", j.bin.Put([]string{sidecar})) {
+			continue
+		}
+		if j.listsErr != nil || j.lists[hash] {
+			waits = j.listsErr
 			continue
 		}
 		if referenced == nil {
 			if referenced, err = j.referencedAssets(ctx); err != nil {
 				return err
 			}
-		}
-		// An encode can file a merged copy's very bytes again, as a clip of its own.
-		if clip, found, err := j.store.GetClip(ctx, hash); err != nil {
-			return err
-		} else if found && clip.RemovedAt.IsZero() {
-			continue
+			// Reading every sidecar takes a while.
+			if live, err = j.isLive(ctx, hash); err != nil {
+				return err
+			}
+			if live {
+				continue
+			}
 		}
 		if _, ok := j.putAside(hash, rel, full, referenced); ok {
 			res.Quarantined++
@@ -71,7 +76,26 @@ func (j *Job) releaseCopies(ctx context.Context, res *Result) error {
 	return waits
 }
 
-// restingCopies is how many bytes of files wait out CopyRest. They go within a day whatever else does.
+// isLive reports whether a clip in the catalog has a retired copy's hash: an encode can file a merged
+// copy's very bytes again, as a clip of its own.
+func (j *Job) isLive(ctx context.Context, hash string) (bool, error) {
+	clip, found, err := j.store.GetClip(ctx, hash)
+	return found && clip.RemovedAt.IsZero(), err
+}
+
+// damaged reports whether a sidecar can be read and makes no sense. One that can't be read may only be
+// out of reach for now.
+func damaged(sidecar string) bool {
+	raw, err := os.ReadFile(sidecar)
+	if err != nil {
+		return false
+	}
+	_, state, _ := asset.DecodeSidecarTags(raw)
+	return state == asset.SidecarInvalid
+}
+
+// restingCopies is how many bytes of files wait out CopyRest. A copy that has waited longer doesn't
+// count, since a list can hold it for good.
 func (j *Job) restingCopies(ctx context.Context) (int64, error) {
 	now := j.now().UTC()
 	all, err := j.store.ListRetiredCopies(ctx, now)

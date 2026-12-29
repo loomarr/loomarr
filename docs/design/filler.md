@@ -791,10 +791,11 @@ says how often an ad airs before it makes way (decision 25 of #3838):
   they all stay.
   - What is on disk says what is left to do. A move that fails or is cut short is finished by a later
     pass.
-  - A copy whose sidecar is damaged goes too, though the original it named then stays behind: nobody
-    could mend it, and it would hold up the originals of every other clip.
-  - A file with a retired copy's bytes that somebody adds to a watched folder is left there, as an
-    inferior copy's is. Filed, it would stay off the catalog and be taken for the copy's own.
+  - A damaged sidecar goes first, even while the copy is on a list, though the original it named then
+    stays behind: nobody could mend it, and it would hold up the originals of every other clip.
+  - A file with a retired copy's bytes that arrives in a watched folder is left there, added by hand or
+    downloaded, as an inferior copy's is. Filed, it would stay off the catalog and be taken for the
+    copy's own.
 - **A let-go clip's files go after the commit:** the playback file, the master and evidence copy only it names,
   then the sidecar last, since the sidecar is what names the others. Once all of them have gone the
   row records `files_moved_at`. A crash between the commit and the move leaves only bytes, and the

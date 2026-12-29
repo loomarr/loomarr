@@ -86,6 +86,11 @@ func TestARetiredCopyOnATunarrListStays(t *testing.T) {
 	f := newFixture(t)
 	f.store.copies = map[string]time.Time{}
 	merged := f.merge(t, "merged", "", t0)
+	// Tunarr doesn't read a sidecar, and a damaged one would hold up the reject's original.
+	if err := os.WriteFile(tools.SidecarPathFor(merged), []byte("{truncated"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rejected := f.reject(t, hashOf("rejected"), "run-1", masterRel("rejected"), t0)
 	lists, listsErr := map[string]bool{hashOf("merged"): true}, error(nil)
 	now := func() time.Time { return t0.Add(30 * CopyRest) }
 	job := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil).WithRoom(Room{
@@ -93,6 +98,9 @@ func TestARetiredCopyOnATunarrListStays(t *testing.T) {
 	})
 	if res, err := job.Run(t.Context()); err != nil || res.Copies != 0 || !exists(merged) {
 		t.Fatalf("on a list: Run = %+v, %v; want the copy left in place", res, err)
+	}
+	if _, err := job.Run(t.Context()); err != nil || exists(rejected) {
+		t.Fatalf("the pass after: %v; want the rejected clip's files gone", err)
 	}
 	lists, listsErr = nil, errors.New("Tunarr down")
 	if res, err := job.Run(t.Context()); !errors.Is(err, listsErr) || res.Copies != 0 || !exists(merged) {
@@ -111,8 +119,36 @@ func TestARetiredCopyFiledAgainDuringThePassStays(t *testing.T) {
 	again := f.ready(t, hashOf("again"), "", "")
 	f.store.copies[hashOf("again")] = t0
 	now := func() time.Time { return t0.Add(CopyRest) }
-	if res, err := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil).Run(t.Context()); err != nil || res.Copies != 0 || !exists(again) {
+	job := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil)
+	if res, err := job.Run(t.Context()); err != nil || res.Copies != 0 || !exists(again) {
 		t.Fatalf("Run = %+v, %v; want the clip's file left in place", res, err)
+	}
+	sidecar := tools.SidecarPathFor(again)
+	if err := os.WriteFile(sidecar, []byte("{truncated"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := job.Run(t.Context()); err != nil || res.Copies != 0 || !exists(again) || !exists(sidecar) {
+		t.Fatalf("with its sidecar damaged: Run = %+v, %v; want both left in place", res, err)
+	}
+}
+
+// A sidecar that can't be read just now is not a damaged one. The copy waits, since it may name an
+// original that nothing else leads to.
+func TestARetiredCopyWaitsForASidecarOutOfReach(t *testing.T) {
+	f := newFixture(t)
+	f.store.copies = map[string]time.Time{}
+	merged := f.merge(t, "merged", masterRel("own"), t0)
+	// A folder in its place fails to be read whoever runs the test.
+	sidecar := tools.SidecarPathFor(merged)
+	if err := os.Remove(sidecar); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(sidecar, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	now := func() time.Time { return t0.Add(CopyRest) }
+	if res, err := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil).Run(t.Context()); err != nil || res.Copies != 0 || !exists(merged) || !exists(sidecar) {
+		t.Fatalf("Run = %+v, %v; want the copy left in place", res, err)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/loomarr/loomarr/internal/channels/schedule"
 	"github.com/loomarr/loomarr/internal/filler/acquisition"
+	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
 	"github.com/loomarr/loomarr/internal/filler/clips"
 	"github.com/loomarr/loomarr/internal/filler/pipelinestate"
 	"github.com/loomarr/loomarr/internal/filler/records"
@@ -22,10 +24,13 @@ import (
 )
 
 // The space job asks the household's own Tunarr what its channels may air (#5154): of two rejected ads
-// past their week, the one still on a channel's list there keeps its files.
+// past their week, the one still on a channel's list there keeps its files. So does one of two copies
+// merged away, which only Tunarr's name for its file tells apart (#5169).
 func TestTheSpaceJobReadsTheListsInTunarr(t *testing.T) {
 	ctx := t.Context()
-	server := tunarrtest.NewTunarrHTTP(t, tunarrtest.TunarrHTTPConfig{TranscodeConfigID: "cfg", FillerProgramID: "p-listed"})
+	mergedListed, mergedUnlisted := strings.Repeat("c", 64), strings.Repeat("d", 64)
+	server := tunarrtest.NewTunarrHTTP(t, tunarrtest.TunarrHTTPConfig{TranscodeConfigID: "cfg", FillerProgramID: "p-listed",
+		MoreFillerPrograms: map[string]string{"p-merged": mergedListed, "p-merged-too": mergedUnlisted}})
 	dir := t.TempDir()
 	t.Setenv("API_TOKEN", "space-token")
 	t.Setenv("PLAYOUT_BACKEND", schedule.PlayoutBackendTunarr)
@@ -41,7 +46,7 @@ func TestTheSpaceJobReadsTheListsInTunarr(t *testing.T) {
 	if _, err := st.SaveChannel(ctx, ch); err != nil {
 		t.Fatal(err)
 	}
-	if err := tunarr.New(server.URL, "cfg").EnsureFillerList(ctx, "t-1", []string{"p-listed"}, tunarr.FillerListPolicy{}); err != nil {
+	if err := tunarr.New(server.URL, "cfg").EnsureFillerList(ctx, "t-1", []string{"p-listed", "p-merged"}, tunarr.FillerListPolicy{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -78,6 +83,37 @@ func TestTheSpaceJobReadsTheListsInTunarr(t *testing.T) {
 		}
 		return !row.FilesDeletedAt.IsZero()
 	}
+	merge := func(hash string) string {
+		t.Helper()
+		if err := st.MergeInferiorCopy(ctx, clipstore.InferiorCopy{
+			ClipHash: hash, SourceHash: hash, SurvivorHash: listed, DecidedAt: old,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		file, err := cliplibrary.ClipPath(filepath.Join(dir, "filler"), hash, ".mp4")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(hash), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	for _, hash := range []string{mergedListed, mergedUnlisted} {
+		var c clipstore.Clip
+		c.Hash, c.Path, c.Name, c.Role, c.UpdatedAt = hash, hash+".mp4", hash, clips.Commercial, old
+		if err := st.UpsertClip(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keptFile, goneFile := merge(mergedListed), merge(mergedUnlisted)
+	inPlace := func(file string) bool {
+		_, err := os.Stat(file)
+		return err == nil
+	}
 
 	application := buildTestApplication(t, st, Overrides{})
 	request := httptest.NewRequest(http.MethodPost, "/v1/jobs/filler-upkeep/run", nil)
@@ -90,5 +126,9 @@ func TestTheSpaceJobReadsTheListsInTunarr(t *testing.T) {
 	testkit.Eventually(t, 30*time.Second, "the reject on no list to be let go", func() bool { return letGo(unlisted) })
 	if letGo(listed) {
 		t.Error("the reject on a Tunarr channel's list was let go")
+	}
+	testkit.Eventually(t, 30*time.Second, "the merged copy on no list to be set aside", func() bool { return !inPlace(goneFile) })
+	if !inPlace(keptFile) {
+		t.Error("the merged copy on a Tunarr channel's list was set aside")
 	}
 }

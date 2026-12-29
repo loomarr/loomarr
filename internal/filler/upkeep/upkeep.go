@@ -437,11 +437,6 @@ func (j *Job) putAside(hash, clipRef, full string, referenced *identity.AssetRef
 		j.warn("upkeep: a retired clip's files could not be listed; the next pass tries again", "clip", hash, "err", err)
 		return 0, false
 	}
-	return j.moveAside(hash, full, files)
-}
-
-// moveAside moves the files of the clip at full to quarantine, its sidecar last.
-func (j *Job) moveAside(hash, full string, files []string) (int64, bool) {
 	sidecar := tools.SidecarPathFor(full)
 	var media []string
 	var size int64
