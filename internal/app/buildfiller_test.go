@@ -19,8 +19,10 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/source"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
+	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/platform/llm"
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
+	"github.com/loomarr/loomarr/internal/playout/tunarr"
 	"github.com/loomarr/loomarr/internal/playout/tunarr/tunarrtest"
 	"github.com/loomarr/loomarr/internal/testkit"
 )
@@ -45,6 +47,49 @@ func TestFillerSourceAdapter_HotEnablesTunarrAnnotation(t *testing.T) {
 	}
 	if client.FillerClipReads != 1 {
 		t.Fatalf("enabled adapter made %d calls, want 1", client.FillerClipReads)
+	}
+}
+
+// A clip added by hand is filed under its hash and shows the name it came with. Tunarr titles the
+// same file by its file name, and the scan still finds which program it is (#5195).
+func TestAFiledClipGetsItsTunarrProgram(t *testing.T) {
+	root := t.TempDir()
+	layout, err := cliplibrary.NewLayout(filepath.Join(root, "clips"), filepath.Join(root, "watch"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(layout.WatchDir(), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Crunchy Oats 1988", "Fizzy Pop spot"} {
+		if err := os.WriteFile(filepath.Join(layout.WatchDir(), name+".mp4"), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	taken, err := cliplibrary.TakeInFrom(t.Context(), layout.WatchDir(), layout.ClipDir(), false, "", nil, nil, nil, nil)
+	if err != nil || taken.Taken != 2 {
+		t.Fatalf("TakeInFrom = %+v, %v; want both files filed", taken, err)
+	}
+	client := tunarrtest.NewTunarr()
+	source := cliplibrary.DirSource{Layout: layout, Probe: func(context.Context, string) (tools.Probed, error) {
+		return tools.Probed{DurationMs: 30_000}, nil
+	}, Tunarr: fillerSourceAdapter{prog: client}}
+	filed, err := source.ListLocalClips(t.Context())
+	if err != nil || len(filed) != 2 {
+		t.Fatalf("ListLocalClips = %+v, %v; want both clips", filed, err)
+	}
+	for _, clip := range filed {
+		title := strings.TrimSuffix(filepath.Base(clip.Path), filepath.Ext(clip.Path))
+		client.LocalFillerClips = append(client.LocalFillerClips, tunarr.LocalClip{ProgramID: "program of " + clip.Path, Name: title})
+	}
+	clips, err := source.ListLocalClips(t.Context())
+	if err != nil || len(clips) != 2 {
+		t.Fatalf("ListLocalClips = %+v, %v; want both clips", clips, err)
+	}
+	for _, clip := range clips {
+		if clip.TunarrProgramID != "program of "+clip.Path {
+			t.Errorf("%s: Tunarr program = %q, want its own", clip.Name, clip.TunarrProgramID)
+		}
 	}
 }
 

@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/pod"
@@ -48,8 +46,8 @@ func (a fillerSourceAdapter) EnsureLocalSource(ctx context.Context, dir string) 
 //
 // Name is the only join key Tunarr's scan reports back, so it is what we have. Imperfect: two
 // clips sharing a basename in different subfolders collide and one may take the other's uuid.
-// That is tolerable ONLY because the uuid stopped being identity (§9.1) — a wrong uuid degrades
-// a Tunarr filler-list, it cannot corrupt the catalog or misdirect internal playout, both of
+// That is tolerable ONLY because the uuid is not identity (§9.1) — a wrong one can mislead a Tunarr
+// filler-list and the space job's reading of it, but not the catalog or internal playout, both of
 // which key on the path.
 func (a fillerSourceAdapter) LocalClipIDsByName(ctx context.Context) (map[string]string, error) {
 	if !a.available() {
@@ -61,10 +59,7 @@ func (a fillerSourceAdapter) LocalClipIDsByName(ctx context.Context) (map[string
 	}
 	out := make(map[string]string, len(clips))
 	for _, c := range clips {
-		// Tunarr reports the display name; the scanner derives its Name the same way (base
-		// filename without extension), so strip an extension here if Tunarr kept one.
-		name := strings.TrimSuffix(c.Name, filepath.Ext(c.Name))
-		out[name] = c.ProgramID
+		out[c.Name] = c.ProgramID // Tunarr's title for a local video: its file name without the extension
 	}
 	return out, nil
 }

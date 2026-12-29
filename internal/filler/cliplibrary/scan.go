@@ -589,13 +589,15 @@ type DirSource struct {
 // `local` media source, and report the program ids it assigned.
 type TunarrClipSource interface {
 	EnsureLocalSource(ctx context.Context, dir string) error
-	// LocalClipIDsByName maps a clip's file NAME to its Tunarr program uuid.
+	// LocalClipIDsByName maps a clip's file NAME, without its extension, to its Tunarr program
+	// uuid. For a filed clip that is its hash, not the name it shows.
 	//
-	// By name rather than by path because that is all Tunarr's scan reports back, and it is
-	// the only join key available. Imperfect: two clips with the same basename in different
-	// subfolders collide, so one may get the other's uuid. That is tolerable precisely because
-	// the uuid is no longer identity — a wrong uuid degrades a Tunarr filler-list, it cannot
-	// corrupt the catalog or internal playout.
+	// By name rather than by path because Tunarr titles a local video by its file name, and that
+	// is the only join key available. Imperfect: two clips with the same basename in different
+	// subfolders collide, so one may get the other's uuid. That is tolerable because the uuid is
+	// not identity: a wrong one can put the wrong clip on a Tunarr filler-list, or let the space
+	// job take a listed clip for an unlisted one, but it cannot corrupt the catalog or internal
+	// playout. Filed clips are named by hash, so theirs don't collide.
 	LocalClipIDsByName(ctx context.Context) (map[string]string, error)
 }
 
@@ -668,7 +670,10 @@ func (d DirSource) ScanLocalClips(ctx context.Context) (LocalScan, error) {
 		return scan, nil //nolint:nilerr // deliberate: annotation is optional, see above
 	}
 	for i := range clips {
-		if id, ok := byName[clips[i].Name]; ok {
+		// The file's name, never the clip's: a filed clip shows the name in its sidecar, which Tunarr
+		// doesn't read.
+		file := filepath.Base(clips[i].Path)
+		if id, ok := byName[strings.TrimSuffix(file, filepath.Ext(file))]; ok {
 			clips[i].TunarrProgramID = id
 		}
 	}
