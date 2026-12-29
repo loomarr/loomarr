@@ -112,8 +112,23 @@ func TestARetiredCopyOnATunarrListStays(t *testing.T) {
 	}
 }
 
-// An encode can file a merged copy's bytes again while the pass is under way. The file is a clip's then.
+// An encode can file a merged copy's bytes again while the pass reads every sidecar.
 func TestARetiredCopyFiledAgainDuringThePassStays(t *testing.T) {
+	f := newFixture(t)
+	hash := hashOf("again")
+	again := f.ready(t, hash, "", "")
+	f.store.copies = map[string]time.Time{hash: t0}
+	clip := f.store.clips[hash]
+	delete(f.store.clips, hash)
+	f.store.onPaths = func() { f.store.clips[hash] = clip }
+	now := func() time.Time { return t0.Add(CopyRest) }
+	if res, err := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil).Run(t.Context()); err != nil || res.Copies != 0 || !exists(again) {
+		t.Fatalf("Run = %+v, %v; want the clip's file left in place", res, err)
+	}
+}
+
+// A clip in the catalog can have a merged copy's very bytes. The file is the clip's.
+func TestARetiredCopysFileStaysWhileAClipHasIt(t *testing.T) {
 	f := newFixture(t)
 	f.store.copies = map[string]time.Time{}
 	again := f.ready(t, hashOf("again"), "", "")
