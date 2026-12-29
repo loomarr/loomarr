@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/loomarr/loomarr/internal/media/encode"
+	"github.com/loomarr/loomarr/internal/playout/media"
 )
 
 func testBurn() *SubtitleBurn {
@@ -69,6 +70,18 @@ func TestBuildItemBurning_FitsTheCanvas(t *testing.T) {
 	p, err = BuildItemBurning(nv, src, testOutput, nil, burn)
 	if err != nil || !strings.Contains(p.VideoFilter, "scale=w=1350:h=1080,pad=w=1920:h=1080:x=284:y=0:color=black@0,") {
 		t.Errorf("4:3 canvas: %v\n%s", err, p.VideoFilter)
+	}
+	// A DVD canvas has the video's pixels, so it fills a widescreen output as the picture does. A
+	// Blu-ray canvas has square ones, whatever the video beside it was stored with.
+	src.Width, src.Height, src.SampleAspect = 720, 576, media.Ratio{Num: 64, Den: 45}
+	p, err = BuildItemBurning(nv, src, testOutput, nil, burn)
+	if err != nil || !strings.Contains(p.VideoFilter, ",scale=w=1920:h=1080,"+conformColour) {
+		t.Errorf("widescreen DVD canvas: %v\n%s", err, p.VideoFilter)
+	}
+	src.Width, src.Height, src.SampleAspect = 1440, 1080, media.Ratio{Num: 4, Den: 3}
+	p, err = BuildItemBurning(nv, src, testOutput, nil, testBurn())
+	if err != nil || !strings.Contains(p.VideoFilter, "setpts=PTS-1.000/TB,"+conformColour) {
+		t.Errorf("Blu-ray canvas on a 1440x1080 video: %v\n%s", err, p.VideoFilter)
 	}
 }
 

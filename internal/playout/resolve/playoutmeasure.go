@@ -44,9 +44,10 @@ func (r *Resolver) newMeasurer(tools measure.Tools, analysis inventory.AnalysisS
 	})
 }
 
-// measureFirstPlay is the synchronous fast path for a source Loomarr has never measured: probe
-// stream facts once, record them against the source revision, and queue the slower analysis. A
-// probe failure returns false and playout keeps its existing behaviour.
+// measureFirstPlay is the synchronous fast path for a source whose stored facts lack what playout
+// needs: probe stream facts once, record them against the source revision, and queue the slower
+// analysis. The picture area comes from an analysis the source already has. A probe failure returns
+// false and playout keeps its existing behaviour.
 func (r *Resolver) measureFirstPlay(ctx context.Context, origin inventory.OriginKey, input string) (formatOut media.MediaFormat, ok bool) {
 	if r.measurer == nil || r.probeSource == nil {
 		return media.MediaFormat{}, false
@@ -68,7 +69,9 @@ func (r *Resolver) measureFirstPlay(ctx context.Context, origin inventory.Origin
 	}
 	ref.Facts = facts
 	r.measurer.Submit(ref)
-	return playoutFormatOf(facts), true
+	format := playoutFormatOf(facts)
+	format.Active = r.activePicture(ctx, source.ID)
+	return format, true
 }
 
 // activePicture is the source's measured picture area for the channel watermark's anchor, from

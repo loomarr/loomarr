@@ -43,6 +43,9 @@ func TestWatermarkPlacement_AnchorsToTheActivePicture(t *testing.T) {
 			CornerTopRight, 1920 - 96 - 144, 138 + 54},
 		{"baked letterbox bottom", media.MediaFormat{Width: 3840, Height: 2160, Active: media.Rect{X: 0, Y: 276, W: 3840, H: 1608}},
 			CornerBottomRight, 1920 - 96 - 144, 138 + 804 - 54 - 64},
+		// A DVD's 720x480 is 16:9 or 4:3 by the shape of its pixels: the whole frame, or 1440 wide.
+		{"widescreen DVD", media.MediaFormat{Width: 720, Height: 480, SampleAspect: media.Ratio{Num: 32, Den: 27}}, CornerTopRight, 1920 - 96 - 144, 54},
+		{"4:3 DVD", media.MediaFormat{Width: 720, Height: 480, SampleAspect: media.Ratio{Num: 8, Den: 9}}, CornerTopRight, 240 + 1440 - 96 - 144, 54},
 		// Unknown geometry: the frame.
 		{"unknown geometry", media.MediaFormat{}, CornerTopLeft, 96, 54},
 	}

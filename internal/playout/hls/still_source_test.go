@@ -220,6 +220,39 @@ func TestFFmpegSourceStill_DecodesThePictureAtTheOffset(t *testing.T) {
 	}
 }
 
+// A widescreen DVD stores 720x480 with pixels wider than tall. A JPEG is drawn with square ones, so
+// the still is as wide as the picture is shown (#4567).
+func TestFFmpegSourceStill_KeepsADiscsShape(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	for _, c := range []struct{ size, sar, want string }{
+		{"720x480", "32/27", "852x480"},
+		{"720x480", "8/9", "640x480"},
+		{"720x576", "64/45", "960x540"},
+		{"640x480", "1/1", "640x480"},
+	} {
+		file := filepath.Join(t.TempDir(), "disc.mkv")
+		if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i",
+			"testsrc2=size="+c.size+":rate=24:duration=1,setsar="+c.sar,
+			"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", file).CombinedOutput(); err != nil {
+			t.Fatalf("building the fixture: %v: %s", err, out)
+		}
+		jpg, err := FFmpegSourceStill(ffmpeg, nil)(context.Background(), StillSource{Input: file}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		size, err := jpeg.DecodeConfig(bytes.NewReader(jpg))
+		if err != nil {
+			t.Fatalf("output is not a JPEG: %v", err)
+		}
+		if got := fmt.Sprintf("%dx%d", size.Width, size.Height); got != c.want {
+			t.Errorf("%s with pixels %s: still %s, want %s", c.size, c.sar, got, c.want)
+		}
+	}
+}
+
 func meanLuma(img image.Image) float64 {
 	ycc, ok := img.(*image.YCbCr)
 	if !ok {

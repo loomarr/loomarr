@@ -281,7 +281,7 @@ func InventoryFactsOf(observed playout.SourceObservation) inventory.SourceFacts 
 			Disposition: inventory.Disposition{Default: stream.Default, Forced: stream.Forced, Comment: stream.Comment,
 				HearingImpaired: stream.HearingImpaired, VisualImpaired: stream.VisualImpaired},
 			Channels: stream.Channels, ChannelLayout: stream.ChannelLayout, SampleRate: stream.SampleRate,
-			Width: stream.Width, Height: stream.Height, FrameRate: stream.FrameRate,
+			Width: stream.Width, Height: stream.Height, SampleAspect: stream.SampleAspect, FrameRate: stream.FrameRate,
 			PixelFormat: stream.PixelFormat, ColorSpace: stream.ColorSpace,
 			ColorTransfer: stream.ColorTransfer, ColorPrimaries: stream.ColorPrimaries,
 			HDR: stream.HDR, DolbyVision: stream.DolbyVision, Interlaced: stream.Interlaced,
@@ -312,6 +312,7 @@ func playoutFormatOf(facts inventory.SourceFacts) media.MediaFormat {
 			format.VideoCodec = strings.ToLower(strings.TrimSpace(stream.Codec))
 			format.Width = stream.Width
 			format.Height = stream.Height
+			format.SampleAspect = media.ParseRatio(stream.SampleAspect)
 			format.FrameRate = playout.ParseFrameRate(stream.FrameRate)
 			format.PixelFormat = strings.ToLower(strings.TrimSpace(stream.PixelFormat))
 			format.ColorTransfer = strings.ToLower(strings.TrimSpace(stream.ColorTransfer))
@@ -402,7 +403,8 @@ func (r *Resolver) probedFormat(ctx context.Context, input string) media.MediaFo
 		if origin, ok := r.ensureLocalInventorySource(ctx, input); ok {
 			source, found, err := r.inventory.ResolveSource(ctx, inventory.SourceRequest{
 				Item: inventory.ItemRef{Origin: &origin}, Now: r.inventoryNow(),
-				Kinds: []inventory.SourceKind{inventory.SourceLocalFile}, RequiredCoverage: []string{"streams"},
+				Kinds:            []inventory.SourceKind{inventory.SourceLocalFile},
+				RequiredCoverage: []string{"streams", inventory.CoverageSampleAspect},
 			})
 			if err == nil && found {
 				format := playoutFormatOf(source.Observation.Facts)

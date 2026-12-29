@@ -146,9 +146,11 @@ type Stream struct {
 	BitRate int `json:"bitRate,omitempty"`
 	// BitDepth is bits per sample: a video's luma depth, or a lossless or PCM audio track's
 	// sample size; 0 when the stream has none to state (lossy audio) or it is unknown (#3228).
-	BitDepth       int    `json:"bitDepth,omitempty"`
-	Width          int    `json:"width,omitempty"`
-	Height         int    `json:"height,omitempty"`
+	BitDepth int `json:"bitDepth,omitempty"`
+	Width    int `json:"width,omitempty"`
+	Height   int `json:"height,omitempty"`
+	// SampleAspect is a video's stored pixel shape as ffprobe prints it, "32:27" on a widescreen DVD.
+	SampleAspect   string `json:"sampleAspect,omitempty"`
 	FrameRate      string `json:"frameRate,omitempty"`
 	PixelFormat    string `json:"pixelFormat,omitempty"`
 	ColorSpace     string `json:"colorSpace,omitempty"`
@@ -241,10 +243,15 @@ type Measurement struct {
 	Observation Observation[SourceFacts] `json:"observation"`
 }
 
+// CoverageSampleAspect is the coverage key of the streams' SampleAspect. A header read, or a
+// measurement recorded without it, covers "streams" alone, so a reader that needs the pixels' shape
+// requires this key and measures the file when it is missing.
+const CoverageSampleAspect = "sampleAspect"
+
 // NewFactsMeasurement is the measurement of one source revision's stream facts, observed at `at`.
-// It is the one place that says what such a measurement covers: the streams were observed, and the
-// audio streams are present or, when the file has none, explicitly empty, so a source with no audio
-// is a known answer rather than an unmeasured one.
+// It is the one place that says what such a measurement covers: the streams and their pixels' shape
+// were observed, and the audio streams are present or, when the file has none, explicitly empty, so a
+// source with no audio is a known answer rather than an unmeasured one.
 func NewFactsMeasurement(id SourceID, revision string, at time.Time, facts SourceFacts) Measurement {
 	audio := CoverageEmpty
 	for _, stream := range facts.Streams {
@@ -257,7 +264,7 @@ func NewFactsMeasurement(id SourceID, revision string, at time.Time, facts Sourc
 		SourceID: id, Revision: revision,
 		Observation: Observation[SourceFacts]{
 			SchemaVersion: 1, ObservedAt: at,
-			Coverage: map[string]Coverage{"streams": CoveragePresent, "audioStreams": audio},
+			Coverage: map[string]Coverage{"streams": CoveragePresent, CoverageSampleAspect: CoveragePresent, "audioStreams": audio},
 			Facts:    facts,
 		},
 	}
