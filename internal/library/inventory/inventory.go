@@ -83,6 +83,9 @@ type ArtworkRef struct {
 	Ref  string `json:"ref"`
 	// Season is the season a season poster belongs to, 0 for the specials; zero for other kinds.
 	Season int `json:"season,omitempty"`
+	// Next is the refs to use when Ref turns out to be no readable image, best first. It serves the
+	// write that carries it and is not stored: Ref alone is the item's fact.
+	Next []string `json:"-"`
 }
 
 type Relationship struct {
