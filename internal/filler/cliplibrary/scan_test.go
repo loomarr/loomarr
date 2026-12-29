@@ -515,10 +515,14 @@ func TestDirSource_ExcludesAliasedNestedWatchSubtree(t *testing.T) {
 }
 
 // When Tunarr IS configured its uuids are attached, so Tunarr-backed channels still build
-// filler-lists from the same catalog.
+// filler-lists from the same catalog. They go by the file's name, since Tunarr reads no sidecar and
+// never sees the name the clip shows (#5195).
 func TestDirSource_AnnotatesWithTunarrIDsWhenAvailable(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "ad1.mp4")
+	if err := asset.WriteSidecarTags(filepath.Join(dir, "ad1.mp4"), asset.SidecarTags{OriginalName: "Crunchy Oats 1988.mp4"}, false); err != nil {
+		t.Fatal(err)
+	}
 
 	src := cliplibrary.DirSource{
 		Layout: testLayout(dir), Probe: fakeProbe(30000),
@@ -529,7 +533,10 @@ func TestDirSource_AnnotatesWithTunarrIDsWhenAvailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(clips) != 1 || clips[0].TunarrProgramID != "tun-123" {
-		t.Errorf("Tunarr id not attached: %+v", clips)
+		t.Fatalf("Tunarr id not attached: %+v", clips)
+	}
+	if clips[0].Name != "Crunchy Oats 1988" {
+		t.Errorf("name = %q, want the sidecar's", clips[0].Name)
 	}
 	if clips[0].Path != "ad1.mp4" {
 		t.Errorf("identity should still be the path, got %q", clips[0].Path)

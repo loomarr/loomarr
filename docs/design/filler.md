@@ -25,7 +25,8 @@ provisioning loop (decision [0006](decisions/0006-filler-is-its-own-pipeline.md)
   being runnable, so a broken vendored binary degrades honestly (409 and the Filler empty state).
 - **Tunarr-backed channels** read a nullable `tunarr_program_id` filled by the idempotent Tunarr
   `local` media-source sync; internal playout reads `path`. One catalog serves both, and an install
-  with no Tunarr leaves the column empty.
+  with no Tunarr leaves the column empty. The sync finds a clip's program by its file name, which is
+  what Tunarr titles it by, never by the name the clip shows.
 
 **Two folders, one intake.** `filler.watch_dir` (default `<clip folder>/_watch`) is where clips
 arrive, from downloads or by hand, and Loomarr drains it. `filler.dir` is the clip folder: every

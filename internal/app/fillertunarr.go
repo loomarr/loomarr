@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/pod"
@@ -61,10 +59,7 @@ func (a fillerSourceAdapter) LocalClipIDsByName(ctx context.Context) (map[string
 	}
 	out := make(map[string]string, len(clips))
 	for _, c := range clips {
-		// Tunarr reports the display name; the scanner derives its Name the same way (base
-		// filename without extension), so strip an extension here if Tunarr kept one.
-		name := strings.TrimSuffix(c.Name, filepath.Ext(c.Name))
-		out[name] = c.ProgramID
+		out[c.Name] = c.ProgramID // Tunarr's title for a local video: its file name without the extension
 	}
 	return out, nil
 }
