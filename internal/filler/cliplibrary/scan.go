@@ -594,9 +594,10 @@ type TunarrClipSource interface {
 	//
 	// By name rather than by path because Tunarr titles a local video by its file name, and that
 	// is the only join key available. Imperfect: two clips with the same basename in different
-	// subfolders collide, so one may get the other's uuid. That is tolerable precisely because
-	// the uuid is not identity — a wrong uuid degrades a Tunarr filler-list, it cannot corrupt
-	// the catalog or internal playout.
+	// subfolders collide, so one may get the other's uuid. That is tolerable because the uuid is
+	// not identity: a wrong one can put the wrong clip on a Tunarr filler-list, or let the space
+	// job take a listed clip for an unlisted one, but it cannot corrupt the catalog or internal
+	// playout. Filed clips are named by hash, so theirs don't collide.
 	LocalClipIDsByName(ctx context.Context) (map[string]string, error)
 }
 

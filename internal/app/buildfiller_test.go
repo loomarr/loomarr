@@ -61,7 +61,7 @@ func TestAFiledClipGetsItsTunarrProgram(t *testing.T) {
 	if err := os.MkdirAll(layout.WatchDir(), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"Crunchy Oats 1988", "Dr. Fizz v1.5 spot"} {
+	for _, name := range []string{"Crunchy Oats 1988", "Fizzy Pop spot"} {
 		if err := os.WriteFile(filepath.Join(layout.WatchDir(), name+".mp4"), []byte(name), 0o600); err != nil {
 			t.Fatal(err)
 		}

@@ -46,8 +46,8 @@ func (a fillerSourceAdapter) EnsureLocalSource(ctx context.Context, dir string) 
 //
 // Name is the only join key Tunarr's scan reports back, so it is what we have. Imperfect: two
 // clips sharing a basename in different subfolders collide and one may take the other's uuid.
-// That is tolerable ONLY because the uuid stopped being identity (§9.1) — a wrong uuid degrades
-// a Tunarr filler-list, it cannot corrupt the catalog or misdirect internal playout, both of
+// That is tolerable ONLY because the uuid is not identity (§9.1) — a wrong one can mislead a Tunarr
+// filler-list and the space job's reading of it, but not the catalog or internal playout, both of
 // which key on the path.
 func (a fillerSourceAdapter) LocalClipIDsByName(ctx context.Context) (map[string]string, error) {
 	if !a.available() {
