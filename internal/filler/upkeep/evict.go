@@ -39,9 +39,9 @@ type Replacement struct{ Worn, Fresh string }
 // #3838), which needs all three. Without Standing and InBreak it still makes room from rejects and uncut
 // reels.
 type Room struct {
-	// Shortfall is how many bytes the library budget is short of the room a refused reservation
-	// asked for; 0 when none was refused or the budget has since made room.
-	Shortfall func(ctx context.Context) (int64, error)
+	// Shortfall is how many bytes the library budget is short of the room refused work asked for; zero
+	// when none was refused or the budget has since made room.
+	Shortfall func(ctx context.Context) (Shortfall, error)
 	// Places is what fetching waits for in a catalog at its limit (#5152). Nil means there is no limit.
 	Places func(ctx context.Context) (acquisition.Places, error)
 	// PlacesMissing is told how many of those places too few clips may go for, by each pass that was asked
@@ -56,6 +56,15 @@ type Room struct {
 	// them out (#5154), and Tunarr may pick any of them for its next break, so none is let go. Nil means
 	// there are none.
 	Listed func(ctx context.Context) (map[string]bool, error)
+}
+
+// Shortfall is the bytes a library budget is short of.
+type Shortfall struct {
+	// Bytes is all of them, which rejects and reels may go for.
+	Bytes int64
+	// OnAir is as many of them as clips on air may go for. It is less than Bytes while fetching rests, as
+	// most of what it brings fits no ad set (#5172).
+	OnAir int64
 }
 
 // held is how many bytes wait in quarantine, 0 when they cannot be measured.
@@ -101,7 +110,9 @@ func (j *Job) finishEvictions(ctx context.Context, res *Result) error {
 //  4. clips that fit no channel, without waiting out their week;
 //  5. surplus beyond what the ad sets and their channels need, most aired first.
 //
-// Only the last two make a place: a rejected clip and a reel don't count toward the catalog limit.
+// Only the last two make a place: a rejected clip and a reel don't count toward the catalog limit. They
+// go for no room fetching waits for while it rests (Shortfall.OnAir), and what is still short is then
+// what other work lacks.
 //
 // A clip an ad set or a channel needs, a clip in a break inside the guide window or on a Tunarr
 // channel's list, a hand-added clip and a pinned clip are never evicted. What a pass sets aside stays
@@ -122,8 +133,9 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 	if err != nil {
 		return err
 	}
-	var need int64
-	if short > 0 {
+	var need int64 // what clips on air may go for
+	var referenced *identity.AssetRefs
+	if short.Bytes > 0 {
 		held, err := j.bin.Held()
 		if err != nil {
 			j.warn("upkeep: the quarantine could not be measured, so nothing is evicted for room; the next pass tries again", "err", err)
@@ -135,13 +147,14 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 			return err
 		}
 		held += resting
-		need = max(short-held-emptied, 0)
-	}
-	var referenced *identity.AssetRefs
-	if need > 0 {
-		if need, err = j.evictOffAir(ctx, res, need, &referenced); err != nil {
-			return err
+		all := max(short.Bytes-held-emptied, 0)
+		left := all
+		if all > 0 {
+			if left, err = j.evictOffAir(ctx, res, all, &referenced); err != nil {
+				return err
+			}
 		}
+		need = max(short.OnAir-held-emptied-(all-left), 0)
 	}
 	missing := 0
 	if need > 0 || places.Leave > 0 {

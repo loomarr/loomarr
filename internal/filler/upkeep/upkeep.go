@@ -183,7 +183,9 @@ type Result struct {
 	WornBytes    int64 // bytes those clips' files put into quarantine
 	Evicted      int   // clips taken off the catalog for room this pass: rejects, uncut reels and clips on air together
 	EvictedBytes int64 // bytes those clips' files put into quarantine
-	StillShort   int64 // bytes a refused fetch still lacks after everything that may go has gone; 0 when a step could not run
+	// StillShort is the bytes refused work still lacks after everything that may go has gone, without what
+	// fetching lacks while it rests (Shortfall.OnAir); 0 when a step could not run.
+	StillShort int64
 	// PlacesMissing is how many places in the catalog fetching still lacks after everything that may go has
 	// gone; 0 when a step could not run.
 	PlacesMissing int

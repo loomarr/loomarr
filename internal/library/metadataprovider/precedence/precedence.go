@@ -116,7 +116,15 @@ type Resolved struct {
 
 	Technical Technical
 
-	Artwork []Picked[mp.ArtworkRef]
+	Artwork []PickedArtwork
+}
+
+// PickedArtwork is one kind's resolved image. Next is the refs the other sources offer for it, best
+// first: precedence ranks a reference without opening it, and the image it picks can turn out to be
+// one nothing can read.
+type PickedArtwork struct {
+	Picked[mp.ArtworkRef]
+	Next []string
 }
 
 // Technical is the resolved technical facts. HDR and Interlaced come from the highest-ranked
@@ -309,22 +317,26 @@ func resolveTechnical(out *Resolved, records []mp.Record) {
 	}
 }
 
-func resolveArtwork(records []mp.Record) []Picked[mp.ArtworkRef] {
-	var out []Picked[mp.ArtworkRef]
+func resolveArtwork(records []mp.Record) []PickedArtwork {
+	var out []PickedArtwork
 	// One image per kind, and per season for season posters.
 	type slot struct {
 		kind   string
 		season int
 	}
-	seen := map[slot]bool{}
+	at := map[slot]int{}
 	for _, rec := range records {
 		for _, art := range rec.Artwork {
-			s := slot{art.Kind, art.Season}
-			if art.Ref == "" || seen[s] {
+			if art.Ref == "" {
 				continue
 			}
-			seen[s] = true
-			out = append(out, Picked[mp.ArtworkRef]{Value: art, From: rec.Source})
+			s := slot{art.Kind, art.Season}
+			if i, picked := at[s]; picked {
+				out[i].Next = append(out[i].Next, art.Ref)
+				continue
+			}
+			at[s] = len(out)
+			out = append(out, PickedArtwork{Picked: Picked[mp.ArtworkRef]{Value: art, From: rec.Source}})
 		}
 	}
 	return out

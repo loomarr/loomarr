@@ -198,13 +198,24 @@ func (a *Adapter) NeedsFor(ctx context.Context, channels []PoolChannel, airings 
 	return needs, nil
 }
 
-// ClipsFor is the most clips the channels' sets and bookends take when nothing is missing. Channels
-// that share a set count it once. A library can meet every target with fewer, since one clip can count
-// for several sets, as a kids' ad does for the family set of its decade.
-func (a *Adapter) ClipsFor(channels []PoolChannel, airings []clips.Airing, spacing time.Duration, now time.Time) int {
-	// An empty catalog is short of all of it.
+// ClipsFor is the most clips the channels' sets and bookends take when nothing is missing, and the
+// holiday ads the channels keep. Channels that share a set count it once. A library can meet every
+// target with fewer, since one clip can count for several sets, as a kids' ad does for the family set
+// of its decade.
+//
+// Of the holiday ads only those the catalog holds count: nothing seeks them, so room for the ones it
+// lacks would stay empty.
+func (a *Adapter) ClipsFor(ctx context.Context, channels []PoolChannel, airings []clips.Airing, spacing time.Duration, now time.Time) (int, error) {
+	if len(channels) == 0 {
+		return 0, nil
+	}
+	catalog, err := a.catalog.AllClips(ctx)
+	if err != nil {
+		return 0, err
+	}
+	// An empty catalog is short of all the sets take.
 	draws, sets := a.adSets(nil, channels, airings, clips.Turnover{}, spacing, now)
-	total := 0
+	total := len(holidayAdsKept(catalog, draws, a.pol()))
 	for _, set := range sets {
 		for _, short := range set.short {
 			total += short
@@ -213,7 +224,7 @@ func (a *Adapter) ClipsFor(channels []PoolChannel, airings []clips.Airing, spaci
 	for _, d := range draws {
 		total += a.bookendsShort(nil, d.w)
 	}
-	return total
+	return total, nil
 }
 
 // airedCountries is the countries whose ads a channel airs, its own first. Nil is any: neither it nor

@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,6 +70,8 @@ type Source struct {
 	// Again downloads the item although it has been downloaded before (source.Item.Again). One that
 	// yields nothing then has gone from the provider, which counts as a failure.
 	Again bool
+	// Retry is an item from the failed-download record rather than a listing (source.Item.Retry).
+	Retry bool
 	// PublicationDir is set only by the Ingestor while downloading into hidden staging. It lets
 	// adapters retain their provider-specific idempotency index without publishing into it.
 	PublicationDir string
@@ -250,7 +253,7 @@ type Plan struct {
 	// skipped counts items Prepare dropped (nothing to fetch, or their estimate failed). They are
 	// reported through Result.Skipped so the run shows them instead of failing the batch.
 	skipped int
-	// lost are the items wanted again that could not be sized. Run counts each as a failed download, and
+	// lost are the items no listing vouches for that could not be sized. Run counts each as a failed download, and
 	// not Prepare, since a batch refused for room is prepared once more in part.
 	lost []lostSource
 	once sync.Once
@@ -278,9 +281,10 @@ type AcquisitionPlan interface {
 //     when the caller supplied them, else storagegovernor.UnknownAcquisitionBudget — and the write
 //     guard aborts the download if it outgrows that cap;
 //   - estimate failed for another reason (provider unreachable): dropped and logged for this pass;
-//   - an item wanted again (Source.Again) that has nothing to fetch or fails its estimate: the run
-//     counts it as a failed download. No listing vouches for it, so it may be gone for good, and only a
-//     counted failure ever lets it rest.
+//   - an item wanted again (Source.Again) or retried (Source.Retry) that has nothing to fetch or fails
+//     its estimate: the run counts it as a failed download. No listing vouches for it, so it may be
+//     gone for good, and only a counted failure ever lets it rest. A provider that gives no answer
+//     says nothing about the item, so that is dropped for this pass like any other estimate.
 //
 // Only when every item was dropped for a failure (not "nothing to fetch") does Prepare return an
 // error, so a provider outage still backs the source off instead of queueing an empty run.
@@ -303,7 +307,7 @@ func (i *Ingestor) Prepare(ctx context.Context, sources []Source, mode storagego
 			plan.Release()
 			return nil, ctx.Err()
 		}
-		if err != nil && source.Again {
+		if err != nil && (source.Again || source.Retry) && !unanswered(err) {
 			plan.lost = append(plan.lost, lostSource{source: source, cause: err})
 			continue
 		}
@@ -341,6 +345,14 @@ func (i *Ingestor) Prepare(ctx context.Context, sources []Source, mode storagego
 		return nil, estimateFailures
 	}
 	return plan, nil
+}
+
+// unanswered reports whether err is a request that got no answer: the connection, its name lookup or
+// its TLS failed, or it timed out. yt-dlp reports a failed connection only as text, as it does a
+// video that is gone, so one of its own reads as a refusal.
+func unanswered(err error) bool {
+	var n net.Error
+	return errors.As(err, &n)
 }
 
 // wanted is the room for the items a batch has left, each taken to be as large as the one refused:

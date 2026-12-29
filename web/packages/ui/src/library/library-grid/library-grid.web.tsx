@@ -1,5 +1,5 @@
 import { defaultRangeExtractor, measureElement, useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, type ReactElement, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { LibraryGridProps } from "./library-grid.type";
 
@@ -39,6 +39,13 @@ const scrollerOf = (node: DomNode | null): DomNode | null => {
 // sit above it in the same scroller.
 const offsetIn = (list: DomNode, scroller: DomNode) =>
   list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+
+// The grid renders several times as it opens (it finds its scroller, its offset, then each row's
+// height) and on every scroll, while a row's posters stay the same: a row is drawn again only when
+// its titles or the way they are drawn change. The cast keeps the row's type, which memo drops.
+const RowContent = memo(
+  ({ row, renderRow }: Pick<LibraryGridProps<unknown>, "renderRow"> & { row: unknown }) => renderRow(row),
+) as <Row>(props: Pick<LibraryGridProps<Row>, "renderRow"> & { row: Row }) => ReactElement;
 
 const LibraryGrid = <Row,>({
   rows,
@@ -156,7 +163,7 @@ const LibraryGrid = <Row,>({
               transform: `translateY(${item.start - margin}px)`,
             }}
           >
-            {renderRow(row)}
+            <RowContent renderRow={renderRow} row={row} />
           </div>
         );
       })}

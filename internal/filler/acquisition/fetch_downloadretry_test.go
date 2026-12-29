@@ -100,6 +100,9 @@ func TestFetch_ADueItemIsRetriedFromItsRecord(t *testing.T) {
 		fx.stub.sourceID != "9000a1" || fx.stub.sourceKind != "archive" || fx.stub.queued[0] != "https://archive.org/details/item-a" {
 		t.Fatalf("result = %+v ingest = %s/%s %v %v, want the item queued under its own source", res, fx.stub.sourceID, fx.stub.sourceKind, fx.stub.queuedIDs, fx.stub.queued)
 	}
+	if !slices.Equal(fx.stub.queuedRetries, []string{"item-a"}) {
+		t.Errorf("queued as a retry = %v, want the item, since no listing vouches for it", fx.stub.queuedRetries)
+	}
 
 	// The download is in flight, and a slow one outlasts the wait for room: no pass starts another
 	// copy until the claim has run out.
@@ -163,6 +166,9 @@ func TestFetch_RetriesTakeWhatThereIsRoomFor(t *testing.T) {
 	res := fx.run(t)
 	if res.Queued != 2 || len(fx.stub.queued) != 2 {
 		t.Fatalf("result = %+v queued = %v, want the two there was room for", res, fx.stub.queued)
+	}
+	if fx.stub.asks || fx.fetcher.WaitingForRoom().Bytes != 0 {
+		t.Fatal("fetching asks for the retry's room, want it left to the storage governor")
 	}
 	fx.now = fx.now.Add(acquisition.DownloadWait + time.Minute)
 	due, err := fx.ledger.ClaimDueDownloads(t.Context(), fx.now, fx.now.Add(time.Hour), 5)

@@ -60,13 +60,13 @@ func TestAFullBudgetDoesNotStopFiller(t *testing.T) {
 	clock := t0
 	now := func() time.Time { return clock }
 	job := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil).WithRoom(Room{
-		Shortfall: func(ctx context.Context) (int64, error) {
+		Shortfall: func(ctx context.Context) (Shortfall, error) {
 			g := budgetGovernor(f.dir, budget)
 			if lease, _ := g.Reserve(ctx, storagegovernor.Request{Path: f.dir, EstimatedBytes: ask}); lease != nil {
 				lease.Release()
-				return 0, nil
+				return Shortfall{}, nil
 			}
-			return g.LibraryShortfall(ctx, f.dir, storagegovernor.DomainFiller), nil
+			return shortOf(g.LibraryShortfall(ctx, f.dir, storagegovernor.DomainFiller)), nil
 		},
 		Standing: func(context.Context) (Standing, error) { return Standing{}, nil },
 		InBreak:  func(context.Context) (map[string]bool, error) { return nil, nil },
@@ -154,13 +154,16 @@ func newRoomFixture(t *testing.T) *roomFixture {
 // processStart is when the process that built a roomFixture's job started.
 var processStart = t0.Add(-6 * time.Hour)
 
+// shortOf is a budget short of this many bytes that any clip may go for.
+func shortOf(bytes int64) Shortfall { return Shortfall{Bytes: bytes, OnAir: bytes} }
+
 // job is a pass that finds the budget short by short bytes, in a process running since processStart.
 func (r *roomFixture) job(short int64, now func() time.Time) *Job {
 	clock := func() time.Time { return processStart }
 	job := New(r.store, quarantine.New(r.dir, now), nil, r.dir, func() time.Time { return clock() }, nil)
 	clock = now
 	return job.WithRoom(Room{
-		Shortfall: func(context.Context) (int64, error) { return short, nil },
+		Shortfall: func(context.Context) (Shortfall, error) { return shortOf(short), nil },
 		Standing:  func(context.Context) (Standing, error) { return Standing{Idle: r.idle, Surplus: r.surplus}, nil },
 		InBreak:   func(context.Context) (map[string]bool, error) { return r.inBreak, nil },
 		Listed:    r.listed,
@@ -210,6 +213,44 @@ func TestRoomIsMadeInOrderAndStopsWhenItIsEnough(t *testing.T) {
 			}
 			if res.Evicted != n || res.EvictedBytes != int64(n)*r.clipSize {
 				t.Errorf("Run = %+v, want %d clips and %d bytes evicted", res, n, int64(n)*r.clipSize)
+			}
+		})
+	}
+}
+
+// While fetching rests, clips on air go only for the room other work lacks (#5172). Rejects and reels go
+// for fetching's as well, and what they free counts toward both. The room fetching still lacks then is no
+// shortage a person can mend.
+func TestClipsOnAirMakeNoRoomForFetchingThatRests(t *testing.T) {
+	onAir := []string{"idle, most aired", "idle, less aired", "surplus, most aired", "surplus, less aired"}
+	offAir := []string{"reject, older", "reject, newer", "uncut reel, older", "uncut reel, newer"}
+	for _, tc := range []struct {
+		name        string
+		all, others int // clips' worth of disk that is lacked, and that other work than fetching lacks
+		want        []string
+		stillShort  int
+	}{
+		{name: "fetching alone, and rejects are enough", all: 2, want: offAir[:2]},
+		{name: "fetching alone, and they are not", all: 7, want: offAir},
+		{name: "other work lacks less than they free", all: 7, others: 3, want: offAir},
+		{name: "other work lacks more than they free", all: 9, others: 6, want: slices.Concat(offAir, onAir[:2])},
+		{name: "other work lacks more than there is", all: 10, others: 9, want: slices.Concat(offAir, onAir), stillShort: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRoomFixture(t)
+			job := r.job(0, func() time.Time { return t0 })
+			job.room.Shortfall = func(context.Context) (Shortfall, error) {
+				return Shortfall{Bytes: int64(tc.all) * r.clipSize, OnAir: int64(tc.others) * r.clipSize}, nil
+			}
+			res, err := job.Run(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if gone := slices.Sorted(maps.Keys(r.gone())); !slices.Equal(gone, slices.Sorted(slices.Values(tc.want))) {
+				t.Errorf("%v went, want %v", gone, tc.want)
+			}
+			if want := int64(tc.stillShort) * r.clipSize; res.StillShort != want {
+				t.Errorf("still short of %d bytes, want %d", res.StillShort, want)
 			}
 		})
 	}
@@ -435,7 +476,7 @@ func TestAClipListedAndRejectedDuringThePassStays(t *testing.T) {
 	r := newRoomFixture(t)
 	job := r.job(1<<40, func() time.Time { return t0 })
 	shortfall := job.room.Shortfall
-	job.room.Shortfall = func(ctx context.Context) (int64, error) { // the last read before room is made
+	job.room.Shortfall = func(ctx context.Context) (Shortfall, error) { // the last read before room is made
 		r.lists = map[string]bool{hashOf("listed, then rejected"): true}
 		r.files["listed, then rejected"] = r.fill(t, r.reject(t, hashOf("listed, then rejected"), "run-1", "", t0), 1000)
 		return shortfall(ctx)
@@ -503,7 +544,7 @@ func TestAnUncutReelStaysUntilRoomIsAskedFor(t *testing.T) {
 	reel := f.uncutReel(t, hashOf("uncut"), "run-1", t0.Add(time.Hour))
 	now := t0
 	job := New(f.store, quarantine.New(f.dir, func() time.Time { return now }), nil, f.dir, func() time.Time { return now }, nil).
-		WithRoom(Room{Shortfall: func(context.Context) (int64, error) { return 0, nil }})
+		WithRoom(Room{Shortfall: func(context.Context) (Shortfall, error) { return Shortfall{}, nil }})
 	now = t0.Add(30 * 24 * time.Hour)
 	if res, err := job.Run(context.Background()); err != nil || res.Evicted != 0 || !exists(reel) {
 		t.Fatalf("Run = %+v, %v; want the reel kept", res, err)
@@ -515,7 +556,7 @@ func TestNothingIsEvictedWhileTheShortfallCannotBeRead(t *testing.T) {
 	r := newRoomFixture(t)
 	down := errors.New("channels down")
 	job := r.job(0, func() time.Time { return t0 })
-	job.room.Shortfall = func(context.Context) (int64, error) { return 1 << 40, down }
+	job.room.Shortfall = func(context.Context) (Shortfall, error) { return shortOf(1 << 40), down }
 	if res, err := job.Run(context.Background()); !errors.Is(err, down) || res.Evicted != 0 {
 		t.Fatalf("Run = %+v, %v; want nothing evicted and the reason", res, err)
 	}
@@ -636,7 +677,7 @@ func TestAnEvictionInterruptedAtAnyStepIsFinishedByTheNextPass(t *testing.T) {
 			playback := f.ready(t, hashOf("evicted"), "run-1", master)
 			standing := Standing{Idle: []string{hashOf("evicted")}}
 			room := Room{
-				Shortfall: func(context.Context) (int64, error) { return 1, nil },
+				Shortfall: func(context.Context) (Shortfall, error) { return shortOf(1), nil },
 				Standing:  func(context.Context) (Standing, error) { return standing, nil },
 				InBreak:   func(context.Context) (map[string]bool, error) { return nil, nil },
 			}

@@ -309,7 +309,11 @@ func (a *Operator) Ingest(ctx context.Context, req acquisition.IngestRequest) (s
 	if req.Origin() == acquisition.OriginAsked {
 		a.rememberSources(ctx, req.URLs())
 	}
-	return a.ingest(ctx, req.Trigger(), req.PullID(), req.AcquisitionTargets(), req.Commit())
+	mode := storagegovernor.Automatic
+	if req.AsksForRoom() {
+		mode = storagegovernor.Asking
+	}
+	return a.ingest(ctx, req.Trigger(), req.PullID(), req.AcquisitionTargets(), mode, req.Commit())
 }
 
 // ingest prepares, records and launches one download run for a validated request.
@@ -318,6 +322,7 @@ func (a *Operator) ingest(
 	trigger acquisition.Trigger,
 	pullID string,
 	targets []acquisition.AcquisitionTarget,
+	mode storagegovernor.Mode,
 	commit func(context.Context, acquisition.AcquisitionRun) error,
 ) (string, error) {
 	if a.c.Fetcher == nil {
@@ -357,11 +362,12 @@ func (a *Operator) ingest(
 		sources = append(sources, fetch.Source{
 			ID: target.SourceID, AcquisitionID: jobID,
 			Kind: kind, URL: target.URL, RemoteID: target.RemoteID,
-			DurationMS: target.DurationMS, Height: target.Height, Gap: target.Gap, Again: target.Again,
+			DurationMS: target.DurationMS, Height: target.Height, Gap: target.Gap,
+			Again: target.Again, Retry: target.Retry,
 		})
 	}
 	sourceID := commonAcquisitionSource(targets)
-	plan, err := a.c.Fetcher.Prepare(ctx, sources, storagegovernor.Automatic)
+	plan, err := a.c.Fetcher.Prepare(ctx, sources, mode)
 	if err != nil {
 		return "", err
 	}

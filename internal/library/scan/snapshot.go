@@ -56,7 +56,7 @@ func revision(st naming.Stat) string { return fmt.Sprintf("stat:%d:%d", st.Size,
 // writeVersion changes when what a write produces from the same inputs changes, so every file is
 // written once more with the new shape; its header is kept, so none is opened again. What each
 // version changed is in docs/design/library.md, "Write versions".
-const writeVersion = 93
+const writeVersion = 94
 
 // identityDigest digests everything that says what a file is, so a change to any of it, and
 // nothing else, rewrites the file's inventory item. version is the writeVersion and reader the
@@ -399,7 +399,7 @@ func itemFacts(r precedence.Resolved) (inventory.ItemFacts, map[string]inventory
 		f.SeasonNumber, f.EpisodeNumber, f.EpisodeEnd = r.Numbering.Value.Season, r.Numbering.Value.Episode, r.Numbering.Value.EpisodeEnd
 	}
 	for _, a := range r.Artwork {
-		f.Artwork = append(f.Artwork, inventory.ArtworkRef{Kind: a.Value.Kind, Ref: a.Value.Ref, Season: a.Value.Season})
+		f.Artwork = append(f.Artwork, inventory.ArtworkRef{Kind: a.Value.Kind, Ref: a.Value.Ref, Season: a.Value.Season, Next: a.Next})
 	}
 	for _, p := range r.Parent {
 		f.Relationships = append(f.Relationships, inventory.Relationship{

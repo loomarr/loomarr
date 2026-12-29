@@ -177,6 +177,12 @@ func isPermanentFetchError(err error) bool {
 	return errors.As(err, &w) && permanentWorkerCodes[w.Code]
 }
 
+// Refused reports whether an Ingest failed for what its bytes are: over the upload cap, or input
+// the worker refuses. The same bytes fail again; any other failure may pass.
+func Refused(err error) bool {
+	return errors.Is(err, errTooLarge) || isPermanentFetchError(err)
+}
+
 func isUnreachable(err error) bool {
 	var u unreachableError
 	return errors.As(err, &u) && !isPermanentFetchError(err)

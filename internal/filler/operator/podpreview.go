@@ -225,14 +225,15 @@ func (a PodPreview) Standing(ctx context.Context, airings []clips.Airing, spacin
 	return a.pods.StandingFor(ctx, kept, airings, turnover, spacing, now)
 }
 
-// Clips is the most clips the channels' ad sets take when nothing is missing, for the library's
-// storage allowance to be sized by. A paused channel counts, as in Standing.
+// Clips is the most clips the channels' ad sets take when nothing is missing, and the holiday ads the
+// channels keep, for the library's storage allowance to be sized by. A paused channel counts, as in
+// Standing.
 func (a PodPreview) Clips(ctx context.Context, airings []clips.Airing, spacing time.Duration, now time.Time) (int, error) {
 	kept, err := a.managedChannels(ctx)
 	if err != nil {
 		return 0, err
 	}
-	return a.pods.ClipsFor(kept, airings, spacing, now), nil
+	return a.pods.ClipsFor(ctx, kept, airings, spacing, now)
 }
 
 // managedChannels is every channel Loomarr keeps, the paused ones included.

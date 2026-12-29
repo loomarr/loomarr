@@ -231,7 +231,9 @@ func (c *sourceCheck) queue(ctx context.Context, selected []Decision, offered ma
 			Gap: decision.Gap,
 		})
 	}
-	fit, wants, err := f.ingestWhatFits(ctx, src.ID, src.Kind, items)
+	// The governor remembers no refusal of an unattended check, or clips on air would go for it. What room
+	// is wanted is for checkSource to say, and it says nothing when the sets can't be read.
+	fit, wants, err := f.ingestWhatFits(ctx, src.ID, src.Kind, items, p.scheduled)
 	c.wants = wants
 	if err != nil {
 		return c.fail(ctx, "queue", "queue", "filler auto-fetch: queueing failed", err)

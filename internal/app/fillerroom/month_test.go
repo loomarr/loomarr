@@ -128,7 +128,8 @@ type month struct {
 	refused    int
 	runs       int
 	evenings   int
-	// wearsAfter is what wears an ad out, zero for never.
+	// wearsAfter is what wears an ad out: more airings than any ad has here, unless a test sets it. The
+	// app always has a limit too, and with none no arrival is ever seen to take a place in a set.
 	wearsAfter clips.Wear
 	// tunarr plays every channel when it is set. Nobody's viewing is seen then, and listed is how long
 	// each clip has been on some channel's list.
@@ -152,6 +153,7 @@ func newMonth(t *testing.T, budget int64, supply int, eras ...[2]int) *month {
 		now:   time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC),
 		items: map[string]*monthItem{}, downloads: map[string]int{},
 		rest: pod.FreshnessNormal.ReturnsAfter(), returned: map[string]int64{}, listed: map[string]time.Duration{},
+		wearsAfter: clips.Wear{Airings: 1_000_000},
 	}
 	log := slog.New(slog.DiscardHandler)
 	clock := func() time.Time { return m.now }
@@ -270,8 +272,12 @@ func (m *month) Ingest(ctx context.Context, req acquisition.IngestRequest) (stri
 	for _, target := range targets {
 		wanted = append(wanted, fetch.Source{Kind: fetch.Kind(target.Kind), URL: target.URL, DurationMS: target.DurationMS, Height: target.Height})
 	}
+	mode := storagegovernor.Automatic
+	if req.AsksForRoom() {
+		mode = storagegovernor.Asking
+	}
 	plan, err := fetch.New(fetch.Downloaders{}, m.dir, m.st, slog.New(slog.DiscardHandler)).
-		WithStorageGovernor(m.governor).Prepare(ctx, wanted, storagegovernor.Automatic)
+		WithStorageGovernor(m.governor).Prepare(ctx, wanted, mode)
 	if err != nil {
 		m.refused++
 		return "", err
@@ -729,7 +735,7 @@ func TestAMonthOfFetchingAndLettingGoSettles(t *testing.T) {
 					if d.got+d.gone > 0 {
 						t.Errorf("day %d: %d clips downloaded and %d let go, want the library settled", n, d.got, d.gone)
 					}
-					if waiting := m.fetcher.WaitingForRoom(); tc.lacks == 0 && waiting > 0 {
+					if waiting := m.fetcher.WaitingForRoom().Bytes; tc.lacks == 0 && waiting > 0 {
 						t.Errorf("day %d: full sets still wait for %d bytes of room", n, waiting)
 					}
 				}

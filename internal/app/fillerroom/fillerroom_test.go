@@ -58,10 +58,10 @@ func (p roomPods) Standing(context.Context, []clips.Airing, time.Duration, time.
 	return p.standing, p.standingErr
 }
 
-// waitingFor is fetching that waits for this much room and for no place.
-type waitingFor int64
+// waitingFor is fetching that waits for this room and for no place.
+type waitingFor acquisition.Room
 
-func (w *waitingFor) WaitingForRoom() int64 { return int64(*w) }
+func (w *waitingFor) WaitingForRoom() acquisition.Room { return acquisition.Room(*w) }
 func (*waitingFor) WaitingForPlaces(context.Context) (acquisition.Places, error) {
 	return acquisition.Places{}, nil
 }
@@ -99,7 +99,8 @@ func TestTheRoomPassesOnHowTheChannelsStand(t *testing.T) {
 }
 
 // Upkeep makes room for whichever is more, the reservation the governor refused or what fetching waits
-// for, less the room there already is (#5142).
+// for, less the room there already is (#5142). Clips on air go for either, but for no more than the
+// refused reservation lacks while fetching rests (#5172).
 func TestTheRoomIsShortOfWhatFetchingWaitsFor(t *testing.T) {
 	const mib = int64(1 << 20)
 	dir := t.TempDir()
@@ -114,33 +115,38 @@ func TestTheRoomIsShortOfWhatFetchingWaitsFor(t *testing.T) {
 	var waiting waitingFor
 	room := New(governor, &waiting, dir, roomStore{}, roomPods{clips: new(int)}, nil, Tunarr{},
 		func() time.Duration { return time.Hour }, time.Now)
-	short := func() int64 {
-		bytes, err := room.Shortfall(t.Context())
+	short := func(what string, all, onAir int64) {
+		t.Helper()
+		got, err := room.Shortfall(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
-		return bytes / mib
+		if want := (upkeep.Shortfall{Bytes: all * mib, OnAir: onAir * mib}); got != want {
+			t.Errorf("%s: short of %+v, want %+v", what, got, want)
+		}
+	}
+	refuse := func(bytes int64) {
+		t.Helper()
+		if lease, _ := governor.Reserve(t.Context(), storagegovernor.Request{
+			Path: dir, Domain: storagegovernor.DomainFiller, EstimatedBytes: bytes, Mode: storagegovernor.Automatic,
+		}); lease != nil {
+			t.Fatal("setup: a reservation over the allowance was granted")
+		}
 	}
 
-	if got := short(); got != 0 {
-		t.Fatalf("short of %d MiB with nothing waiting, want 0", got)
-	}
-	waiting = waitingFor(90 * mib)
-	if got := short(); got != 0 {
-		t.Fatalf("short of %d MiB with room for all that waits, want 0", got)
-	}
-	waiting = waitingFor(160 * mib)
-	if got := short(); got != 60 {
-		t.Fatalf("short of %d MiB, want the 60 that what waits lacks", got)
-	}
-	if lease, _ := governor.Reserve(t.Context(), storagegovernor.Request{
-		Path: dir, Domain: storagegovernor.DomainFiller, EstimatedBytes: 180 * mib, Mode: storagegovernor.Automatic,
-	}); lease != nil {
-		t.Fatal("setup: a reservation over the allowance was granted")
-	}
-	if got := short(); got != 80 {
-		t.Fatalf("short of %d MiB, want the 80 the larger, refused reservation lacks", got)
-	}
+	short("nothing waits", 0, 0)
+	waiting = waitingFor{Bytes: 90 * mib}
+	short("there is room for all that waits", 0, 0)
+	waiting = waitingFor{Bytes: 160 * mib}
+	short("there is not", 60, 60)
+	waiting.Rest = true
+	short("what waits rests", 60, 0)
+	refuse(130 * mib)
+	short("what waits rests, and other work lacks less", 60, 30)
+	refuse(180 * mib)
+	short("what waits rests, and other work lacks more", 80, 80)
+	waiting.Rest = false
+	short("other work lacks more", 80, 80)
 }
 
 // Asking what the library is short of sizes an automatic allowance for the channels as they are, so
@@ -151,20 +157,20 @@ func TestTheRoomGrowsWithTheChannels(t *testing.T) {
 	governor := storagegovernor.New(roomDisk{}, func(storagegovernor.Domain) storagegovernor.Policy {
 		return storagegovernor.Policy{AutomaticBudget: true}
 	})
-	pods, waiting := roomPods{clips: new(int)}, waitingFor(30*gib)
+	pods, waiting := roomPods{clips: new(int)}, waitingFor{Bytes: 30 * gib}
 	room := func(pods roomPods) upkeep.Room {
 		return New(governor, &waiting, "/clips", roomStore{}, pods, nil, Tunarr{},
 			func() time.Duration { return time.Hour }, time.Now)
 	}
-	if short, err := room(roomPods{}).Shortfall(t.Context()); err == nil || short != 0 {
-		t.Fatalf("short of %d GiB, %v with the channels unread, want an error", short/gib, err)
+	if short, err := room(roomPods{}).Shortfall(t.Context()); err == nil || short.Bytes != 0 {
+		t.Fatalf("short of %d GiB, %v with the channels unread, want an error", short.Bytes/gib, err)
 	}
-	if short, err := room(pods).Shortfall(t.Context()); err != nil || short != 10*gib {
-		t.Fatalf("short of %d GiB, %v with no channel, want the 10 past the starting 20", short/gib, err)
+	if short, err := room(pods).Shortfall(t.Context()); err != nil || short.Bytes != 10*gib {
+		t.Fatalf("short of %d GiB, %v with no channel, want the 10 past the starting 20", short.Bytes/gib, err)
 	}
 	*pods.clips = 400
-	if short, err := room(pods).Shortfall(t.Context()); err != nil || short != 0 {
-		t.Fatalf("short of %d GiB, %v with channels that need 400 clips, want 0", short/gib, err)
+	if short, err := room(pods).Shortfall(t.Context()); err != nil || short.Bytes != 0 {
+		t.Fatalf("short of %d GiB, %v with channels that need 400 clips, want 0", short.Bytes/gib, err)
 	}
 	got := governor.Snapshot(t.Context(), "/clips").Snapshot.SoftBudgetBytes
 	if want := 400 * int64(clipBytes) * 3 / 2; got != want {

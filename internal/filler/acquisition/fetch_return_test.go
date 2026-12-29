@@ -112,6 +112,9 @@ func TestFetch_ReturningAdsWaitForRoomAndForTheirSource(t *testing.T) {
 	if !slices.Equal(fx.stub.queuedNames(), []string{"gone-1"}) {
 		t.Fatalf("queued = %v, want the one there was room for", fx.stub.queuedNames())
 	}
+	if fx.stub.asks || fx.fetcher.WaitingForRoom().Bytes != 0 {
+		t.Fatal("fetching asks for the returning ad's room, want it left to the storage governor")
+	}
 	fx.stub.room = 0
 	fx.now = fx.now.Add(acquisition.DownloadWait + time.Minute)
 	fx.run(t)

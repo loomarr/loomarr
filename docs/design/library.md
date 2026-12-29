@@ -594,8 +594,11 @@ step 5). Nothing reads the scanner's origins until the cutover.
   bytes when they arrive; until then the API leaves the poster out. A new poster replaces the old
   ref, and a title with none lets it go. An artwork file beside the media is one of its sidecars,
   so adding or changing one rewrites the title; a folder's own art (`poster.jpg`) counts only for
-  the folder's one video. A poster that fails to import leaves the title as it was, and the next
-  write tries again. A movie the walk wrote while its catalog record was still to come takes the
+  the folder's one video. An artwork file that is no usable image counts as absent, and the next
+  source's image of that kind is used, or none (#5175): one the worker can't read (an SVG named
+  `.png`), an empty file, one over the upload cap (`images.max_upload_bytes`) or a symlink. The scan
+  logs it. Any other failure, such as the
+  worker being down, leaves the title as it was, and the next write tries again. A movie the walk wrote while its catalog record was still to come takes the
   record's artwork when the header stage writes it with that record.
 - **Cast and crew photos** (#4476). Every few minutes the Library adopts the photo of each person
   who directed or created a listed title, or is among its ten top-billed actors, and has an https
@@ -1466,6 +1469,9 @@ header is kept, so no file is opened again. Each version and what it changed:
   exact edition label. A title whose copies read "Extended" and "Extended Edition" takes one label,
   so its extra copy reads as an extra again. Every file is written once more with no header read:
   one inventory write per file, as for 92, with artwork handed over again the same way.
+- **94:** an artwork file beside the media that is no usable image counts as absent (#5175, "Posters,
+  backdrops and logos"), so a title whose logo file is an SVG named `.png` takes its provider's.
+  Every file is written once more with no header read, as for 92.
 
 ## Search
 
