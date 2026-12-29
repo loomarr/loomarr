@@ -22,8 +22,6 @@ import { ChannelAdvanced } from "./-channel-advanced";
 const InfoScreen = () => {
   const { id, channel: ch, isAdmin, air, ready, total, savePolicy, saveLogo } = useChannelDetail();
   const navigate = Route.useNavigate();
-  // A channel with nothing to play is dark, and says why above (#3357).
-  const fillsIn = ready < total && !ch.nothingToPlay;
   // Build schedule (#2728) asks the server to converge the channel now. The `channel` SSE frame
   // refreshes the page when it lands; a failure says so.
   const reconcile = channelsApi.useReconcileChannel({
@@ -81,7 +79,7 @@ const InfoScreen = () => {
           <Stack borderColor="borderDecorative" borderTopWidth={1} paddingTop={12}>
             <Text as="p" textRole="compact">
               <Text as="span" textRole="cardLabel">{`${ready} of ${pluralize(total, "title")} ready`}</Text>
-              {fillsIn && (
+              {ready < total && !ch.nothingToPlay && (
                 <Text as="span" textRole="compact" tone="secondary">
                   {" "}
                   , the rest fill in as titles arrive, so the channel never goes dark.
