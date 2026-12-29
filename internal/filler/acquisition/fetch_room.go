@@ -23,8 +23,8 @@ type NoRoom interface {
 
 // ingestWhatFits queues a source's items and returns how many it queued, from the first, and the
 // library room the rest want. A batch the disk has room for only part of is cut to that part, so a
-// nearly full library goes on taking what it can while room is made for the rest. asks is whether the
-// caller goes on to ask for that room (WaitingForRoom), or leaves it to the storage governor.
+// nearly full library goes on taking what it can while room is made for the rest. asks is whether it is
+// for the caller to ask for that room (WaitingForRoom), and not for the storage governor.
 func (f *Fetcher) ingestWhatFits(ctx context.Context, sourceID, kind string, items []source.Item, asks bool) (fit int, wants int64, err error) {
 	request := func(items []source.Item) IngestRequest {
 		req := NewSourceIngest(sourceID, kind, items)

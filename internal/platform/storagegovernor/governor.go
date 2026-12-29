@@ -24,8 +24,8 @@ type Mode uint8
 const (
 	Automatic Mode = iota
 	ConfirmedManual
-	// Asking is automatic work that remembers the room it was refused and says so itself, so the
-	// governor doesn't: LibraryShortfall is the room other work was refused.
+	// Asking is automatic work that says itself what room is wanted for it, if any, so the governor
+	// doesn't remember its refusals: LibraryShortfall is the room other work was refused.
 	Asking
 )
 

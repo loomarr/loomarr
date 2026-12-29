@@ -231,8 +231,8 @@ func (c *sourceCheck) queue(ctx context.Context, selected []Decision, offered ma
 			Gap: decision.Gap,
 		})
 	}
-	// Every unattended check answers for its own room. One that can't read the sets asks for none (check),
-	// rather than leave the governor a refusal that clips on air would go for.
+	// The governor remembers no refusal of an unattended check, or clips on air would go for it. What room
+	// is wanted is for checkSource to say, and it says nothing when the sets can't be read.
 	fit, wants, err := f.ingestWhatFits(ctx, src.ID, src.Kind, items, p.scheduled)
 	c.wants = wants
 	if err != nil {

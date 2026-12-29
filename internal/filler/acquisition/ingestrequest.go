@@ -73,14 +73,15 @@ func (r IngestRequest) Origin() Origin { return r.origin }
 // URLs are the named targets of an OriginAsked request.
 func (r IngestRequest) URLs() []string { return r.urls }
 
-// AskingForRoom is the request made by a caller that asks for the room it is refused (AsksForRoom).
+// AskingForRoom is the request made by a caller that decides itself whether the room it is refused is
+// asked for (AsksForRoom).
 func (r IngestRequest) AskingForRoom() IngestRequest {
 	r.asksForRoom = true
 	return r
 }
 
-// AsksForRoom is whether the caller remembers the room the request is refused and asks for it itself
-// (Fetcher.WaitingForRoom), so nobody else needs to.
+// AsksForRoom is whether the room the request is refused is the caller's to ask for, or not
+// (Fetcher.WaitingForRoom), so nobody else does.
 func (r IngestRequest) AsksForRoom() bool { return r.asksForRoom }
 
 // PullID is the pull an OriginPull request approves, or empty for any other origin.

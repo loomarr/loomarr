@@ -910,10 +910,10 @@ clips on air make a place (rungs 4 and 5 below), since rejects and reels don't c
   there were as many such as one check takes, no clip makes way for the next. As those downloads turn a
   week old they stop counting, and another batch is tried. A download that is refused doesn't count, since
   it leaves the catalog, nor does a reel, which is never in it. One a person asked for does. A full budget
-  rests in the same way (#5172): no clip
-  on air goes for the room fetching waits for, though rejects and reels do, and clips on air still go for
-  what other work lacks, such as preparing an ad that has arrived. A pass that can't read the sets leaves
-  the rest and the room asked for as they were.
+  rests in the same way (#5172): no clip on air goes for the room fetching waits for, though rejects and
+  reels do, and clips on air still go for what other work lacks, such as preparing an ad that has arrived.
+- **A pass that can't read the sets asks for nothing**, and leaves the rest and what was asked for before
+  as they were.
 - **The Filler page names the limit** when a set is short and fewer clips may go than were asked for, or
   when for a day no pass could tell which may, as while Tunarr is away. A full catalog whose sets are
   full, or that has clips to spare, needs nobody's attention.

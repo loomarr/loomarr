@@ -97,8 +97,8 @@ type Fetcher struct {
 const TargetRecheck = 15 * time.Minute
 
 // WithCoverageGaps steers each pass toward what the live channels' ad sets are short of (#749,
-// NewCoverageGaps). Optional: without it a pass ranks by quality and diversity alone, as it
-// always has.
+// NewCoverageGaps). Optional: without it a pass ranks by quality and diversity alone, and what it is
+// refused room for has none made for it.
 func (f *Fetcher) WithCoverageGaps(gaps func(context.Context) (CoverageGaps, error)) *Fetcher {
 	f.gaps = gaps
 	return f
@@ -254,14 +254,15 @@ func (f *Fetcher) run(ctx context.Context, sourceID string, scheduled bool) (Fet
 	if err != nil {
 		return res, err
 	}
-	if scheduled && p.targeted { // sets that can't be read say nothing of what fits them
+	if p.gaps.Only { // sets that can't be read say nothing of what fits them
 		f.room.setRest(p.gaps.missing(p.globalPerRun))
 	}
 	switch {
 	case !scheduled: // a person's own check says nothing of what the sets wait for
+	case stop && !p.targeted: // nor does a full catalog, of sets that can't be read
 	case stop && res.StoppedBy == "catalog":
 		// One source's share and not all the sets lack: whether any source has more is only known once it
-		// is asked, and a clip that has made way for nothing is lost. Sets that can't be read lack 0.
+		// is asked, and a clip that has made way for nothing is lost.
 		f.room.setPlaces(min(p.gaps.Short(), p.globalPerRun), now)
 	case stop:
 		f.room.clear() // nothing is fetched until a set is short again

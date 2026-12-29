@@ -603,7 +603,7 @@ func TestFetch_WaitsForRoomOnlyWhileASetNeedsIt(t *testing.T) {
 func TestFetch_RoomRestsWhileWhatComesFitsNoSet(t *testing.T) {
 	stub := &fetchStub{
 		sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}},
-		offers:  refs("a", "b", "c", "d", "e"), room: 2,
+		offers:  refs("a", "b", "c", "d", "e"),
 	}
 	gaps := gapsOf(ads(nineties, 9))
 	var unread error
@@ -619,16 +619,18 @@ func TestFetch_RoomRestsWhileWhatComesFitsNoSet(t *testing.T) {
 		placed, spare int
 		byHand        bool
 		unread        error
-		rest          bool
+		room          int // of the five items, how many there is room for
+		want          acquisition.Room
 	}{
-		{name: "fewer than a batch missed", spare: 4},
-		{name: "a batch missed", spare: 5, rest: true},
-		{name: "a person checks the source", placed: 9, byHand: true, rest: true},
-		{name: "the sets can't be read", placed: 9, unread: errors.New("no channels"), rest: true},
-		{name: "as many took a place", placed: 5, spare: 5},
-		{name: "the sets can't be read again", spare: 9, unread: errors.New("no channels")},
+		{name: "the sets can't be read at first", spare: 5, unread: errors.New("no channels"), room: 2},
+		{name: "fewer than a batch missed", spare: 4, room: 2, want: acquisition.Room{Bytes: 3}},
+		{name: "a batch missed", spare: 5, room: 2, want: acquisition.Room{Bytes: 3, Rest: true}},
+		{name: "a person checks the source", placed: 9, byHand: true, room: 1, want: acquisition.Room{Bytes: 3, Rest: true}},
+		{name: "the sets can't be read", placed: 9, unread: errors.New("no channels"), room: 1, want: acquisition.Room{Bytes: 3, Rest: true}},
+		{name: "as many took a place", placed: 5, spare: 5, room: 1, want: acquisition.Room{Bytes: 4}},
+		{name: "the sets can't be read again", spare: 9, unread: errors.New("no channels"), room: 2, want: acquisition.Room{Bytes: 4}},
 	} {
-		stub.queued, stub.waiting = nil, nil
+		stub.queued, stub.waiting, stub.room = nil, nil, step.room
 		arrived(step.placed, step.spare)
 		unread = step.unread
 		now = now.Add(24 * time.Hour)
@@ -641,8 +643,8 @@ func TestFetch_RoomRestsWhileWhatComesFitsNoSet(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := fetcher.WaitingForRoom(); got.Bytes == 0 || got.Rest != step.rest {
-			t.Errorf("%s: waiting for %+v, want room asked for and rest %v", step.name, got, step.rest)
+		if got := fetcher.WaitingForRoom(); got != step.want {
+			t.Errorf("%s: waiting for %+v, want %+v", step.name, got, step.want)
 		}
 		if stub.asks == step.byHand {
 			t.Errorf("%s: the batch says fetching asks for its room: %v", step.name, stub.asks)
@@ -1172,12 +1174,14 @@ func TestFetch_WaitsForPlacesInAFullCatalog(t *testing.T) {
 // the limit named as too small.
 func TestFetch_WaitsForPlacesOnlyWhileASetNeedsThem(t *testing.T) {
 	for name, tc := range map[string]struct {
-		end  func(*fetchStub, *acquisition.CoverageGaps)
-		hand bool // it is a person's own check that follows
-		want int
+		end    func(*fetchStub, *acquisition.CoverageGaps)
+		hand   bool // it is a person's own check that follows
+		unread bool // the sets can't be read
+		want   int
 	}{
 		"nothing changed":            {end: func(*fetchStub, *acquisition.CoverageGaps) {}, want: 3},
 		"a person checks a source":   {end: func(*fetchStub, *acquisition.CoverageGaps) {}, hand: true, want: 3},
+		"the sets can't be read":     {end: func(*fetchStub, *acquisition.CoverageGaps) {}, unread: true, want: 3},
 		"no set is short":            {end: func(_ *fetchStub, g *acquisition.CoverageGaps) { *g = gapsOf() }},
 		"the source is switched off": {end: func(s *fetchStub, _ *acquisition.CoverageGaps) { s.sources[0].Enabled = false }},
 		"it is checked by hand only": {end: func(s *fetchStub, _ *acquisition.CoverageGaps) { s.sources[0].NeverFetch = true }},
@@ -1190,6 +1194,11 @@ func TestFetch_WaitsForPlacesOnlyWhileASetNeedsThem(t *testing.T) {
 			stub, gaps, fetcher := fullCatalog(t)
 			fetcher.PlacesMissing(3)
 			tc.end(stub, gaps)
+			if tc.unread {
+				fetcher.WithCoverageGaps(func(context.Context) (acquisition.CoverageGaps, error) {
+					return acquisition.CoverageGaps{}, errors.New("no channels")
+				})
+			}
 			var err error
 			if tc.hand {
 				_, err = fetcher.RunSource(t.Context(), "s1")
