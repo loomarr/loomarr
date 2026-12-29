@@ -21,8 +21,8 @@ var downloadRetryDelays = [DownloadAttempts - 1]time.Duration{6 * time.Hour, 18 
 // DownloadRest is how long an item rests once its attempts are used.
 const DownloadRest = pipelinestate.FailureRest
 
-// DownloadWait is how long an item waits for a temporary cause to clear (no room, a source that
-// cannot be reached) before it is tried again. It spends no attempt.
+// DownloadWait is how long an item waits for a temporary cause to clear (no room, a source that does
+// not answer when the item is sized) before it is tried again. It spends no attempt.
 const DownloadWait = time.Hour
 
 // DownloadRetryAt is when an item that has now failed `failures` times is tried again: after the
