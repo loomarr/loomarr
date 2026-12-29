@@ -254,12 +254,15 @@ func (f *Fetcher) run(ctx context.Context, sourceID string, scheduled bool) (Fet
 	if err != nil {
 		return res, err
 	}
+	if scheduled {
+		f.room.setRest(p.gaps.missing(p.globalPerRun))
+	}
 	switch {
 	case !scheduled: // a person's own check says nothing of what the sets wait for
 	case stop && res.StoppedBy == "catalog":
 		// One source's share and not all the sets lack: whether any source has more is only known once it
 		// is asked, and a clip that has made way for nothing is lost. Sets that can't be read lack 0.
-		f.room.setPlaces(min(p.gaps.Short(), p.globalPerRun), p.gaps.missing(p.globalPerRun), now)
+		f.room.setPlaces(min(p.gaps.Short(), p.globalPerRun), now)
 	case stop:
 		f.room.clear() // nothing is fetched until a set is short again
 	default:

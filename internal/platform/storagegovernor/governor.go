@@ -24,6 +24,9 @@ type Mode uint8
 const (
 	Automatic Mode = iota
 	ConfirmedManual
+	// Asking is automatic work that remembers the room it was refused and says so itself, so the
+	// governor doesn't: LibraryShortfall is the room other work was refused.
+	Asking
 )
 
 // Measurement is one live filesystem observation. ID must be stable for paths
@@ -197,8 +200,10 @@ func (g *Governor) ShortOf(ctx context.Context, path string, domain Domain, aske
 }
 
 // noteLibraryRefusal remembers the largest reservation refused for library_limit. g.mu is held.
-func (g *Governor) noteLibraryRefusal(domain Domain, bytes int64) {
-	g.refused[domain] = max(g.refused[domain], bytes)
+func (g *Governor) noteLibraryRefusal(request Request) {
+	if request.Mode != Asking {
+		g.refused[request.Domain] = max(g.refused[request.Domain], request.EstimatedBytes)
+	}
 }
 
 // noteGranted forgets a refusal that a reservation at least as large has since outlived. g.mu is held.
@@ -246,7 +251,7 @@ func (g *Governor) Reserve(ctx context.Context, request Request) (*Lease, Decisi
 	decision := g.snapshotLocked(ctx, request.Path, request.Domain, request.Mode, 0)
 	if !decision.Allowed {
 		if decision.Snapshot.Reason == ReasonLibraryLimit {
-			g.noteLibraryRefusal(request.Domain, request.EstimatedBytes)
+			g.noteLibraryRefusal(request)
 		}
 		return nil, decision
 	}
@@ -255,7 +260,7 @@ func (g *Governor) Reserve(ctx context.Context, request Request) (*Lease, Decisi
 		decision.Allowed = false
 		decision.Snapshot.Reason = reason
 		if reason == ReasonLibraryLimit {
-			g.noteLibraryRefusal(request.Domain, request.EstimatedBytes)
+			g.noteLibraryRefusal(request)
 		}
 		return nil, decision
 	}

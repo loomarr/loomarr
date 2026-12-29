@@ -231,7 +231,7 @@ func (c *sourceCheck) queue(ctx context.Context, selected []Decision, offered ma
 			Gap: decision.Gap,
 		})
 	}
-	fit, wants, err := f.ingestWhatFits(ctx, src.ID, src.Kind, items)
+	fit, wants, err := f.ingestWhatFits(ctx, src.ID, src.Kind, items, p.gaps.Only)
 	c.wants = wants
 	if err != nil {
 		return c.fail(ctx, "queue", "queue", "filler auto-fetch: queueing failed", err)

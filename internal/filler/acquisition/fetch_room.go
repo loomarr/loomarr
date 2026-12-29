@@ -23,16 +23,24 @@ type NoRoom interface {
 
 // ingestWhatFits queues a source's items and returns how many it queued, from the first, and the
 // library room the rest want. A batch the disk has room for only part of is cut to that part, so a
-// nearly full library goes on taking what it can while room is made for the rest.
-func (f *Fetcher) ingestWhatFits(ctx context.Context, sourceID, kind string, items []source.Item) (fit int, wants int64, err error) {
-	_, err = f.ingest.Ingest(ctx, NewSourceIngest(sourceID, kind, items))
+// nearly full library goes on taking what it can while room is made for the rest. asks is whether the
+// caller goes on to ask for that room (WaitingForRoom), or leaves it to the storage governor.
+func (f *Fetcher) ingestWhatFits(ctx context.Context, sourceID, kind string, items []source.Item, asks bool) (fit int, wants int64, err error) {
+	request := func(items []source.Item) IngestRequest {
+		req := NewSourceIngest(sourceID, kind, items)
+		if asks {
+			return req.AskingForRoom()
+		}
+		return req
+	}
+	_, err = f.ingest.Ingest(ctx, request(items))
 	var refused NoRoom
 	if errors.As(err, &refused) {
 		wants, fit = refused.Wants(), refused.Fits()
 		if fit > 0 && fit < len(items) {
 			f.log.Info("filler auto-fetch: the filler disk has room for only part of a batch; the rest waits",
 				"source", sourceID, "queued", fit, "waiting", len(items)-fit)
-			_, err = f.ingest.Ingest(ctx, NewSourceIngest(sourceID, kind, items[:fit]))
+			_, err = f.ingest.Ingest(ctx, request(items[:fit]))
 		}
 	} else {
 		fit = len(items)
@@ -48,10 +56,13 @@ type roomAsks struct {
 	mu sync.Mutex
 	// bySource is the library room each source's last check left unmet.
 	bySource map[string]int64
+	// rest is whether no clip on air is to be let go yet for anything asked for here: most of the past
+	// week's downloads for what the sets lack took no place in them, and there were as many such as a
+	// check takes, so more of the same would come.
+	rest bool
 	// places is how many clips an unattended pass would have asked for had the catalog not been at its
-	// limit, and rest whether none is to be let go for them yet (Places.Rest).
+	// limit.
 	places int
-	rest   bool
 	// noPlaces is whether upkeep found too few clips that may go for them, and heard when it last said
 	// either way, or when the wait began.
 	noPlaces bool
@@ -68,8 +79,15 @@ type Places struct {
 	Leave int
 	// Over is how many of those only bring the catalog back to its limit, and make no place.
 	Over int
-	// Rest is set while most of the past week's downloads for what the sets lack took no place in them,
-	// and there were as many such as a check takes. More of the same would come, so no clip is let go yet.
+	// Rest is set while no clip is to be let go for them yet (roomAsks.rest).
+	Rest bool
+}
+
+// Room is the library room that fetching waits for. The zero value is none.
+type Room struct {
+	Bytes int64
+	// Rest is set while no clip on air is to be let go for it yet (roomAsks.rest). Rejects and reels may
+	// go: nobody misses them.
 	Rest bool
 }
 
@@ -95,24 +113,31 @@ func (r *roomAsks) clear() {
 	r.places, r.rest, r.noPlaces = 0, false, false
 }
 
+// setRest records whether what is asked for rests. It holds until the next pass that reads the sets.
+func (r *roomAsks) setRest(rest bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.rest = rest
+}
+
 // setPlaces records that the catalog is at its limit with this many clips wanted, so that no source is
 // asked and none waits for disk. Every pass asks again while it is full, so what upkeep found stands
 // until one finds a place.
-func (r *roomAsks) setPlaces(n int, rest bool, now time.Time) {
+func (r *roomAsks) setPlaces(n int, now time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	clear(r.bySource)
 	if n == 0 || r.places == 0 { // it waits for none, or begins to wait
 		r.noPlaces, r.heard = false, now
 	}
-	r.places, r.rest = n, rest
+	r.places = n
 }
 
 // clearPlaces records that no source waits for a place in the catalog.
 func (r *roomAsks) clearPlaces() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.places, r.rest, r.noPlaces = 0, false, false
+	r.places, r.noPlaces = 0, false
 }
 
 // keep forgets the asks of sources that have no automatic check to come, which nothing would replace.
@@ -133,14 +158,15 @@ func (r *roomAsks) keep(srcs []FetchSource, now time.Time) {
 // none are. Each source's next check replaces what it asked for, and all of it ends once no set is
 // short, so whoever makes the room makes it only for work still wanted. It is the largest ask rather
 // than the sum: sources asked on the same day are asked for the same shortage.
-func (f *Fetcher) WaitingForRoom() int64 {
+func (f *Fetcher) WaitingForRoom() Room {
 	f.room.mu.Lock()
 	defer f.room.mu.Unlock()
-	var most int64
+	room := Room{}
 	for _, bytes := range f.room.bySource {
-		most = max(most, bytes)
+		room.Bytes = max(room.Bytes, bytes)
 	}
-	return most
+	room.Rest = room.Bytes > 0 && f.room.rest
+	return room
 }
 
 // WaitingForPlaces is the places in the catalog the next check waits for, none while it waits for no

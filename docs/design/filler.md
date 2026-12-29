@@ -877,9 +877,9 @@ says how often an ad airs before it makes way (decision 25 of #3838):
 
 ### A full budget evicts instead of stopping filler
 
-A full library budget never stops filler (#3855, decision 13 of #3838). The governor remembers the
-largest reservation it refused for `library_limit`, until one as large succeeds, and automatic
-fetching remembers the room its batches lacked. The **shortfall** is the larger of the two less the
+A full library budget never stops filler (#3855, decision 13 of #3838). Automatic fetching remembers
+the room its batches lacked, and the governor the largest reservation it refused any other work for
+`library_limit`, until one as large succeeds. The **shortfall** is the larger of the two less the
 room the allowance has left, counting any overage as well (an allowance lowered below what the
 library holds). A refusal for `host_reserve` is never answered this way: the host's reserve is not
 the library's to spend.
@@ -891,7 +891,8 @@ with room for one would wait for good, since one item is short of nothing. A sou
 replaces what it asked for, and all fetching asked for ends once no ad set is short or the source is
 no longer checked on its own, so a batch that is done or that nobody wants frees nothing. A person's
 own check of a source leaves no such ask, since nothing fetches the rest of it later; like any other
-work it can still leave the governor the one reservation it refused.
+work it can still leave the governor the one reservation it refused. So can a failed download tried
+again and a rested ad that returns.
 
 **A full catalog makes places the same way** (#5152). An unattended pass that finds the catalog at
 `filler.fetch.max_catalog_clips` while a set is short asks no source, and remembers how many clips it
@@ -908,7 +909,9 @@ clips on air make a place (rungs 4 and 5 below), since rejects and reels don't c
   most of the past week's downloads that might have been what the sets lack took no place in one, and
   there were as many such as one check takes, no clip makes way for the next. After that week one more
   batch is tried. A download that is refused doesn't count, since it leaves the catalog, nor does a reel,
-  which is never in it. One a person asked for does.
+  which is never in it. One a person asked for does. A full budget rests in the same way (#5172): no clip
+  on air goes for the room fetching waits for, though rejects and reels do, and clips on air still go for
+  what other work lacks, such as preparing an ad that has arrived.
 - **The Filler page names the limit** when a set is short and fewer clips may go than were asked for, or
   when for a day no pass could tell which may, as while Tunarr is away. A full catalog whose sets are
   full, or that has clips to spare, needs nobody's attention.

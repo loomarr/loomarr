@@ -40,6 +40,8 @@ type fetchStub struct {
 	ingestErr   error
 	// room is how many items there is room for, no limit when 0. A batch over it is refused whole.
 	room int
+	// asks is whether the last batch was one whose room fetching asks for itself.
+	asks bool
 	// stamped records which sources were marked fetched, and when.
 	stamped      map[string]time.Time
 	checked      map[string]time.Time
@@ -77,6 +79,7 @@ func (f *fetchStub) Ingest(_ context.Context, req acquisition.IngestRequest) (st
 	if req.Origin() != acquisition.OriginSource {
 		return "", fmt.Errorf("the fetcher queued a %q ingest", req.Origin())
 	}
+	f.asks = req.AsksForRoom()
 	targets := req.AcquisitionTargets()
 	for _, target := range targets {
 		f.queuedIDs = append(f.queuedIDs, target.RemoteID)
@@ -544,7 +547,7 @@ func TestFetch_TakesWhatThereIsRoomForAndLeavesTheRestWaiting(t *testing.T) {
 			stub.waitingIDs("s1"), stub.failedChecks, res.StoppedBy)
 	}
 	// Nothing fetches the rest unless a set needs it, so nothing is let go to make room for it.
-	if got := fetcher.WaitingForRoom(); got != 0 {
+	if got := fetcher.WaitingForRoom().Bytes; got != 0 {
 		t.Fatalf("a person's own check waits for %d bytes of room, want 0", got)
 	}
 
@@ -579,16 +582,64 @@ func TestFetch_WaitsForRoomOnlyWhileASetNeedsIt(t *testing.T) {
 		if _, err := fetcher.Run(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if got := fetcher.WaitingForRoom(); got != 3 {
-			t.Fatalf("%s: waiting for the room of %d items before that, want 3", name, got)
+		if got := fetcher.WaitingForRoom(); got != (acquisition.Room{Bytes: 3}) {
+			t.Fatalf("%s: waiting for %+v before that, want the room of 3 items", name, got)
 		}
 		end(stub, &gaps)
 		now = now.Add(24 * time.Hour)
 		if _, err := fetcher.Run(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if got := fetcher.WaitingForRoom(); got != 0 {
-			t.Errorf("%s: still waiting for the room of %d items", name, got)
+		if got := fetcher.WaitingForRoom(); got != (acquisition.Room{}) {
+			t.Errorf("%s: still waiting for %+v", name, got)
+		}
+	}
+}
+
+// The room of an unattended batch rests while most of the last downloads for what the sets lack took no
+// place in them (#5172), and wakes with the pass that finds they do. A person's own check changes neither,
+// and leaves the room it lacks to the storage governor, as no ask of its own is kept.
+func TestFetch_RoomRestsWhileWhatComesFitsNoSet(t *testing.T) {
+	stub := &fetchStub{
+		sources: []acquisition.FetchSource{{ID: "s1", Kind: "archive", URI: "coll", Enabled: true}},
+		offers:  refs("a", "b", "c", "d", "e"), room: 2,
+	}
+	gaps := gapsOf(ads(nineties, 9))
+	now := time.Unix(1_800_000_000, 0).UTC()
+	fetcher := newFetcher(t, stub, limits(5, 2000)).WithClock(func() time.Time { return now }).
+		WithCoverageGaps(func(context.Context) (acquisition.CoverageGaps, error) { return gaps, nil })
+	arrived := func(placed, spare int) {
+		gaps = gapsOf(ads(nineties, 9))
+		gaps.CountArrivals(map[string]int{"era:1994": placed}, map[string]int{"era:1994": spare})
+	}
+	for _, step := range []struct {
+		name          string
+		placed, spare int
+		byHand        bool
+		rest          bool
+	}{
+		{name: "fewer than a batch missed", spare: 4},
+		{name: "a batch missed", spare: 5, rest: true},
+		{name: "a person checks the source", placed: 9, byHand: true, rest: true},
+		{name: "as many took a place", placed: 5, spare: 5},
+	} {
+		stub.queued, stub.waiting = nil, nil
+		arrived(step.placed, step.spare)
+		now = now.Add(24 * time.Hour)
+		var err error
+		if step.byHand {
+			_, err = fetcher.RunSource(t.Context(), "s1")
+		} else {
+			_, err = fetcher.Run(t.Context())
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fetcher.WaitingForRoom(); got.Bytes == 0 || got.Rest != step.rest {
+			t.Errorf("%s: waiting for %+v, want room asked for and rest %v", step.name, got, step.rest)
+		}
+		if stub.asks == step.byHand {
+			t.Errorf("%s: the batch says fetching asks for its room: %v", step.name, stub.asks)
 		}
 	}
 }

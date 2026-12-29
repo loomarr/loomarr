@@ -13,10 +13,13 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/storagegovernor"
 )
 
-type preparingFetcher struct{ prepared []fetch.Source }
+type preparingFetcher struct {
+	prepared []fetch.Source
+	mode     storagegovernor.Mode
+}
 
-func (f *preparingFetcher) Prepare(_ context.Context, sources []fetch.Source, _ storagegovernor.Mode) (fetch.AcquisitionPlan, error) {
-	f.prepared = sources
+func (f *preparingFetcher) Prepare(_ context.Context, sources []fetch.Source, mode storagegovernor.Mode) (fetch.AcquisitionPlan, error) {
+	f.prepared, f.mode = sources, mode
 	return idlePlan{}, nil
 }
 
@@ -48,6 +51,7 @@ func TestIngestPerOrigin(t *testing.T) {
 		pullID     string
 		gap        string
 		again      bool
+		mode       storagegovernor.Mode // Automatic unless set
 		remembered int
 	}{
 		{
@@ -70,6 +74,13 @@ func TestIngestPerOrigin(t *testing.T) {
 				return acquisition.NewSourceIngest("s", "archive", []source.Item{{ID: "remote", URL: url, Again: true}})
 			},
 			trigger: acquisition.TriggerSource, sourceID: "s", remoteID: "remote", again: true,
+		},
+		{
+			name: "source items whose room fetching asks for",
+			req: func(func(context.Context, acquisition.AcquisitionRun) error) acquisition.IngestRequest {
+				return acquisition.NewSourceIngest("s", "archive", []source.Item{{ID: "remote", URL: url}}).AskingForRoom()
+			},
+			trigger: acquisition.TriggerSource, sourceID: "s", remoteID: "remote", mode: storagegovernor.Asking,
 		},
 		{
 			name: "pull",
@@ -125,8 +136,8 @@ func TestIngestPerOrigin(t *testing.T) {
 			}
 			if len(fetcher.prepared) != 1 || fetcher.prepared[0].URL != url ||
 				fetcher.prepared[0].ID != tt.sourceID || fetcher.prepared[0].RemoteID != tt.remoteID ||
-				fetcher.prepared[0].Again != tt.again {
-				t.Errorf("prepared = %+v", fetcher.prepared)
+				fetcher.prepared[0].Again != tt.again || fetcher.mode != tt.mode {
+				t.Errorf("prepared = %+v in mode %d", fetcher.prepared, fetcher.mode)
 			}
 			if len(registry.upserted) != tt.remembered {
 				t.Errorf("remembered %d sources, want %d", len(registry.upserted), tt.remembered)

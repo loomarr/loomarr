@@ -106,6 +106,50 @@ func testAFullCatalogMakesWay(t *testing.T, refused int) {
 	}
 }
 
+// undatedAfter makes every ad of the sources one of the two decades aired at first. Each source lists this
+// many with their year, for the catalog to fill with, and after them only ads that give none.
+func (m *month) undatedAfter(dated int) {
+	for id, item := range m.items {
+		var n int
+		if _, err := fmt.Sscanf(id[strings.LastIndex(id, "-")+1:], "%d", &n); err != nil {
+			m.t.Fatal(err)
+		}
+		year := fmt.Sprintf(" (%d)", item.era)
+		item.era = 1980 + item.era%20
+		if n < dated {
+			item.Title = strings.Replace(item.Title, year, fmt.Sprintf(" (%d)", item.era), 1)
+		} else {
+			item.Title = strings.TrimSuffix(item.Title, year)
+		}
+	}
+}
+
+// The same household with a full disk and no limit on clips. Making room for one download after another
+// that fits no set would take the surplus as surely (#5172).
+func TestAFullDiskKeepsItsClipsWhenNothingFitsTheSet(t *testing.T) {
+	const budget, moves, days = 340, 6, 20
+	m := newTurnover(t, pod.FreshnessNormal, budget, 600)
+	m.undatedAfter(150)
+	early, short := 0, 0
+	for n := 1; n <= days; n++ {
+		if n == moves {
+			m.fillByHand(260)
+			m.setChannel(2, [2]int{2000, 2009})
+		}
+		d := m.day(t.Context())
+		t.Logf("day %2d: %+v, %d clips, waiting for %+v", n, d, m.catalogSize(), m.fetcher.WaitingForRoom())
+		if n >= moves {
+			early, short = early+d.early, d.short
+		}
+	}
+	if batches := (days - moves) / 7; early > batches*40 {
+		t.Errorf("%d clips were let go before they had worn, want at most a batch and an overshoot a week", early)
+	}
+	if early == 0 || short == 0 {
+		t.Errorf("%d clips let go and the sets short of %d, so the test proves nothing", early, short)
+	}
+}
+
 // A channel turns to a decade the sources have none of, and their undated ads all turn out to be of the
 // decades the others air. What makes way for one check's worth is not followed by more while that
 // check's ads are the week's, or the surplus would all go for ads no set takes.
@@ -113,18 +157,7 @@ func TestAFullCatalogKeepsItsClipsWhenNothingFitsTheSet(t *testing.T) {
 	const limit, moves, days = 320, 6, 20
 	m := newTurnover(t, pod.FreshnessNormal, 1200, 600)
 	m.catalogLimit = limit
-	for i := range 3 {
-		for n := range 600 {
-			item := m.items[fmt.Sprintf("reel-%d-item-%04d", i+1, n)]
-			year := fmt.Sprintf(" (%d)", item.era)
-			item.era = 1980 + item.era%20
-			if n < 150 { // what the catalog is filled with, and after it only ads that give no year
-				item.Title = strings.Replace(item.Title, year, fmt.Sprintf(" (%d)", item.era), 1)
-			} else {
-				item.Title = strings.TrimSuffix(item.Title, year)
-			}
-		}
-	}
+	m.undatedAfter(150)
 	early, short := 0, 0
 	for n := 1; n <= days; n++ {
 		if n == moves {

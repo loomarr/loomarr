@@ -149,7 +149,7 @@ func (p *fetchPass) queueReturns(ctx context.Context, sourceID, kind string, cho
 		}
 		items = append(items, item)
 	}
-	fit, _, err := f.ingestWhatFits(ctx, sourceID, kind, items)
+	fit, _, err := f.ingestWhatFits(ctx, sourceID, kind, items, false)
 	if err != nil {
 		f.log.Warn("filler auto-fetch: could not queue returning ads; they wait", "source", sourceID, "items", len(items), "err", err)
 	}
