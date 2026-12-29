@@ -10,11 +10,16 @@ import (
 	"github.com/loomarr/loomarr/internal/platform/store/librarystore"
 )
 
+// SeriesNetworks is the Library's series and the networks they aired on.
+type SeriesNetworks interface {
+	LibrarySeriesNetworks(ctx context.Context) ([]librarystore.LibrarySeriesNetwork, error)
+}
+
 // Networks answers "which networks did this series air on?" for the reconcile-time stamp a channel's
 // own network is read from (#4432). Like BoxSets it reads the whole index in one go, under every key
 // form a lineup entry can have, and caches it for ttl.
 type Networks struct {
-	series librarystore.LibraryNetworkReader
+	series SeriesNetworks
 	ttl    time.Duration
 
 	mu      sync.Mutex
@@ -23,7 +28,7 @@ type Networks struct {
 }
 
 // NewNetworks returns the network resolver over the Library's series, refreshing its index every ttl.
-func NewNetworks(series librarystore.LibraryNetworkReader, ttl time.Duration) *Networks {
+func NewNetworks(series SeriesNetworks, ttl time.Duration) *Networks {
 	return &Networks{series: series, ttl: ttl}
 }
 

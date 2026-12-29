@@ -74,7 +74,7 @@ type channelsStores struct {
 	episodes     librarystore.LibraryEpisodeReader
 	library      librarystore.LibraryTitleReader
 	collections  resolvers.OwnCollections
-	networks     librarystore.LibraryNetworkReader
+	networks     resolvers.SeriesNetworks
 }
 
 func newChannelsStores(st store.Store) channelsStores {

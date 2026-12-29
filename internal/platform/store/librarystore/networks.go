@@ -6,13 +6,6 @@ import (
 	"fmt"
 )
 
-// LibraryNetworkReader reads which broadcast networks the Library's series aired on.
-type LibraryNetworkReader interface {
-	// LibrarySeriesNetworks lists every series the Library names a network for, with the ids a
-	// channel's lineup knows it by.
-	LibrarySeriesNetworks(ctx context.Context) ([]LibrarySeriesNetwork, error)
-}
-
 // LibrarySeriesNetwork is one series and its broadcast networks.
 type LibrarySeriesNetwork struct {
 	// IDs are every external id the series is known by, by namespace then value.
