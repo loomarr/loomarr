@@ -279,7 +279,7 @@ func TestCreativeIdentity_UpgradesAWantedAdAndPrefersTheCleanerCopy(t *testing.T
 	clean := &defects.Assessment{Outcome: defects.Pass, Findings: []defects.Finding{{Check: defects.CheckBlur, Outcome: defects.Pass}}}
 	soft := &defects.Assessment{Outcome: defects.Borderline, Findings: []defects.Finding{{Check: defects.CheckBlur, Outcome: defects.Borderline}}}
 
-	// A retired copy is a row whose file the floor already deleted.
+	// A retired copy is a row whose file upkeep has taken.
 	retired := func(body string) WantedCopy {
 		c := clip(body, "", nil)
 		if err := os.Remove(filepath.Join(dir, c.Path)); err != nil {
@@ -398,6 +398,21 @@ func (f *sharedMasterFixture) run(t *testing.T) (Result, string) {
 	return res, logged.String()
 }
 
+// ownFiles is what upkeep may dispose of for the soft copy once it is merged, and what counting the
+// clips' sidecars logged.
+func (f *sharedMasterFixture) ownFiles(t *testing.T) (files []string, logged string, err error) {
+	t.Helper()
+	var out strings.Builder
+	var paths []string
+	for _, hash := range []string{f.sharp, f.soft, f.neighbour} {
+		paths = append(paths, cliplibrary.ClipRelPath(hash, ".mp4"))
+	}
+	refs := ReferencedAssets(f.dir, paths, slog.New(slog.NewTextHandler(&out, nil)))
+	tags, _ := asset.ReadSidecarTags(f.softFull)
+	files, err = OwnFiles(f.dir, cliplibrary.ClipRelPath(f.soft, ".mp4"), tags, refs)
+	return files, out.String(), err
+}
+
 func fileExists(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil
@@ -420,8 +435,8 @@ func TestCreativeIdentity_MarksNoneComparedWhileAClipWaitsToBeMeasured(t *testin
 	}
 }
 
-// The catalog can list a better copy whose file is gone or replaced since the last sync. Deleting
-// the inferior copy then would lose the ad altogether, so nothing merges until the file at the better
+// The catalog can list a better copy whose file is gone or replaced since the last sync. Merging the
+// inferior copy into it would lose the ad altogether, so nothing merges until the file at the better
 // copy's path is that clip.
 func TestCreativeIdentity_KeepsTheInferiorCopyWhenTheBetterOneIsNotOnDisk(t *testing.T) {
 	for name, damage := range map[string]func(path string) error{
@@ -469,10 +484,10 @@ func TestCreativeIdentity_KeepsAFileThatReplacedTheInferiorCopy(t *testing.T) {
 	}
 }
 
-// The master of an inferior copy goes with it only when no other clip names it. A sidecar that
-// exists but cannot be read might name it, so the pass keeps the master, deletes what is certainly
-// the loser's own, and says which sidecar it could not read.
-func TestCreativeIdentity_AnUnreadableSidecarKeepsTheMasterTheLoserNames(t *testing.T) {
+// The master of a clip off the catalog goes with it only when no other clip names it. A sidecar that
+// exists but cannot be read might name it, so none of the clip's files may go, and the log says which
+// sidecar it was.
+func TestOwnFiles_AnUnreadableSidecarHoldsAClipThatNamesAMaster(t *testing.T) {
 	cases := map[string]func(t *testing.T, f *sharedMasterFixture){
 		"corrupt json": func(t *testing.T, f *sharedMasterFixture) {
 			if err := os.WriteFile(f.neighbourSidecar, []byte("{not json"), 0o644); err != nil {
@@ -506,17 +521,9 @@ func TestCreativeIdentity_AnUnreadableSidecarKeepsTheMasterTheLoserNames(t *test
 	for name, neighbour := range cases {
 		t.Run(name, func(t *testing.T) {
 			f := newSharedMasterFixture(t, neighbour)
-			res, logged := f.run(t)
-			if res.Merged != 1 {
-				t.Fatalf("pass = %+v, want the soft copy merged", res)
-			}
-			if !fileExists(f.masterFull) {
-				t.Fatalf("the master %s was deleted although an unreadable sidecar might name it", f.masterFull)
-			}
-			for _, gone := range []string{f.softFull, f.softSidecar} {
-				if fileExists(gone) {
-					t.Errorf("the merged copy's own file %s survived", gone)
-				}
+			files, logged, err := f.ownFiles(t)
+			if !errors.Is(err, ErrReferencesUnknown) || !strings.Contains(err.Error(), filepath.Base(f.neighbourSidecar)) || len(files) != 0 {
+				t.Fatalf("OwnFiles = %v, %v; want no files and an error naming the unreadable sidecar", files, err)
 			}
 			if !strings.Contains(logged, "level=WARN") || !strings.Contains(logged, filepath.Base(f.neighbourSidecar)) {
 				t.Errorf("log = %q, want a warning naming the unreadable sidecar", logged)
@@ -525,16 +532,12 @@ func TestCreativeIdentity_AnUnreadableSidecarKeepsTheMasterTheLoserNames(t *test
 	}
 }
 
-// A clip with no sidecar names nothing, so it does not hold a master; only the last reference
-// deletes it.
-func TestCreativeIdentity_AMissingSidecarDoesNotHoldTheMaster(t *testing.T) {
+// A clip with no sidecar names nothing, so it does not hold a master.
+func TestOwnFiles_AMissingSidecarDoesNotHoldTheMaster(t *testing.T) {
 	f := newSharedMasterFixture(t, func(*testing.T, *sharedMasterFixture) {})
-	res, logged := f.run(t)
-	if res.Merged != 1 {
-		t.Fatalf("pass = %+v, want the soft copy merged", res)
-	}
-	if fileExists(f.masterFull) {
-		t.Fatal("the last reference to the master was merged away and the master stayed")
+	files, logged, err := f.ownFiles(t)
+	if want := []string{f.softFull, f.softSidecar, f.masterFull, tools.SidecarPathFor(f.masterFull)}; err != nil || !slices.Equal(files, want) {
+		t.Fatalf("OwnFiles = %v, %v; want the clip's own two and the master only it names: %v", files, err, want)
 	}
 	if strings.Contains(logged, "level=WARN") {
 		t.Errorf("log = %q, want no warning for a clip that has no sidecar", logged)
@@ -542,7 +545,7 @@ func TestCreativeIdentity_AMissingSidecarDoesNotHoldTheMaster(t *testing.T) {
 }
 
 // A readable sidecar that names the same master still shares it.
-func TestCreativeIdentity_AReadableSharerStillHoldsTheMaster(t *testing.T) {
+func TestOwnFiles_AReadableSharerStillHoldsTheMaster(t *testing.T) {
 	f := newSharedMasterFixture(t, func(t *testing.T, f *sharedMasterFixture) {
 		if err := asset.WriteSidecarTags(f.neighbourFull, asset.SidecarTags{MediaAssets: &asset.Manifest{
 			Version: asset.ManifestVersion, SourceMaster: f.master,
@@ -550,11 +553,9 @@ func TestCreativeIdentity_AReadableSharerStillHoldsTheMaster(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	if res, _ := f.run(t); res.Merged != 1 {
-		t.Fatalf("pass = %+v, want the soft copy merged", res)
-	}
-	if !fileExists(f.masterFull) {
-		t.Fatal("the master was deleted although a readable sidecar names it")
+	files, _, err := f.ownFiles(t)
+	if want := []string{f.softFull, f.softSidecar}; err != nil || !slices.Equal(files, want) {
+		t.Fatalf("OwnFiles = %v, %v; want only the clip's own two, the master being another clip's too: %v", files, err, want)
 	}
 }
 
@@ -579,13 +580,6 @@ func TestReferencedAssets_SeparatesAbsentFromUnreadable(t *testing.T) {
 	}
 	if _, err := OwnFiles(f.dir, paths[0], asset.SidecarTags{MediaAssets: &asset.Manifest{SourceMaster: f.master}}, refs); !errors.Is(err, ErrReferencesUnknown) {
 		t.Fatalf("OwnFiles error = %v, want ErrReferencesUnknown", err)
-	}
-	failed := RemoveRetiredCopy(f.dir, paths[0], asset.SidecarTags{MediaAssets: &asset.Manifest{SourceMaster: f.master}}, refs)
-	if err := failed[f.masterFull]; !errors.Is(err, ErrReferencesUnknown) || !strings.Contains(err.Error(), f.neighbourSidecar) {
-		t.Fatalf("RemoveRetiredCopy failures = %v, want the master reported kept, naming the sidecar", failed)
-	}
-	if !fileExists(f.masterFull) {
-		t.Fatal("RemoveRetiredCopy deleted the master")
 	}
 
 	// A path that resolves to no sidecar location cannot be shown to name nothing.
@@ -660,14 +654,11 @@ func TestCreativeIdentity_KeepsTheBestCopyAndLinksTheCutDown(t *testing.T) {
 	if len(st.links) != 1 || !reflect.DeepEqual(st.variants[cutDown], []string{sharp}) {
 		t.Fatalf("links = %v, want the cut-down linked to the survivor once", st.links)
 	}
-	for _, gone := range []string{softFull, tools.SidecarPathFor(softFull), masterFull} {
-		if _, err := os.Stat(gone); !os.IsNotExist(err) {
-			t.Errorf("the inferior copy's file %s survived the merge: %v", gone, err)
-		}
-	}
-	for _, kept := range []string{sharp, cutDown} {
-		if _, err := os.Stat(filepath.Join(dir, cliplibrary.ClipRelPath(kept, ".mp4"))); err != nil {
-			t.Errorf("an ad that stays lost its file: %v", err)
+	// The merged copy may still be on a Tunarr channel's list, so its files are upkeep's to take (#5169).
+	for _, kept := range []string{softFull, tools.SidecarPathFor(softFull), masterFull,
+		filepath.Join(dir, cliplibrary.ClipRelPath(sharp, ".mp4")), filepath.Join(dir, cliplibrary.ClipRelPath(cutDown, ".mp4"))} {
+		if !fileExists(kept) {
+			t.Errorf("the merge deleted %s", kept)
 		}
 	}
 

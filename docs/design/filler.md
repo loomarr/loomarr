@@ -131,9 +131,10 @@ audio, which a gain change does not move.
   links and the copies that lost to it onto the new hash, in the same transaction as the re-key.
 - **Merging an inferior copy is one transaction.** The survivor gains its play count, later
   last-played time and airings, inherits a curated name when its own is machine-derived, and takes
-  over its pins, exclusions and variant links. Then the inferior copy's media, sidecar and
-  unshared source assets are deleted. The inferior hash and its source hash are recorded
+  over its pins, exclusions and variant links. The inferior hash and its source hash are recorded
   (`filler_inferior_copies`), so sync and intake skip those bytes instead of importing them again.
+  The inferior copy's files stay where they are for a day, then
+  [upkeep takes them](#filler-lets-go-on-its-own).
   The same bytes dropped again into a watched folder are left there, never imported or deleted.
   Nothing merges while the survivor's file is missing, when the inferior copy is the only one, or
   while either file has been replaced since the last sync (#5135).
@@ -781,7 +782,16 @@ says how often an ad airs before it makes way (decision 25 of #3838):
   - While Tunarr cannot be read, no rejected clip and no clip on air goes. A switch that cannot finish
     because Tunarr is away holds them back too, until it finishes or is undone. Where no channel plays
     through Tunarr it is not asked. With no Tunarr address set the lists count as empty.
-  - Merging copies, the defect floor and letting a reel go don't look at the lists (#5169).
+  - Letting a reel go doesn't look at the lists, since no channel airs one.
+- **A retired copy leaves the catalog at once and its files a day later** (#5169). An inferior copy
+  merged into its survivor, and a defective one the floor retired, can still be on a Tunarr list, and
+  Tunarr plays the file by its path. The day gives reconcile, which runs every few minutes, time to
+  rewrite the lists without it. Then upkeep moves its files to quarantine for another day, as it does
+  a let-go clip's.
+  - Upkeep doesn't read the lists for these copies. If reconcile cannot reach Tunarr for that whole
+    day, a list can still name one when its files go.
+  - What is on disk says what is left to do. A move that fails or is cut short is finished by a later
+    pass.
 - **Its files go after the commit:** the playback file, the master and evidence copy only it names,
   then the sidecar last, since the sidecar is what names the others. Once all of them have gone the
   row records `files_moved_at`. A crash between the commit and the move leaves only bytes, and the
@@ -1257,11 +1267,13 @@ inputs. Its verdicts are enforced at admission and on every re-check (see
      for a better copy.
   2. The row is tombstoned and reaped in one write (`RetireDefectiveCopy`), so nothing airs it and
      a sync that no longer finds its file keeps the row.
-  3. Its playback file, sidecar, and the master and evidence copy only it names are deleted, as in
-     a creative-identity merge. References are counted over every clip, removed ones too, since a
-     removed clip can be restored. A copy identity merged away mid-pass is skipped.
+  3. Its playback file, sidecar, and the master and evidence copy only it names stay for a day, then
+     [upkeep takes them](#filler-lets-go-on-its-own), as after a creative-identity merge. References
+     are counted over every clip, removed ones too, since a removed clip can be restored. A copy
+     identity merged away mid-pass is skipped.
 
-  Bulk restore, review restore and pipeline retry all skip a reaped row, since its file is gone.
+  Bulk restore, review restore and pipeline retry all skip a reaped row, since its files are gone or
+  about to go.
 - **The retired rows are the "wanted: better copy" list** (`ListWantedCopies`). Each keeps its
   fingerprint, its defect record and its airings. Every newly published copy from any source meets
   the list in the creative-identity pass. A copy that is the same ad as a wanted one takes its
@@ -1320,7 +1332,7 @@ roles (decision [0028](decisions/0028-source-evidence-and-playable-media.md)):
   its own recorded recipe and measurement. Both derivatives are built from the master, staged,
   fully decoded and checked, then atomically named; a failed check holds the clip and keeps the
   master.
-- A master is deleted with the one clip whose sidecar names it: an inferior copy merged into its
+- A master goes with the one clip whose sidecar names it: an inferior copy merged into its
   survivor (#2033), a defective copy retired (#2036), or a fetched reject let go (#3855). A Ready
   fetched clip's master is released by upkeep
   ([0048](decisions/0048-a-ready-clip-keeps-only-its-airing-copy.md)); the sidecar keeps its

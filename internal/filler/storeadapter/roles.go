@@ -224,6 +224,7 @@ type upkeepRows interface {
 	MarkFilesMoved(ctx context.Context, hash string, at time.Time) error
 	AcquisitionArtifactForClip(ctx context.Context, mediaPath, clipHash string) (acquisition.Artifact, bool, error)
 	AcquisitionHasArtifacts(ctx context.Context, acquisitionID string) (bool, error)
+	ListRetiredCopies(ctx context.Context, by time.Time) ([]string, error)
 }
 
 // UpkeepStore is what NewUpkeep reaches.

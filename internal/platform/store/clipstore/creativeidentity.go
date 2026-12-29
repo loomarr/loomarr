@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/clips"
+	"github.com/loomarr/loomarr/internal/media/defects"
 )
 
 // InferiorCopy is one copy of an ad that lost to a better copy of the same creative (#2033).
@@ -27,8 +28,8 @@ var ErrInferiorCopyMismatch = errors.New("store: inferior copy must name two dif
 // the survivor takes the loser's play count and household rotation history, its variant links,
 // any copies that had lost to it, a name a person curated on it, and its channel pins and exclusions,
 // and its week without a channel starts over. It stays fresh only if both copies were. The loser's catalog row and derived rows are deleted and
-// it is remembered as an inferior copy. Its files are the caller's to delete; Sync then never
-// catalogues them again.
+// it is remembered as an inferior copy. Sync then never catalogues its files again, and upkeep sets them
+// aside (ListRetiredCopies).
 func (s *Store) MergeInferiorCopy(ctx context.Context, c InferiorCopy) error {
 	if c.ClipHash == "" || c.SurvivorHash == "" || c.SourceHash == "" || c.ClipHash == c.SurvivorHash {
 		return ErrInferiorCopyMismatch
@@ -175,6 +176,37 @@ func (s *Store) ListClipVariants(ctx context.Context) (map[string][]string, erro
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list clip variants: %w", err)
+	}
+	return out, nil
+}
+
+// ListRetiredCopies is the hash of every copy that came off the catalog for good by then: merged into a
+// better one, or retired by the defect floor. Its files are upkeep's to set aside. A merged copy with a
+// catalog row is left out, since an encode can file the same bytes again as a clip of its own, and so is
+// a clip that was let go, whose own row says whether its files have gone.
+func (s *Store) ListRetiredCopies(ctx context.Context, by time.Time) ([]string, error) {
+	rows, err := s.h.QueryContext(ctx, s.h.Rebind(
+		`SELECT i.clip_hash AS hash FROM filler_inferior_copies i
+		  WHERE i.decided_at <= ? AND NOT EXISTS (SELECT 1 FROM clips c WHERE c.hash = i.clip_hash)
+		 UNION
+		 SELECT c.hash FROM clips c JOIN filler_clip_defects d ON d.clip_hash = c.hash
+		  WHERE c.reaped_at <= ? AND c.is_composite = ? AND d.verdict = ?
+		    AND NOT EXISTS (SELECT 1 FROM filler_clip_pipeline p WHERE p.clip_hash = c.hash AND p.files_deleted_at > 0)
+		  ORDER BY hash`), epoch(by), epoch(by), false, string(defects.VerdictFail))
+	if err != nil {
+		return nil, fmt.Errorf("list retired copies: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var hash string
+		if err := rows.Scan(&hash); err != nil {
+			return nil, fmt.Errorf("scan retired copies: %w", err)
+		}
+		out = append(out, hash)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list retired copies: %w", err)
 	}
 	return out, nil
 }

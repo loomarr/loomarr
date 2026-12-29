@@ -97,6 +97,7 @@ type fillerStore interface {
 	fillerroom.Store
 	storeadapter.SweepStore
 	storeadapter.IdentityStore
+	storeadapter.UpkeepStore
 	RecoverInterruptedInteractiveOperations(ctx context.Context, now time.Time) (int, error)
 	ListBroadcastStations(ctx context.Context) ([]station.Station, error)
 }

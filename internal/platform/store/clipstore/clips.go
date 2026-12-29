@@ -540,7 +540,7 @@ func (s *Store) channelClipsTx(ctx context.Context, tx storedb.Querier, list fun
 // removed, so nothing airs it, and reaped, so a sync that no longer finds its file keeps the row.
 // The row, its fingerprint, its defect record and its airings stay: together they are the "wanted:
 // better copy" entry that a cleaner copy of the same ad is matched against, and that copy inherits
-// its rotation. The caller deletes the file after this commits.
+// its rotation. Upkeep sets its files aside (ListRetiredCopies).
 func (s *Store) RetireDefectiveCopy(ctx context.Context, hash string, at time.Time) error {
 	res, err := s.h.ExecContext(ctx, s.h.Rebind(
 		`UPDATE clips SET removed_at = ?, reaped_at = ?, updated_at = ? WHERE hash = ? AND is_composite = ?`),

@@ -2,14 +2,12 @@ package defectfloor
 
 import (
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/loomarr/loomarr/internal/filler/asset"
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
-	"github.com/loomarr/loomarr/internal/filler/split"
 	"github.com/loomarr/loomarr/internal/media/tools"
 )
 
@@ -41,31 +39,6 @@ func writeContentAddressedClip(t *testing.T, dir string, body []byte, ext string
 		t.Fatal(err)
 	}
 	return hash
-}
-
-// preserveSourceMaster files a copy of sourcePath in the hidden master tree of clipDir, where
-// filler's pipeline keeps it, and returns the identity a sidecar names it by. The real routine is
-// unexported; the defect floor only needs the file to exist at a valid path with a valid identity.
-func preserveSourceMaster(clipDir, sourcePath, clipHash string) (asset.Identity, error) {
-	digest, size, err := asset.FileSHA256(sourcePath)
-	if err != nil {
-		return asset.Identity{}, err
-	}
-	rel := path.Join(split.MediaAssetRootName, "masters", digest[:2], digest[2:4], digest+strings.ToLower(filepath.Ext(sourcePath)))
-	full := filepath.Join(clipDir, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-		return asset.Identity{}, err
-	}
-	body, err := os.ReadFile(sourcePath)
-	if err != nil {
-		return asset.Identity{}, err
-	}
-	if err := os.WriteFile(full, body, 0o644); err != nil {
-		return asset.Identity{}, err
-	}
-	return asset.Identity{
-		Role: asset.RoleSourceMaster, SHA256: digest, Bytes: size, ClipHash: clipHash, Path: rel,
-	}, nil
 }
 
 func fixtureDerivativeQC(durationMs int64, keyframeSeconds int, hadAudio bool, targetLUFS float64) tools.DerivativeQC {

@@ -52,6 +52,7 @@ func RunConformance(t *testing.T, newStore NewStoreFunc) {
 		t.Run("ClipDefects", func(t *testing.T) { testClipDefects(t, newStore) })
 		t.Run("CuratedSourceOffers", func(t *testing.T) { testCuratedSourceOffers(t, newStore) })
 		t.Run("DefectiveCopyRetirement", func(t *testing.T) { testDefectiveCopyRetirement(t, newStore) })
+		t.Run("RetiredCopies", func(t *testing.T) { testRetiredCopies(t, newStore) })
 		t.Run("LocalCuratedSources", func(t *testing.T) { testLocalCuratedSources(t, newStore) })
 		t.Run("SuitedCuratedSources", func(t *testing.T) { testSuitedCuratedSources(t, newStore) })
 		t.Run("ClipCounts", func(t *testing.T) { testClipCounts(t, newStore) })

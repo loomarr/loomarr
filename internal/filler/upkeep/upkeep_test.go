@@ -56,6 +56,19 @@ type fakeStore struct {
 	// listed is the clips each pass said are on a Tunarr channel's list, and when; listErr fails it.
 	listed  []listedMark
 	listErr error
+	// copies is when each copy was merged away or retired by the defect floor, by hash.
+	copies map[string]time.Time
+}
+
+func (f *fakeStore) ListRetiredCopies(_ context.Context, by time.Time) ([]string, error) {
+	var out []string
+	for hash, at := range f.copies {
+		if !at.After(by) {
+			out = append(out, hash)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
 }
 
 type listedMark struct {

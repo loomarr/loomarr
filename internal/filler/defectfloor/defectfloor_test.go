@@ -160,21 +160,19 @@ func TestDefectFloor_KeepsEveryRecordCurrentAndDecodesOnlyWhatIsNew(t *testing.T
 	if res != (DefectFloorResult{Measured: 2, Reassessed: 1, Failed: 1, Ruled: 2, Retired: 1}) {
 		t.Fatalf("pass = %+v, want 2 measured (fresh, held), 1 re-judged, 1 failed, 2 ruled, 1 retired", res)
 	}
-	// #2036: the HD-era copies fail on the detectors' own reading. The one on air is retired, files
-	// and all; the held one is left to the defects rung, which refuses it and settles its conveyor.
-	// The tape-era one failed only for want of a judge, so it keeps its file.
+	// #2036: the HD-era copies fail on the detectors' own reading. The one on air is retired; the held
+	// one is left to the defects rung, which refuses it and settles its conveyor. The tape-era one failed
+	// only for want of a judge, so it stays.
 	if !slices.Equal(st.retired, []string{recorrected.Hash}) {
 		t.Fatalf("retired %v, want only the re-dated copy on air", st.retired)
-	}
-	if _, err := os.Stat(filepath.Join(dir, recorrected.Path)); !os.IsNotExist(err) {
-		t.Errorf("retired copy is still on disk (err %v)", err)
 	}
 	if _, ok := st.fps[recorrected.Hash]; !ok {
 		t.Error("retired copy has no fingerprint to match a better copy against")
 	}
-	for _, c := range []DefectClip{fresh, held} {
+	// The retired copy may still be on a Tunarr channel's list, so its file is upkeep's to take (#5169).
+	for _, c := range []DefectClip{recorrected, fresh, held} {
 		if _, err := os.Stat(filepath.Join(dir, c.Path)); err != nil {
-			t.Errorf("copy %s the floor does not retire lost its file: %v", c.Hash, err)
+			t.Errorf("the floor deleted the file of copy %s: %v", c.Hash, err)
 		}
 	}
 	if got := st.records[held.Hash]; got.Verdict != defects.VerdictFail {
@@ -207,60 +205,27 @@ func TestDefectFloor_KeepsEveryRecordCurrentAndDecodesOnlyWhatIsNew(t *testing.T
 	}
 }
 
-// #2036: retiring a copy deletes only what is its own. A source master another clip's sidecar also
-// names stays. A copy that cannot be fingerprinted keeps its file until a later pass can: without a
+// #2036: a copy that cannot be fingerprinted stays on air until a later pass can: without a
 // fingerprint, no cleaner copy of the ad could be recognised.
-func TestDefectFloor_RetiresOnlyWithAFingerprintAndKeepsSharedAssets(t *testing.T) {
+func TestDefectFloor_RetiresOnlyWithAFingerprint(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
 	t0 := time.Unix(1_800_000_000, 0).UTC()
 	blocky := defects.Readings{Version: defects.MeasurementVersion, Width: 640, Height: 480, Frames: 40, BlockMean: 90}
 
-	master := func(name string) asset.Identity {
-		src := filepath.Join(dir, name)
-		if err := os.WriteFile(src, []byte(name), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		hash, err := asset.ClipID(src)
-		if err != nil {
-			t.Fatal(err)
-		}
-		m, err := preserveSourceMaster(dir, src, hash)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return m
-	}
-	clip := func(body string, m asset.Identity) DefectClip {
+	clip := func(body string) DefectClip {
 		hash := writeContentAddressedClip(t, dir, []byte(body), ".mp4")
-		// A clip with no master has no manifest: a manifest naming an empty master is not a valid
-		// sidecar, and an unreadable sidecar holds every shared asset.
-		if m.Path != "" {
-			if err := asset.WriteSidecarTags(filepath.Join(dir, cliplibrary.ClipRelPath(hash, ".mp4")), asset.SidecarTags{MediaAssets: &asset.Manifest{
-				Version: mediaAssetManifestVersion, SourceMaster: m,
-			}}, false); err != nil {
-				t.Fatal(err)
-			}
-		}
 		c := DefectClip{CreatedAt: t0}
 		c.Hash, c.Path, c.Era, c.Role, c.Placement, c.DurationMs = hash, cliplibrary.ClipRelPath(hash, ".mp4"), 1988, clips.Commercial, clips.PlacementBreakBody, 30_000
 		return c
 	}
-	shared, own, twins, kept := master("shared-source.mkv"), master("own-source.mkv"), master("twins-source.mkv"), master("kept-source.mkv")
-	failing := clip("blocky copy", own)
-	sibling := clip("blocky cut", shared) // also fails, but shares its master with a clean clip
-	clean := clip("clean copy", shared)
-	unfingerprintable := clip("blocky, no picture to fingerprint", asset.Identity{})
-	// Two failing cuts of one master, retired in one pass: the master goes with the second.
-	twinA, twinB := clip("blocky twin", twins), clip("blocky twin, other cut", twins)
-	// A failing cut whose master an operator-removed clip also names: that clip can be restored.
-	beside, removed := clip("blocky beside a removed cut", kept), clip("removed cut", kept)
-	removed.RemovedAt = t0
+	failing, clean := clip("blocky copy"), clip("clean copy")
+	unfingerprintable := clip("blocky, no picture to fingerprint")
 	// Merged into a better copy by creative identity after the floor listed it.
-	merged := clip("blocky, merged away mid-pass", asset.Identity{})
+	merged := clip("blocky, merged away mid-pass")
 	merged.CreatedAt = t0.Add(-time.Hour) // first in line, so the rest of the pass must still run
 
-	st := &defectMemStore{clips: []DefectClip{failing, sibling, clean, unfingerprintable, twinA, twinB, beside, removed, merged},
+	st := &defectMemStore{clips: []DefectClip{failing, clean, unfingerprintable, merged},
 		records: map[string]defects.Record{}, gone: map[string]bool{merged.Hash: true}}
 	measure := func(_ context.Context, file string, _, _ int, _ bool) (defects.Readings, error) {
 		if strings.Contains(file, clean.Hash) {
@@ -281,30 +246,8 @@ func TestDefectFloor_RetiresOnlyWithAFingerprintAndKeepsSharedAssets(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{failing.Hash, sibling.Hash, twinA.Hash, twinB.Hash, beside.Hash}
-	slices.Sort(want)
-	got := slices.Sorted(slices.Values(st.retired))
-	if res.Retired != len(want) || !slices.Equal(got, want) {
-		t.Fatalf("pass = %+v retired %v, want the blocky copies still in the catalog that could be fingerprinted", res, st.retired)
-	}
-	exists := func(rel string) bool {
-		_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel)))
-		return err == nil
-	}
-	if exists(own.Path) || exists(failing.Path) || exists(sibling.Path) {
-		t.Error("a retired copy's own file or master survived")
-	}
-	if exists(twins.Path) {
-		t.Error("the master of two copies retired in one pass leaked")
-	}
-	if !exists(shared.Path) || !exists(clean.Path) {
-		t.Error("a master the clean copy still names, or the clean copy itself, was deleted")
-	}
-	if !exists(kept.Path) {
-		t.Error("a master a removed, restorable clip names was deleted")
-	}
-	if !exists(unfingerprintable.Path) {
-		t.Error("a failing copy with no fingerprint was deleted, losing the ad")
+	if res.Retired != 1 || !slices.Equal(st.retired, []string{failing.Hash}) {
+		t.Fatalf("pass = %+v retired %v, want only the blocky copy still in the catalog that could be fingerprinted", res, st.retired)
 	}
 }
 
@@ -402,10 +345,9 @@ func TestDefectFloor_ReleasesAnAdmittedClipsEvidenceCopy(t *testing.T) {
 	}
 }
 
-// A clip whose sidecar cannot be read might name the same master or evidence copy as a clip the
-// floor is disposing of. Retiring a failing copy still takes the copy off air and deletes its own
-// playback file and sidecar, but keeps its master; releasing an admitted clip's evidence waits.
-func TestDefectFloor_AnUnreadableSidecarHoldsSharedAssets(t *testing.T) {
+// A clip whose sidecar cannot be read might name the same evidence copy as an admitted clip, so
+// releasing that clip's evidence waits. Retiring a failing copy doesn't: it still comes off air.
+func TestDefectFloor_AnUnreadableSidecarHoldsSharedEvidence(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
 	t0 := time.Unix(1_800_000_000, 0).UTC()
@@ -423,7 +365,7 @@ func TestDefectFloor_AnUnreadableSidecarHoldsSharedAssets(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// The failing copy's source master is its own, so only the damaged sidecar could be sharing it.
+	// The failing copy has a source master of its own and no evidence copy.
 	ownMaster := ".loomarr-media/masters/22/22/own-source.mp4"
 	ownMasterFile := filepath.Join(dir, filepath.FromSlash(ownMaster))
 	if err := os.MkdirAll(filepath.Dir(ownMasterFile), 0o755); err != nil {
@@ -436,7 +378,7 @@ func TestDefectFloor_AnUnreadableSidecarHoldsSharedAssets(t *testing.T) {
 		hash := writeContentAddressedClip(t, dir, []byte(body), ".mp4")
 		m := manifest
 		if master != "" {
-			m.SourceMaster.Path = master
+			m.SourceMaster.Path, m.Evidence = master, nil
 		}
 		if err := asset.WriteSidecarTags(filepath.Join(dir, cliplibrary.ClipRelPath(hash, ".mp4")), asset.SidecarTags{MediaAssets: &m}, false); err != nil {
 			t.Fatal(err)
@@ -469,14 +411,9 @@ func TestDefectFloor_AnUnreadableSidecarHoldsSharedAssets(t *testing.T) {
 	if !slices.Contains(st.retired, failing.Hash) || res.Retired != 1 {
 		t.Fatalf("pass = %+v retired %v, want the failing copy taken off the catalog", res, st.retired)
 	}
-	for _, gone := range []string{filepath.Join(dir, failing.Path), tools.SidecarPathFor(filepath.Join(dir, failing.Path))} {
-		if _, err := os.Stat(gone); !os.IsNotExist(err) {
-			t.Errorf("the retired copy's own file %s survived (err %v)", gone, err)
-		}
-	}
 	for _, kept := range []string{ownMasterFile, masterFile, evidenceFile} {
 		if _, err := os.Stat(kept); err != nil {
-			t.Errorf("%s was deleted although an unreadable sidecar might name it: %v", kept, err)
+			t.Errorf("the floor deleted %s: %v", kept, err)
 		}
 	}
 	if res.Released != 0 {

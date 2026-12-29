@@ -4,18 +4,20 @@
 //  1. empties quarantine batches that have waited a day;
 //  2. lets go of every clip Loomarr fetched and rejected at least a week ago: the clip leaves the
 //     catalog for good, its pipeline row keeps the reason, and its files go to quarantine;
-//  3. releases the original download of every Ready clip Loomarr fetched, once the library
+//  3. sets aside the files of every copy merged into a better one, or retired by the defect floor, at
+//     least a day ago (copies.go);
+//  4. releases the original download of every Ready clip Loomarr fetched, once the library
 //     re-encode no longer needs it: the airing copy stays, the sidecar keeps the digest;
-//  4. removes leftover download staging whose run has ended;
-//  5. once a day, sets aside the originals and evidence copies nothing leads back to (leftovers.go);
-//  6. lets go of every fetched clip on air that has fitted no channel for a week, and of every one that
+//  5. removes leftover download staging whose run has ended;
+//  6. once a day, sets aside the originals and evidence copies nothing leads back to (leftovers.go);
+//  7. lets go of every fetched clip on air that has fitted no channel for a week, and of every one that
 //     is worn and whose place a fresh clip has taken (idle.go);
-//  7. when a fetch was refused for library_limit, or stopped at the catalog limit with an ad set short,
+//  8. when a fetch was refused for library_limit, or stopped at the catalog limit with an ad set short,
 //     evicts clips in order until the room it asked for is on its way (evict.go).
 //
 // A clip added by hand (no acquisition) is never let go and keeps its original; a clip pinned by
 // a channel, or on a Tunarr channel's filler list, is never let go. A reel is not looked for on the
-// lists, since no channel airs one (#5169).
+// lists, since no channel airs one.
 package upkeep
 
 import (
@@ -94,6 +96,9 @@ type Store interface {
 	MarkFilesMoved(ctx context.Context, hash string, at time.Time) error
 	// ListSplitSources is the file every waiting split proposal is cut from.
 	ListSplitSources(ctx context.Context) ([]string, error)
+	// ListRetiredCopies is the hash of every copy that was merged into a better one or retired by the
+	// defect floor by then, whether or not its files have gone.
+	ListRetiredCopies(ctx context.Context, by time.Time) ([]string, error)
 }
 
 // Bin is the quarantine (quarantine.Bin).
@@ -164,6 +169,7 @@ type Result struct {
 	LetGo        int   // rejected clips taken off the catalog this pass
 	HeldBack     int   // fetched rejects past their rest that stayed: pinned, on a Tunarr channel's list, or the clip changed within the week
 	Quarantined  int   // clips whose files went to quarantine this pass
+	Copies       int   // of those, copies merged into a better one or retired by the defect floor (#5169)
 	Originals    int   // Ready clips whose original download was released this pass
 	Reels        int   // split reels let go this pass, every piece cut from them settled (#4421)
 	Leftovers    int   // leftover staging folders removed
@@ -208,6 +214,10 @@ func (j *Job) Run(ctx context.Context) (Result, error) {
 	emptied := max(heldBefore-j.held(), 0)
 	j.lists, j.listsErr = j.readLists(ctx)
 	if err := j.letGoOfRejects(ctx, &res); err != nil {
+		errs = append(errs, err)
+	}
+	if err := j.releaseCopies(ctx, &res); err != nil {
+		j.warn("upkeep: the files of merged and defective copies could not be set aside; the next pass tries again", "err", err)
 		errs = append(errs, err)
 	}
 	if err := j.finishEvictions(ctx, &res); err != nil {
@@ -258,7 +268,7 @@ func (j *Job) Run(ctx context.Context) (Result, error) {
 		res.Reels > 0 || res.Leftovers > 0 || res.Unnamed > 0 || res.Idle > 0 || res.Worn > 0 || res.Evicted > 0) {
 		j.log.Info("upkeep: filler let go of what it no longer needs", "rejects", res.LetGo, "held_back", res.HeldBack,
 			"originals", res.Originals, "reels", res.Reels,
-			"quarantined", res.Quarantined, "emptied", res.Emptied, "leftovers", res.Leftovers,
+			"quarantined", res.Quarantined, "copies", res.Copies, "emptied", res.Emptied, "leftovers", res.Leftovers,
 			"leftover_bytes", res.LeftoverByte, "unnamed", res.Unnamed, "unnamed_bytes", res.UnnamedBytes,
 			"unused", res.Idle, "unused_bytes", res.IdleBytes, "unused_waiting", res.IdleWaiting,
 			"worn", res.Worn, "worn_bytes", res.WornBytes,
@@ -404,6 +414,12 @@ func (j *Job) quarantine(ctx context.Context, hash string, referenced *identity.
 		j.warn("upkeep: a retired clip has no usable path", "clip", hash, "err", err)
 		return 0, false
 	}
+	return j.putAside(hash, clip.Path, full, referenced)
+}
+
+// putAside is quarantine for a clip whose files are known: full is where clipRef, its path in the clip
+// folder, leads.
+func (j *Job) putAside(hash, clipRef, full string, referenced *identity.AssetRefs) (int64, bool) {
 	// The sidecar names the master and the evidence copy, so a clip's files are only set aside when
 	// it can be read: moving the sidecar of a clip whose sidecar could not be parsed would leave
 	// those copies where nothing points. No sidecar at all, or a valid one with nothing of Loomarr's
@@ -414,7 +430,7 @@ func (j *Job) quarantine(ctx context.Context, hash string, referenced *identity.
 			"clip", hash, "sidecar", tools.SidecarPathFor(full))
 		return 0, false
 	}
-	files, err := identity.OwnFiles(j.clipDir, clip.Path, tags, referenced)
+	files, err := identity.OwnFiles(j.clipDir, clipRef, tags, referenced)
 	if err != nil {
 		j.warn("upkeep: a retired clip's files could not be listed; the next pass tries again", "clip", hash, "err", err)
 		return 0, false

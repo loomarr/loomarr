@@ -1,7 +1,7 @@
 // Package identity merges copies of the same advert: it fingerprints the catalog's clips, picks
 // the best copy of each, retires the inferior ones and re-points everything that referenced them.
 // It depends on the clip catalog and media-tool layers only, so the filler pipeline above can call
-// RemoveRetiredCopy and ReferencedAssets without a cycle.
+// OwnFiles and ReferencedAssets without a cycle.
 package identity
 
 import (
@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -40,8 +39,7 @@ type InferiorCopy struct {
 // Store is the slice of the store creative identity needs.
 type Store interface {
 	// ListIdentityClips is every catalog clip, composites, held and removed clips included, with
-	// its admission time. Only published clips are compared, but every sidecar guards shared
-	// assets: a removed clip can be restored.
+	// its admission time. Only published clips are compared.
 	ListIdentityClips(ctx context.Context) ([]IdentityClip, error)
 	ListClipFingerprints(ctx context.Context, algorithm string) (map[string]creative.Fingerprint, error)
 	UpsertClipFingerprint(ctx context.Context, clipHash, algorithm string, fp creative.Fingerprint) error
@@ -83,10 +81,10 @@ type Result struct {
 	Pending       int // published clips still waiting for a fingerprint
 }
 
-// Job makes the catalog hold each ad once (#2033). Every pass fingerprints published
-// clips that lack one, folds every copy of an ad into its best copy, deletes the losers' files,
-// and links variants. It is the one writer of merges and links, for new arrivals and for a
-// catalog that predates it alike: a clip's turn comes when it has a fingerprint.
+// Job makes the catalog hold each ad once (#2033). Every pass fingerprints published clips that lack
+// one, folds every copy of an ad into its best copy, and links variants. It is the one writer of merges
+// and links, for new arrivals and for a catalog that predates it alike: a clip's turn comes when it has
+// a fingerprint.
 type Job struct {
 	store   Store
 	tools   tools.MediaTools
@@ -178,11 +176,6 @@ func (ci *Job) Run(ctx context.Context) (Result, error) {
 	for i := range measured {
 		members[group.find(i)] = append(members[group.find(i)], i)
 	}
-	paths := make([]string, len(all))
-	for i, c := range all {
-		paths[i] = c.Path
-	}
-	referenced := ReferencedAssets(ci.clipDir, paths, ci.log)
 	survivorOf := make([]int, len(measured))
 	for i := range survivorOf {
 		survivorOf[i] = i
@@ -204,7 +197,7 @@ func (ci *Job) Run(ctx context.Context) (Result, error) {
 				continue
 			}
 			survivorOf[loser] = best
-			if err := ci.merge(ctx, measured[loser], measured[best], referenced); err != nil {
+			if err := ci.merge(ctx, measured[loser], measured[best]); err != nil {
 				ci.warn("identity: copy could not be merged", "clip", measured[loser].Hash,
 					"survivor", measured[best].Hash, "err", err)
 				survivorOf[loser] = loser
@@ -214,7 +207,7 @@ func (ci *Job) Run(ctx context.Context) (Result, error) {
 			res.Merged++
 		}
 	}
-	if err := ci.upgradeWanted(ctx, cached, measured, fps, survivorOf, referenced, &res); err != nil {
+	if err := ci.upgradeWanted(ctx, cached, measured, fps, survivorOf, &res); err != nil {
 		return res, err
 	}
 
@@ -256,8 +249,7 @@ func (ci *Job) Run(ctx context.Context) (Result, error) {
 // the old copy's place in rotation, and the ad leaves the wanted list. Every source's arrivals meet
 // this check once they are published and fingerprinted, here.
 func (ci *Job) upgradeWanted(ctx context.Context, cached map[string]creative.Fingerprint,
-	measured []IdentityClip, fps map[string]creative.Fingerprint, survivorOf []int, referenced *AssetRefs,
-	res *Result) error {
+	measured []IdentityClip, fps map[string]creative.Fingerprint, survivorOf []int, res *Result) error {
 	wanted, err := ci.store.ListWantedCopies(ctx)
 	if err != nil {
 		return err
@@ -284,7 +276,7 @@ func (ci *Job) upgradeWanted(ctx context.Context, cached map[string]creative.Fin
 		}
 		retired := IdentityClip{}
 		retired.Hash, retired.Path = w.ClipHash, w.Path
-		if err := ci.merge(ctx, retired, measured[best], referenced); err != nil {
+		if err := ci.merge(ctx, retired, measured[best]); err != nil {
 			ci.warn("identity: a retired copy could not be replaced by its upgrade", "clip", w.ClipHash,
 				"survivor", measured[best].Hash, "err", err)
 			continue
@@ -404,14 +396,13 @@ func qualityRank(q string) int {
 	return n
 }
 
-// merge folds loser into survivor durably, then deletes the loser's own files. The order is the
-// correctness story, as in SplitSweeper.retire: once the merge commits, Sync never catalogues the
-// loser again, so a failed unlink leaves only bytes, never a second copy on air.
+// merge folds loser into survivor durably. Once it commits, Sync never catalogues the loser again. The
+// loser's files stay for upkeep, since a Tunarr channel may still have it on its list (#5169).
 //
 // The catalog lists what the last sync found, so both files are read first. With the survivor's gone
 // or replaced, the loser holds the only copy of the ad. A file that has replaced the loser's is some
 // other clip's.
-func (ci *Job) merge(ctx context.Context, loser, survivor IdentityClip, referenced *AssetRefs) error {
+func (ci *Job) merge(ctx context.Context, loser, survivor IdentityClip) error {
 	kept, err := cliplibrary.ClipPath(ci.clipDir, survivor.Path, filepath.Ext(survivor.Path))
 	if err != nil {
 		return fmt.Errorf("survivor path: %w", err)
@@ -433,44 +424,29 @@ func (ci *Job) merge(ctx context.Context, loser, survivor IdentityClip, referenc
 	if tags.MediaAssets != nil && tags.MediaAssets.SourceMaster.ClipHash != "" {
 		source = tags.MediaAssets.SourceMaster.ClipHash
 	}
-	if err := ci.store.MergeInferiorCopy(ctx, InferiorCopy{
+	return ci.store.MergeInferiorCopy(ctx, InferiorCopy{
 		ClipHash: loser.Hash, SourceHash: source, SurvivorHash: survivor.Hash, DecidedAt: ci.now().UTC(),
-	}); err != nil {
-		return err
-	}
-	for f, err := range removeOwnFiles(ci.clipDir, full, tags, referenced) {
-		ci.warn("identity: an inferior copy's file could not be removed; it is already off the catalog",
-			"clip", loser.Hash, "file", f, "err", err)
-	}
-	return nil
+	})
 }
 
-// removeOwnFiles deletes a clip that is already off the catalog from disk: its playback file, its
-// sidecar, and the source master and evidence copy its sidecar names, unless another clip's sidecar
-// names them too. It reports each file it could not remove.
-func removeOwnFiles(clipDir, full string, tags asset.SidecarTags, referenced *AssetRefs) map[string]error {
-	failed := map[string]error{}
-	for _, f := range ownFiles(clipDir, full, tags, referenced) {
-		if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
-			failed[f] = err
+// OwnFiles is the files of the clip clipRef (a clip path or hash), which the caller has already taken
+// off the catalog: its playback file, its sidecar, and the source master and evidence copy its sidecar
+// names unless another clip's sidecar names them too. clipRef resolves through ClipPath, so the playback
+// file and sidecar are inside clipDir; the master and evidence paths come from the sidecar, so the caller
+// still checks where they point before disposing of them. referenced comes from ReferencedAssets
+// and is decremented as assets are claimed. When referenced is incomplete and the sidecar names a
+// master or evidence copy, it returns ErrReferencesUnknown and no files: the caller disposes of nothing
+// it cannot fully account for.
+func OwnFiles(clipDir, clipRef string, tags asset.SidecarTags, referenced *AssetRefs) ([]string, error) {
+	full, err := cliplibrary.ClipPath(clipDir, clipRef, filepath.Ext(clipRef))
+	if err != nil {
+		return nil, err
+	}
+	if m := tags.MediaAssets; m != nil && (m.SourceMaster.Path != "" || asset.DerivativePath(m.Evidence) != "") {
+		if hold := referenced.holdError(); hold != nil {
+			return nil, hold
 		}
 	}
-	// An incomplete count keeps the assets this clip names; each is reported, since it is left behind.
-	if hold := referenced.holdError(); hold != nil && tags.MediaAssets != nil {
-		m := tags.MediaAssets
-		for _, p := range []string{m.SourceMaster.Path, asset.DerivativePath(m.Evidence)} {
-			if p != "" {
-				failed[filepath.Join(clipDir, filepath.FromSlash(p))] = hold
-			}
-		}
-	}
-	return failed
-}
-
-// ownFiles is the files of a clip off the catalog: its playback file, its sidecar, and the source
-// master and evidence copy its sidecar names unless another clip's sidecar names them too. It
-// claims those assets by decrementing referenced.
-func ownFiles(clipDir, full string, tags asset.SidecarTags, referenced *AssetRefs) []string {
 	files := []string{full, tools.SidecarPathFor(full)}
 	if m := tags.MediaAssets; m != nil {
 		// An asset another clip's sidecar also names is shared; it stays, and so does every asset
@@ -489,44 +465,7 @@ func ownFiles(clipDir, full string, tags asset.SidecarTags, referenced *AssetRef
 			}
 		}
 	}
-	return files
-}
-
-// OwnFiles is ownFiles for a caller outside this package that retires a clip itself and disposes of
-// its files its own way: the files of the catalog clip clipRef (a clip path or hash), which the
-// caller has already taken off the catalog. clipRef resolves through ClipPath, so the playback file
-// and sidecar are inside clipDir; the master and evidence paths come from the sidecar, so the caller
-// still checks where they point before disposing of them. referenced comes from ReferencedAssets
-// and is decremented as assets are claimed. When referenced is incomplete and the sidecar names a
-// master or evidence copy, it returns ErrReferencesUnknown and no files: the caller retires nothing
-// it cannot fully account for.
-func OwnFiles(clipDir, clipRef string, tags asset.SidecarTags, referenced *AssetRefs) ([]string, error) {
-	full, err := cliplibrary.ClipPath(clipDir, clipRef, filepath.Ext(clipRef))
-	if err != nil {
-		return nil, err
-	}
-	if m := tags.MediaAssets; m != nil && (m.SourceMaster.Path != "" || asset.DerivativePath(m.Evidence) != "") {
-		if hold := referenced.holdError(); hold != nil {
-			return nil, hold
-		}
-	}
-	return ownFiles(clipDir, full, tags, referenced), nil
-}
-
-// RemoveRetiredCopy is removeOwnFiles for a caller outside this package that retires a clip itself:
-// it deletes the files of the catalog clip clipRef (a clip path or hash), which the caller has
-// already taken off the catalog. clipRef resolves through ClipPath, so the playback file and
-// sidecar it deletes are always inside clipDir's shard layout; the media assets named by tags are
-// deleted only when referenced (from ReferencedAssets) shows this is their last clip. The count
-// is decremented as assets are claimed. It reports each file it could not remove, an asset it kept
-// because referenced is incomplete (ErrReferencesUnknown), and an unresolvable clipRef as a single
-// failure with nothing deleted.
-func RemoveRetiredCopy(clipDir, clipRef string, tags asset.SidecarTags, referenced *AssetRefs) map[string]error {
-	full, err := cliplibrary.ClipPath(clipDir, clipRef, filepath.Ext(clipRef))
-	if err != nil {
-		return map[string]error{clipRef: err}
-	}
-	return removeOwnFiles(clipDir, full, tags, referenced)
+	return files, nil
 }
 
 // ErrReferencesUnknown means a media asset was not disposed of because a clip's sidecar could not
@@ -585,7 +524,7 @@ func (r *AssetRefs) Named(assetPath string) bool {
 
 // ReferencedAssets counts how many clips' sidecars name each media asset, across the whole catalog.
 // paths are catalog clip paths, removed clips included; the result is the "referenced" argument of
-// RemoveRetiredCopy. It only reads. A sidecar that exists but cannot be read (corrupt, malformed,
+// OwnFiles. It only reads. A sidecar that exists but cannot be read (corrupt, malformed,
 // or its directory cannot be listed), and a path that resolves to no sidecar location, make the
 // count incomplete: each is recorded in Unreadable and logged to log, which may be nil.
 func ReferencedAssets(clipDir string, paths []string, log *slog.Logger) *AssetRefs {
