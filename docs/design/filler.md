@@ -665,6 +665,9 @@ reservations and the operator-facing decision.
     channels included, at 64 MiB each, the average measured over a household's library. Half as much
     again covers downloads, reels waiting to be cut, and files in quarantine. It is read at start and
     by each hourly `filler-upkeep` pass, so the allowance follows the channels.
+  - The holiday ads the channels keep are in the need too (#5163). They are in no set and never make
+    way, so uncounted they would take the sets' room. Only the ones on air count, since nothing seeks
+    more.
   - Ending short of the reserve keeps the allowance the limit met first, even on a disk other files
     have mostly filled: eviction makes room under a full allowance and cannot under a full disk. As
     other files take the room the allowance shrinks no further than 1 GiB below what filler holds, so

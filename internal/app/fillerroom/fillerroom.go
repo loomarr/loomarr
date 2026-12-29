@@ -107,10 +107,10 @@ type Pods interface {
 // broadcast-era ads: 268 clips in 18 GiB.
 const clipBytes = 64 << 20
 
-// Size tells the governor how much room the channels' ad sets need (decision 13 of #3838): the most
-// clips they take, and half as much again for what is on the way to being one or on the way out, such
-// as downloads, reels waiting to be cut, and files in their day of quarantine. It sizes the automatic
-// allowance, and changes nothing where the operator set one.
+// Size tells the governor how much room the channels need (decision 13 of #3838): the most clips their
+// ad sets take and the holiday ads they keep, and half as much again for what is on the way to being
+// one or on the way out, such as downloads, reels waiting to be cut, and files in their day of
+// quarantine. It sizes the automatic allowance, and changes nothing where the operator set one.
 func Size(ctx context.Context, governor *storagegovernor.Governor, st Store, pods Pods, spacing time.Duration, now time.Time) error {
 	if governor == nil {
 		return nil

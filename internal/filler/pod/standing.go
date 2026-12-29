@@ -3,6 +3,7 @@ package pod
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"time"
 
@@ -80,7 +81,6 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 		}
 		have := 0
 		var spare []candidate
-		byHoliday := map[string][]holidayAd{}
 		w := d.w
 		w.Season = everySeason
 		for _, c := range catalog {
@@ -111,13 +111,8 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 			if fit.Level == MatchExact {
 				rung = 0
 			}
-			if tags := holidaysOf(c, everySeason); len(tags) > 0 {
-				// Its own count: of airings older than eight weeks a clip keeps only the newest four, so by
-				// summer the household's airings no longer tell the Christmas ads apart.
-				holidays[c.ID()] = c.PlayCount
-				for _, tag := range tags {
-					byHoliday[tag] = append(byHoliday[tag], holidayAd{hash: c.ID(), era: c.Era, rung: rung, plays: c.PlayCount})
-				}
+			if len(holidaysOf(c, everySeason)) > 0 {
+				holidays[c.ID()] = c.PlayCount // counted by holiday, in holidayAdsKept
 				continue
 			}
 			spare = append(spare, candidate{hash: c.ID(), rung: rung, plays: played[c.ID()]})
@@ -128,12 +123,8 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 		for _, c := range spare[:min(max(d.need-have, 0), len(spare))] {
 			kept[c.hash] = true
 		}
-		for _, ads := range byHoliday {
-			for _, hash := range keptForHoliday(ads, d.split) {
-				kept[hash] = true
-			}
-		}
 	}
+	maps.Copy(kept, holidayAdsKept(catalog, draws, pol))
 
 	out := Standing{Why: map[string]FitReason{}}
 	var pastHoliday []string

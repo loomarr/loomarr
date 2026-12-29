@@ -317,9 +317,47 @@ func TestClipsForCountsEachSetOnceAndEachChannelsBookends(t *testing.T) {
 		{"two decades", []pod.PoolChannel{channelOf("a", nineties, pod.Family), channelOf("c", eighties, pod.Family)}, 2*80 + 2*6},
 		{"one that airs commercials alone", []pod.PoolChannel{adsOnly}, 80},
 	} {
-		adapter := seasonAdapter(plainAds(50), nil, schedule.Calendar{Country: "US"}, standingNow)
-		if got := adapter.ClipsFor(tc.channels, nil, 4*time.Hour, standingNow); got != tc.want {
+		if got := clipsFor(t, plainAds(50), tc.channels...); got != tc.want {
 			t.Errorf("%s: %d clips, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
+func clipsFor(t *testing.T, cat []pod.Clip, channels ...pod.PoolChannel) int {
+	t.Helper()
+	got, err := seasonAdapter(cat, nil, schedule.Calendar{Country: "US"}, standingNow).
+		ClipsFor(t.Context(), channels, nil, 4*time.Hour, standingNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// The holiday ads the channels keep add to what the sets take, in July as in December: at most an
+// evening of each holiday for a channel, an ad two channels keep once, and one no channel can air never.
+func TestClipsForCountsTheHolidayAdsTheChannelsKeep(t *testing.T) {
+	nineties, fifties := pod.EraRange{From: 1990, To: 1999}, pod.EraRange{From: 1950, To: 1959}
+	a, b := channelOf("a", nineties, pod.General), channelOf("b", nineties, pod.General)
+	old := channelOf("old", fifties, pod.General)
+	paused := a
+	paused.Paused = true
+	christmas, halloween := holidayAds(82, 1994, "christmas"), holidayAds(3, 1994, "halloween")
+	for _, tc := range []struct {
+		name     string
+		cat      []pod.Clip
+		channels []pod.PoolChannel
+		holiday  int
+	}{
+		{"three ads", halloween, []pod.PoolChannel{a}, 3},
+		{"more than an evening of one holiday", slices.Concat(christmas, halloween), []pod.PoolChannel{a}, 80 + 3},
+		{"two channels that keep the same", christmas, []pod.PoolChannel{a, b}, 80},
+		{"two channels that keep their own", slices.Concat(christmas, adsLike("old", 5, seasonAd("", 1955, "christmas"))), []pod.PoolChannel{a, old}, 80 + 5},
+		{"a paused channel", halloween, []pod.PoolChannel{paused}, 3},
+		{"years no channel airs", halloween, []pod.PoolChannel{old}, 0},
+	} {
+		sets := clipsFor(t, plainAds(50), tc.channels...)
+		if got := clipsFor(t, append(plainAds(50), tc.cat...), tc.channels...) - sets; got != tc.holiday {
+			t.Errorf("%s: holiday ads add %d clips, want %d", tc.name, got, tc.holiday)
 		}
 	}
 }

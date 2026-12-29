@@ -82,6 +82,44 @@ func keptForHoliday(ads []holidayAd, split decadeSplit) []string {
 	return append(kept, rest[:min(max(need-len(kept), 0), len(rest))]...)
 }
 
+// holidayAdsKept is the holiday ads the channels keep through the year, by hash: each channel's part of
+// each holiday (keptForHoliday), every ad judged as in its season. An ad the channel has pinned and a
+// holiday's bumpers are in no count, so they are not here.
+func holidayAdsKept(catalog []Clip, draws []*channelDraw, pol Policy) map[string]bool {
+	everySeason := pol.Calendar.EverySeason()
+	kept := map[string]bool{}
+	for _, d := range draws {
+		w := d.w
+		w.Season = everySeason
+		byHoliday := map[string][]holidayAd{}
+		for _, c := range catalog {
+			tags := holidaysOf(c, everySeason)
+			if len(tags) == 0 || c.EffectivePlacement() != PlacementBreakBody {
+				continue
+			}
+			fit := FitFor(c, w, pol)
+			if fit.Reason != "" || fit.Pinned {
+				continue
+			}
+			// Its own count of plays: of airings older than eight weeks a clip keeps only the newest four, so
+			// by summer the household's airings no longer tell the Christmas ads apart.
+			ad := holidayAd{hash: c.ID(), era: c.Era, rung: 1, plays: c.PlayCount}
+			if fit.Level == MatchExact {
+				ad.rung = 0
+			}
+			for _, tag := range tags {
+				byHoliday[tag] = append(byHoliday[tag], ad)
+			}
+		}
+		for _, ads := range byHoliday {
+			for _, hash := range keptForHoliday(ads, d.split) {
+				kept[hash] = true
+			}
+		}
+	}
+	return kept
+}
+
 // outOfSeason reports a clip that never airs at the window's instant.
 func outOfSeason(c Clip, w Window) bool {
 	seasonal, in := seasonOf(c, w.Season)
