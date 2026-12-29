@@ -532,7 +532,11 @@ func (m *month) tick(ctx context.Context) {
 		if err := m.reconcile(ctx); err != nil {
 			m.t.Fatal(err)
 		}
-		lists = Tunarr{Lists: m.tunarr.FillerListPrograms, Backends: func(context.Context) ([]string, error) { return []string{schedule.PlayoutBackendTunarr}, nil }}
+		lists = Tunarr{
+			Lists:    m.tunarr.FillerListPrograms,
+			Names:    func(context.Context) (map[string]string, error) { return nil, nil },
+			Backends: func(context.Context) ([]string, error) { return []string{schedule.PlayoutBackendTunarr}, nil },
+		}
 	}
 	m.measure()
 	if !m.fetchingOff {

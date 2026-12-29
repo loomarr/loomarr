@@ -182,8 +182,9 @@ func (s *Store) ListClipVariants(ctx context.Context) (map[string][]string, erro
 
 // ListRetiredCopies is the hash of every copy that came off the catalog for good by then: merged into a
 // better one, or retired by the defect floor. Its files are upkeep's to set aside. A merged copy with a
-// catalog row is left out, since an encode can file the same bytes again as a clip of its own, and so is
-// a clip that was let go, whose own row says whether its files have gone.
+// catalog row is left out: an encode has filed the same bytes again, and they are that clip's until sync
+// prunes it. So is a clip that was let go, whose own row says whether its files have gone, and a reel,
+// whose file the split sweep deletes.
 func (s *Store) ListRetiredCopies(ctx context.Context, by time.Time) ([]string, error) {
 	rows, err := s.h.QueryContext(ctx, s.h.Rebind(
 		`SELECT i.clip_hash AS hash FROM filler_inferior_copies i

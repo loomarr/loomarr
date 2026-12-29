@@ -454,6 +454,7 @@ func buildFillerSubsystem(
 				}
 				return fillerProgrammer.FillerListPrograms(ctx, tunarrIDs)
 			},
+			Names: fillerSourceAdapter{prog: fillerProgrammer}.LocalClipIDsByName,
 		}, spacing, time.Now))))
 	adapter.autoFetch = autoFetch
 	result.roles = adapter.roles()

@@ -784,15 +784,18 @@ says how often an ad airs before it makes way (decision 25 of #3838):
     through Tunarr it is not asked. With no Tunarr address set the lists count as empty.
   - Letting a reel go doesn't look at the lists, since no channel airs one.
 - **A retired copy leaves the catalog at once and its files a day later** (#5169). An inferior copy
-  merged into its survivor, and a defective one the floor retired, can still be on a Tunarr list, and
-  Tunarr plays the file by its path. The day gives reconcile, which runs every few minutes, time to
-  rewrite the lists without it. Then upkeep moves its files to quarantine for another day, as it does
-  a let-go clip's.
-  - Upkeep doesn't read the lists for these copies. If reconcile cannot reach Tunarr for that whole
-    day, a list can still name one when its files go.
+  merged into its survivor, and a defective one the floor retired, can still be in a break already
+  assembled or on a Tunarr list, and both play the file by its path. After the day upkeep moves its files
+  to quarantine for another, as it does a let-go clip's, but not while the copy is on a list. Reconcile
+  rewrites a live channel's list every few minutes, but not a paused one's. While Tunarr cannot be read
+  they all stay.
   - What is on disk says what is left to do. A move that fails or is cut short is finished by a later
     pass.
-- **Its files go after the commit:** the playback file, the master and evidence copy only it names,
+  - A copy whose sidecar is damaged goes too, though the original it named then stays behind: nobody
+    could mend it, and it would hold up the originals of every other clip.
+  - A file with a retired copy's bytes that somebody adds to a watched folder is left there, as an
+    inferior copy's is. Filed, it would stay off the catalog and be taken for the copy's own.
+- **A let-go clip's files go after the commit:** the playback file, the master and evidence copy only it names,
   then the sidecar last, since the sidecar is what names the others. Once all of them have gone the
   row records `files_moved_at`. A crash between the commit and the move leaves only bytes, and the
   next pass finishes the move of any row without that mark; one with it is never touched again, in
@@ -824,7 +827,8 @@ says how often an ad airs before it makes way (decision 25 of #3838):
 - **Deleted files wait a day in quarantine** (`.loomarr-media/quarantine/<unix time>/`, keeping
   their path under the clip folder) before the bytes go, and the bytes count toward the budget
   until they are gone. A wrong delete is put back by moving its files from the batch to the same
-  path under the clip folder; the clip is then taken back as above. A released original also needs
+  path under the clip folder; the clip is then taken back as above. A merged or defective copy is not:
+  it is off the catalog for good, and the next pass takes its files again. A released original also needs
   its path written back into the clip's sidecar (`mediaAssets.sourceMaster.path`, the master's path
   under the clip folder), with its provenance sidecar moved back beside it; while the clip stays
   Ready and fetched, the next pass releases it again.
@@ -966,7 +970,8 @@ The row, fingerprint and airings stay, and the consumed acquisition blocks a re-
 files go to quarantine after the commit, so they count toward the budget until the day is up. Room
 asked for is therefore the shortfall less what quarantine already holds and what the pass emptied
 from it (the governor re-measures every ten minutes): asking again every hour must not evict twice
-for one refusal. A crash between the commit and the move leaves bytes on disk, and every pass moves
+for one refusal. The files of a merged or defective copy count as held too, in the day before they go
+there. A crash between the commit and the move leaves bytes on disk, and every pass moves
 the files of any clip let go whose files have not all moved, whether or not a fetch is refused.
 
 **Two downloaders, two gates.** Archive.org needs only `ffmpeg`; YouTube needs `yt-dlp` and

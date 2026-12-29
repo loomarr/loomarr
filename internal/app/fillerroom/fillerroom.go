@@ -39,6 +39,8 @@ type Store interface {
 type Tunarr struct {
 	// Lists reads the program ids on these Tunarr channels' lists (tunarr.Tunarr.FillerListPrograms).
 	Lists func(ctx context.Context, tunarrIDs []string) ([]string, error)
+	// Names reads the program id of every clip file Tunarr knows, by the file's name without its extension.
+	Names func(ctx context.Context) (map[string]string, error)
 	// Backends is the playout backends of a channel that names none: the one that airs it, and while
 	// the household switches, the one it moves to as well (backendtransition.Snapshot.Backends).
 	Backends func(ctx context.Context) ([]string, error)
@@ -46,8 +48,9 @@ type Tunarr struct {
 
 // listed is every clip on the list of a channel Tunarr plays, by hash. A paused channel counts, since
 // Tunarr goes on airing it, and a detached one is no longer Loomarr's. A clip taken off the air stays on
-// the list until reconcile writes it again, so held and removed clips count. Two clips with one file
-// name can have the same program id, and then both are listed.
+// the list until reconcile writes it again, so held and removed clips count. So does a copy merged into a
+// better one (#5169). It has no row, but its file is named by its hash. Two clips with one file name can
+// have the same program id, and then both are listed.
 func (t Tunarr) listed(ctx context.Context, st Store) (map[string]bool, error) {
 	if t.Lists == nil {
 		return nil, nil
@@ -87,10 +90,22 @@ func (t Tunarr) listed(ctx context.Context, st Store) (map[string]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]bool{}
+	out, known := map[string]bool{}, map[string]bool{}
 	for _, c := range all {
 		if c.TunarrProgramID != "" && onList[c.TunarrProgramID] {
-			out[c.Hash] = true
+			out[c.Hash], known[c.TunarrProgramID] = true, true
+		}
+	}
+	if len(known) == len(onList) {
+		return out, nil
+	}
+	names, err := t.Names(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the clip files Tunarr knows: %w", err)
+	}
+	for name, id := range names {
+		if onList[id] {
+			out[name] = true
 		}
 	}
 	return out, nil

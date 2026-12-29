@@ -86,7 +86,8 @@ func testDefectiveCopyRetirement(t *testing.T, newStore NewStoreFunc) {
 
 // #5169: the copies whose files upkeep sets aside are those merged into a better one and those the
 // defect floor retired, each once enough time has passed. A clip that was let go is not one, whatever its
-// verdict, and neither is a merged copy whose bytes a later encode filed as a clip of its own.
+// verdict, nor is a reel the split sweep retired, nor a merged copy whose bytes a later encode filed as a
+// clip of its own.
 func testRetiredCopies(t *testing.T, newStore NewStoreFunc) {
 	s := newStore(t)
 	ctx := t.Context()
@@ -125,8 +126,16 @@ func testRetiredCopies(t *testing.T, newStore NewStoreFunc) {
 		}
 	}
 	add("filed-again")
-	for _, hash := range []string{defective, letGo, removed} {
+	reel := sampleClip("reel", "reel", clips.Commercial, 1988, clips.General, "")
+	reel.IsComposite = true
+	if err := s.UpsertClip(ctx, reel); err != nil {
+		t.Fatal(err)
+	}
+	for _, hash := range []string{defective, letGo, removed, reel.Hash} {
 		fails(hash)
+	}
+	if err := s.MarkClipReaped(ctx, reel.Hash, at); err != nil {
+		t.Fatal(err)
 	}
 	if err := s.RetireDefectiveCopy(ctx, defective, at.Add(time.Hour)); err != nil {
 		t.Fatal(err)

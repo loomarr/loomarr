@@ -270,6 +270,9 @@ func (s *Syncer) WithStorageGovernor(governor *storagegovernor.Governor) *Syncer
 // of the same ad (#2033).
 type InferiorCopyStore interface {
 	InferiorCopyHashes(ctx context.Context) (map[string]bool, error)
+	// ListRetiredCopies is every copy off the catalog for good by then, those the defect floor retired
+	// included, whose files are upkeep's to set aside.
+	ListRetiredCopies(ctx context.Context, by time.Time) ([]string, error)
 }
 
 // WithInferiorCopies keeps a copy that lost out of the catalog and out of intake. Its files may
@@ -291,6 +294,18 @@ func (s *Syncer) inferiorCopies(ctx context.Context) map[string]bool {
 		return nil
 	}
 	return hashes
+}
+
+// retiredCopies reads the set once per pass. A failed read stops the pass, as in letGoClips.
+func (s *Syncer) retiredCopies(ctx context.Context) ([]string, error) {
+	if s.inferior == nil {
+		return nil, nil
+	}
+	hashes, err := s.inferior.ListRetiredCopies(ctx, s.now().UTC())
+	if err != nil {
+		return nil, fmt.Errorf("read the retired copies: %w", err)
+	}
+	return hashes, nil
 }
 
 // LetGoStore tells a file somebody added back from one Loomarr has still to move, and takes the clip
@@ -322,12 +337,17 @@ func (s *Syncer) letGoClips(ctx context.Context) (map[string]pipelinestate.LetGo
 	return letGo, nil
 }
 
-// leftInPlace is every identity intake must not file: known inferior copies, and clips let go whose
-// own files upkeep has still to move. An arrival of the latter waits where it is for a later pass.
-func leftInPlace(inferior map[string]bool, letGo map[string]pipelinestate.LetGo) map[string]bool {
+// leftInPlace is every identity intake must not file: known inferior copies, copies the defect floor
+// retired, and clips let go whose own files upkeep has still to move. An arrival of the last waits where
+// it is for a later pass. One of the others stays there for good: filed, it would be off the catalog all
+// the same, and upkeep would take it for the retired copy's own file (#5169).
+func leftInPlace(inferior map[string]bool, retired []string, letGo map[string]pipelinestate.LetGo) map[string]bool {
 	leave := maps.Clone(inferior)
 	if leave == nil {
 		leave = map[string]bool{}
+	}
+	for _, hash := range retired {
+		leave[hash] = true
 	}
 	for hash, standing := range letGo {
 		if standing == pipelinestate.LetGoMoving {
@@ -456,7 +476,11 @@ func (s *Syncer) Sync(ctx context.Context) (SyncResult, error) {
 	if err != nil {
 		return SyncResult{}, err
 	}
-	leave := leftInPlace(inferior, letGo)
+	retired, err := s.retiredCopies(ctx)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	leave := leftInPlace(inferior, retired, letGo)
 
 	// Every registered folder and library drains into the watch folder FIRST, so the intake below
 	// files what they brought in on this same pass (§10 V38c).

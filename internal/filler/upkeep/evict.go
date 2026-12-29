@@ -107,7 +107,8 @@ func (j *Job) finishEvictions(ctx context.Context, res *Result) error {
 // channel's list, a hand-added clip and a pinned clip are never evicted. What a pass sets aside stays
 // in quarantine for a day and counts against the budget until then, so the room it asked for is the
 // shortfall less what quarantine already holds or was emptied of this pass: asking again every hour
-// would otherwise evict a second time for the same refusal.
+// would otherwise evict a second time for the same refusal. The files of a copy off the catalog for less
+// than a day are on their way out too (copies.go).
 func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 	if j.room.Shortfall == nil {
 		return nil
@@ -128,6 +129,12 @@ func (j *Job) makeRoom(ctx context.Context, res *Result, emptied int64) error {
 			j.warn("upkeep: the quarantine could not be measured, so nothing is evicted for room; the next pass tries again", "err", err)
 			return err
 		}
+		resting, err := j.restingCopies(ctx)
+		if err != nil {
+			j.warn("upkeep: the copies on their way out could not be measured, so nothing is evicted for room; the next pass tries again", "err", err)
+			return err
+		}
+		held += resting
 		need = max(short-held-emptied, 0)
 	}
 	var referenced *identity.AssetRefs

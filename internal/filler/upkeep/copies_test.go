@@ -1,8 +1,11 @@
 package upkeep
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,7 +31,11 @@ func TestARetiredCopysFilesGoAfterADay(t *testing.T) {
 	f := newFixture(t)
 	f.store.copies = map[string]time.Time{}
 	merged := f.merge(t, "merged", masterRel("own"), t0)
-	later := f.merge(t, "merged later", "", t0.Add(time.Hour))
+	filed := f.merge(t, "merged later", "", t0.Add(time.Hour))
+	later := strings.TrimSuffix(filed, ".mp4") + ".mkv"
+	if err := os.Rename(filed, later); err != nil {
+		t.Fatal(err)
+	}
 	beside := f.merge(t, "a cut of an ad on air", masterRel("shared"), t0)
 	sharer := f.ready(t, hashOf("the ad on air"), "", masterRel("shared"))
 	twinA, twinB := f.merge(t, "a twin", masterRel("twins"), t0), f.merge(t, "the other twin", masterRel("twins"), t0)
@@ -73,17 +80,67 @@ func TestARetiredCopysFilesGoAfterADay(t *testing.T) {
 	pass(0, nil, []string{sharer, removed, master("shared"), master("restorable")})
 }
 
+// A paused channel's list is not written again and Tunarr goes on airing it, so a copy on a list stays
+// for as long as it is there, and every copy does while the lists can't be read (#5169).
+func TestARetiredCopyOnATunarrListStays(t *testing.T) {
+	f := newFixture(t)
+	f.store.copies = map[string]time.Time{}
+	merged := f.merge(t, "merged", "", t0)
+	lists, listsErr := map[string]bool{hashOf("merged"): true}, error(nil)
+	now := func() time.Time { return t0.Add(30 * CopyRest) }
+	job := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil).WithRoom(Room{
+		Listed: func(context.Context) (map[string]bool, error) { return lists, listsErr },
+	})
+	if res, err := job.Run(t.Context()); err != nil || res.Copies != 0 || !exists(merged) {
+		t.Fatalf("on a list: Run = %+v, %v; want the copy left in place", res, err)
+	}
+	lists, listsErr = nil, errors.New("Tunarr down")
+	if res, err := job.Run(t.Context()); !errors.Is(err, listsErr) || res.Copies != 0 || !exists(merged) {
+		t.Fatalf("with the lists unread: Run = %+v, %v; want the copy left in place and %v", res, err, listsErr)
+	}
+	listsErr = nil
+	if res, err := job.Run(t.Context()); err != nil || res.Copies != 1 || exists(merged) {
+		t.Fatalf("off the list: Run = %+v, %v; want the copy set aside", res, err)
+	}
+}
+
+// An encode can file a merged copy's bytes again while the pass is under way. The file is a clip's then.
+func TestARetiredCopyFiledAgainDuringThePassStays(t *testing.T) {
+	f := newFixture(t)
+	f.store.copies = map[string]time.Time{}
+	again := f.ready(t, hashOf("again"), "", "")
+	f.store.copies[hashOf("again")] = t0
+	now := func() time.Time { return t0.Add(CopyRest) }
+	if res, err := New(f.store, quarantine.New(f.dir, now), nil, f.dir, now, nil).Run(t.Context()); err != nil || res.Copies != 0 || !exists(again) {
+		t.Fatalf("Run = %+v, %v; want the clip's file left in place", res, err)
+	}
+}
+
+// The files of a copy that waits out its day are room on its way, so nothing else goes for it.
+func TestNoClipMakesRoomThatARetiredCopyIsAboutTo(t *testing.T) {
+	r := newRoomFixture(t)
+	r.store.copies = map[string]time.Time{}
+	r.fill(t, r.merge(t, "merged", "", t0), 1000)
+	now := t0.Add(CopyRest - time.Minute)
+	job := r.job(r.clipSize, func() time.Time { return now })
+	if res, err := job.Run(t.Context()); err != nil || res.Evicted != 0 || res.StillShort != 0 {
+		t.Fatalf("while the copy waits: Run = %+v, %v; want nothing evicted", res, err)
+	}
+	// On a list it can wait for good.
+	now, r.lists = t0.Add(CopyRest), map[string]bool{hashOf("merged"): true}
+	if res, err := job.Run(t.Context()); err != nil || res.Evicted != 1 {
+		t.Fatalf("with the copy held by a list: Run = %+v, %v; want one clip evicted", res, err)
+	}
+}
+
 // What is on disk says whether a copy's files have gone. A move that was cut short is finished by a later
-// pass, also with only the sidecar left, and a copy with an unreadable sidecar waits until it is readable.
+// pass, also with only the sidecar left. A copy whose sidecar is damaged goes with it, since the sidecar
+// would hold up the originals of every other clip.
 func TestARetiredCopysMoveIsFinishedByALaterPass(t *testing.T) {
 	f := newFixture(t)
 	f.store.copies = map[string]time.Time{}
 	merged := f.merge(t, "merged", masterRel("own"), t0)
 	damaged := f.merge(t, "damaged", "", t0)
-	good, err := os.ReadFile(tools.SidecarPathFor(damaged))
-	if err != nil {
-		t.Fatal(err)
-	}
 	now := func() time.Time { return t0.Add(CopyRest) }
 	bin := quarantine.New(f.dir, now)
 
@@ -101,13 +158,15 @@ func TestARetiredCopysMoveIsFinishedByALaterPass(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := New(f.store, bin, nil, f.dir, now, nil)
-	if res, err := job.Run(t.Context()); err != nil || res.Copies != 0 || !exists(tools.SidecarPathFor(merged)) || !exists(damaged) {
-		t.Fatalf("with a sidecar unreadable: Run = %+v, %v; want both left as they are", res, err)
+	// The pass that takes the damaged one may have read it already.
+	for range 2 {
+		if _, err := job.Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := os.WriteFile(tools.SidecarPathFor(damaged), good, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if res, err := job.Run(t.Context()); err != nil || res.Copies != 2 || exists(tools.SidecarPathFor(merged)) || exists(damaged) {
-		t.Fatalf("once it is readable: Run = %+v, %v; want both finished", res, err)
+	for _, file := range []string{damaged, tools.SidecarPathFor(damaged), tools.SidecarPathFor(merged)} {
+		if exists(file) {
+			t.Errorf("%s is still in place", file)
+		}
 	}
 }

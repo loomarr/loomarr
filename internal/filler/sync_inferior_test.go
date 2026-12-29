@@ -17,6 +17,9 @@ import (
 type inferiorCopies map[string]bool
 
 func (c inferiorCopies) InferiorCopyHashes(context.Context) (map[string]bool, error) { return c, nil }
+func (inferiorCopies) ListRetiredCopies(context.Context, time.Time) ([]string, error) {
+	return nil, nil
+}
 
 // A copy that lost to a better copy of its ad (#2033) stays out of the catalog and out of intake:
 // a row a failed merge left behind is pruned, and an arrival with its bytes is left untouched
