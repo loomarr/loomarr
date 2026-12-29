@@ -257,8 +257,9 @@ func TestClipsInBreaksAreThoseOfEveryLiveChannelsGuideWindow(t *testing.T) {
 
 // The room names every clip Tunarr may pick for a break (#5154): those on the list of each channel it
 // plays, a paused one included, which it goes on airing, but not a detached one, nor one Loomarr plays
-// that Tunarr has an old list of. A rejected clip is named until its list is written again. While Tunarr
-// or the backend cannot be read there is no answer.
+// that Tunarr has an old list of. A rejected clip is named until its list is written again, and so is a
+// copy merged into a better one, which has no row to go by (#5169). While Tunarr or the backend cannot be
+// read there is no answer.
 func TestTheRoomNamesTheClipsOnTunarrLists(t *testing.T) {
 	ctx := t.Context()
 	server := tunarrtest.NewTunarr()
@@ -278,7 +279,7 @@ func TestTheRoomNamesTheClipsOnTunarrLists(t *testing.T) {
 		}
 	}
 	add("live", "t-1", schedule.StatusLive, "", "p-live", "p-twins", "p-unknown", "p-review", "p-rejected")
-	add("paused", "t-2", schedule.StatusPaused, "", "p-paused")
+	add("paused", "t-2", schedule.StatusPaused, "", "p-paused", "p-merged")
 	add("detached", "t-3", schedule.StatusDetached, "", "p-detached")
 	add("own", "t-4", schedule.StatusLive, schedule.PlayoutBackendInternal, "p-own")
 	add("never published", "", schedule.StatusLive, "")
@@ -303,9 +304,12 @@ func TestTheRoomNamesTheClipsOnTunarrLists(t *testing.T) {
 	}
 	const own, theirs = schedule.PlayoutBackendInternal, schedule.PlayoutBackendTunarr
 	var backends []string
-	var backendErr error
+	var backendErr, namesErr error
 	room := New(governor, new(waitingFor), "", st, roomPods{}, nil, Tunarr{
 		Lists: server.FillerListPrograms, Backends: func(context.Context) ([]string, error) { return backends, backendErr },
+		Names: func(context.Context) (map[string]string, error) {
+			return map[string]string{"live": "p-live", "merged": "p-merged", "merged, off its list": "p-gone"}, namesErr
+		},
 	}, func() time.Duration { return time.Hour }, time.Now)
 	// A switch of the household from one player to the other has channels on both until it is done.
 	for _, backends = range [][]string{{theirs}, {own, theirs}, {theirs, own}} {
@@ -313,7 +317,7 @@ func TestTheRoomNamesTheClipsOnTunarrLists(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if hashes, want := slices.Sorted(maps.Keys(got)), []string{"in review", "live", "paused", "rejected", "twin-1", "twin-2"}; !slices.Equal(hashes, want) {
+		if hashes, want := slices.Sorted(maps.Keys(got)), []string{"in review", "live", "merged", "paused", "rejected", "twin-1", "twin-2"}; !slices.Equal(hashes, want) {
 			t.Errorf("played by %v: on a list = %v, want %v", backends, hashes, want)
 		}
 	}
@@ -322,7 +326,11 @@ func TestTheRoomNamesTheClipsOnTunarrLists(t *testing.T) {
 	if got, err := room.Listed(ctx); !errors.Is(err, backendErr) {
 		t.Errorf("the backend unread: on a list = %v, %v; want %v", got, err, backendErr)
 	}
-	backendErr, server.FillerListsErr = nil, errors.New("Tunarr down")
+	backendErr, namesErr = nil, errors.New("no media source")
+	if got, err := room.Listed(ctx); !errors.Is(err, namesErr) {
+		t.Errorf("the clip files unread: on a list = %v, %v; want %v", got, err, namesErr)
+	}
+	namesErr, server.FillerListsErr = nil, errors.New("Tunarr down")
 	if got, err := room.Listed(ctx); !errors.Is(err, server.FillerListsErr) {
 		t.Errorf("Tunarr down: on a list = %v, %v; want %v", got, err, server.FillerListsErr)
 	}

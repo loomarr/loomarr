@@ -132,9 +132,10 @@ audio, which a gain change does not move.
   links and the copies that lost to it onto the new hash, in the same transaction as the re-key.
 - **Merging an inferior copy is one transaction.** The survivor gains its play count, later
   last-played time and airings, inherits a curated name when its own is machine-derived, and takes
-  over its pins, exclusions and variant links. Then the inferior copy's media, sidecar and
-  unshared source assets are deleted. The inferior hash and its source hash are recorded
+  over its pins, exclusions and variant links. The inferior hash and its source hash are recorded
   (`filler_inferior_copies`), so sync and intake skip those bytes instead of importing them again.
+  The inferior copy's files stay where they are for a day, then
+  [upkeep takes them](#filler-lets-go-on-its-own).
   The same bytes dropped again into a watched folder are left there, never imported or deleted.
   Nothing merges while the survivor's file is missing, when the inferior copy is the only one, or
   while either file has been replaced since the last sync (#5135).
@@ -785,8 +786,21 @@ says how often an ad airs before it makes way (decision 25 of #3838):
   - While Tunarr cannot be read, no rejected clip and no clip on air goes. A switch that cannot finish
     because Tunarr is away holds them back too, until it finishes or is undone. Where no channel plays
     through Tunarr it is not asked. With no Tunarr address set the lists count as empty.
-  - Merging copies, the defect floor and letting a reel go don't look at the lists (#5169).
-- **Its files go after the commit:** the playback file, the master and evidence copy only it names,
+  - Letting a reel go doesn't look at the lists, since no channel airs one.
+- **A retired copy leaves the catalog at once and its files a day later** (#5169). An inferior copy
+  merged into its survivor, and a defective one the floor retired, can still be in a break already
+  assembled or on a Tunarr list, and both play the file by its path. After the day upkeep moves its files
+  to quarantine for another, as it does a let-go clip's, but not while the copy is on a list. Reconcile
+  rewrites a live channel's list every few minutes, but not a paused one's. While Tunarr cannot be read
+  they all stay.
+  - What is on disk says what is left to do. A move that fails or is cut short is finished by a later
+    pass.
+  - A damaged sidecar goes first, even while the copy is on a list, though the original it named then
+    stays behind: nobody could mend it, and it would hold up the originals of every other clip.
+  - A file with a retired copy's bytes that arrives in a watched folder is left there, added by hand or
+    downloaded, as an inferior copy's is. Filed, it would stay off the catalog and be taken for the
+    copy's own.
+- **A let-go clip's files go after the commit:** the playback file, the master and evidence copy only it names,
   then the sidecar last, since the sidecar is what names the others. Once all of them have gone the
   row records `files_moved_at`. A crash between the commit and the move leaves only bytes, and the
   next pass finishes the move of any row without that mark; one with it is never touched again, in
@@ -818,7 +832,8 @@ says how often an ad airs before it makes way (decision 25 of #3838):
 - **Deleted files wait a day in quarantine** (`.loomarr-media/quarantine/<unix time>/`, keeping
   their path under the clip folder) before the bytes go, and the bytes count toward the budget
   until they are gone. A wrong delete is put back by moving its files from the batch to the same
-  path under the clip folder; the clip is then taken back as above. A released original also needs
+  path under the clip folder; the clip is then taken back as above. A merged or defective copy is not:
+  it is off the catalog for good, and the next pass takes its files again. A released original also needs
   its path written back into the clip's sidecar (`mediaAssets.sourceMaster.path`, the master's path
   under the clip folder), with its provenance sidecar moved back beside it; while the clip stays
   Ready and fetched, the next pass releases it again.
@@ -969,7 +984,8 @@ The row, fingerprint and airings stay, and the consumed acquisition blocks a re-
 files go to quarantine after the commit, so they count toward the budget until the day is up. Room
 asked for is therefore the shortfall less what quarantine already holds and what the pass emptied
 from it (the governor re-measures every ten minutes): asking again every hour must not evict twice
-for one refusal. A crash between the commit and the move leaves bytes on disk, and every pass moves
+for one refusal. The files of a merged or defective copy count as held too, in the day before they go
+there. A crash between the commit and the move leaves bytes on disk, and every pass moves
 the files of any clip let go whose files have not all moved, whether or not a fetch is refused.
 
 **Two downloaders, two gates.** Archive.org needs only `ffmpeg`; YouTube needs `yt-dlp` and
@@ -1270,11 +1286,13 @@ inputs. Its verdicts are enforced at admission and on every re-check (see
      for a better copy.
   2. The row is tombstoned and reaped in one write (`RetireDefectiveCopy`), so nothing airs it and
      a sync that no longer finds its file keeps the row.
-  3. Its playback file, sidecar, and the master and evidence copy only it names are deleted, as in
-     a creative-identity merge. References are counted over every clip, removed ones too, since a
-     removed clip can be restored. A copy identity merged away mid-pass is skipped.
+  3. Its playback file, sidecar, and the master and evidence copy only it names stay for a day, then
+     [upkeep takes them](#filler-lets-go-on-its-own), as after a creative-identity merge. References
+     are counted over every clip, removed ones too, since a removed clip can be restored. A copy
+     identity merged away mid-pass is skipped.
 
-  Bulk restore, review restore and pipeline retry all skip a reaped row, since its file is gone.
+  Bulk restore, review restore and pipeline retry all skip a reaped row, since its files are gone or
+  about to go.
 - **The retired rows are the "wanted: better copy" list** (`ListWantedCopies`). Each keeps its
   fingerprint, its defect record and its airings. Every newly published copy from any source meets
   the list in the creative-identity pass. A copy that is the same ad as a wanted one takes its
@@ -1333,7 +1351,7 @@ roles (decision [0028](decisions/0028-source-evidence-and-playable-media.md)):
   its own recorded recipe and measurement. Both derivatives are built from the master, staged,
   fully decoded and checked, then atomically named; a failed check holds the clip and keeps the
   master.
-- A master is deleted with the one clip whose sidecar names it: an inferior copy merged into its
+- A master goes with the one clip whose sidecar names it: an inferior copy merged into its
   survivor (#2033), a defective copy retired (#2036), or a fetched reject let go (#3855). A Ready
   fetched clip's master is released by upkeep
   ([0048](decisions/0048-a-ready-clip-keeps-only-its-airing-copy.md)); the sidecar keeps its

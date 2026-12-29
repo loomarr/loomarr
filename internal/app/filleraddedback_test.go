@@ -20,6 +20,7 @@ import (
 	"github.com/loomarr/loomarr/internal/filler/records"
 	"github.com/loomarr/loomarr/internal/filler/storeadapter"
 	"github.com/loomarr/loomarr/internal/filler/upkeep"
+	"github.com/loomarr/loomarr/internal/media/defects"
 	"github.com/loomarr/loomarr/internal/media/tools"
 	"github.com/loomarr/loomarr/internal/testkit"
 )
@@ -271,6 +272,45 @@ func TestAnAdAddedBeforeTheOldFilesAreGoneWaits(t *testing.T) {
 		t.Fatalf("sync = %+v; want the waiting copy taken back", res)
 	}
 	f.wantTheirs(t)
+}
+
+// A copy the defect floor retired stays off the catalog, so a file with its bytes that somebody adds is
+// left where they put it, before upkeep has taken the retired copy's own file and after (#5169).
+func TestAFileWithARetiredCopysBytesIsLeftWhereItIs(t *testing.T) {
+	f := newAddedBack(t)
+	row := f.row(t)
+	row.Disposition, row.RejectReason = pipelinestate.DispositionReady, ""
+	if err := f.st.UpsertClipPipeline(t.Context(), row); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.UpsertClipDefects(t.Context(), defects.Record{
+		ClipHash: f.hash, Readings: defects.Readings{Version: defects.MeasurementVersion}, MeasuredAt: f.now,
+		Assessment: defects.Assessment{Version: defects.FloorVersion, Outcome: defects.Fail}, Verdict: defects.VerdictFail,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.RetireDefectiveCopy(t.Context(), f.hash, f.now); err != nil {
+		t.Fatal(err)
+	}
+	early := f.drop(t, filepath.Join(f.layout.WatchDir(), "Old Ad 1988.mp4"))
+	f.sync(t)
+	f.now = f.now.Add(upkeep.CopyRest)
+	if res := f.upkeep(t); res.Copies != 1 {
+		t.Fatalf("upkeep = %+v; want the retired copy's file set aside", res)
+	}
+	late := f.drop(t, filepath.Join(f.layout.WatchDir(), "Old Ad again.mp4"))
+	for range 3 {
+		f.sync(t)
+		if res := f.upkeep(t); res.Copies != 0 {
+			t.Fatalf("upkeep = %+v; want nothing taken for a retired copy's file", res)
+		}
+		f.now = f.now.Add(24 * time.Hour)
+	}
+	for _, path := range []string{early, late} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("a file somebody added is not where it was put: %v", err)
+		}
+	}
 }
 
 // A second download with the same bytes, as from another listing of the same ad, is still Loomarr's:

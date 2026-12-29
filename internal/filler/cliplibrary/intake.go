@@ -71,8 +71,9 @@ type IntakeResult struct {
 // operator clip found directly in clipDir.
 //
 // `leave` holds the identities whose files stay exactly where they are, never filed or deleted: a
-// copy that lost to a better copy of its ad (#2033), which may be an operator's own file, and a clip
-// let go whose own files upkeep has still to move, which would take an arrival with them (#5129).
+// copy that lost to a better copy of its ad (#2033) or that the defect floor retired (#5169), which may
+// be an operator's own file, and a clip let go whose own files upkeep has still to move, which would
+// take an arrival with them (#5129).
 func TakeInFrom(ctx context.Context, watchDir, clipDir string, fetched bool, sourceID string, log func(string, ...any), bind func(sourcePath, destinationPath, previousPath, filedPath, clipHash string) error, governor *storagegovernor.Governor, leave map[string]bool) (IntakeResult, error) {
 	var res IntakeResult
 	if watchDir == "" || clipDir == "" {

@@ -57,6 +57,9 @@ type ClipVariantStore interface {
 	LinkClipVariants(ctx context.Context, a, b string) error
 	ListClipVariants(ctx context.Context) (map[string][]string, error)
 	InferiorCopyHashes(ctx context.Context) (map[string]bool, error)
+	// ListRetiredCopies is every copy merged away or retired by the defect floor by then, whose files
+	// upkeep sets aside.
+	ListRetiredCopies(ctx context.Context, by time.Time) ([]string, error)
 }
 
 // ClipDefectStore is the defect floor's state (#2034, #2036): each clip's latest measurement and

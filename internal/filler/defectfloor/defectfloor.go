@@ -80,7 +80,7 @@ type MeasureDefectsFunc func(ctx context.Context, file string, width, height int
 
 // DefectFloor is the standing job that keeps every clip's defect record current (#2034) and
 // enforces it (#2036). The defects rung admits or refuses a held clip on its verdict; a copy on air
-// that definitively fails is retired here and its files deleted.
+// that definitively fails is retired here, and upkeep sets its files aside.
 type DefectFloor struct {
 	store       DefectStore
 	probe       tools.Prober
@@ -103,7 +103,7 @@ type DefectFloorResult struct {
 	Failed     int // could not be probed or measured; recorded as undecided with the reason
 	Ruled      int // borderline clips the judge ruled on, or recorded as having no judge
 	Held       int // borderline clips left waiting: the judge was out of reach, out of budget or out of turns
-	Retired    int // copies that definitively failed, taken off the catalog and deleted
+	Retired    int // copies that definitively failed, taken off the catalog
 	Released   int // admitted clips whose evidence copy was dropped
 }
 
@@ -310,7 +310,7 @@ func (d *DefectFloor) dropEvidence(ctx context.Context, c DefectClip, full strin
 // retireFailures retires every published copy whose verdict definitively fails; a held one is
 // refused at the defects rung instead, which settles its conveyor row. A clip that cannot be
 // fingerprinted is left for the next pass: without its fingerprint no cleaner copy of the ad could
-// ever be recognised, so deleting it would lose the ad rather than ask for a better one.
+// ever be recognised, so retiring it would lose the ad rather than ask for a better one.
 func (d *DefectFloor) retireFailures(ctx context.Context, clips []DefectClip, final map[string]defects.Record, res *DefectFloorResult) error {
 	var failing []DefectClip
 	for _, c := range clips {
@@ -325,15 +325,11 @@ func (d *DefectFloor) retireFailures(ctx context.Context, clips []DefectClip, fi
 	if err != nil {
 		d.warn("defects: some cached fingerprints were unreadable", "err", err)
 	}
-	referenced, err := d.referenced(ctx)
-	if err != nil {
-		return err
-	}
 	for _, c := range failing {
 		if ctx.Err() != nil {
 			return nil
 		}
-		retired, err := d.retire(ctx, c, fps, referenced)
+		retired, err := d.retire(ctx, c, fps)
 		if err != nil {
 			return err
 		}
@@ -344,10 +340,9 @@ func (d *DefectFloor) retireFailures(ctx context.Context, clips []DefectClip, fi
 	return nil
 }
 
-// retire records the copy's fingerprint when it has none (identity has not reached it yet), takes it off
-// the catalog, then deletes its own files. The durable write commits before any unlink, as in
-// identity.Job.merge, so a failed unlink leaves only bytes, never a failing copy on air.
-func (d *DefectFloor) retire(ctx context.Context, c DefectClip, fps map[string]creative.Fingerprint, referenced *identity.AssetRefs) (bool, error) {
+// retire records the copy's fingerprint when it has none (identity has not reached it yet) and takes it
+// off the catalog. Its files stay for upkeep, as a merged copy's do (identity.Job.merge).
+func (d *DefectFloor) retire(ctx context.Context, c DefectClip, fps map[string]creative.Fingerprint) (bool, error) {
 	full, err := cliplibrary.ClipPath(d.clipDir, c.Path, filepath.Ext(c.Path))
 	if err != nil {
 		d.warn("defects: a failing copy has no usable path", "clip", c.Hash, "err", err)
@@ -372,15 +367,10 @@ func (d *DefectFloor) retire(ctx context.Context, c DefectClip, fps map[string]c
 			return false, err
 		}
 	}
-	tags, _ := asset.ReadSidecarTags(full)
 	if err := d.store.RetireDefectiveCopy(ctx, c.Hash, d.now().UTC()); errors.Is(err, ErrCopyGone) {
-		return false, nil // merged into a better copy, its files with it
+		return false, nil // merged into a better copy
 	} else if err != nil {
 		return false, err
-	}
-	for f, err := range identity.RemoveRetiredCopy(d.clipDir, c.Path, tags, referenced) {
-		d.warn("defects: a retired copy's file could not be removed; it is already off the catalog",
-			"clip", c.Hash, "file", f, "err", err)
 	}
 	return true, nil
 }

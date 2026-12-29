@@ -13,6 +13,7 @@ type TunarrHTTPConfig struct {
 	TranscodeConfigID             string
 	ProgramID                     string
 	FillerProgramID               string
+	MoreFillerPrograms            map[string]string // beside FillerProgramID, title by program id
 	BeforeTranscodeConfigResponse func()
 }
 
@@ -181,10 +182,14 @@ func (m *TunarrHTTP) handlePrograms(w http.ResponseWriter, _ *http.Request) {
 
 func (m *TunarrHTTP) handleFillerPrograms(w http.ResponseWriter, _ *http.Request) {
 	m.observed()
-	_ = json.NewEncoder(w).Encode([]map[string]any{{
-		"id":      m.cfg.FillerProgramID,
-		"program": map[string]any{"title": "Clip", "duration": 30_000},
-	}})
+	program := func(id, title string) map[string]any {
+		return map[string]any{"id": id, "program": map[string]any{"title": title, "duration": 30_000}}
+	}
+	programs := []map[string]any{program(m.cfg.FillerProgramID, "Clip")}
+	for id, title := range m.cfg.MoreFillerPrograms {
+		programs = append(programs, program(id, title))
+	}
+	_ = json.NewEncoder(w).Encode(programs)
 }
 
 func (m *TunarrHTTP) handleProgramming(w http.ResponseWriter, r *http.Request) {

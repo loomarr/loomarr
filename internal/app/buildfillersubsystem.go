@@ -97,6 +97,7 @@ type fillerStore interface {
 	fillerroom.Store
 	storeadapter.SweepStore
 	storeadapter.IdentityStore
+	storeadapter.UpkeepStore
 	RecoverInterruptedInteractiveOperations(ctx context.Context, now time.Time) (int, error)
 	ListBroadcastStations(ctx context.Context) ([]station.Station, error)
 }
@@ -453,6 +454,7 @@ func buildFillerSubsystem(
 				}
 				return fillerProgrammer.FillerListPrograms(ctx, tunarrIDs)
 			},
+			Names: fillerSourceAdapter{prog: fillerProgrammer}.LocalClipIDsByName,
 		}, spacing, time.Now))))
 	adapter.autoFetch = autoFetch
 	result.roles = adapter.roles()

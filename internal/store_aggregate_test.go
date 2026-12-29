@@ -37,7 +37,7 @@ func TestAggregateStoreDoesNotGrow(t *testing.T) {
 // aggregateStoreMethods is the size of store.Store's method set. Splitting a role into narrower ones
 // leaves it unchanged. A new persistence method raises it in the same PR, so the growth is reviewed
 // rather than incidental; lower it when a method goes.
-const aggregateStoreMethods = 375
+const aggregateStoreMethods = 376
 
 func TestAggregateStoreMethodsDoNotGrow(t *testing.T) {
 	methods := reflect.TypeFor[store.Store]().NumMethod()

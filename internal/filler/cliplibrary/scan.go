@@ -3,10 +3,10 @@ package cliplibrary
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
-
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -530,6 +530,34 @@ func ClipPath(dir, clipRef, ext string) (string, error) {
 		return "", fmt.Errorf("filler: %q is not a clip id", clipRef)
 	}
 	return filepath.Join(filepath.Clean(dir), filepath.FromSlash(rel)), nil
+}
+
+// FiledClip looks for the files filed under a clip's id and returns the clip's path under dir, for a clip
+// whose row no longer says where it is. With only the sidecar left it returns the path of an .mp4, which
+// leads to that sidecar as any container's does.
+func FiledClip(dir, clipID string) (rel string, found bool, err error) {
+	full, err := ClipPath(dir, clipID, "")
+	if err != nil {
+		return "", false, err
+	}
+	entries, err := os.ReadDir(filepath.Dir(full))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	for _, e := range entries {
+		ext, ours := strings.CutPrefix(e.Name(), clipID)
+		switch {
+		case !ours || !e.Type().IsRegular():
+		case clipExtensions[ext]:
+			return filepath.ToSlash(ClipRelPath(clipID, ext)), true, nil
+		case ext == ".info.json":
+			rel, found = filepath.ToSlash(ClipRelPath(clipID, ".mp4")), true
+		}
+	}
+	return rel, found, nil
 }
 
 // shardPath matches `a3/f9/<64 hex>.<ext>` — what a clip row stores.
