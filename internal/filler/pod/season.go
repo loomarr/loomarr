@@ -83,8 +83,9 @@ func keptForHoliday(ads []holidayAd, split decadeSplit) []string {
 }
 
 // holidayAdsKept is the holiday ads the channels keep through the year, by hash: each channel's part of
-// each holiday (keptForHoliday), every ad judged as in its season. An ad the channel has pinned and a
-// holiday's bumpers are in no count, so they are not here.
+// each holiday (keptForHoliday), every ad judged as in its season. What a channel keeps whatever the
+// count is not here: an ad it has pinned, a holiday's bumpers, and a network's pieces while the channel
+// may turn out to be that network's.
 func holidayAdsKept(catalog []Clip, draws []*channelDraw, pol Policy) map[string]bool {
 	everySeason := pol.Calendar.EverySeason()
 	kept := map[string]bool{}

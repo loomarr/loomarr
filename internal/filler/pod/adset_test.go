@@ -2,6 +2,7 @@ package pod_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -333,8 +334,9 @@ func clipsFor(t *testing.T, cat []pod.Clip, channels ...pod.PoolChannel) int {
 	return got
 }
 
-// The holiday ads the channels keep add to what the sets take, in July as in December: at most an
-// evening of each holiday for a channel, an ad two channels keep once, and one no channel can air never.
+// The holiday ads the channels keep add to what the sets take in July, months before any of them airs: at
+// most an evening of each holiday for a channel, an ad of two channels or two holidays once, and one no
+// channel can air never.
 func TestClipsForCountsTheHolidayAdsTheChannelsKeep(t *testing.T) {
 	nineties, fifties := pod.EraRange{From: 1990, To: 1999}, pod.EraRange{From: 1950, To: 1959}
 	a, b := channelOf("a", nineties, pod.General), channelOf("b", nineties, pod.General)
@@ -352,6 +354,7 @@ func TestClipsForCountsTheHolidayAdsTheChannelsKeep(t *testing.T) {
 		{"more than an evening of one holiday", slices.Concat(christmas, halloween), []pod.PoolChannel{a}, 80 + 3},
 		{"two channels that keep the same", christmas, []pod.PoolChannel{a, b}, 80},
 		{"two channels that keep their own", slices.Concat(christmas, adsLike("old", 5, seasonAd("", 1955, "christmas"))), []pod.PoolChannel{a, old}, 80 + 5},
+		{"an ad of two holidays", []pod.Clip{seasonAd("both", 1994, "christmas", "halloween")}, []pod.PoolChannel{a}, 1},
 		{"a paused channel", halloween, []pod.PoolChannel{paused}, 3},
 		{"years no channel airs", halloween, []pod.PoolChannel{old}, 0},
 	} {
@@ -359,6 +362,16 @@ func TestClipsForCountsTheHolidayAdsTheChannelsKeep(t *testing.T) {
 		if got := clipsFor(t, append(plainAds(50), tc.cat...), tc.channels...) - sets; got != tc.holiday {
 			t.Errorf("%s: holiday ads add %d clips, want %d", tc.name, got, tc.holiday)
 		}
+	}
+}
+
+// Without the catalog there is no count, since one without its holiday ads would shrink the allowance.
+func TestClipsForFailsWhenTheCatalogCannotBeRead(t *testing.T) {
+	unread := errors.New("catalog unread")
+	adapter := pod.NewAdapter(stubCatalog{err: unread}, nil, func() pod.Policy { return pod.Policy{} }, discardLogger())
+	channels := []pod.PoolChannel{channelOf("a", pod.EraRange{From: 1990, To: 1999}, pod.General)}
+	if _, err := adapter.ClipsFor(t.Context(), channels, nil, 4*time.Hour, standingNow); !errors.Is(err, unread) {
+		t.Fatalf("ClipsFor = %v, want %v", err, unread)
 	}
 }
 
