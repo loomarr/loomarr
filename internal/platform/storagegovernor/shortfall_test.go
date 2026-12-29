@@ -64,6 +64,29 @@ func TestShortfallIsZeroUntilALibraryLimitRefusal(t *testing.T) {
 	}
 }
 
+// Work that asks for its room itself leaves no shortfall here, or whoever frees space could not tell it
+// from the rest (#5172). It stays within the allowance as other automatic work does.
+func TestShortfallLeavesOutWorkThatAsksForItself(t *testing.T) {
+	t.Parallel()
+	g := storagegovernor.New(shortfallMeter(80*mib), fillerPolicy(100*mib))
+	refuse := func(bytes int64, mode storagegovernor.Mode) {
+		t.Helper()
+		if lease, d := g.Reserve(t.Context(), storagegovernor.Request{Path: shortfallRoot, EstimatedBytes: bytes, Mode: mode}); lease != nil ||
+			d.Snapshot.Reason != storagegovernor.ReasonLibraryLimit {
+			t.Fatalf("reserve = %v %+v, want library_limit", lease, d)
+		}
+	}
+	refuse(50*mib, storagegovernor.Asking)
+	if got := g.LibraryShortfall(t.Context(), shortfallRoot, storagegovernor.DomainFiller); got != 0 {
+		t.Fatalf("shortfall = %d, want 0", got)
+	}
+	refuse(30*mib, storagegovernor.Automatic)
+	refuse(50*mib, storagegovernor.Asking)
+	if got := g.LibraryShortfall(t.Context(), shortfallRoot, storagegovernor.DomainFiller); got != 10*mib {
+		t.Fatalf("shortfall = %d, want the %d the other work lacks", got, 10*mib)
+	}
+}
+
 // Work that stops asking stops freeing space: a reservation as large as the refused one succeeding
 // ends the shortfall. A smaller one does not, since it says nothing about the larger ask.
 func TestShortfallEndsWhenTheRefusedWorkIsServed(t *testing.T) {

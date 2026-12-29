@@ -167,6 +167,9 @@ func TestFetch_RetriesTakeWhatThereIsRoomFor(t *testing.T) {
 	if res.Queued != 2 || len(fx.stub.queued) != 2 {
 		t.Fatalf("result = %+v queued = %v, want the two there was room for", res, fx.stub.queued)
 	}
+	if fx.stub.asks || fx.fetcher.WaitingForRoom().Bytes != 0 {
+		t.Fatal("fetching asks for the retry's room, want it left to the storage governor")
+	}
 	fx.now = fx.now.Add(acquisition.DownloadWait + time.Minute)
 	due, err := fx.ledger.ClaimDueDownloads(t.Context(), fx.now, fx.now.Add(time.Hour), 5)
 	if err != nil || len(due) != 1 || due[0].Failures != 1 || slices.Contains(fx.stub.queued, due[0].URL) {

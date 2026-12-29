@@ -247,7 +247,7 @@ func TestAShortageIsWarnedAboutOnceADayAndOnlyWhenEveryStepRan(t *testing.T) {
 	var logs bytes.Buffer
 	now := func() time.Time { return clock }
 	job := New(r.store, quarantine.New(r.dir, now), nil, r.dir, now, slog.New(slog.NewTextHandler(&logs, nil))).WithRoom(Room{
-		Shortfall: func(context.Context) (int64, error) { return 1_000_000, nil },
+		Shortfall: func(context.Context) (Shortfall, error) { return shortOf(1_000_000), nil },
 		Standing:  func(context.Context) (Standing, error) { return Standing{}, standing },
 		InBreak:   func(context.Context) (map[string]bool, error) { return nil, nil },
 	})

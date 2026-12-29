@@ -866,16 +866,16 @@ func TestFetch_OpenSearchWaitsForRoomOnlyWhileItSearches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(stub.queued) != 1 || res.Queued != 1 || fetcher.WaitingForRoom() != 1 {
+	if len(stub.queued) != 1 || res.Queued != 1 || fetcher.WaitingForRoom().Bytes != 1 || !stub.asks {
 		t.Fatalf("queued %v (counted %d) and waiting for the room of %d, want one queued and one waiting",
-			stub.queued, res.Queued, fetcher.WaitingForRoom())
+			stub.queued, res.Queued, fetcher.WaitingForRoom().Bytes)
 	}
 	gaps.Stations = nil
 	now = now.Add(24 * time.Hour)
 	if _, err := fetcher.Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got := fetcher.WaitingForRoom(); got != 0 {
+	if got := fetcher.WaitingForRoom().Bytes; got != 0 {
 		t.Fatalf("still waiting for the room of %d hits with no station to search for", got)
 	}
 }

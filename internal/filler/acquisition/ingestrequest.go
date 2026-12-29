@@ -37,9 +37,10 @@ type IngestRequest struct {
 	urls []string
 
 	// sourceID and sourceKind attribute an OriginSource download, and items are its targets.
-	sourceID   string
-	sourceKind string
-	items      []source.Item
+	sourceID    string
+	sourceKind  string
+	items       []source.Item
+	asksForRoom bool // see AsksForRoom
 
 	// pullID, targets and commit belong to OriginPull. commit is required; it is called exactly
 	// once with the queued run before the downloader launches, and its failure starts no work.
@@ -71,6 +72,17 @@ func (r IngestRequest) Origin() Origin { return r.origin }
 
 // URLs are the named targets of an OriginAsked request.
 func (r IngestRequest) URLs() []string { return r.urls }
+
+// AskingForRoom is the request made by a caller that decides itself whether the room it is refused is
+// asked for (AsksForRoom).
+func (r IngestRequest) AskingForRoom() IngestRequest {
+	r.asksForRoom = true
+	return r
+}
+
+// AsksForRoom is whether the room the request is refused is the caller's to ask for, or not
+// (Fetcher.WaitingForRoom), so nobody else does.
+func (r IngestRequest) AsksForRoom() bool { return r.asksForRoom }
 
 // PullID is the pull an OriginPull request approves, or empty for any other origin.
 func (r IngestRequest) PullID() string { return r.pullID }

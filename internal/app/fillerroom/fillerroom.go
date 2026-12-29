@@ -134,8 +134,8 @@ type Timeline interface {
 
 // Waiting is what fetching waits for (acquisition.Fetcher).
 type Waiting interface {
-	// WaitingForRoom is the library room it lacks, in bytes.
-	WaitingForRoom() int64
+	// WaitingForRoom is the library room it lacks.
+	WaitingForRoom() acquisition.Room
 	// WaitingForPlaces is the places it lacks in a catalog at its limit.
 	WaitingForPlaces(ctx context.Context) (acquisition.Places, error)
 	// PlacesMissing tells it how many of those no clip may be let go for.
@@ -155,16 +155,22 @@ func New(
 		return upkeep.Room{}
 	}
 	room := upkeep.Room{
-		Shortfall: func(ctx context.Context) (int64, error) {
+		Shortfall: func(ctx context.Context) (upkeep.Shortfall, error) {
 			// Sized again first, since the channels change. While they cannot be read there is no answer:
 			// against an allowance sized for no channel, a library that fits its channels reads as over.
 			if err := Size(ctx, governor, st, pods, spacing(), now()); err != nil {
-				return 0, err
+				return upkeep.Shortfall{}, err
 			}
 			// The governor knows only the largest single reservation it refused, and with room for one item
-			// it reads short of nothing though the rest of a batch still waits (#5142).
-			return max(governor.LibraryShortfall(ctx, clipDir, storagegovernor.DomainFiller),
-				governor.ShortOf(ctx, clipDir, storagegovernor.DomainFiller, waiting.WaitingForRoom())), nil
+			// it reads short of nothing though the rest of a batch still waits (#5142). So fetching asks for
+			// its batches itself, and what the governor knows of is other work.
+			others := governor.LibraryShortfall(ctx, clipDir, storagegovernor.DomainFiller)
+			fetching := waiting.WaitingForRoom()
+			short := max(others, governor.ShortOf(ctx, clipDir, storagegovernor.DomainFiller, fetching.Bytes))
+			if fetching.Rest {
+				return upkeep.Shortfall{Bytes: short, OnAir: others}, nil
+			}
+			return upkeep.Shortfall{Bytes: short, OnAir: short}, nil
 		},
 		Places:        waiting.WaitingForPlaces,
 		PlacesMissing: waiting.PlacesMissing,
