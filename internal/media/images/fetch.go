@@ -91,17 +91,25 @@ type Fetcher struct {
 	// allowHosts is the SSRF allowlist — see checkURL. Derived at wiring from what the install is
 	// actually configured to talk to, never operator free-text.
 	allowHosts func() []string
+	// downloadURL is the address a source URL's bytes are asked for at, when an origin serves the
+	// same picture in a form the image worker reads. The row keeps its own source URL, so adopting
+	// that URL again finds it. Nil asks for the source URL itself.
+	downloadURL func(source string) string
 
 	client *http.Client
 }
 
 // NewFetcher builds the fetcher. A nil logger is replaced with a discarding one so a test does not
 // have to supply one.
-func NewFetcher(svc *Service, st FetchStore, enabled func() bool, concurrency func() int, allowHosts func() []string, log *slog.Logger) *Fetcher {
+func NewFetcher(svc *Service, st FetchStore, enabled func() bool, concurrency func() int, allowHosts func() []string,
+	downloadURL func(source string) string, log *slog.Logger,
+) *Fetcher {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	f := &Fetcher{svc: svc, store: st, log: log, enabled: enabled, concurrency: concurrency, allowHosts: allowHosts}
+	f := &Fetcher{
+		svc: svc, store: st, log: log, enabled: enabled, concurrency: concurrency, allowHosts: allowHosts, downloadURL: downloadURL,
+	}
 	f.client = &http.Client{
 		Timeout:       fetchTimeout,
 		CheckRedirect: f.checkRedirect,
@@ -375,11 +383,15 @@ type fetchOutcome struct {
 // of an image upstream has since REPLACED. The hashes differ, the row re-keys, and every derivative
 // URL changes — which is the honest outcome, because the bytes really are different.
 func (f *Fetcher) fetchOne(ctx context.Context, img Image) fetchOutcome {
-	if err := f.checkURL(img.SourceURL); err != nil {
+	from := img.SourceURL
+	if f.downloadURL != nil {
+		from = f.downloadURL(from)
+	}
+	if err := f.checkURL(from); err != nil {
 		return fetchOutcome{err: permanentFetchError{err}}
 	}
 
-	data, err := f.download(ctx, img.SourceURL)
+	data, err := f.download(ctx, from)
 	if err != nil {
 		return fetchOutcome{err: err}
 	}

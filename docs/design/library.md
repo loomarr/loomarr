@@ -698,7 +698,8 @@ step 5). Nothing reads the scanner's origins until the cutover.
   their files' details and are marked `unnumbered`, which puts their show in Needs you
   (`LibraryOrderNeeds`), and TMDB's other orders are asked for (`tmdb:episode_order:<group id>`:
   the order's episodes numbered as it numbers them, and its season sizes, so Needs you can say
-  which order fits the disk). The household's answer, kept by the show's catalog row in
+  which order fits the disk; a season or episode TMDB places at a fraction, between two others, is
+  left out, since no file can name it, #5128). The household's answer, kept by the show's catalog row in
   `library_episode_orders`, then decides: TMDB's own seasons (`catalog`), one of its other orders
   (`order`, each episode taking that order's entry for its season and number), or the files
   (`files`, which stops asking). The mock is `project/prototypes/library-episode-order.html`.

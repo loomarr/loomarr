@@ -290,7 +290,8 @@ the database only.
   Data sources, and the same line in the README (#2853).
 - **Connections:** well under TMDB's 20 per IP, with jittered backoff on 429 and 5xx.
 - **Fetch `original` once** and build the ladder locally: one origin request per artwork. `profile`
-  sizes use a height token (`h632`), and SVG assets exist only at `original`. An episode's still
+  sizes use a height token (`h632`). Many logos are SVG, which the worker does not read; the CDN
+  serves each as a PNG under the same name, and the fetcher asks for that (#5127). An episode's still
   is the exception: it is fetched at `w300` (#4476), the size an episode row draws, because a
   library holds tens of thousands of them and no surface draws one larger.
 

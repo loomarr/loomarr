@@ -63,6 +63,19 @@ func SmallProfile(ref string) string {
 	return resized(profileBase, ref)
 }
 
+// cdnBase is TMDB's image CDN at any size.
+const cdnBase = "https://image.tmdb.org/t/p/"
+
+// RasterURL is the PNG of an SVG on TMDB's image CDN, and ref otherwise. Many of TMDB's logos are
+// uploaded as SVG, which the image worker does not read (raster only, docs/design/images.md), and
+// the CDN serves each of them drawn as a PNG under the same name (#5127).
+func RasterURL(ref string) string {
+	if name, ok := strings.CutSuffix(ref, ".svg"); ok && strings.HasPrefix(name, cdnBase) {
+		return name + ".png"
+	}
+	return ref
+}
+
 // resized is ref on TMDB's image CDN at base's size when ref is a TMDB image URL at original,
 // and ref otherwise.
 func resized(base, ref string) string {

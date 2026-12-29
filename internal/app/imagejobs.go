@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/loomarr/loomarr/internal/filler/cliplibrary"
+	"github.com/loomarr/loomarr/internal/library/tmdb"
 	"github.com/loomarr/loomarr/internal/media/images"
 	"github.com/loomarr/loomarr/internal/media/images/storeadapter"
 	"github.com/loomarr/loomarr/internal/platform/activity"
@@ -41,6 +42,7 @@ func registerImageJobs(ctx context.Context, reg *jobs.Registry, svc *images.Serv
 		func() bool { return settings.ImagesRemoteFetchEnabled.Get(set) },
 		func() int { return imageRemoteConcurrency },
 		func() []string { return imageFetchHosts(set) },
+		tmdb.RasterURL,
 		log)
 
 	reg.Add(images.FetchJob(fetcher))

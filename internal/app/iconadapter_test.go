@@ -68,7 +68,7 @@ func newIconAdapter(t *testing.T, st store.Store, client *tmdb.Client, warm ...s
 		func() bool { return true },
 		func() int { return 2 },
 		func() []string { return nil }, // refuses every host — see above
-		nil)
+		nil, nil)
 	return iconAdapter{store: st, tmdb: client, images: svc, fetch: f}, hashes
 }
 

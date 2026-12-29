@@ -25,6 +25,23 @@ func TestStillURLs(t *testing.T) {
 	}
 }
 
+// An SVG on TMDB's image CDN is asked for as the PNG served beside it (#5127); any other image, and
+// an SVG from anywhere else, is asked for as it is.
+func TestRasterURL(t *testing.T) {
+	for ref, want := range map[string]string{
+		"https://image.tmdb.org/t/p/original/logo.svg":         "https://image.tmdb.org/t/p/original/logo.png",
+		"https://image.tmdb.org/t/p/w500/logo.svg":             "https://image.tmdb.org/t/p/w500/logo.png",
+		"https://image.tmdb.org/t/p/original/logo.png":         "https://image.tmdb.org/t/p/original/logo.png",
+		"https://image.tmdb.org/t/p/original/poster.jpg":       "https://image.tmdb.org/t/p/original/poster.jpg",
+		"https://media.example/Items/90000001/Images/logo.svg": "https://media.example/Items/90000001/Images/logo.svg",
+		"": "",
+	} {
+		if got := RasterURL(ref); got != want {
+			t.Errorf("RasterURL(%q) = %q, want %q", ref, got, want)
+		}
+	}
+}
+
 // A cast photo is built at w185 (#4476), and a photo cached at original is moved to w185; any
 // other ref, and an image at another size, is left as it is.
 func TestProfileURLs(t *testing.T) {
