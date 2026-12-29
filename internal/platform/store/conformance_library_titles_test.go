@@ -27,8 +27,7 @@ func testLibraryTitles(t *testing.T, newStore NewStoreFunc) {
 		t.Fatal(err)
 	}
 	if err := st.SaveLibraryItems(ctx, []librarystore.LibraryItem{
-		{ID: "show", Kind: "series", Name: "Show", Rating: "TV-Y", Studios: []string{"Nine Lanterns", "Harbour Eight"},
-			IDs: []librarystore.LibraryID{{Namespace: "tvdb", Value: "90000002"}, {Namespace: "tmdb", Value: "90000003"}}},
+		{ID: "show", Kind: "series", Name: "Show", Rating: "TV-Y", IDs: []librarystore.LibraryID{{Namespace: "tvdb", Value: "90000002"}, {Namespace: "tmdb", Value: "90000003"}}},
 		{ID: "show-e1", Kind: "episode", Name: "Pilot"},
 	}, recent); err != nil {
 		t.Fatal(err)
@@ -66,9 +65,7 @@ func testLibraryTitles(t *testing.T, newStore NewStoreFunc) {
 	if err != nil || !ok || !sameTitle(got, want[0]) || !slices.Equal(got.Genres, []string{"Drama", "Comedy"}) {
 		t.Errorf("film by tmdb = %+v, %v, %v", got, ok, err)
 	}
-	// A series' networks come back in the source's order: the first is the one it premiered on.
-	if got, ok, err := st.LibraryTitleByProviderID(ctx, "series", "tvdb", "90000002"); err != nil || !ok || got.ID != "show" ||
-		!slices.Equal(got.Studios, []string{"Nine Lanterns", "Harbour Eight"}) {
+	if got, ok, err := st.LibraryTitleByProviderID(ctx, "series", "tvdb", "90000002"); err != nil || !ok || got.ID != "show" {
 		t.Errorf("show by tvdb = %+v, %v, %v", got, ok, err)
 	}
 	for _, probe := range [][3]string{

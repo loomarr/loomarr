@@ -196,6 +196,7 @@ const UNUSED_REASON: Record<Exclude<UnusedClipsDTOReason, "holiday">, string> = 
   category: "in categories left out",
   audience: "for the wrong audience",
   geography: "from the wrong area",
+  network: "for another network",
   excluded: "excluded by hand",
   season: "for a holiday your country doesn’t keep",
   language: "in the wrong language",

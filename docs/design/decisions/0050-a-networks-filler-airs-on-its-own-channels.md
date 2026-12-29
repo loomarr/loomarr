@@ -26,13 +26,25 @@ carries the network's identity on screen, and on any other network's channel it 
   piece of another network does not air either, and a clip that fits no channel because of it is
   idle like any other. A per-clip fit says `network`.
 - The channel's network has no setting: it is read from the lineup. Each series' networks are
-  stamped onto its lineup entry at reconcile, as its rating is, so choosing filler does no library
-  I/O. A series the Library names no network for is asked again at the next reconcile, because its
-  details can arrive after its files.
+  stamped onto its lineup entry at every reconcile, as its collections are, so choosing filler does
+  no library I/O and a corrected match reaches the channel. A series the Library names no network
+  for keeps its last stamp, because its details can arrive after its files.
+- **A network's block is the network.** The Library can list a series under a network's children's
+  block or its fuller name, so Fox Kids is Fox, PBS Kids is PBS and Kids' WB is The WB.
+- **Not knowing a channel's network lets nothing go.** While a channel has no network because a
+  series has none on record (its details have not arrived, or the channel is paused), it airs no
+  network's pieces, but a network's piece is not idle on its account: the channel may be the one
+  that airs it.
+- **A break already planned follows the channel.** One that holds another network's piece is planned
+  again.
 
 ## Consequences
 
 - A channel whose series have no network on record airs no network's pieces, so on a new library
   those pieces wait until TMDB's details arrive.
+- A piece whose network no channel airs is let go after a week like any idle clip, and is not
+  fetched again: no ad set counts a network's piece, so none would ask for it.
+- "Most" is the network more of the series share than any other, not more than half: a channel of
+  five Fox, three CBS and three NBC series is a Fox channel.
 - A channel mixing networks evenly carries none of their identities. A real station carries one
   network's, so that is the honest answer.

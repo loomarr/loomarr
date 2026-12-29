@@ -600,6 +600,7 @@ type Store interface {
 	librarystore.LibraryEvidenceReader
 	librarystore.LibraryEpisodeReader
 	librarystore.LibraryTitleReader
+	librarystore.LibraryNetworkReader
 	librarystore.LibraryArtReader
 	CatalogRetentionStore
 	librarystore.LibraryTitleSearcher

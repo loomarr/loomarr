@@ -290,8 +290,9 @@ type BoxSetResolver interface {
 	BoxSets(ctx context.Context, key provision.Key) (boxSetIDs []string, ok bool, err error)
 }
 
-// NetworkResolver returns a series' broadcast networks, the one it premiered on first. None means
-// the Library names none yet: its details can arrive after its files do, so it is asked again.
+// NetworkResolver returns a series' broadcast networks, the one it premiered on first. Every
+// reconcile asks it for every series, so it must answer from memory. None means the Library names
+// none, and the entry keeps its last stamp: a series' details can arrive after its files do.
 type NetworkResolver interface {
 	Networks(ctx context.Context, key provision.Key) ([]string, error)
 }

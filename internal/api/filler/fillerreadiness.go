@@ -95,7 +95,7 @@ type FillerReadinessDTO struct {
 
 // UnusedClipsDTO is how many clips the channels have no use for, for one reason (#5135, #5154).
 type UnusedClipsDTO struct {
-	Reason string `json:"reason" enum:"facts,era,role,duration,quality,category,audience,geography,excluded,season,language,holiday" doc:"Why most channels cannot air them. For season it is for a holiday the household's country does not keep; for holiday, channels can air it, and have enough others for that holiday"`
+	Reason string `json:"reason" enum:"facts,era,role,duration,quality,category,audience,geography,network,excluded,season,language,holiday" doc:"Why most channels cannot air them. For season it is for a holiday the household's country does not keep; for holiday, channels can air it, and have enough others for that holiday"`
 	Clips  int    `json:"clips"`
 }
 

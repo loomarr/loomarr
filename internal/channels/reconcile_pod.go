@@ -167,7 +167,7 @@ func SelectionFrom(f *schedule.FillerSelection, scope schedule.ScopePolicy, deri
 		sel.Audience = clips.Audience(derived.Audience)
 	}
 	// The network has no operator setting: it is what the lineup aired on (#4432).
-	sel.Network = derived.Network
+	sel.Network, sel.NetworkUnknown = derived.Network, derived.NetworkUnknown
 	return sel
 }
 

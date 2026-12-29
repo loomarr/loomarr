@@ -564,7 +564,8 @@ An enabled source is checked on its effective policy and new items download with
     - One let go because no channel could air it returns only if that was for its role, years or
       language, since the sets match on those. A listing would not show the other reasons (its
       facts, length, picture, category, audience, geography, or a channel leaving it out), so it would be
-      fetched only to be let go again.
+      fetched only to be let go again. A network's own piece (decision 0050) does not return whatever it
+      was let go for, since no set counts one.
     - Until its file arrives nothing else says an ad is on its way back, so it is first claimed among
       the [failed downloads](#filler-lets-go-on-its-own), as a retry is. No later check queues it twice,
       and one that fails is retried and then rests like any other. The retry comes at the start of a

@@ -34,6 +34,8 @@ type channelDraw struct {
 	split decadeSplit
 	need  int // the clips it needs from its sets together
 	sets  []*adSet
+	// networkUnknown is Selection.NetworkUnknown, for StandingFor.
+	networkUnknown bool
 }
 
 // adSets sorts the channels into the sets they draw on, sizes each set by the largest target any of
@@ -50,7 +52,8 @@ func (a *Adapter) adSets(catalog []Clip, channels []PoolChannel, airings []clips
 	splits := make(map[string]decadeSplit, len(channels))
 	for i, ch := range channels {
 		w := a.fitWindow(ch.ChannelID, ch.Selection, now)
-		draws[i] = &channelDraw{w: w, split: splitDecades(w.eraWindows(), ch.Years, now.Year())}
+		draws[i] = &channelDraw{w: w, split: splitDecades(w.eraWindows(), ch.Years, now.Year()),
+			networkUnknown: ch.Selection.NetworkUnknown}
 		splits[ch.ChannelID] = draws[i].split
 	}
 	targets := sizePool(airings, splits, spacing, now)

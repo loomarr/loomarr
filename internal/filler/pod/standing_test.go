@@ -100,6 +100,27 @@ func TestStandingIdleIsWhatFitsNoChannel(t *testing.T) {
 	}
 }
 
+// A network's piece no channel can air is idle, but not while a channel's own network is unknown: a
+// paused channel, or one whose series' details have not arrived, may be the one that airs it (#4432).
+func TestStandingKeepsANetworksPieceWhileAChannelsNetworkIsUnknown(t *testing.T) {
+	ident := pod.Clip{Hash: "ident", Path: "ident.mp4", Role: pod.StationID, Network: "Nine Lanterns", Era: 1994, Audience: pod.General, DurationMs: 5_000}
+	promo := seasonAd("promo", 1994)
+	promo.Network = "Nine Lanterns"
+	cat := append(plainAds(3), ident, promo)
+	other, unknown := nineties1, nineties1
+	other.Selection.Network = "HARBOUREIGHT"
+	unknown.ChannelID, unknown.Paused, unknown.Selection.NetworkUnknown = "ch-b", true, true
+
+	got := standingOf(t, cat, []pod.PoolChannel{other}, nil)
+	if !slices.Equal(got.Idle, []string{"ident", "promo"}) || got.Why["ident"] != pod.FitNetwork {
+		t.Fatalf("standing = %+v, want both pieces idle for their network", got)
+	}
+	got = standingOf(t, cat, []pod.PoolChannel{other, unknown}, nil)
+	if len(got.Idle) != 0 || len(got.Surplus) != 0 {
+		t.Fatalf("standing = %+v, want nothing let go while a channel's network is unknown", got)
+	}
+}
+
 // An idle clip carries the reason most channels give, and on a tie the first channel's: a person is
 // told one thing to change, so it is the one that keeps the clip off the most channels. A clip some
 // channel can air has none, whatever another says about it.

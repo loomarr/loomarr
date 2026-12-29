@@ -1,6 +1,7 @@
 package schedule
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 
@@ -18,19 +19,33 @@ type DerivedFiller struct {
 	// NetworkKey (#4432): a channel airs only that network's branded filler. "" = none, which a
 	// tie, an all-movie lineup and unstamped entries all give; such a channel airs no network's.
 	Network string
+	// NetworkUnknown says the lineup has no network yet because a series has none stamped: its
+	// details have not arrived, or the channel is paused and is not reconciled. Such a channel may
+	// turn out to be any network's, so it is no reason to let go of one's clips.
+	NetworkUnknown bool
+}
+
+// networkBlocks names the network whose block or fuller name this is, by NetworkKey's form. A
+// network's children's block is the network: the Library can list a series under either.
+var networkBlocks = map[string]string{
+	"FOXKIDS": "FOX", "FOXNETWORK": "FOX", "PBSKIDS": "PBS", "KIDSWB": "WB",
 }
 
 // NetworkKey is a broadcast network's name reduced to what two sources agree on, so a clip's
-// "CBS" meets a series' "CBS" and "The WB" meets "WB": upper case, without a leading "THE", letters
-// and digits only. "" stays "".
+// "CBS" meets a series' "CBS" and "The WB" meets "WB": upper case, without a leading "THE" or a
+// trailing "(US)", letters and digits only, and a network's block as the network. Another country's
+// mark stays, since it tells two networks of one name apart. "" stays "".
 func NetworkKey(name string) string {
 	name = strings.ToUpper(strings.TrimSpace(name))
-	name = strings.TrimPrefix(name, "THE ")
+	name = strings.TrimSuffix(strings.TrimPrefix(name, "THE "), "(US)")
 	var b strings.Builder
 	for _, r := range name {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			b.WriteRune(r)
 		}
+	}
+	if network, ok := networkBlocks[b.String()]; ok {
+		return network
 	}
 	return b.String()
 }
@@ -104,5 +119,8 @@ func DeriveFiller(policy ChannelPolicy, lineup []LineupEntry) DerivedFiller {
 		out.Era = &era
 	}
 	out.Network = majorityNetwork(lineup)
+	out.NetworkUnknown = out.Network == "" && slices.ContainsFunc(lineup, func(e LineupEntry) bool {
+		return e.Key.IsSeries() && len(e.Networks) == 0
+	})
 	return out
 }

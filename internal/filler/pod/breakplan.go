@@ -83,7 +83,7 @@ const planLookback = maxEvening
 // break's real length (0 when nothing airs in it). The breaks start at bounds.From plus each plan's
 // gap and the lengths of the breaks before it, so a break's start depends on the ones planned ahead
 // of it. A break already stored at its start keeps its pod, if it was assembled to the same ceiling
-// and its clips are still in the catalog; one whose start moved has nothing stored and is assembled
+// and its clips are still in the catalog and none is another network's; one whose start moved has nothing stored and is assembled
 // fresh. See PlanBounds for the fixed breaks, the plan's end, and what it clears.
 //
 // The history a break is assembled from is the household's real airings up to now plus this
@@ -103,8 +103,10 @@ func (a *Adapter) PlanBreaks(ctx context.Context, channelID string, sel Selectio
 	if err != nil {
 		return nil, err
 	}
+	// Another network's clips are left out: a channel's network can change after a break is stored,
+	// and the piece in it would air where it is wrong.
 	inCatalog := make(map[string]airWindow, len(clips))
-	for _, c := range clips {
+	for _, c := range filterNetwork(clips, sel.Network) {
 		inCatalog[c.ID()] = airWindow{startMs: c.AirStartMs, lengthMs: c.DurationMs}
 	}
 	history := AiringHistory{}

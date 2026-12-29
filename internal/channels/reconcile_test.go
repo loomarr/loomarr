@@ -1362,17 +1362,18 @@ func (failingBoxSets) BoxSets(context.Context, provision.Key) ([]string, bool, e
 
 type countingNetworks struct {
 	networks map[provision.Key][]string
+	err      error
 	calls    int
 }
 
 func (c *countingNetworks) Networks(_ context.Context, k provision.Key) ([]string, error) {
 	c.calls++
-	return c.networks[k], nil
+	return c.networks[k], c.err
 }
 
-// A series' networks are stamped at reconcile and persisted, so a channel's network is read with no
-// library I/O. One whose details arrive after its files is asked again until it has some, a stamped
-// one never is, and a movie never is (#4432).
+// A series' networks are stamped at every reconcile and persisted, so a channel's network is read
+// with no library I/O and follows a corrected match. One the Library names none for, or cannot read,
+// keeps its last stamp; a failed read is not repeated within the pass; a movie is never asked (#4432).
 func TestReconcile_StampsASeriesNetworks(t *testing.T) {
 	const show, late, film = "series:tvdb:90000011", "series:tvdb:90000012", "movie:tmdb:90000001"
 	st := newStore(t)
@@ -1403,9 +1404,21 @@ func TestReconcile_StampsASeriesNetworks(t *testing.T) {
 	if got := networks(); !slices.Equal(got[1], []string{"Harbour Eight"}) {
 		t.Errorf("second pass = %v, want the late series stamped once its details arrive", got)
 	}
-	networks()
-	if res.calls != 3 {
-		t.Errorf("resolver called %d times over 3 passes, want 3: once for the first series, twice for the late one", res.calls)
+	if res.calls != 4 {
+		t.Errorf("resolver called %d times over 2 passes, want 4: the two series each time, never the movie", res.calls)
+	}
+
+	res.networks = map[provision.Key][]string{show: {"Tin Whistle"}}
+	if got := networks(); !slices.Equal(got[0], []string{"Tin Whistle"}) || !slices.Equal(got[1], []string{"Harbour Eight"}) {
+		t.Errorf("after a corrected match = %v, want the first series changed and the unanswered one kept", got)
+	}
+
+	res.err, res.calls = errors.New("library unreadable"), 0
+	if got := networks(); !slices.Equal(got[0], []string{"Tin Whistle"}) || !slices.Equal(got[1], []string{"Harbour Eight"}) {
+		t.Errorf("after a failed read = %v, want both stamps kept", got)
+	}
+	if res.calls != 1 {
+		t.Errorf("asked %d times in a pass whose first read failed, want 1", res.calls)
 	}
 }
 

@@ -17,7 +17,8 @@ type Standing struct {
 	// Idle is the clips that fit no channel. A holiday clip is judged as in its season, whatever the
 	// date, so one is kept through the off-season (decision 9). It is idle when no channel could air
 	// it even then, or when it is one more than its holiday needs (FitHoliday). Those come last, since
-	// a channel can still air them.
+	// a channel can still air them. A network's piece is not idle while a channel's own network is
+	// unknown (Selection.NetworkUnknown), since that channel may be the one that airs it.
 	Idle []string
 	// Why is the reason most channels give for each idle clip, by hash; the first channel's wins a tie.
 	Why map[string]FitReason
@@ -84,6 +85,10 @@ func (a *Adapter) StandingFor(ctx context.Context, channels []PoolChannel, airin
 		w.Season = everySeason
 		for _, c := range catalog {
 			fit := FitFor(c, w, pol)
+			if fit.Reason == FitNetwork && d.networkUnknown {
+				fits[c.ID()], kept[c.ID()] = true, true // the channel may turn out to be this network's
+				continue
+			}
 			if fit.Reason != "" {
 				refusals[c.ID()] = append(refusals[c.ID()], fit.Reason)
 				continue

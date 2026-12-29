@@ -55,6 +55,42 @@ func TestDeriveFiller_NetworkIsTheLineupsMajority(t *testing.T) {
 	}
 }
 
+// A lineup with no network because a series has none stamped yet is unknown, not networkless: it may
+// turn out to be any network's. A tie of stamped series, and a lineup of movies, are settled answers.
+func TestDeriveFiller_NetworkIsUnknownUntilEverySeriesIsStamped(t *testing.T) {
+	const show, other, film = "series:tvdb:90000001", "series:tvdb:90000002", "movie:tmdb:90000001"
+	for _, tc := range []struct {
+		name   string
+		lineup []LineupEntry
+		want   bool
+	}{
+		{"no series stamped", []LineupEntry{{Key: show}, {Key: film}}, true},
+		{"a tie another series could break", []LineupEntry{{Key: show, Networks: []string{"Harbor"}}, {Key: other, Networks: []string{"Lantern"}}, {Key: "series:tvdb:90000003"}}, true},
+		{"a tie of every series", []LineupEntry{{Key: show, Networks: []string{"Harbor"}}, {Key: other, Networks: []string{"Lantern"}}}, false},
+		{"a network already", []LineupEntry{{Key: show, Networks: []string{"Harbor"}}, {Key: other}}, false},
+		{"movies alone", []LineupEntry{{Key: film}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := DeriveFiller(ChannelPolicy{}, tc.lineup).NetworkUnknown; got != tc.want {
+				t.Errorf("unknown = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// The Library, a listing and a person write one network several ways, and a network's children's
+// block is that network. Another country's network of the same name is not.
+func TestNetworkKey(t *testing.T) {
+	for name, want := range map[string]string{
+		"": "", " fox ": "FOX", "FOX (US)": "FOX", "Fox Network": "FOX", "Fox Kids": "FOX", "PBS Kids": "PBS",
+		"The WB": "WB", "Kids' WB": "WB", "Harbor (UK)": "HARBORUK", "Lantern 4": "LANTERN4",
+	} {
+		if got := NetworkKey(name); got != want {
+			t.Errorf("NetworkKey(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
 func TestDeriveFiller_EraFromLineupYears(t *testing.T) {
 	lineup := []LineupEntry{{Year: 1993}, {Year: 0}, {Year: 1987}, {Year: 1999}}
 	got := DeriveFiller(ChannelPolicy{}, lineup).Era
