@@ -2,7 +2,7 @@
 
 import { renderUi } from "@loomarr/test-support";
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
   type LibraryScan,
@@ -848,6 +848,66 @@ describe("LibraryShelf", () => {
     expect(scrolled).toHaveBeenCalledWith(10, { align: "start" });
     cleanup();
     body.style.overflowY = "";
+  });
+
+  // The grid renders again as it finds its scroller, and the page as an import moves or a search is
+  // typed. Thirty posters drawn each time is what makes the page slow to open.
+  it("draws each poster's card once while the grid finds its place and the page around it changes", () => {
+    // The page scrolls, 800 px tall; jsdom lays nothing out, so the height is given.
+    const { body } = (globalThis as unknown as { document: { body: { style: { overflowY: string } } } })
+      .document;
+    body.style.overflowY = "auto";
+    Object.defineProperty(body, "clientHeight", { configurable: true, value: 800 });
+    onTestFinished(() => {
+      body.style.overflowY = "";
+      Reflect.deleteProperty(body, "clientHeight");
+    });
+    const drawn: string[] = [];
+    const titleLink = (id: string) => {
+      drawn.push(id);
+      return <a href={`/library/${id}`}>open</a>;
+    };
+    const { host, draw, cleanup } = render({ titleLink });
+    draw();
+    expect(host.querySelectorAll('[role="listitem"]').length).toBe(TITLES.length);
+    expect(drawn).toEqual(TITLES.map((title) => title.id));
+    cleanup();
+  });
+
+  it("draws every card again when the window changes how many go across", () => {
+    const titleLink = vi.fn((id: string) => <a href={`/library/${id}`}>open</a>);
+    const titles = Array.from({ length: 12 }, (_, i) => ({ ...TITLES[0], id: `t${i}` }) as LibraryShelfTitle);
+    const { host, draw, cleanup } = render({ titleLink, titles });
+    const inFirstRow = () => host.querySelector('[data-index="0"]') as unknown as Host;
+    expect(inFirstRow().querySelectorAll('[role="listitem"]').length).toBe(6);
+    onTestFinished(() => {
+      screen.width = 1440;
+    });
+    screen.width = 390;
+    draw();
+    expect(inFirstRow().querySelectorAll('[role="listitem"]').length).toBe(3);
+    cleanup();
+  });
+
+  // The motion preference is a promise on every platform, so it lands after the wall is drawn.
+  it("does not draw a card's words again when the motion preference arrives", async () => {
+    let reads = 0;
+    const title = {
+      id: "t1",
+      kind: "movie",
+      ready: true,
+      get name() {
+        reads += 1;
+        return "Paper Kites";
+      },
+    } as LibraryShelfTitle;
+    const { host, cleanup } = render({ titles: [title] });
+    const drawn = reads;
+    expect(drawn).toBeGreaterThan(0);
+    await act(async () => {});
+    expect(reads).toBe(drawn);
+    expect(host.textContent).toContain("Paper Kites");
+    cleanup();
   });
 
   // The grid's own parent holds only the grid, beside the rail. A change in what sits above it

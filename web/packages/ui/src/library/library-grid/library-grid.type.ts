@@ -7,7 +7,11 @@ interface LibraryGridProps<Row> {
   rows: Row[];
   /** A row's stable key: its first title's id. */
   rowKey: (row: Row, index: number) => string;
-  /** One row as drawn, the space below it included: each row's height is measured from it. */
+  /**
+   * One row as drawn, the space below it included: each row's height is measured from it. On web a
+   * row is redrawn only for a new `row` or a new `renderRow`, so keep both the same between renders
+   * and give `renderRow` a new identity when anything else it reads changes.
+   */
   renderRow: (row: Row) => ReactElement;
   /** A first guess at a row's height in pixels, until the row is measured. */
   estimateRowHeight: number;

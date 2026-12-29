@@ -22,6 +22,22 @@ const subtitle = (title: LibraryShelfTitle) => {
 const HOVER_SCALE = 1.04;
 const HOVER_MS = 200;
 
+// The box that grows. It reads the motion preference itself, which arrives just after the first
+// draw: the answer redraws this one box, not the poster and words of every card on the wall.
+const Grow = ({ hovered, children }: { hovered: boolean; children: ReactNode }) => {
+  const reduced = useReducedMotionPreference();
+  const grow =
+    reduced === false
+      ? {
+          transform: [{ scale: hovered ? HOVER_SCALE : 1 }],
+          transitionDuration: `${HOVER_MS}ms`,
+          transitionProperty: "transform",
+          transitionTimingFunction: "ease-out",
+        }
+      : {};
+  return <View style={grow as object}>{children}</View>;
+};
+
 // The link the card is drawn on keeps its own semantics and navigation; it only takes the card's
 // layout, focus and hover. The focus look is the card's amber border, so the browser's own outline
 // never shows. Forced colours repaint borders alike, focused or not, but turn a transparent
@@ -59,22 +75,12 @@ const Tile = ({
 }) => {
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const reduced = useReducedMotionPreference();
-  const grow =
-    reduced === false
-      ? {
-          transform: [{ scale: hovered ? HOVER_SCALE : 1 }],
-          transitionDuration: `${HOVER_MS}ms`,
-          transitionProperty: "transform",
-          transitionTimingFunction: "ease-out",
-        }
-      : {};
   // ⚠ The card is named by what it shows (the dot, the title, its year and kind or Getting
   // ready), not a label of its own: a label that leaves out visible words fails WCAG 2.5.3, and
   // voice control users say what they see.
   const card = (
     <Stack gap="inline">
-      <View style={grow as object}>
+      <Grow hovered={hovered}>
         <Surface
           backgroundColor="transparent"
           borderColor={focused ? "actionFocus" : "transparent"}
@@ -107,7 +113,7 @@ const Tile = ({
             ) : null}
           </LibraryPoster>
         </Surface>
-      </View>
+      </Grow>
       <Stack flexShrink={1} gap={2} minHeight={56} minWidth={0}>
         {/* A drawn cover shows the title, so its caption doesn't repeat it. The cover is
             hidden from assistive tech, so the caption still says it, unseen, and the card's name

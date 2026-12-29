@@ -1,5 +1,5 @@
 import { LetterRail, Skeleton, useWindowWidth } from "@loomarr/design-system";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 
 import { LibraryGrid } from "../../library-grid";
@@ -69,23 +69,32 @@ const TitleGrid = ({
   const [topRow, setTopRow] = useState(0);
   const onTopRowChange = useCallback((row: number) => setTopRow(row), []);
   const rail = width >= DESKTOP && letters && letters.length > 0 && onJump ? letters : undefined;
-  const rows: LibraryShelfTitle[][] = [];
-  for (let i = 0; i < titles.length; i += columns) rows.push(titles.slice(i, i + columns));
+  // The rows and how one is drawn keep their identity while the wall scrolls, so LibraryGrid
+  // redraws no poster for a new top row.
+  const rows = useMemo(() => {
+    const split: LibraryShelfTitle[][] = [];
+    for (let i = 0; i < titles.length; i += columns) split.push(titles.slice(i, i + columns));
+    return split;
+  }, [titles, columns]);
+  const renderRow = useCallback(
+    (row: LibraryShelfTitle[]) => (
+      <Row columns={columns}>
+        {row.map((title) => (
+          <Stack flexBasis={0} flexGrow={1} flexShrink={1} key={title.id} minWidth={0} role="listitem">
+            <Tile link={titleLink?.(title.id)} onOpen={() => onOpenTitle(title.id)} title={title} />
+          </Stack>
+        ))}
+      </Row>
+    ),
+    [columns, titleLink, onOpenTitle],
+  );
   const grid = (
     <LibraryGrid
       estimateRowHeight={estimateRowHeight(width, columns, rail ? RAIL_SPACE : 0)}
       label="Titles"
       onEndReached={onEndReached}
       onTopRowChange={onTopRowChange}
-      renderRow={(row) => (
-        <Row columns={columns}>
-          {row.map((title) => (
-            <Stack flexBasis={0} flexGrow={1} flexShrink={1} key={title.id} minWidth={0} role="listitem">
-              <Tile link={titleLink?.(title.id)} onOpen={() => onOpenTitle(title.id)} title={title} />
-            </Stack>
-          ))}
-        </Row>
-      )}
+      renderRow={renderRow}
       rowKey={(row, index) => row[0]?.id ?? `row-${index}`}
       rows={rows}
       scrollTo={jump ? { row: Math.floor(jump.index / columns), request: jump.request } : undefined}
